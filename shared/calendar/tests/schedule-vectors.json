@@ -180,13 +180,13 @@
     },
     {
       "id": "five-weeks-either-side-and-no-further",
-      "note": "Dec 7: the calendar has the lecture 5 weeks before (Nov 2) and 5 weeks after (Jan 11), so it speaks for Mondays and the entry gives way. Dec 14: Nov 2 is 6 weeks back, too far, so the entry fills in.",
+      "note": "Dec 7: the calendar has one repeating lecture 5 weeks before (Nov 2) and 5 weeks after (Jan 11), so it speaks for Mondays and the entry gives way. Dec 14: Nov 2 is 6 weeks back, too far, so the entry fills in.",
       "entries": [
         { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 0, "leaveAlerts": true, "planNight": true }
       ],
       "events": [
-        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-11-02T09:00:00", "end": "2026-11-02T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
-        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2027-01-11T09:00:00", "end": "2027-01-11T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2026-11-02T09:00:00", "end": "2026-11-02T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "made-up-lecture" },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 100", "type": "Class", "start": "2027-01-11T09:00:00", "end": "2027-01-11T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "made-up-lecture" }
       ],
       "days": [
         { "date": "2026-12-07", "expect": [] },
@@ -284,6 +284,63 @@
       ],
       "days": [
         { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 0, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "two-exams-weeks-apart",
+      "note": "The calendar has only the midterms, Nov 30 and Dec 21, not the weekly lecture. They say nothing about the Mondays between, so the class shows as typed.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Midterm 1", "group": null, "place": null, "type": "Exam", "start": "2026-11-30T09:00:00", "end": "2026-11-30T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Midterm 2", "group": null, "place": null, "type": "Exam", "start": "2026-12-21T09:00:00", "end": "2026-12-21T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] },
+        { "date": "2026-12-14", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "one-off-events-either-side",
+      "note": "A guest speaker the week before and a workshop the week after are one-off events of the course, not the weekly class, so it shows as typed between them.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 guest speaker", "group": null, "place": null, "type": "Class", "start": "2026-11-30T09:00:00", "end": "2026-11-30T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 workshop", "group": null, "place": null, "type": "Class", "start": "2026-12-14T09:00:00", "end": "2026-12-14T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "same-title-three-weeks-either-side",
+      "note": "Two separate review sessions with one title, 3 weeks before and 3 weeks after, are too far apart to be a weekly class.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Review", "group": null, "place": null, "type": "Class", "start": "2026-11-16T09:00:00", "end": "2026-11-16T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false },
+        { "id": 12, "title": "CS 220 Review", "group": null, "place": null, "type": "Class", "start": "2026-12-28T09:00:00", "end": "2026-12-28T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": null, "title": "CS 220", "start": "09:00", "end": "09:50", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "lab-right-after-the-lecture",
+      "note": "The lecture runs 5 minutes into the typed lab. That is too little to be the lab, so the lab stays as typed.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true },
+        { "id": 2, "name": "CS 220 Lab", "type": "Class", "days": ["Monday"], "start": "09:50", "end": "11:40", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": null, "type": "Class", "start": "2026-12-07T09:05:00", "end": "2026-12-07T09:55:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [ { "entry": 1, "event": 11, "title": "CS 220 Lecture", "start": "09:05", "end": "09:55", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true }, { "entry": 2, "event": null, "title": "CS 220 Lab", "start": "09:50", "end": "11:40", "place": "ABC 100", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
       ]
     }
   ]

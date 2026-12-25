@@ -58,7 +58,8 @@ enum class CommitmentSource { Regular, Calendar, Typed }
  * item such as an exam or a work shift. [ref] points back at where it came from (an entry id, "calendar:" and an
  * occurrence row id, or an item id). [planNight] says whether it counts for bedtime. A calendar event that stands in
  * for a regular entry that day has the entry's id as [entryId]. [leaveMinutes] is how long before the start Time to
- * leave says to go, which is [travelMinutes] unless the entry and the calendar each have their own way there.
+ * leave says to go, which is [travelMinutes] unless the entry and the calendar each have their own way there. [series]
+ * is the same for every occurrence of one repeating calendar event.
  */
 data class Commitment(
   val start: Instant,
@@ -74,6 +75,7 @@ data class Commitment(
   val planNight: Boolean = true,
   val entryId: String? = null,
   val leaveMinutes: Int = travelMinutes,
+  val series: String? = null,
 ) {
   /** When to leave, for a commitment with leave alerts on and a way to get there. */
   val leaveBy: Instant?
@@ -113,14 +115,15 @@ data class Commitment(
  *
  * A regular entry and a calendar event that are the same thing count once (plan 2.5), by the PC's rules
  * (SameCommitment.cs), and both are held to shared/calendar/tests/schedule-vectors.json. They're the same on a day
- * when the event starts that day, their times overlap or they start within [SAME_START_MINUTES] minutes of each
- * other, and they share a course code, a title, or (for two classes, two shifts or two appointments) a place. The
+ * when the event starts that day, their times overlap by at least a quarter of the shorter one or they start within
+ * [SAME_START_MINUTES] minutes of each other, and they share a course code, a title, or (for two classes, two shifts or two appointments) a place. The
  * calendar's event is then what counts: it has that day's real title, time and place, and keeps what only the entry
  * knows, its minutes to get there, Time to leave and Plan my night.
  *
  * On a day with no such event, the entry gives way all the same when the calendar has it on that weekday both in an
- * earlier and in a later week, up to [LOOK_WEEKS] weeks off: leaving the day out is how a calendar says canceled or
- * moved. Otherwise the entry fills in. So a caller reads the calendar [LOOK_DAYS] days either side of the days it asks
+ * earlier and in a later week: the same repeating event up to [LOOK_WEEKS] weeks off, or separate events with one
+ * title up to [LOOK_WEEKS_APART] weeks off. Leaving the day out is then how a calendar says canceled or moved. Exams
+ * and other one-off events of the course say nothing about the weeks between them. Otherwise the entry fills in. So a caller reads the calendar [LOOK_DAYS] days either side of the days it asks
  * about.
  *
  * [plain] holds the calendars' timed events that aren't commitments themselves (plain events), which an entry can
@@ -239,15 +242,22 @@ class Commitments(
     return slots.filter { sameThing(entry, date, it) }.minByOrNull { (it.start - start).absoluteValue }
   }
 
-  /** True when the calendar has the entry on this weekday in an earlier and in a later week, so a day it leaves out is one it canceled or moved. */
+  /** True when the calendar has the entry every week on this weekday, seen in an earlier and in a later week, so a day it leaves out is one it canceled or moved. */
   private fun speaksFor(entry: ScheduleEntry, date: LocalDate): Boolean {
     if (slotsOn.isEmpty()) return false
-    fun has(direction: Int) =
-      (1..LOOK_WEEKS).any { week ->
+    fun seen(direction: Int) =
+      (1..LOOK_WEEKS).flatMap { week ->
         val day = date.plus(7 * week * direction, DateTimeUnit.DAY)
-        slotsOn[day].orEmpty().any { sameThing(entry, day, it) }
+        slotsOn[day].orEmpty().filter { it.type != EventType.Exam && sameThing(entry, day, it) }.map { week to it }
       }
-    return has(-1) && has(1)
+    val before = seen(-1)
+    if (before.isEmpty()) return false
+    val after = seen(1)
+    return before.any { (weeksBack, a) ->
+      after.any { (weeksOn, b) ->
+        (a.series != null && a.series == b.series) || (weeksBack <= LOOK_WEEKS_APART && weeksOn <= LOOK_WEEKS_APART && normal(a.title) == normal(b.title))
+      }
+    }
   }
 
   /** Whether [slot] is [entry] as it happens on [date]. The entry's own first and last day aren't looked at. */
@@ -255,7 +265,9 @@ class Commitments(
     if (slot.source != CommitmentSource.Calendar || dayOf(slot.start) != date) return false
     val start = startOf(entry, date)
     val end = endOf(entry, date)
-    val overlaps = if (slot.end > slot.start) slot.start < end && slot.end > start else slot.start >= start && slot.start < end
+    val shared = minOf(slot.end, end) - maxOf(slot.start, start)
+    val shorter = minOf(slot.end - slot.start, end - start)
+    val overlaps = if (slot.end > slot.start) shared.isPositive() && shared * 4 >= shorter else slot.start >= start && slot.start < end
     if (!overlaps && (slot.start - start).absoluteValue > SAME_START_MINUTES.minutes) return false
     val codes = codes(entry.name, null)
     if (codes.isNotEmpty() && codes.intersect(codes(slot.title, slot.group)).isNotEmpty()) return true
@@ -286,6 +298,9 @@ class Commitments(
 
     /** How many weeks before and after a day the calendar is looked at, to tell whether it speaks for that weekday. */
     const val LOOK_WEEKS = 5
+
+    /** The same for events that aren't one repeating event but share a title, as some calendars write a weekly class. */
+    const val LOOK_WEEKS_APART = 2
 
     /** The days either side of the ones asked about that a caller reads the calendar for. */
     const val LOOK_DAYS = 7 * LOOK_WEEKS

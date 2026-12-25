@@ -49,7 +49,7 @@ public class ScheduleVectorTests
             entry.LeaveAlerts,
             entry.PlanNight,
             Id: entry.Id)).ToArray();
-        var slots = item.Events.Select(found => new CalendarSlot(found.Id, At(found.Start), At(found.End), found.Title, found.Group, found.Place, found.Type)).ToList();
+        var slots = item.Events.Select(found => new CalendarSlot(found.Id, At(found.Start), At(found.End), found.Title, found.Group, found.Place, found.Type, Series: found.Series)).ToList();
         var schedule = new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, entries, [])
         {
             Calendar = (first, last) => slots.Where(slot => DateOnly.FromDateTime(slot.Start) >= first && DateOnly.FromDateTime(slot.Start) <= last).ToList(),
@@ -102,7 +102,7 @@ public class ScheduleVectorTests
 
     internal sealed record VectorEntry(long Id, string Name, EventType Type, List<DayOfWeek> Days, string Start, string End, string? Place, int TravelMinutes, bool LeaveAlerts, bool PlanNight);
 
-    internal sealed record VectorSlot(long Id, string Title, string? Group, string? Place, EventType Type, string Start, string End, int CalendarTravelMinutes, bool CalendarLeaveAlerts);
+    internal sealed record VectorSlot(long Id, string Title, string? Group, string? Place, EventType Type, string Start, string End, int CalendarTravelMinutes, bool CalendarLeaveAlerts, string? Series = null);
 
     internal sealed record VectorDay(string Date, List<ExpectedThing> Expect);
 

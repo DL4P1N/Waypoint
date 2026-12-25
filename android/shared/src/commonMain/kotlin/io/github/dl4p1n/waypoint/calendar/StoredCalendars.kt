@@ -68,6 +68,8 @@ data class StoredOccurrence(
   /** Shown as the typed item it matched, so To do and Week show one row. */
   val shownAsItem: Boolean get() = matchedItemId != null
 
+  private val series get() = "$calendarId:$eventUid"
+
   /** The last day an all-day occurrence covers, or its one day. */
   val lastDay: LocalDate get() = if (allDay && endDate != null && endDate > date) endDate.minus(1, DateTimeUnit.DAY) else date
 
@@ -101,6 +103,7 @@ data class StoredOccurrence(
       travelMinutes = travel,
       leaveAlerts = leave,
       planNight = true,
+      series = series,
     )
   }
 
@@ -111,7 +114,7 @@ data class StoredOccurrence(
   fun toPlainEvent(): Commitment? {
     if (hidden || allDay || type != EventType.Event) return null
     val start = start ?: return null
-    return Commitment(start = start, end = end ?: start, title = title, type = type, source = CommitmentSource.Calendar, ref = "$REF_PREFIX$id", place = location, group = group, planNight = false)
+    return Commitment(start = start, end = end ?: start, title = title, type = type, source = CommitmentSource.Calendar, ref = "$REF_PREFIX$id", place = location, group = group, planNight = false, series = series)
   }
 
   companion object {

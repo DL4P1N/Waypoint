@@ -46,7 +46,7 @@ class ScheduleVectorsTest {
       case.events.map {
         val start = LocalDateTime.parse(it.start)
         StoredOccurrence(
-          id = it.id, calendarId = it.id, eventUid = "made-up-${it.id}", occurrence = "", title = it.title, group = it.group, allDay = false,
+          id = it.id, calendarId = if (it.series == null) it.id else case.events.first { first -> first.series == it.series }.id, eventUid = it.series ?: "made-up-${it.id}", occurrence = "", title = it.title, group = it.group, allDay = false,
           start = start.toInstant(zone), end = LocalDateTime.parse(it.end).toInstant(zone), date = start.date, endDate = null,
           location = it.place, repeats = false, type = EventType.valueOf(it.type),
         )
@@ -105,6 +105,7 @@ class ScheduleVectorsTest {
     val end: String,
     val calendarTravelMinutes: Int,
     val calendarLeaveAlerts: Boolean,
+    val series: String? = null,
   )
 
   @Serializable private data class VectorDay(val date: String, val expect: List<ExpectedThing>)

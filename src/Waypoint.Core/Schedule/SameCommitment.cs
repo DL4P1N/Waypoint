@@ -8,8 +8,9 @@ namespace Waypoint.Core.Schedule;
 /// there, and not a hidden series. <paramref name="Start"/> and <paramref name="End"/> are local; an event with no
 /// length has them equal. <paramref name="Gone"/> is true once the user marked it done or canceled it.
 /// <paramref name="TravelMinutes"/> is its calendar's way there, none for a shift, which is worked from home.
+/// <paramref name="Series"/> is the same for every occurrence of one repeating event.
 /// </summary>
-public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0)
+public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null)
 {
     /// <summary>Whether it's something to be at, which takes up its time: a class, a shift, an appointment or an exam that's still on.</summary>
     public bool IsCommitment => !Gone && Type is EventType.Class or EventType.Shift or EventType.Appointment or EventType.Exam;
@@ -20,15 +21,17 @@ public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, st
 /// (docs/design/general-calendar-plan.md 2.5). The phone's Commitments.kt follows the same rules, and both are held to
 /// shared/calendar/tests/schedule-vectors.json.
 /// <para>
-/// They're the same on a day when the event starts that day, their times overlap or they start within
-/// <see cref="SameStartMinutes"/> minutes of each other, and they share a course code, a title, or (for two classes, two
+/// They're the same on a day when the event starts that day, their times overlap by at least a quarter of the shorter one or they
+/// start within <see cref="SameStartMinutes"/> minutes of each other, and they share a course code, a title, or (for two classes, two
 /// shifts or two appointments) a place. The calendar's event is then what counts: it has that day's real title, time and
 /// place. It keeps what only the entry knows: its minutes to get there, Time to leave and Plan my night.
 /// </para>
 /// <para>
 /// On a day with no such event, the entry gives way all the same when the calendar has it on that weekday both in an
-/// earlier and in a later week, up to <see cref="LookWeeks"/> weeks off: the calendar speaks for that weekday, and
-/// leaving the day out is how it says canceled or moved. Otherwise the entry fills in.
+/// earlier and in a later week: the same repeating event up to <see cref="LookWeeks"/> weeks off, or separate events
+/// with one title up to <see cref="LookWeeksApart"/> weeks off. The calendar then speaks for that weekday, and leaving
+/// the day out is how it says canceled or moved. Exams and other one-off events of the course say nothing about the
+/// weeks between them. Otherwise the entry fills in.
 /// </para>
 /// </summary>
 public static class SameCommitment
@@ -37,6 +40,9 @@ public static class SameCommitment
 
     /// <summary>How many weeks before and after a day the calendar is looked at, to tell whether it speaks for that weekday.</summary>
     public const int LookWeeks = 5;
+
+    /// <summary>The same for events that aren't one repeating event but share a title, as some calendars write a weekly class.</summary>
+    public const int LookWeeksApart = 2;
 
     private static readonly Lazy<Regex> CourseCode = new(() => new Regex(GuessRules.Packed.CourseCode.Pattern, RegexOptions.CultureInvariant));
 
@@ -50,7 +56,9 @@ public static class SameCommitment
 
         var start = date.ToDateTime(entry.Start);
         var end = entry.End > entry.Start ? date.ToDateTime(entry.End) : date.AddDays(1).ToDateTime(entry.End);
-        var overlaps = slot.End > slot.Start ? slot.Start < end && slot.End > start : slot.Start >= start && slot.Start < end;
+        var shared = (slot.End < end ? slot.End : end) - (slot.Start > start ? slot.Start : start);
+        var shorter = slot.End - slot.Start < end - start ? slot.End - slot.Start : end - start;
+        var overlaps = slot.End > slot.Start ? shared > TimeSpan.Zero && shared * 4 >= shorter : slot.Start >= start && slot.Start < end;
         if (!overlaps && Math.Abs((slot.Start - start).TotalMinutes) > SameStartMinutes)
         {
             return false;
@@ -76,15 +84,25 @@ public static class SameCommitment
     }
 
     /// <summary>
-    /// True when the calendar has the entry on this weekday in an earlier and in a later week, so a day it leaves out
-    /// is one it canceled or moved. <paramref name="on"/> gives a day's events.
+    /// True when the calendar has the entry every week on this weekday, seen in an earlier and in a later week, so a day
+    /// it leaves out is one it canceled or moved. <paramref name="on"/> gives a day's events.
     /// </summary>
     public static bool SpeaksFor(ClassMeeting entry, DateOnly date, Func<DateOnly, IEnumerable<CalendarSlot>> on)
     {
-        bool Has(int direction) => Enumerable.Range(1, LookWeeks)
-            .Select(week => date.AddDays(7 * week * direction))
-            .Any(day => on(day).Any(slot => IsSame(entry, day, slot)));
-        return Has(-1) && Has(1);
+        List<(int Week, CalendarSlot Slot)> Seen(int direction) => Enumerable.Range(1, LookWeeks)
+            .Select(week => (Week: week, Day: date.AddDays(7 * week * direction)))
+            .SelectMany(at => on(at.Day).Where(slot => slot.Type != EventType.Exam && IsSame(entry, at.Day, slot)).Select(slot => (at.Week, slot)))
+            .ToList();
+        var before = Seen(-1);
+        if (before.Count == 0)
+        {
+            return false;
+        }
+
+        var after = Seen(1);
+        return before.Any(a => after.Any(b =>
+            (a.Slot.Series is { } series && series == b.Slot.Series)
+            || (a.Week <= LookWeeksApart && b.Week <= LookWeeksApart && Normal(a.Slot.Title) == Normal(b.Slot.Title))));
     }
 
     /// <summary>
