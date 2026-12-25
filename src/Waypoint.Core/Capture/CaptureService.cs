@@ -571,8 +571,8 @@ public sealed partial class CaptureService(
             left.Count switch
             {
                 0 => null,
-                1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
-                _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
+                1 => $"I left {left[0]} alone, since your message didn't ask to cancel it. To cancel it, say its name.",
+                _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't ask to cancel them. To cancel one, say its name.",
             },
             kept.Count == 0 ? null : $"I left {string.Join(", ", kept)} alone, since your message didn't ask for that. To remove something, say its name.",
             balances.Count == 0 ? null : $"I left {string.Join(", ", balances)} alone, since your message had no amount in it.",

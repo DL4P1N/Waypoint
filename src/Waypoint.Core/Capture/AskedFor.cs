@@ -52,12 +52,60 @@ public static partial class AskedFor
     /// <summary>Whether the note asks for this item to be cancelled.</summary>
     public static bool ToCancel(string note, StoredItem item, AssistantContext context)
     {
-        if (Names(note, item.Title) || AnswersAbout(note, ItemRef.Format(item), item.Title, context))
+        var titles = context.OpenItems.Select(open => open.Title).Append(item.Title).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var (said, spared, refuses) = WithoutSpared(note, titles);
+        if (Spares(said, spared, item.Title, titles))
         {
-            return true;
+            return false;
         }
 
-        return TakesAway(note) && (ManyWords().IsMatch(note) || !NamesAny(note, context));
+        return Names(said, item.Title)
+            || (!refuses && AnswersAbout(note, ItemRef.Format(item), item.Title, context))
+            || (TakesAway(said) && (ManyWords().IsMatch(said) || !NamesAny(said, context)));
+    }
+
+    /// <summary>
+    /// Whether what a note says to keep is about <paramref name="title"/>. "Don't cancel the gym appointment, cancel the
+    /// dentist appointment" has a word of the dentist's in what it keeps, but says more of it in what it doesn't.
+    /// </summary>
+    private static bool Spares(string said, string spared, string title, IReadOnlyList<string> titles) =>
+        NamedIn(spared, titles, null).Contains(title) && WordsOf(title, spared) >= WordsOf(title, said);
+
+    /// <summary>How many of the words that tell of a title a text has.</summary>
+    private static int WordsOf(string title, string text)
+    {
+        var said = Words(text);
+        return Words(title).Count(word => word.Length > 2 && !Common.Contains(word) && said.Any(one => Same(word, one)));
+    }
+
+    /// <summary>
+    /// The note without what it says not to cancel, and what that is: "cancel the gym" and "don't cancel the dentist".
+    /// When that only says "it", as "the dentist is back on, don't cancel it" does, the part before it that names one of
+    /// <paramref name="names"/> goes with it. Refuses is whether it says not to at all.
+    /// </summary>
+    private static (string Said, string Spared, bool Refuses) WithoutSpared(string note, IReadOnlyList<string> names)
+    {
+        var text = Plain(note);
+        var spared = KeepWords().Matches(text).Select(match => match.Groups["kept"].Value).ToList();
+        var said = KeepWords().Replace(text, " ");
+        var refuses = false;
+        while (SparedWords().Match(said) is { Success: true } match)
+        {
+            refuses = true;
+            spared.Add(match.Value);
+            var before = said[..match.Index];
+            var after = said[(match.Index + match.Length)..];
+            if (!names.Any(name => Names(match.Value, name)) && (ItWord().IsMatch(match.Value) || SparesNothingNamed().IsMatch(match.Value))
+                && Clauses(before).LastOrDefault(clause => names.Any(name => Names(clause, name))) is { } about)
+            {
+                spared.Add(about);
+                before = before.Remove(before.LastIndexOf(about, StringComparison.Ordinal), about.Length);
+            }
+
+            said = $"{before} . {after}";
+        }
+
+        return (said, string.Join(" . ", spared), refuses);
     }
 
     /// <summary>
@@ -196,9 +244,27 @@ public static partial class AskedFor
     private static partial Regex KeepWords();
 
     /// <summary>"Don't clear", "never delete" and "I'm not removing", but not "why don't you clear" or "can't you clear", which ask for it.</summary>
-    private const string NotTaking = @"(?<!\bwhy\s+)\b(?:(?:can'?t|won'?t|wouldn'?t)(?!\s+you\b)|don'?t|do\s+not|never|not|didn'?t|haven'?t|hasn'?t|shouldn'?t|cannot|without|instead\s+of|rather\s+than)\s+"
-        + @"(?:(?:(?:need|have)\s+to|want|you|me|us|it|to|please|ever|dare|just|yet|actually|let|anyone|go|and|mean|think|sure|ready|if|whether|we|i|should|be|been)\s+){0,6}"
+    private const string NotTaking = Not
         + @"(?:(?:clear|delet|remov|eras|wip|cross|drop|toss|scrap|ditch|scratch|empt|trash|cancel|touch|check|tick|throw|get(?:ting)?\s+rid)\w*|(?:take|taking|taken|took)\b(?=[^.,;!?\n]{0,60}\b(?:off|out|away)\b))";
+
+    /// <summary>The start of a "don't", up to the word for what not to do.</summary>
+    private const string Not = @"(?<!\bwhy\s+)\b(?:(?:can'?t|won'?t|wouldn'?t)(?!\s+you\b)|don'?t|do\s+not|never|not|didn'?t|haven'?t|hasn'?t|isn'?t|shouldn'?t|cannot|without|instead\s+of|rather\s+than)\s+"
+        + @"(?:(?:(?:need|have)\s+to|want|you|me|us|it|to|please|ever|dare|just|yet|actually|let|anyone|go|going|gonna|planning|and|mean|think|sure|ready|if|whether|we|i|should|be|been|being)\s+){0,6}";
+
+    /// <summary>
+    /// "Don't cancel", "I'm not skipping" and "keep", said of something with a day or a bill, which has fewer ways to be
+    /// kept than a thing on a list: "I don't have the dentist tomorrow" isn't one.
+    /// </summary>
+    private const string NotCancelling = Not
+        + @"(?:(?:cancel|delet|remov|clear|eras|wip|toss|scrap|ditch|scratch|trash|skip|stop|quit|get(?:ting)?\s+rid)\w*|drop\w*(?!\s+(?:by|in|off)\b)|(?:take|taking|taken|took|call|calling|called)\b(?=[^.,;!?\n]{0,60}\boff\b))"
+        + @"|(?<!(?:n't|\bdont|\bcant|\bnot|\bnever|\blonger|\bunable)\s[^.,;!?\n]{0,20})\bkeep(?:ing)?\b(?!\s+\w+ing\b)|\bleave\b(?=[^.,;!?\n]{0,40}\b(?:alone|on|in|as\s+is)\b)|" + JustNo;
+
+    [GeneratedRegex(@"(?:" + NotCancelling + ")" + RefusedEnd, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SparedWords();
+
+    /// <summary>A "don't cancel" that ends there, as in "the dentist is not cancelled".</summary>
+    [GeneratedRegex(@"^(?:" + NotCancelling + @")\s*(?:yet|please|now|anymore|after\s+all)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SparesNothingNamed();
 
     /// <summary>"Didn't get", "couldn't find" and "don't have", but not "don't have to get", which is done with it.</summary>
     private const string NotGotten = @"\b(?:didn'?t|did\s+not|haven'?t|have\s+not|hasn'?t|couldn'?t|could\s+not|can'?t|cannot|never|(?<!\bdo\s+)not)\s+(?:(?:even|yet|actually|really|quite|ever|been|(?:able|managed?)\s+to)\s+){0,3}"
@@ -211,11 +277,14 @@ public static partial class AskedFor
     /// <summary>"Don't" and "not yet" alone, as an answer.</summary>
     private const string JustNo = @"(?:(?<!\b(?:i|we)\s+)\b(?:don'?t|do\s+not)|\b(?:didn'?t|haven'?t|not\s+yet))(?=\s*(?:$|[.,;!?]))|\b(?:don'?t|do\s+not)\s+do\s+(?:that|it|this)\b";
 
+    /// <summary>The rest of what's refused, up to where the note goes on to something else.</summary>
+    private const string RefusedEnd = @"[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cancel|skip|scrap|cross|check|drop|empty|erase|add)\b)";
+
     /// <summary>
     /// What a note says not to take away, or not to have yet, up to where it goes on to something else: "don't take the
     /// socks or the hat off" of "don't take the socks or the hat off, I got the milk".
     /// </summary>
-    [GeneratedRegex(@"(?:" + NotTaking + "|" + NotGotten + "|" + Keeping + "|" + JustNo + @")[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cross|check|drop|empty|erase|add)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:" + NotTaking + "|" + NotGotten + "|" + Keeping + "|" + JustNo + ")" + RefusedEnd, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RefusedWords();
 
     [GeneratedRegex(@"\bhave\b[^.,;!?\n]{0,20}\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?needs?\b|\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?need(?:ed|s)?\s+(?:for|to)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -260,11 +329,19 @@ public static partial class AskedFor
             AssistantOpKind.WorkHoursRemove => "work hours shift job",
             _ => null,
         };
-        return Names(note, op.Name)
-            || (about is not null && Names(note, about))
-            || (op.Entries ?? []).Any(entry => Names(note, entry))
-            || AnswersAbout(note, null, op.Name, context)
-            || (TakesAway(note) && !NamesAny(note, context));
+
+        // The days say more than "shift" does: "don't remove friday's shift, remove saturday's".
+        var days = (op.Entries ?? []).Where(entry => Names(note, entry)).ToList();
+        var names = days.Count > 0 ? days : new[] { op.Name, about }.OfType<string>().Where(name => name.Length > 0).ToList();
+        var (said, spared, refuses) = WithoutSpared(note, names);
+        if (names.Any(name => Spares(said, spared, name, names)))
+        {
+            return false;
+        }
+
+        return names.Any(name => Names(said, name))
+            || (!refuses && AnswersAbout(note, null, op.Name, context))
+            || (TakesAway(said) && !NamesAny(said, context));
     }
 
     /// <summary>What an op that wasn't asked for would have taken away, in words that follow "I left".</summary>
