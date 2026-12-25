@@ -1,6 +1,9 @@
 package io.github.dl4p1n.waypoint.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -114,6 +117,29 @@ class ItemActionsTest {
 
     compose.onNodeWithText("Undo").performClick()
     compose.waitUntil(5_000) { find(item.id).dueDate == today }
+  }
+
+  @Test
+  fun start_now_and_a_tiny_step_start_on_the_row_and_the_paused_one_offers_to_pick_it_up() {
+    val item = runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", today)) }
+    val started = mutableListOf<Pair<Long, Boolean>>()
+    var paused by mutableStateOf(false)
+    val viewModel = TodoViewModel(repo, MemoryPrefs, bus)
+    compose.setContent {
+      WaypointTheme { TodoRoute(viewModel, onOpen = {}, menu = { row -> ItemMenu(row, viewModel, onStart = { it, tiny -> started += it.id to tiny }, paused = paused) }) }
+    }
+
+    compose.waitUntil(5_000) { count("Made up errand") == 1 }
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    assertEquals(0, count("Pick up where I left off"))
+    compose.onNodeWithText("Start now").performClick()
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Start with a tiny step").performClick()
+    compose.runOnIdle { paused = true }
+    compose.onNodeWithTag(TodoTags.menu(item.id)).performClick()
+    compose.onNodeWithText("Pick up where I left off").performClick()
+
+    compose.runOnIdle { assertEquals(listOf(item.id to false, item.id to true, item.id to false), started) }
   }
 
   @Test

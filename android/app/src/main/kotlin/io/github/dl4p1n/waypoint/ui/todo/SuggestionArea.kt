@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.session.Activation
+import io.github.dl4p1n.waypoint.core.session.Session
 import io.github.dl4p1n.waypoint.core.suggest.EnergyLevel
 import io.github.dl4p1n.waypoint.core.suggest.EnergyPicks
 import io.github.dl4p1n.waypoint.core.suggest.ItemRefs
@@ -49,6 +50,8 @@ import kotlinx.coroutines.launch
 /** Test tags for the suggestion card and the buttons under it. */
 object SuggestionTags {
   const val CARD = "suggestion-card"
+  const val SESSION = "session-going"
+  const val OPEN_SESSION = "session-open"
   const val START = "suggestion-start"
   const val NOT_NOW = "suggestion-not-now"
   const val ROW_START = "row-start"
@@ -65,15 +68,15 @@ fun interface SessionStarter {
 /**
  * The suggestion at the top of To do and the energy buttons, ported from the PC's TodayView.Cards: one pick and why,
  * Start and Not now, then Start, I have 15 minutes, Low energy and Save my spot. Everything is worked out on the
- * phone from dates, steps and what's been learned, so it's instant and works offline. [sessionGoing] says whether a
- * Start session is going now.
+ * phone from dates, steps and what's been learned, so it's instant and works offline. [session] is the Start session
+ * that's going now, if any.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SuggestionViewModel(
   private val repository: TodoRepository,
   private val store: SuggestionStore,
   private val bus: MessageBus,
-  private val sessionGoing: suspend () -> Boolean,
+  private val session: suspend () -> Session?,
   private val tickMillis: Long = 60_000L,
 ) : ViewModel() {
   private val refresh = MutableStateFlow(0)
@@ -89,7 +92,7 @@ class SuggestionViewModel(
     combine(repository.observeList(), ticks, refresh) { items, _, _ -> items }
       .mapLatest { items ->
         val now = repository.now()
-        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), sessionGoing())
+        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session())
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -143,14 +146,30 @@ class SuggestionViewModel(
   }
 }
 
-/** The suggestion card, or what's going on instead, then the row of buttons, as on the PC. */
+/**
+ * The suggestion card, or what's going on instead, then the row of buttons, as on the PC. While a session is going, its
+ * task and what to do now are here instead, with Open ([onOpenSession]).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SuggestionArea(viewModel: SuggestionViewModel, starter: SessionStarter, onSaveSpot: () -> Unit, setupCard: @Composable () -> Unit = {}) {
+fun SuggestionArea(viewModel: SuggestionViewModel, starter: SessionStarter, onSaveSpot: () -> Unit, onOpenSession: () -> Unit = {}, setupCard: @Composable () -> Unit = {}) {
   val shown by viewModel.shown.collectAsStateWithLifecycle()
   val state = shown ?: return
   val colors = WaypointTheme.colors
   Column {
+    AppearWith(state.session) { session ->
+      TodoCard(Modifier.testTag(SuggestionTags.SESSION)) {
+        Column(Modifier.padding(top = 12.dp, bottom = 8.dp, end = 8.dp)) {
+          Text(session.taskTitle, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+          CalmChange(session.action) { action ->
+            Text(action, style = MaterialTheme.typography.bodyLarge, color = colors.text, modifier = Modifier.padding(top = 2.dp))
+          }
+          Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+            SecondaryButton(SuggestionCard.OPEN, onOpenSession, Modifier.testTag(SuggestionTags.OPEN_SESSION))
+          }
+        }
+      }
+    }
     // The card fades and lifts in and folds away; a new pick fades up in place of the last.
     AppearWith(state.takeIf { it.showsCard }) { card ->
       TodoCard(Modifier.testTag(SuggestionTags.CARD)) {

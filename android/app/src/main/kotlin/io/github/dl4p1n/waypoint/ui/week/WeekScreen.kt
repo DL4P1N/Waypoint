@@ -95,6 +95,7 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.filters.TodoFilter
 import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.ui.session.Sessions
 import io.github.dl4p1n.waypoint.ui.todo.Choice
 import io.github.dl4p1n.waypoint.ui.todo.ItemMenu
 import io.github.dl4p1n.waypoint.ui.todo.MenuLine
@@ -178,7 +179,8 @@ class WeekActions(
 /** The Week page, wired to the app's data, To do's row menu and Settings' schedule form. */
 @Composable
 fun WeekScreen() {
-  val app = WaypointApp.of(LocalContext.current)
+  val context = LocalContext.current
+  val app = WaypointApp.of(context)
   val nav = LocalAppNav.current
   val week =
     viewModel {
@@ -203,6 +205,7 @@ fun WeekScreen() {
     }
   val view by week.state.collectAsStateWithLifecycle()
   val todoState by todo.state.collectAsStateWithLifecycle()
+  val paused by remember { app.sessions.observePausedItem() }.collectAsStateWithLifecycle(null)
   ShowsMessagesFromElsewhere(todo)
   LaunchedEffect(Unit) { app.schedule.refresh() }
   WeekContent(
@@ -220,7 +223,9 @@ fun WeekScreen() {
     onPickFilter = week::pickFilter,
     actions =
       WeekActions(
-        itemMenu = { item, trigger -> ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }, trigger = trigger) },
+        itemMenu = { item, trigger ->
+          ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }, onStart = { it, tiny -> Sessions.start(context, it.id, tiny) }, paused = item.id == paused, trigger = trigger)
+        },
         setDone = week::setDone,
         correct = { occurrence, type -> todo.correct(occurrence.id, type) },
         remindBefore = { occurrence, minutes -> todo.remindBefore(occurrence.id, minutes) },

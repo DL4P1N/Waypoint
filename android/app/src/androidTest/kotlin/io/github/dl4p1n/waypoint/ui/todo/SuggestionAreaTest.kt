@@ -12,6 +12,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.session.Activation
+import io.github.dl4p1n.waypoint.core.session.Session
+import io.github.dl4p1n.waypoint.core.session.SessionStatus
 import io.github.dl4p1n.waypoint.core.suggest.SuggestionCard
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
@@ -43,7 +45,8 @@ class SuggestionAreaTest {
   private lateinit var store: SuggestionStore
   private val bus = MessageBus()
   private val started = mutableListOf<Pair<Long, String>>()
-  private var going = false
+  private var going: Session? = null
+  private var opened = 0
 
   @Before
   fun open() {
@@ -55,8 +58,8 @@ class SuggestionAreaTest {
   private fun add(title: String, kind: ItemKind = ItemKind.Task, inDays: Long? = 0) = runBlocking { todo.add(Item(0, kind, title, inDays?.let { today.plusDays(it) })) }
 
   private fun show() {
-    val viewModel = SuggestionViewModel(todo, store, bus, sessionGoing = { going })
-    compose.setContent { WaypointTheme { SuggestionArea(viewModel, { id, method -> started += id to method }, onSaveSpot = { started += -1L to "spot" }) } }
+    val viewModel = SuggestionViewModel(todo, store, bus, session = { going })
+    compose.setContent { WaypointTheme { SuggestionArea(viewModel, { id, method -> started += id to method }, onSaveSpot = { started += -1L to "spot" }, onOpenSession = { opened++ }) } }
   }
 
   private fun waitFor(text: String) = compose.waitUntil(5_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
@@ -115,13 +118,16 @@ class SuggestionAreaTest {
   }
 
   @Test
-  fun while_a_session_is_going_the_card_and_start_step_aside() {
-    going = true
-    add("Made-up paper", ItemKind.Deadline, 1)
+  fun while_a_session_is_going_its_card_opens_it_again_and_the_suggestion_steps_aside() {
+    val paper = add("Made-up paper", ItemKind.Deadline, 1)
+    going = Session(1, paper.id, "Made-up paper", "Open the made-up outline", SessionStatus.Active, now, method = Activation.TODO_METHOD)
     show()
 
     waitFor("Low energy")
     compose.onNodeWithTag(SuggestionTags.CARD).assertDoesNotExist()
     compose.onNodeWithTag(SuggestionTags.ROW_START).assertDoesNotExist()
+    compose.onNodeWithText("Open the made-up outline").assertIsDisplayed()
+    compose.onNodeWithTag(SuggestionTags.OPEN_SESSION).performClick()
+    compose.runOnIdle { assertEquals(1, opened) }
   }
 }

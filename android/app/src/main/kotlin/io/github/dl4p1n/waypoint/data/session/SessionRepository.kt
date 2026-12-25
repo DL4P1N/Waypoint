@@ -24,6 +24,9 @@ import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.data.toItem
 import java.time.LocalDateTime
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** What a session button did: the line to show, and the session as it is now (null once it's over). */
 data class SessionReply(val text: String, val session: Session?)
@@ -52,6 +55,9 @@ class SessionRepository(
 
   /** The session put off with Pause, which Pick up where I left off brings back. */
   suspend fun paused(): Session? = sessions.newest(SessionStatus.Paused.name)?.toSession()
+
+  /** The item of the session [paused] gives, whose row offers to pick it up. */
+  fun observePausedItem(): Flow<Long?> = sessions.observeNewest(SessionStatus.Paused.name).map { it?.itemId }.distinctUntilChanged()
 
   /** What the session card shows: the one going, or else the one that's paused. */
   suspend fun current(): Session? = active() ?: paused()

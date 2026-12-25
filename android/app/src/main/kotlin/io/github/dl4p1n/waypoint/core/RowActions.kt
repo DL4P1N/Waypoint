@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.core.session.Activation
 import io.github.dl4p1n.waypoint.data.extras.canMark
 import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
@@ -9,8 +10,13 @@ import java.util.Locale
 
 /** What a row's menu can do. The menu's words are in [RowActions.label]. */
 enum class RowAction {
+  /** Pick up where I left off, on the row of the session that's paused. */
+  PickUp,
   Done,
   Reopen,
+  /** Start now, and Start with a tiny step. */
+  Start,
+  SmallerStep,
   Reschedule,
   Rename,
   Edit,
@@ -51,8 +57,7 @@ enum class RescheduleChoice(val label: String) {
 
 /**
  * What a row's menu offers, in order, ported from the PC's RowActions: from doing it, to changing it, to copying it,
- * with Delete last and set apart. Start now, Start with a tiny step and the like are added by the reminder cards'
- * work, into the Do part.
+ * with Delete last and set apart.
  */
 object RowActions {
   const val MARK_DONE = "Mark done"
@@ -70,13 +75,23 @@ object RowActions {
 
   /**
    * [canMove] is true when there's a filter of the user's own to put it in. [waiting] is true when the item is waiting
-   * on someone, and [feedback] adds This didn't help..., as To do's own menu does.
+   * on someone, and [feedback] adds This didn't help..., as To do's own menu does. [start] adds Start now and Start
+   * with a tiny step, where a session can be opened, and [paused] is true on the row of the session that's paused.
    */
-  fun forItem(item: Item, canMove: Boolean = false, waiting: Boolean = false, feedback: Boolean = false): List<RowAction> {
+  fun forItem(
+    item: Item,
+    canMove: Boolean = false,
+    waiting: Boolean = false,
+    feedback: Boolean = false,
+    start: Boolean = false,
+    paused: Boolean = false,
+  ): List<RowAction> {
     val fullText = listOfNotNull(RowAction.FullText.takeIf { !item.body.isNullOrBlank() })
     if (item.done) return listOf(RowAction.Reopen) + fullText + listOf(RowAction.Copy, RowAction.Delete)
     return buildList {
+      if (paused) add(RowAction.PickUp)
       add(RowAction.Done)
+      if (start) addAll(listOf(RowAction.Start, RowAction.SmallerStep))
       add(RowAction.Reschedule)
       add(RowAction.Rename)
       add(RowAction.Edit)
@@ -105,7 +120,7 @@ object RowActions {
 
   fun groupOf(action: RowAction): RowActionGroup =
     when (action) {
-      RowAction.Done, RowAction.Reopen -> RowActionGroup.Do
+      RowAction.PickUp, RowAction.Done, RowAction.Reopen, RowAction.Start, RowAction.SmallerStep -> RowActionGroup.Do
       RowAction.FullText, RowAction.Copy -> RowActionGroup.Copy
       RowAction.CopyDraft, RowAction.StillWaiting, RowAction.NotWaiting -> RowActionGroup.FollowUp
       RowAction.DidntHelp -> RowActionGroup.Feedback
@@ -118,6 +133,9 @@ object RowActions {
     when (action) {
       RowAction.Done -> if (dose) Doses.TOOK_IT else MARK_DONE
       RowAction.Reopen -> REOPEN
+      RowAction.PickUp -> Activation.PICK_UP
+      RowAction.Start -> Activation.START_NOW
+      RowAction.SmallerStep -> Activation.START_TINY
       RowAction.Reschedule -> RESCHEDULE
       RowAction.Rename -> RENAME
       RowAction.Edit -> EDIT

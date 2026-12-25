@@ -19,6 +19,20 @@ class RowActionsTest {
   }
 
   @Test
+  fun an_open_row_offers_the_pcs_two_ways_to_start_after_mark_done() {
+    val words = RowActions.forItem(open, start = true).map { RowActions.label(it) }
+    assertEquals(listOf("Mark done", "Start now", "Start with a tiny step", "Reschedule", "Rename", "Edit", "Stop reminders", "Copy title", "Delete"), words)
+    assertEquals(listOf("Reopen", "Copy title", "Delete"), RowActions.forItem(open.copy(done = true), start = true, paused = true).map { RowActions.label(it) })
+  }
+
+  @Test
+  fun the_paused_sessions_row_offers_to_pick_it_up_first() {
+    val actions = RowActions.forItem(open, start = true, paused = true)
+    assertEquals(listOf("Pick up where I left off", "Mark done", "Start now", "Start with a tiny step"), actions.take(4).map { RowActions.label(it) })
+    assertEquals(setOf(RowActionGroup.Do), actions.take(4).map(RowActions::groupOf).toSet())
+  }
+
+  @Test
   fun stop_reminders_shows_for_every_open_row() {
     assertTrue("Stop reminders" in words(Item(2, ItemKind.Task, "Errand")))
   }

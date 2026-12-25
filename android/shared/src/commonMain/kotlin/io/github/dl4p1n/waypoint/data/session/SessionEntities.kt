@@ -90,8 +90,8 @@ interface SessionDao {
   @Query("SELECT MIN(prompt_at) FROM activation_sessions WHERE prompt_at IS NOT NULL AND status IN ('Active', 'Paused')")
   suspend fun nextPrompt(): String?
 
-  @Query("SELECT * FROM activation_sessions WHERE status = 'Active' ORDER BY id DESC LIMIT 1")
-  fun observeActive(): Flow<SessionEntity?>
+  @Query("SELECT * FROM activation_sessions WHERE status = :status ORDER BY id DESC LIMIT 1")
+  fun observeNewest(status: String): Flow<SessionEntity?>
 
   /** An item's open steps, in the order they were added, read here so the To do DAOs stay as they are. */
   @Query("SELECT * FROM items WHERE parent_item_id = :parentId AND done = 0 AND canceled = 0 ORDER BY id")

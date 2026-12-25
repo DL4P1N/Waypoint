@@ -67,9 +67,10 @@ fun TodoPage() {
         calendar = app.calendarHooks(),
       )
     }
-  val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, sessionGoing = { app.sessions.active() != null }) }
+  val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, session = { app.sessions.active() }) }
   val context = LocalContext.current
   val starter = SessionStarter { id, method -> Sessions.start(context, id, method = method) }
+  val paused by remember { app.sessions.observePausedItem() }.collectAsStateWithLifecycle(null)
   // Waiting on, from More or Home's Waiting on: only the waits show.
   val wantsWaiting by TodoRequests.waiting.collectAsStateWithLifecycle()
   LaunchedEffect(wantsWaiting) {
@@ -90,10 +91,10 @@ fun TodoPage() {
     onOpen = { nav?.open(Edit(it.id)) },
     bottomBar = { CaptureBar(onAdd = todo::capture, drafts = CaptureActivity.pending) },
     topNote = { SetupNote(say = { todo.say(UiMessage(it)) }) },
-    menu = { item -> if (CalendarTodo.isCalendarRow(item)) CalendarRowMenu(item, todo) else ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }) },
+    menu = { item -> if (CalendarTodo.isCalendarRow(item)) CalendarRowMenu(item, todo) else ItemMenu(item, todo, onEdit = { nav?.open(Edit(it.id)) }, onStart = { it, tiny -> Sessions.start(context, it.id, tiny) }, paused = item.id == paused) },
     onAdd = { nav?.open(Edit()) },
     // To do is only tasks: money, bedtime and the figures strip are on Home.
-    cards = { setupCard -> SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, setupCard = setupCard) },
+    cards = { setupCard -> SuggestionArea(suggestion, starter, onSaveSpot = { Sessions.saveSpot(context) }, onOpenSession = { Sessions.open(context) }, setupCard = setupCard) },
   )
 }
 
