@@ -4,6 +4,8 @@ import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.budget.BudgetData
 import io.github.dl4p1n.waypoint.budget.SummaryMoney
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.calendar.toStored
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -240,8 +242,18 @@ class EveningStore(
   /** Today's classes, and what else the regular schedule has, for the briefing's Class and Also on your schedule lines. */
   suspend fun classesOn(date: LocalDate): List<BriefingClass> = calendar.classesOn(date, zone())
 
-  /** Open items on To do, for the briefing and the Sunday summary. */
-  suspend fun openItems(): List<ItemEntity> = dao.openItems(TODO_KINDS)
+  /**
+   * Open items on To do as they are on [day], for the briefing and the Sunday summary: the typed ones and the calendar
+   * events To do lists that day, in the PC's order ([BriefingItems]).
+   */
+  suspend fun openItems(day: LocalDate = clock().date): List<ItemEntity> = BriefingItems.open(dao.openItems(TODO_KINDS), calendarEvents(day, day), day, zone())
+
+  /**
+   * The calendars' events that a summary from [first] to [last] can list: ones still going on [first], through the
+   * farthest day a summary looks ahead (an exam shows from [BriefingItems.EXAM_DAYS] days before).
+   */
+  private suspend fun calendarEvents(first: LocalDate, last: LocalDate): List<StoredOccurrence> =
+    db.calendars().occurrencesBetween(first.toString(), last.plusDays(BriefingItems.EXAM_DAYS + 1L).toString()).map { it.toStored() }
 
   // The evening's checks and buttons, as the Android app's Evening
 
@@ -254,7 +266,7 @@ class EveningStore(
   suspend fun checkDue(): List<EveningNotice> {
     val now = clock()
     val schedule = bedtimeSchedule()
-    val items = openItems()
+    val items = openItems(now.date)
     val classes = classesOn(now.date)
     val quiet = schedule.isQuiet(now)
     val briefingDue = local.briefingOn && Summaries.briefingDue(now, local.lastBriefing, quiet)
@@ -311,14 +323,19 @@ class EveningStore(
    */
   suspend fun notifications(nights: Int = 3, limit: Int = EveningNotifications.MAX_PENDING): List<PlannedNotification> {
     val now = clock()
+    val zone = zone()
     val schedule = bedtimeSchedule(nights)
-    val items = openItems()
+    // Each day's summary is written for that day: an appointment two days off isn't on To do yet, but it is tomorrow.
+    val typed = dao.openItems(TODO_KINDS)
+    val events = calendarEvents(now.date, now.date.plusDays(nights.coerceAtLeast(1).toLong()))
+    val itemsOn = HashMap<LocalDate, List<ItemEntity>>()
+    fun items(day: LocalDate) = itemsOn.getOrPut(day) { BriefingItems.open(typed, events, day, zone) }
     val classes = HashMap<LocalDate, List<BriefingClass>>()
     val study = HashMap<LocalDate, String?>()
     for (offset in 0 until nights.coerceAtLeast(1)) {
       val day = now.date.plusDays(offset.toLong())
       classes[day] = classesOn(day)
-      if (local.briefingOn) study[day] = EveningNotifications.briefingAt(schedule, day)?.takeIf { it > now }?.let { studyLine(it, items, schedule) }
+      if (local.briefingOn) study[day] = EveningNotifications.briefingAt(schedule, day)?.takeIf { it > now }?.let { studyLine(it, items(day), schedule) }
     }
     val money = if (local.briefingOn || local.weekOn) readBudget() else null
     return EveningNotifications.plan(
@@ -331,11 +348,11 @@ class EveningStore(
       working(),
       briefing = { day ->
         val at = day.atStartOfBriefing()
-        Briefing.morning(at, items, classes[day].orEmpty(), summaryMoney(money, at, now.date, week = false), study[day])
+        Briefing.morning(at, items(day), classes[day].orEmpty(), summaryMoney(money, at, now.date, week = false), study[day])
       },
       week = { day ->
         val at = day.atStartOfWeek()
-        Briefing.week(at, items, summaryMoney(money, at, now.date, week = true))
+        Briefing.week(at, items(day), summaryMoney(money, at, now.date, week = true))
       },
       limit = limit,
     )

@@ -28,6 +28,17 @@ public static partial class ItemGroups
     /// </summary>
     public static bool IsScheduled(StoredItem item) => item.Kind is ItemKind.Reminder or ItemKind.Exam or ItemKind.Event;
 
+    /// <summary>
+    /// Open items in the order every list and summary reads them: dated before undated, by day, then by time with
+    /// timeless ones last. Ones that tie keep the order they came in. The phones' BriefingItems orders the same way.
+    /// </summary>
+    public static IReadOnlyList<StoredItem> InDueOrder(IEnumerable<StoredItem> items) =>
+        items
+            .OrderBy(item => item.DueDate is null)
+            .ThenBy(item => item.DueDate)
+            .ThenBy(item => item.DueAt ?? DateTimeOffset.MaxValue)
+            .ToList();
+
     /// <summary>An item's open steps, in the order they should be done.</summary>
     public static IReadOnlyList<StoredItem> StepsOf(StoredItem parent, IEnumerable<StoredItem> items) =>
         items.Where(item => item.ParentRef == ItemRef.Format(parent)).OrderBy(item => item.Id).ToList();

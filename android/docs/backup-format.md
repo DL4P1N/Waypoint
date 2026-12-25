@@ -7,8 +7,9 @@ app never sends a backup anywhere by itself.
 Android and the iPhone write and read the same file, so a backup made on one phone restores on the other. Both use the
 shared `WaypointDatabase`; the format's rules and words are shared code (`shared/.../backup/BackupFormat.kt`), Android
 reads and writes the file with its own SQLite (`DatabaseCopy`), and the iPhone with SQLite bundled with the app
-(`BackupSql`, `PhoneBackups`). The iPhone has no migrations, so it restores files at its own schema version only and
-says so for an older one; Android brings older files up to date.
+(`BackupSql`, `PhoneBackups`). Both bring an older file up to date before restoring it: Android with all of its
+migrations, and the iPhone with the shared ones (`SharedMigrations`), run on its copy of the picked file. The iPhone
+has had the database since version 16, so it says a file from before that is older than it can restore.
 
 ## Why a copy of the database, not JSON
 

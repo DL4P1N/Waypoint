@@ -31,6 +31,8 @@ class DoseQuestionVectorsTest {
     // Without cases asked at their own time, about a mark made the day after its dose, the file can't tell a right
     // answer just after midnight from a wrong one.
     assertTrue(cases.count { it.jsonObject.text("now") != null && lateMark(it.jsonObject) } >= 3)
+    // And without doses that aren't due every day, it can't tell "not due today" from "not marked today".
+    assertTrue(cases.count { c -> (c.jsonObject["doses"] as? JsonArray).orEmpty().any { d -> d.jsonObject.text("every").let { it != null && it != "Day/1/" } } } >= 8)
     val problems =
       cases.mapIndexedNotNull { index, element ->
         val case = element.jsonObject
@@ -54,7 +56,9 @@ class DoseQuestionVectorsTest {
   }
 
   private fun dose(id: Long, json: JsonObject, now: LocalDateTime): DoseRecord {
-    val item = ItemEntity(id = id, kind = "Reminder", title = json.text("title")!!, dueDate = now.date.plusDays(1).toString(), dueTime = json.text("time"), recurrence = "Day/1/", dose = true)
+    // The day it is waiting on is tomorrow, and it repeats every day, unless the case says otherwise.
+    val due = json.text("due") ?: now.date.plusDays(1).toString()
+    val item = ItemEntity(id = id, kind = "Reminder", title = json.text("title")!!, dueDate = due, dueTime = json.text("time"), recurrence = json.text("every") ?: "Day/1/", dose = true)
     val taken = (json["taken"] as JsonArray).map { t -> DoseTaken(LocalDate.parse(t.jsonObject.text("due_on")!!), LocalDateTime.parse(t.jsonObject.text("taken_at")!!)) }
     return DoseRecord(item, taken)
   }

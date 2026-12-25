@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.backup
 
+import androidx.room.migration.Migration
 import androidx.sqlite.SQLITE_DATA_BLOB
 import androidx.sqlite.SQLITE_DATA_FLOAT
 import androidx.sqlite.SQLITE_DATA_INTEGER
@@ -91,6 +92,43 @@ object BackupSql {
       // Not SQLite at all ("file is not a database"), or cut short.
       BackupVerdict.Problem(BackupWords.NOT_A_BACKUP)
     }
+
+  /**
+   * The steps of [migrations] that take a file from schema version [from] up to [to], in order, or null when one is
+   * missing. From each version the longest step that doesn't pass [to] is taken, as Room picks them.
+   */
+  fun steps(from: Int, migrations: List<Migration>, to: Int = WaypointDatabase.VERSION): List<Migration>? {
+    val path = ArrayList<Migration>()
+    var version = from
+    while (version < to) {
+      val step = migrations.filter { it.startVersion == version && it.endVersion > version && it.endVersion <= to }.maxByOrNull { it.endVersion } ?: return null
+      path += step
+      version = step.endVersion
+    }
+    return path
+  }
+
+  /**
+   * Brings [file], a backup from an older app, up to schema version [to] with [migrations], so its rows fit the
+   * tables they're restored into. Each step and its new `user_version` are one transaction. [file] must be a copy:
+   * the backup the person picked is never changed. Throws when a step is missing or fails, with the file left at the
+   * last version it reached.
+   */
+  fun bringUpToDate(file: SQLiteConnection, migrations: List<Migration>, to: Int = WaypointDatabase.VERSION) {
+    val from = file.prepare("PRAGMA user_version").use { if (it.step()) it.getLong(0).toInt() else 0 }
+    val path = steps(from, migrations, to) ?: error("No migration from version $from to $to")
+    for (step in path) {
+      file.execSQL("BEGIN IMMEDIATE")
+      try {
+        step.migrate(file)
+        file.execSQL("PRAGMA user_version = ${step.endVersion}")
+        file.execSQL("COMMIT")
+      } catch (e: Throwable) {
+        runCatching { file.execSQL("ROLLBACK") }
+        throw e
+      }
+    }
+  }
 
   /**
    * Replaces the data in [target] with the rows of [backup], which is at the app's own schema version, inside the

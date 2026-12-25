@@ -448,7 +448,7 @@ class NotificationRefillTest {
     now = LocalDateTime(2026, 12, 10, 0, 30)
     center.tick()
     assertTrue(card(pill, "09") in center.delivered)
-    assertEquals("Made-up pill: marked taken at 12:30 AM.", refill.answer(PhoneActions.DOSE_TOOK, card(pill, "09"), emptyMap()))
+    assertEquals("Made-up pill: marked taken at 12:30 AM, for yesterday's dose.", refill.answer(PhoneActions.DOSE_TOOK, card(pill, "09"), emptyMap()))
     assertEquals("2026-12-10", db.items().find(pill)!!.dueDate)
     assertEquals(listOf("2026-12-09"), db.doses().forItem(pill).map { it.dueOn })
     // History has each day: two gone past, and the last one done.

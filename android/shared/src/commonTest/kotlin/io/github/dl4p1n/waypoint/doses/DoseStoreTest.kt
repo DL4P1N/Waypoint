@@ -83,7 +83,7 @@ class DoseStoreTest {
     doses.take(id)
 
     at(17, 0, 41)
-    assertEquals(DoseReply("Already marked taken at 12:40 AM.", recorded = false), doses.take(id))
+    assertEquals(DoseReply("Already marked taken at 12:40 AM, for yesterday's dose.", recorded = false), doses.take(id))
     assertEquals(listOf(LocalDate(2026, 12, 16)), doses.taken(id).map { it.dueOn })
     assertEquals("2026-12-17", todo.find(id)!!.dueDate)
     assertEquals(listOf("2026-12-17T22:00:00"), db.reminders().forItem(id).map { it.remindAt })
@@ -293,7 +293,7 @@ class DoseStoreTest {
 
     // Took it on it counts for the 16th, and tonight's dose and its reminder stay.
     at(17, 0, 4)
-    assertEquals("Made up vitamin: marked taken at 12:04 AM.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.Took, followUp = true))
+    assertEquals("Made up vitamin: marked taken at 12:04 AM, for yesterday's dose.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.Took, followUp = true))
     assertEquals(listOf(LocalDate(2026, 12, 16)), doses.taken(id).map { it.dueOn })
     assertEquals("2026-12-17", todo.find(id)!!.dueDate)
     assertEquals(listOf("2026-12-17T23:50:00"), db.reminders().forItem(id).map { it.remindAt })

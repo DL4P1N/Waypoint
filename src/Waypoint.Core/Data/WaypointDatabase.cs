@@ -69,7 +69,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>Open items, soonest first. Calendar events from past days are left out.</summary>
-    public IReadOnlyList<StoredItem> GetOpenItems()
+    public IReadOnlyList<StoredItem> GetOpenItems() => GetOpenItems(DateOnly.FromDateTime(DateTime.Now));
+
+    /// <summary>The open items as they are on <paramref name="today"/>, which decides the calendar events that show.</summary>
+    public IReadOnlyList<StoredItem> GetOpenItems(DateOnly today)
     {
         using var lease = Connect(out var connection);
         var items = new List<StoredItem>();
@@ -77,7 +80,7 @@ public sealed partial class WaypointDatabase
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"SELECT {ItemColumns}, {ItemBody} FROM items WHERE done = 0 AND {StepIsLive} ORDER BY id";
-            command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(DateTime.Now).ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -88,10 +91,10 @@ public sealed partial class WaypointDatabase
         using (var command = connection.CreateCommand())
         {
             // Each type shows for its own stretch of days (plan 2.6), each event once, and classes and shifts never.
-            var today = DateOnly.FromDateTime(DateTime.Now);
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
                 WHERE done = 0 AND {EventLastDay} >= $today AND {EventOnToDo("calendar_events")} AND {EventShows("calendar_events")}
+                ORDER BY id
                 """;
             command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$examLast", today.AddDays(ExamShowsDaysAhead).ToString("O", CultureInfo.InvariantCulture));
@@ -103,11 +106,7 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        return items
-            .OrderBy(item => item.DueDate is null)
-            .ThenBy(item => item.DueDate)
-            .ThenBy(item => item.DueAt ?? DateTimeOffset.MaxValue)
-            .ToList();
+        return ItemGroups.InDueOrder(items);
     }
 
     /// <summary>Items finished since <paramref name="since"/>, newest first, so they can be undone.</summary>

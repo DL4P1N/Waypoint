@@ -28,8 +28,13 @@ class DosesTest {
     val record = DoseRecord(dose, listOf(DoseTaken(today, at(8, 12))))
     assertEquals("Yes, at 8:12 AM today.", Doses.answer(record, false, now))
     assertEquals("Not marked today. Nothing marked in the last 30 days.", Doses.answer(DoseRecord(dose, emptyList()), false, now))
-    assertEquals("Already marked taken at 8:12 AM.", Doses.alreadyTaken(at(8, 12), now))
-    assertEquals("Already marked taken yesterday at 8:12 AM.", Doses.alreadyTaken(at(8, 12, today.minusDays(1)), now))
+    assertEquals("Already marked taken at 8:12 AM.", Doses.alreadyTaken(DoseTaken(today, at(8, 12)), now))
+    assertEquals("Already marked taken yesterday at 8:12 AM.", Doses.alreadyTaken(DoseTaken(today.minusDays(1), at(8, 12, today.minusDays(1))), now))
+    // A mark kept for another day than it was pressed on names its dose.
+    assertEquals("Already marked taken yesterday at 11:50 PM, for today's dose.", Doses.alreadyTaken(DoseTaken(today, at(23, 50, today.minusDays(1))), now))
+    assertEquals("Made up vitamin: marked taken at 3:00 PM, for tomorrow's dose.", Doses.marked("Made up vitamin", now, today.plusDays(1)))
+    assertEquals("Made up vitamin: marked taken at 3:00 PM, for yesterday's dose.", Doses.marked("Made up vitamin", now, today.minusDays(1)))
+    assertEquals("Made up vitamin: marked taken at 3:00 PM.", Doses.marked("Made up vitamin", now, today))
     assertEquals("Made up vitamin: marked taken at 3:00 PM.", Doses.marked("Made up vitamin", now))
     assertEquals("on Monday", Doses.whenOf(at(8, 0, today.minusDays(2)), now))
     assertEquals("on Nov 9", Doses.whenOf(at(8, 0, LocalDate(2026, 11, 9)), now))
@@ -68,5 +73,22 @@ class DosesTest {
     // Not on today, or with no time to go by.
     assertNull(Doses.lateDay(tonight.copy(dueDate = "2026-12-10"), at(0, 40)))
     assertNull(Doses.lateDay(tonight.copy(dueTime = null), at(0, 40)))
+  }
+
+  @Test
+  fun took_it_late_in_the_evening_is_about_the_dose_due_just_after_midnight() {
+    val night = dose.copy(dueDate = "2026-12-10", dueTime = "00:30")
+    // Today's was taken, so the dose is on tomorrow: from less than six hours before, a Took it is tomorrow's.
+    assertEquals(today.plusDays(1), Doses.earlyDay(night, at(23, 50)))
+    assertEquals(today.plusDays(1), Doses.earlyDay(night, at(18, 31)))
+    assertNull(Doses.earlyDay(night, at(18, 30)))
+    // Still on today, unanswered: tomorrow's is the next one all the same.
+    assertEquals(today.plusDays(1), Doses.earlyDay(night.copy(dueDate = "2026-12-09"), at(23, 50)))
+    // Every other day, with the next one two days off: not early.
+    assertNull(Doses.earlyDay(night.copy(dueDate = "2026-12-11", recurrence = "Day/2/"), at(23, 50)))
+    assertNull(Doses.earlyDay(night.copy(dueDate = "2026-12-09", recurrence = "Day/2/"), at(23, 50)))
+    // A morning dose, or one with no time of day: never.
+    assertNull(Doses.earlyDay(dose.copy(dueDate = "2026-12-10"), at(23, 50)))
+    assertNull(Doses.earlyDay(night.copy(dueTime = null), at(23, 50)))
   }
 }

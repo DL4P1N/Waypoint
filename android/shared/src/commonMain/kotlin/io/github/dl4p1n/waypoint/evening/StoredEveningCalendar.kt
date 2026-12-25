@@ -4,7 +4,6 @@ import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
 import io.github.dl4p1n.waypoint.calendar.toStored
-import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -17,8 +16,8 @@ import kotlinx.datetime.toLocalDateTime
  * [EveningCalendar] from the shared database, so bedtime and the briefing follow the schedule on a phone that uses the
  * shared code (the iPhone): the regular schedule and the calendars' stored occurrences (which reach the iPhone from the
  * PC through sync), joined by [Commitments] as the Android app's ScheduleRepository joins them for its
- * EveningRepository. The first commitment that plans the night sets the morning, and the day's classes and the rest of
- * its regular schedule go in the briefing. Typed items aren't commitments here, as on Android.
+ * EveningRepository. The first commitment that plans the night sets the morning, and the regular schedule's classes
+ * and the rest of what it has that day go in the briefing. Typed items aren't commitments here, as on Android.
  *
  * [courseCode] tells a regular class and the same class in a calendar apart: the shared rules' pattern
  * (shared/calendar/runtime/rules.json, checked against it in StoredEveningCalendarTest), so the phone needn't read the
@@ -34,7 +33,7 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
     return days.associateWith { day -> commitments.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) } }
   }
 
-  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = commitments(day, day, zone).briefingOn(day, zone)
+  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = commitments(day, day, zone).briefingOn(day)
 
   override suspend fun busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> = commitments(day, day, zone).busyOn(day, zone)
 
@@ -53,12 +52,12 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
 }
 
 /**
- * A day for the briefing: its classes, and what else the regular schedule has that day (a shift, a weekly
- * appointment), which the PC's briefing lists under Also on your schedule.
+ * A day for the briefing: what the regular schedule has that day, a class for the Class line and anything else (a
+ * shift, a weekly appointment) for Also on your schedule. Only the regular schedule, as the PC's briefing: a class
+ * that a calendar has isn't on the Class line, and a calendar's appointments and exams are listed with the open items
+ * ([BriefingItems]).
  */
-fun Commitments.briefingOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
-  on(day).filter { it.type == EventType.Class }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time) } +
-    entries.filter { it.type != EventType.Class && it.happensOn(day) }.map { BriefingClass(it.name, it.start, it.type) }
+fun Commitments.briefingOn(day: LocalDate): List<BriefingClass> = entries.filter { it.happensOn(day) }.map { BriefingClass(it.name, it.start, it.type) }
 
 /** A day's commitments as the time they take, with the way there and back. */
 fun Commitments.busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> =
