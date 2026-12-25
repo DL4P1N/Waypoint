@@ -77,7 +77,7 @@ object BedtimeWords {
 
 /**
  * Settings, Bedtime: the PC's section. Ticks save straight away; the times, the step names and the routine steps
- * wait for Save, as on the PC. The phone has no Discord, so late-night check-ins aren't here, but a value saved on
+ * wait for Save, as on the PC. Late-night check-ins are only on the PC, so they aren't here, but a value saved on
  * the PC is kept as it is.
  */
 @Composable

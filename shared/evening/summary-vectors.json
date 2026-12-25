@@ -1,5 +1,5 @@
 {
-  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts (a shift with days_ago started that many days before), the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null). A case may also give calendar events, each with its type as the calendar reads or the user corrected it: a timed one has start and end, an all-day one has neither and may run through a last day, and one may be hidden or checked off. They join the open items as To do lists them (a deadline always, an exam from 14 days before, an appointment or event today and tomorrow, a class or shift never; one of several days on today while it goes on), in due order: by day, then by time with timeless ones last. A calendar's classes never go on the Class line, which is the regular schedule's; a class that is on the regular schedule and in a calendar is one class, listed as the calendar has it that day (shared/calendar/tests/schedule-vectors.json has the rule), and a calendar's exam or appointment that stands in for a regular schedule entry is named once, on the schedule's lines, not again with the items. A calendar's timed classes, shifts, appointments and exams are busy time for the study window from start to end, whatever their length, unless hidden or checked off; a case with no study line leaves the study window out.",
+  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts (a shift with days_ago started that many days before), the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null). A case may also give calendar events, each with its type as the calendar reads or the user corrected it: a timed one has start and end, an all-day one has neither and may run through a last day, and one may be hidden or checked off. They join the open items as To do lists them (a deadline always, an exam from 14 days before, an appointment or event today and tomorrow, a class or shift never; one of several days on today while it goes on), in due order: by day, then by time with timeless ones last. The Class line has the regular schedule's classes and the timed classes only a calendar has, by start, the same class in two calendars once; a calendar's shift isn't named, and a hidden class isn't either. A class that is on the regular schedule and in a calendar is one class, listed as the calendar has it that day (shared/calendar/tests/schedule-vectors.json has the rule), and a calendar's exam or appointment that stands in for a regular schedule entry is named once, on the schedule's lines, not again with the items. A calendar's timed classes, shifts, appointments and exams are busy time for the study window from start to end, whatever their length, unless hidden or checked off; a case with no study line leaves the study window out.",
   "cases": [
     {
       "name": "a day with a class, a shift and an exam this week",
@@ -165,7 +165,7 @@
       }
     },
     {
-      "name": "calendar events are listed with the typed items, and a calendar's classes and shifts are not",
+      "name": "calendar events are listed with the typed items, a calendar's class on the Class line, and its shifts not at all",
       "now": "2026-12-07T07:30:00",
       "items": [
         { "id": 1, "kind": "Event", "title": "Book club", "due": "2026-12-07", "time": "19:00" },
@@ -196,7 +196,7 @@
       "stale_balances": null,
       "day_end": null,
       "expected": {
-        "briefing": "Class: CS 101 Lecture at 9:00 AM\nAlso on your schedule: Front desk at 1:00 PM\nScheduled today: Made-up dentist at 2:00 PM, Book club at 7:00 PM, Made-up fair\nDue today: Made-up problem set, Essay draft, Buy stamps, and 1 more\nScheduled tomorrow: Made-up quiz at 10:00 AM, Made-up picnic at 12:00 PM\nDue tomorrow: Lab report",
+        "briefing": "Class: CS 101 Lecture at 9:00 AM, Made-up seminar at 11:00 AM\nAlso on your schedule: Front desk at 1:00 PM\nScheduled today: Made-up dentist at 2:00 PM, Book club at 7:00 PM, Made-up fair\nDue today: Made-up problem set, Essay draft, Buy stamps, and 1 more\nScheduled tomorrow: Made-up quiz at 10:00 AM, Made-up picnic at 12:00 PM\nDue tomorrow: Lab report",
         "week": "Exams: Made-up quiz (Tue)\nDeadlines: 4\nBusiest day: Monday (3 due)"
       }
     },
@@ -218,7 +218,7 @@
       "stale_balances": null,
       "day_end": null,
       "expected": {
-        "briefing": "Scheduled tomorrow: Made-up advising at 9:30 AM",
+        "briefing": "Class: Made-up lecture at 10:00 AM\nScheduled tomorrow: Made-up advising at 9:30 AM",
         "week": "Deadlines: 1\nGet ahead on: Made-up paper"
       }
     },
@@ -259,7 +259,7 @@
       "stale_balances": null,
       "day_end": null,
       "expected": {
-        "briefing": "Scheduled today: Made-up advising at 4:30 PM",
+        "briefing": "Class: Made-up lecture at 10:00 AM, Made-up lab at 1:00 PM\nScheduled today: Made-up advising at 4:30 PM",
         "study": "Study window: 11:50 AM to 12:50 PM for Made-up midterm (Wed)",
         "week": "Exams: Made-up midterm (Wed)"
       }
@@ -280,7 +280,7 @@
       "stale_balances": null,
       "day_end": null,
       "expected": {
-        "briefing": "Scheduled today: Made-up advising at 4:30 PM",
+        "briefing": "Class: Made-up lecture at 10:00 AM, Made-up lab at 1:00 PM\nScheduled today: Made-up advising at 4:30 PM",
         "study": "Study window: 4:00 PM to 4:30 PM for Made-up midterm (Wed)",
         "week": "Exams: Made-up midterm (Wed)"
       }
@@ -301,7 +301,7 @@
       "stale_balances": null,
       "day_end": null,
       "expected": {
-        "briefing": "Scheduled today: Made-up advising at 4:30 PM",
+        "briefing": "Class: Made-up lecture at 10:00 AM, Made-up lab at 1:00 PM\nScheduled today: Made-up advising at 4:30 PM",
         "study": "Study window: 6:30 PM to 7:00 PM for Made-up midterm (Wed)",
         "week": "Exams: Made-up midterm (Wed)"
       }
@@ -328,6 +328,33 @@
       "expected": {
         "briefing": "Also on your schedule: CS 220 Midterm at 9:00 AM, Made-up physio at 3:00 PM\nScheduled today: Made-up dentist at 5:00 PM\nDue today: Lab report",
         "week": "Exams: CS 220 Midterm (Mon)\nDeadlines: 1\nBusiest day: Monday (2 due)"
+      }
+    },
+    {
+      "name": "the Class line has typed classes and a calendar's own by start, each once, and no hidden, all-day or other day's class",
+      "now": "2026-12-07T07:30:00",
+      "items": [],
+      "classes": [
+        { "title": "CS 220", "start": "11:00", "end": "11:50", "travel": 0 },
+        { "title": "Front desk", "type": "Shift", "start": "18:00", "end": "20:00", "travel": 0 }
+      ],
+      "calendar": [
+        { "title": "CS 220 Lecture", "type": "Class", "date": "2026-12-07", "start": "11:05", "end": "11:55" },
+        { "title": "BIO 110 Lab", "type": "Class", "date": "2026-12-07", "start": "14:00", "end": "15:50" },
+        { "title": "BIO 110 Lab", "type": "Class", "date": "2026-12-07", "start": "14:00", "end": "15:50" },
+        { "title": "Made-up seminar", "type": "Class", "date": "2026-12-07", "start": "08:30", "end": "09:20" },
+        { "title": "Made-up old class", "type": "Class", "date": "2026-12-07", "start": "09:30", "end": "10:20", "hidden": true },
+        { "title": "Made-up class week", "type": "Class", "date": "2026-12-07" },
+        { "title": "Made-up Tuesday class", "type": "Class", "date": "2026-12-08", "start": "09:00", "end": "09:50" },
+        { "title": "Made-up work", "type": "Shift", "date": "2026-12-07", "start": "16:00", "end": "17:30" }
+      ],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Class: Made-up seminar at 8:30 AM, CS 220 Lecture at 11:05 AM, BIO 110 Lab at 2:00 PM\nAlso on your schedule: Front desk at 6:00 PM",
+        "week": "Nothing due in the week ahead."
       }
     }
   ]

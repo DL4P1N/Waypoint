@@ -43,18 +43,28 @@ public static class Briefing
     /// <summary>
     /// The morning briefing. A stale balance, when there is one, is said on the safe to spend line rather than on its own.
     /// Each thing is named once: an exam or appointment from a calendar that is also a regular schedule entry today is
-    /// on the schedule's lines only.
+    /// on the schedule's lines only. The Class line has the regular schedule's classes and those only a calendar has.
     /// </summary>
     public static string Build(DateTime now, IReadOnlyList<StoredItem> items, ClassSchedule? schedule, long? safeToSpendCents, string? staleBalances = null)
     {
         var today = DateOnly.FromDateTime(now);
         var regular = schedule?.GetClasses(today) ?? [];
-        string At(ClassOccurrence occurrence) => $"{occurrence.Meeting.Course} at {occurrence.Start.ToString("h:mm tt", CultureInfo.InvariantCulture)}";
-        var classes = regular.Where(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class).Select(At);
-        var others = regular.Where(occurrence => occurrence.Meeting.Type != Calendar.EventType.Class).Select(At);
+        static string At(string title, DateTime start) => $"{title} at {start.ToString("h:mm tt", CultureInfo.InvariantCulture)}";
+        var others = regular.Where(occurrence => occurrence.Meeting.Type != Calendar.EventType.Class).Select(occurrence => At(occurrence.Meeting.Course, occurrence.Start));
 
         // A calendar event that stands in for a regular entry today is named above, as that entry, and not again as an item.
         var standsIn = regular.Select(occurrence => occurrence.CalendarEvent).OfType<long>().ToHashSet();
+
+        // A class only a calendar has goes with the typed ones. One in two calendars is said once, and one that shows
+        // as a typed item is listed with the items.
+        var classes = regular.Where(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class)
+            .Select(occurrence => (Title: occurrence.Meeting.Course, occurrence.Start))
+            .Concat((schedule?.CalendarOn(today) ?? [])
+                .Where(slot => slot.Type == Calendar.EventType.Class && !slot.Gone && !slot.ShownAsItem && !standsIn.Contains(slot.EventId))
+                .Select(slot => (slot.Title, slot.Start)))
+            .OrderBy(entry => entry.Start)
+            .Select(entry => At(entry.Title, entry.Start))
+            .Distinct();
         if (standsIn.Count > 0)
         {
             items = items.Where(item => item.Source != ItemSource.Calendar || !standsIn.Contains(item.Id)).ToList();

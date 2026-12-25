@@ -158,6 +158,34 @@ public sealed class ClassAndCalendarTests : IDisposable
     }
 
     [Fact]
+    public async Task A_class_only_the_calendar_has_is_on_the_morning_summary_until_its_done_or_shows_as_a_typed_item()
+    {
+        await Read(Lecture() + Once("lab", "BIO 110 Lab", _monday.AddHours(14), _monday.AddHours(16)));
+        var seven = _monday.AddHours(7);
+        const string Both = "Class: CS 220 Lecture at 9:05 AM, BIO 110 Lab at 2:00 PM";
+        Assert.Equal(Both, Briefing.Build(seven, [], _schedule, null));
+
+        // Typed as well, the item is listed instead, and the class comes back when the item goes.
+        void Set(string change)
+        {
+            using var connection = new SqliteConnection($"Data Source={_path}");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"UPDATE calendar_events SET {change} WHERE event_uid = 'lab'";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        const string OnlyLecture = "Class: CS 220 Lecture at 9:05 AM";
+        var typed = _database.AddByHand(new HandAddedItem(ItemKind.Reminder, "BIO 110 Lab", Day()), DateTime.Now).Item!;
+        Set($"matched_item_id = {typed.Id}, match_source = 'auto'");
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+        Set("match_source = 'refused'");
+        Assert.Equal(Both, Briefing.Build(seven, [], _schedule, null));
+        Set("done = 1");
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+    }
+
+    [Fact]
     public async Task Week_with_the_class_filter_picked_shows_the_class_once_on_every_day_it_meets()
     {
         // The calendar's lecture has no group of its own, so only the typed class ties it to "CS 220".

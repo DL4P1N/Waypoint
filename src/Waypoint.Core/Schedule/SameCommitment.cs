@@ -11,9 +11,9 @@ namespace Waypoint.Core.Schedule;
 /// <paramref name="Series"/> is the same for every occurrence of one repeating event. <paramref name="LeaveMinutes"/>
 /// is the calendar's way there when the calendar has Time to leave on, else 0. <paramref name="Original"/> is when
 /// its series first had this occurrence, which differs from <paramref name="Start"/> once the calendar moved it; null
-/// for a one-off event.
+/// for a one-off event. <paramref name="ShownAsItem"/> is true when it shows as the typed item it matched.
 /// </summary>
-public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null, int LeaveMinutes = 0, DateTime? Original = null)
+public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null, int LeaveMinutes = 0, DateTime? Original = null, bool ShownAsItem = false)
 {
     /// <summary>Whether it's something to be at, which takes up its time: a class, a shift, an appointment or an exam that's still on.</summary>
     public bool IsCommitment => !Gone && Type is EventType.Class or EventType.Shift or EventType.Appointment or EventType.Exam;

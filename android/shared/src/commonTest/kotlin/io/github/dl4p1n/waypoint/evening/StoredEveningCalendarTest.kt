@@ -43,8 +43,8 @@ class StoredEveningCalendarTest {
     assertEquals(MorningCommitment(LocalDateTime(2026, 12, 8, 8, 0), "Made-up CS 101", 10), tuesday)
     // Wednesday: the calendar's class at 9:00 Chicago time; the evening errand doesn't plan the night.
     assertEquals(MorningCommitment(LocalDateTime(2026, 12, 9, 9, 0), "Made-up lab", 0), calendar.firstMorning(LocalDate(2026, 12, 9), zone))
-    // The calendar's class sets the morning, but the briefing's Class line is the regular schedule's, as on the PC.
-    assertEquals(emptyList(), calendar.classesOn(LocalDate(2026, 12, 9), zone))
+    // The calendar's class sets the morning and is on the briefing's Class line, as on the PC.
+    assertEquals(listOf(BriefingClass("Made-up lab", LocalTime(9, 0))), calendar.classesOn(LocalDate(2026, 12, 9), zone))
     // Tuesday is taken from leaving for the class to being back from it.
     assertEquals(listOf(BusyTime(LocalDateTime(2026, 12, 8, 7, 50), LocalDateTime(2026, 12, 8, 9, 25))), calendar.busyOn(LocalDate(2026, 12, 8), zone))
     // Thursday: only something that doesn't plan the night. It's on the regular schedule, so the briefing says it.
@@ -62,7 +62,7 @@ class StoredEveningCalendarTest {
   }
 
   @Test
-  fun the_briefing_lists_the_calendars_events_as_the_pc_does_and_only_the_regular_classes() = withDb { db ->
+  fun the_briefing_lists_the_calendars_events_and_classes_as_the_pc_does() = withDb { db ->
     fill(db)
     val school = db.calendars().active().single().id
     val dentist = db.items().insert(ItemEntity(kind = "Event", title = "Made-up dentist", dueDate = "2026-12-08", dueTime = "14:00"))
@@ -84,6 +84,9 @@ class StoredEveningCalendarTest {
         timed("dentist", "Made-up dentist", "Appointment", "2026-12-08", "20:00", "21:00", matched = dentist),
         timed("advising", "Made-up advising", "Appointment", "2026-12-08", "17:00", "17:30"),
         timed("hidden", "Made-up hidden meeting", "Appointment", "2026-12-08", "22:00", "22:30", hidden = true),
+        // A class the user checked off, and one that shows as the typed item it matched.
+        timed("skipped", "Made-up skipped class", "Class", "2026-12-08", "18:00", "18:50", done = true),
+        timed("review", "Made-up dentist", "Class", "2026-12-08", "20:00", "21:00", matched = dentist),
         timed("checkup", "Made-up checkup", "Appointment", "2026-12-08", "15:00", "15:30", done = true),
         // Monday to Wednesday, a paper due Wednesday, and a haircut on Thursday.
         allDay("fair", "Made-up fair", "Event", "2026-12-07", "2026-12-10"),
@@ -102,10 +105,10 @@ class StoredEveningCalendarTest {
       lines(store.checkDue().filterIsInstance<EveningNotice.Summary>().single().text),
     )
 
-    // Wednesday's, set ahead on Tuesday (the iPhone): judged for its own day. The lab is the calendar's class, so no Class line.
+    // Wednesday's, set ahead on Tuesday (the iPhone): judged for its own day. The lab is the calendar's class.
     at = LocalDateTime(2026, 12, 8, 12, 0)
     assertEquals(
-      listOf("Scheduled today: Made-up fair", "Due today: Made-up paper", "Scheduled tomorrow: Made-up haircut at 10:00 AM"),
+      listOf("Class: Made-up lab at 9:00 AM", "Scheduled today: Made-up fair", "Due today: Made-up paper", "Scheduled tomorrow: Made-up haircut at 10:00 AM"),
       lines(store.notifications(nights = 2).single { it.id == "briefing:2026-12-09" }.body),
     )
   }

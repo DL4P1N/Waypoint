@@ -61,7 +61,7 @@ enum class CommitmentSource { Regular, Calendar, Typed }
  * leave says to go, which is [travelMinutes] unless the entry and the calendar each have their own way there. [series]
  * is the same for every occurrence of one repeating calendar event, and [occurrence] is that occurrence's key: when
  * the series first had it, written as 20261207T090000 or 20261207T150000Z, which a moved occurrence keeps. [done] is
- * a calendar event the user checked off.
+ * a calendar event the user checked off, and [shownAsItem] one that shows as the typed item it matched.
  */
 data class Commitment(
   val start: Instant,
@@ -80,6 +80,7 @@ data class Commitment(
   val series: String? = null,
   val occurrence: String? = null,
   val done: Boolean = false,
+  val shownAsItem: Boolean = false,
 ) {
   /** When to leave, for a commitment with leave alerts on and a way to get there. */
   val leaveBy: Instant?

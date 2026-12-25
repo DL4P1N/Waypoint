@@ -5,8 +5,9 @@ using Waypoint.Core.Schedule;
 namespace Waypoint.Core.Background;
 
 /// <summary>
-/// Late-night check-ins on Discord, past bedtime on nights with a wind-down, while the PC is still in use. Buttons:
-/// Done for each wind-down step still unchecked, Save my spot and stop, Stop at..., and Not tonight. Every button
+/// Late-night check-ins, past bedtime on nights with a wind-down, while the PC is still in use: a card on this PC, or
+/// on Discord when it's connected. Buttons:
+/// Done for each wind-down step still unchecked, Save my spot and stop, Stop at..., and Not tonight. Every Discord button
 /// carries the night it was sent for, so an old card can't change another night.
 /// </summary>
 public sealed partial class WaypointWorker
@@ -28,18 +29,22 @@ public sealed partial class WaypointWorker
     /// <summary>Clears any check-in times saved for a night that's over, such as at app exit.</summary>
     public void ForgetLateNight() => _lateCheckIns.Forget(_clock());
 
-    /// <summary>Discord only: without it, or before this copy knows it may use the bot, nothing is read or sent.</summary>
+    /// <summary>
+    /// The check-in due now, if any. <see cref="CheckAlerts"/> only comes here once this copy is the one that alerts, so
+    /// without Discord it shows on this PC.
+    /// </summary>
     private void CheckLateNight()
     {
         var now = _clock();
-        if (Discord is null)
+        if (_lateCheckIns.Check(now) is not { } checkIn)
         {
-            _lateCheckIns.Forget(now);
             return;
         }
 
-        if (_lateCheckIns.Check(now) is not { } checkIn)
+        if (Discord is null)
         {
+            _host.ShowLateNight(LateNightPrompt(checkIn));
+            _host.Changed();
             return;
         }
 
@@ -47,6 +52,44 @@ public sealed partial class WaypointWorker
         _ = NotifyAsync(headline, text, actions: actions, saveSpot: checkIn.StopTime, feedback: Capture.Feedback.LateNight);
         _host.Changed();
     }
+
+    private LateNightPrompt LateNightPrompt(LateCheckIn checkIn)
+    {
+        var unmarked = _lateCheckIns.Unmarked(_database.GetRoutineMarks(checkIn.Plan.Morning));
+        var (headline, text) = _lateCheckIns.Describe(checkIn, unmarked);
+        return new LateNightPrompt(checkIn.Plan.Morning, checkIn.StopTime, headline, text, unmarked);
+    }
+
+    /// <summary>Whether a PC card for this night still has anything to do: only while that night goes on.</summary>
+    public bool LateNightIsCurrent(DateOnly morning) => _lateCheckIns.IsCurrent(morning, _clock());
+
+    /// <summary>A wind-down step's Done on the PC card: the card as it is after that, or null once the night is over.</summary>
+    public LateNightPrompt? LateNightStepDone(DateOnly morning, string step)
+    {
+        var now = _clock();
+        if (LateCheckIns.Window(BedtimeSchedule, now) is not { } plan || plan.Morning != morning)
+        {
+            return null;
+        }
+
+        BedtimeRoutine.Mark(_database, BedtimeSchedule, step, true, now);
+        _host.Changed();
+        return LateNightPrompt(new LateCheckIn(plan, now));
+    }
+
+    /// <summary>Not tonight, and Save my spot and stop, on the PC card. Says what happened.</summary>
+    public string StopLateNight(DateOnly morning)
+    {
+        var said = _lateCheckIns.StopTonight(morning, _clock());
+        _host.Changed();
+        return said;
+    }
+
+    /// <summary>The times Stop at offers on the PC card, from now.</summary>
+    public IReadOnlyList<DateTime> LateNightStopChoices() => LateCheckIns.StopAtChoices(_clock());
+
+    /// <summary>A time picked with Stop at on the PC card. Says what happened.</summary>
+    public string StopLateNightAt(DateOnly morning, DateTime at) => _lateCheckIns.StopAt(morning, at, _clock());
 
     /// <summary>A check-in's lines and buttons, with the wind-down steps first while they're unchecked.</summary>
     private (string Headline, string Text, IReadOnlyList<CardAction> Actions) LateNightCard(LateCheckIn checkIn)

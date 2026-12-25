@@ -68,6 +68,8 @@ public partial class App
 
         public void ShowReminder(DueReminder reminder, Action closed) => OnUiThread(() => app.ShowReminderCard(reminder, closed));
 
+        public void ShowLateNight(LateNightPrompt prompt) => OnUiThread(() => app.ShowLateNightCard(prompt));
+
         public void ShowWeeklyReset(string text) => OnUiThread(() => app._itemsWindow.ShowReply(text));
 
         public void Changed() => OnUiThread(app.RefreshStatus);

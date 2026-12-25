@@ -19,6 +19,11 @@ public interface IWorkerHost
     /// </summary>
     void ShowReminder(DueReminder reminder, Action closed);
 
+    /// <summary>A late-night check-in, on a PC without Discord. A host with no card for it shows nothing.</summary>
+    void ShowLateNight(LateNightPrompt prompt)
+    {
+    }
+
     /// <summary>The weekly reset, for a host with a window to show it in. It also goes out as a notification.</summary>
     void ShowWeeklyReset(string text);
 
@@ -28,6 +33,12 @@ public interface IWorkerHost
     /// <summary>Runs work that came in on a background thread, such as a Discord message, where the host does its own work.</summary>
     void Post(Action action);
 }
+
+/// <summary>
+/// A late-night check-in as a card on the PC: the night it's for (by its morning), whether it's the one reminder at the
+/// time picked with Stop at, its words, and the wind-down steps still unchecked.
+/// </summary>
+public sealed record LateNightPrompt(DateOnly Morning, bool StopTime, string Headline, string Text, IReadOnlyList<string> Unmarked);
 
 /// <summary>One line of the Connections section. Status only: what's in settings.json is never shown or changed here.</summary>
 public sealed record ConnectionStatus(string Name, string State)

@@ -422,7 +422,7 @@
                             <TextBox x:Name="WindDownStepName" Grid.Row="1" Grid.Column="1" Margin="10,8,0,0" Style="{StaticResource FieldBox}" Tag="Wind-down step" AutomationProperties.Name="Second wind-down step's name" />
                         </Grid>
                         <CheckBox x:Name="LateCheckInsOn" Margin="0,8,0,0" Checked="OnBedtimeTicked" Unchecked="OnBedtimeTicked">
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Late-night check-ins: a Discord card every 30 minutes while the PC is still in use after bedtime" Foreground="{DynamicResource PrimaryText}" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Late-night check-ins: a card every 30 minutes while the PC is still in use after bedtime" Foreground="{DynamicResource PrimaryText}" />
                         </CheckBox>
                         <CheckBox x:Name="QuietOn" Margin="0,8,0,0" Checked="OnBedtimeTicked" Unchecked="OnBedtimeTicked">
                             <TextBlock FontSize="13" TextWrapping="Wrap" Text="Quiet evening: hold money notices and nudges after the wrap-up" Foreground="{DynamicResource PrimaryText}" />
