@@ -170,6 +170,16 @@ class SpotStoreTest {
       wentStale = false,
     )
 
+  @Test
+  fun saved_spots_are_listed_newest_first_with_the_day_and_where_it_stopped() = withStore { _, store ->
+    assertTrue(store.observeRows().first().isEmpty())
+    store.save(SpotForm("Made up essay", "page 2", "Write the topic sentence", "", ""))
+    now = LocalDateTime(2026, 12, 10, 9, 0, 0)
+    store.save(SpotForm("Lab report", "", "Label the graph", "", ""))
+    assertEquals(listOf("Lab report" to "Dec 10", "Made up essay" to "Dec 9  ·  page 2"), store.observeRows().first().map { it.project to it.line })
+    assertEquals("Dec 8", SavedSpotRow.line(LocalDateTime(2026, 12, 8, 14, 5), ""))
+  }
+
   private fun withStore(block: suspend (WaypointDatabase, SpotStore) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()

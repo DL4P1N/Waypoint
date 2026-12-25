@@ -394,6 +394,7 @@ jobs:
           shoot_notes notes-1-folders -waypointNotesDemo -waypointPage Notes
           shoot_notes notes-2-all-notes -waypointPage Notes -waypointNotes All
           shoot_notes notes-3-open-note -waypointPage Notes -waypointNote "Camping trip"
+          shoot_notes notes-4-saved-spots -waypointPage Notes -waypointNotes "Saved spots"
           shoot_notes home-2-with-lists-and-notes -waypointPage Home
           shoot_notes more-2-over-notes -waypointPage Notes -waypointMore
           ls -l screenshots

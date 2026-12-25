@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.notes
 
 import io.github.dl4p1n.waypoint.data.StoredForms
+import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -21,6 +22,13 @@ object NotesDemo {
 
   /** The title of the note a test launch opens to show the editor. */
   const val OPEN_TITLE = "Camping trip"
+
+  /** Made-up saved spots for the Saved spots page, from days before [today], so tonight's list has its own to tick. */
+  fun spots(today: LocalDate): List<SavedSpotEntity> =
+    listOf(Triple("Made-up essay", "page 2", 3), Triple("Lab report", null, 2)).map { (project, stopped, daysAgo) ->
+      val at = LocalDateTime(today.minus(daysAgo, DateTimeUnit.DAY), LocalTime(16, 0))
+      SavedSpotEntity(project = project, stopped = stopped, next = null, links = "[]", thoughts = "[]", createdAt = StoredForms.storeMoment(at)!!)
+    }
 
   fun demo(today: LocalDate): Demo {
     fun at(daysAgo: Int, hour: Int) = StoredForms.storeMoment(LocalDateTime(today.minus(daysAgo, DateTimeUnit.DAY), LocalTime(hour, 0)))!!

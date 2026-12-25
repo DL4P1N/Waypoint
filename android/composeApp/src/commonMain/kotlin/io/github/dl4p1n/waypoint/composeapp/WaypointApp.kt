@@ -515,7 +515,7 @@ private fun PageContent(
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
     Page.Bedtime -> if (bedtime != null) BedtimeScreen(bedtime, topBar, saveSpot(bedtime::say)) else BedtimePage(topBar)
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
-    Page.Notes -> NotesScreen(notes, topBar)
+    Page.Notes -> NotesScreen(notes, topBar, spots = spots?.let { it::observeRows })
     Page.History -> HistoryScreen(history, topBar)
     Page.Find -> FindScreen(find, topBar, openFound, todo = todo, backTo = findFrom.label, onBack = { openPage(findFrom) })
     Page.Settings -> SettingsScreen(settings, topBar, openPage)

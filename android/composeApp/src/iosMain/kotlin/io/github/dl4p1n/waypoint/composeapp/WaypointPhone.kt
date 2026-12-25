@@ -391,7 +391,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   private suspend fun seedTestLaunch() {
     if (launch.demo || launch.add != null || launch.doseDemo || launch.edit != null) launch.applyTo(todoStore, todo)
     if (launch.listsDemo) launch.applyTo(listsStore)
-    if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(noteStore, notes)
+    if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(db, noteStore, notes)
     // Week reads the database as it changes, so the made-up week shows as soon as it's in.
     if (launch.weekDemo) launch.applyTo(db)
     // Budget reads the database as it changes, so the made-up budget shows as soon as it's in.

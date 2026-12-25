@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.core.session.SpotCheck
 import io.github.dl4p1n.waypoint.core.session.SpotForm
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,9 @@ data class SpotUi(
 class SpotModel(private val store: SpotStore, private val scope: CoroutineScope, private val saved: () -> Unit = {}) {
   private val ui = MutableStateFlow(SpotUi())
   val state: StateFlow<SpotUi> = ui.asStateFlow()
+
+  /** What was saved so far, newest first, for Notes. */
+  fun observeRows(): Flow<List<SavedSpotRow>> = store.observeRows()
 
   /** Shows what was saved, on the bar of the page the form was opened from. */
   private var say: (String) -> Unit = {}

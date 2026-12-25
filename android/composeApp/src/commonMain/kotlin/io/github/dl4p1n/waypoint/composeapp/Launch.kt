@@ -55,8 +55,8 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointPage <page>`: open on that page, by its name or label (`Home`, `Todo` or "To do", `Week`, `Budget`,
  *   `WaitingOn`, `Bedtime`, `Lists`, `Notes`, `History`, `Find`, `Settings`). Without it the app opens on Home.
  * - `-waypointList <name>`: on Lists, open the list with that name.
- * - `-waypointNotesDemo`: put in a few made-up folders and notes (NotesDemo), into whatever database is there.
- * - `-waypointNotes <place>`: on Notes, open a list of notes: `All`, `Unfiled`, or a folder's name.
+ * - `-waypointNotesDemo`: put in a few made-up folders, notes and saved spots (NotesDemo), into whatever database is there.
+ * - `-waypointNotes <place>`: on Notes, open a list of notes: `All`, `Unfiled`, `Saved spots`, or a folder's name.
  * - `-waypointNote <title>`: on Notes, open the note with that title to edit.
  * - `-waypointBedtimeDemo`: put in made-up work hours and bedtime choices (BedtimeDemo) that put now in tonight's
  *   wind-down when the clock allows, into whatever database is there.
@@ -181,8 +181,11 @@ suspend fun LaunchOptions.applyTo(store: TodoStore, model: TodoModel) {
 }
 
 /** Puts in the made-up notes a test launch asked for, then opens the list and the note it named. */
-suspend fun LaunchOptions.applyTo(store: NoteStore, model: NotesModel) {
-  if (notesDemo) store.insertDemo(NotesDemo.demo(localNow().date))
+suspend fun LaunchOptions.applyTo(db: WaypointDatabase, store: NoteStore, model: NotesModel) {
+  if (notesDemo) {
+    store.insertDemo(NotesDemo.demo(localNow().date))
+    NotesDemo.spots(localNow().date).forEach { db.savedSpots().insert(it) }
+  }
   notesPlace?.let { model.openPlaceNamed(it) }
   note?.let { model.openNoteTitled(it) }
 }

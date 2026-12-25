@@ -1,14 +1,12 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
 import io.github.dl4p1n.waypoint.WaypointApp
-import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.NotesRepository
 import io.github.dl4p1n.waypoint.data.session.SavedSpotDao
+import io.github.dl4p1n.waypoint.spots.SavedSpotRow
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -70,19 +68,6 @@ fun interface ListSummaries {
   }
 }
 
-/** A saved spot from Save my spot, as the Notes page lists it: the project, and "Dec 8  ·  stopped at". */
-data class SavedSpotRow(val id: Long, val project: String, val line: String) {
-  companion object {
-    private val day = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-
-    /** "Dec 8  ·  page 2", or just "Dec 8" when where it stopped wasn't written down, as the PC's Notes column. */
-    fun line(savedAt: LocalDateTime, stopped: String?): String {
-      val date = savedAt.format(day)
-      return if (stopped.isNullOrEmpty()) date else "$date  ·  $stopped"
-    }
-  }
-}
-
 /** Where the Saved spots page reads the spots from. */
 fun interface SavedSpots {
   fun observe(): Flow<List<SavedSpotRow>>
@@ -92,7 +77,7 @@ fun interface SavedSpots {
 
     /** The spots Save my spot kept (the handoffs table), newest first. */
     fun from(dao: SavedSpotDao) =
-      SavedSpots { dao.observeAll().map { rows -> rows.map { SavedSpotRow(it.id, it.project, SavedSpotRow.line(Formats.readMoment(it.createdAt)!!, it.stopped)) } } }
+      SavedSpots { dao.observeAll().map { rows -> rows.map(SavedSpotRow::of) } }
   }
 }
 

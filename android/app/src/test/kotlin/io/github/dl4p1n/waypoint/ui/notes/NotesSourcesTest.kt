@@ -1,12 +1,13 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
-import java.time.LocalDateTime
+import io.github.dl4p1n.waypoint.spots.SavedSpotRow
+import kotlinx.datetime.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The Saved spots rows read from Save my spot, in the PC's words. */
 class NotesSourcesTest {
-  private val saved = LocalDateTime.of(2026, 12, 8, 14, 5)
+  private val saved = LocalDateTime(2026, 12, 8, 14, 5)
 
   @Test
   fun a_saved_spot_shows_its_day_and_where_it_stopped_as_on_the_pc() {

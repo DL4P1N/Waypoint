@@ -197,6 +197,27 @@ class NoteEditorModelTest {
   }
 
   @Test
+  fun savedSpotsOpenOverTheFoldersAndBackCloses() = withModel { store, notes, _ ->
+    notes.openSpots()
+    assertTrue(notes.spotsOpen.value)
+    // A note opened from Home or Find is over it, and closing that one leaves it showing.
+    notes.openNote(store.create("Lecture", "Text", null))
+    assertTrue(notes.back())
+    assertTrue(notes.spotsOpen.value)
+    assertTrue(notes.back())
+    assertFalse(notes.spotsOpen.value)
+    assertFalse(notes.back())
+
+    // One page at a time: a place takes its spot, and it takes a place's.
+    assertTrue(notes.openPlaceNamed("saved spots"))
+    assertTrue(notes.spotsOpen.value)
+    notes.openPlace(Place.All)
+    assertFalse(notes.spotsOpen.value)
+    notes.openSpots()
+    assertNull(notes.place.value)
+  }
+
+  @Test
   fun aSearchFindsNotesByWords() = withModel { store, notes, _ ->
     val trip = store.create("Made up trip", "Water bottles", null)
     store.create("Shopping", "Trail mix", null)
