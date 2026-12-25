@@ -310,6 +310,8 @@ public sealed class SortStatusTests
     public void A_typed_merchant_change_has_an_undo_under_its_reply() => Ui.Run(ui =>
     {
         var day = DateOnly.FromDateTime(DateTime.Now);
+        ui.Database.SaveCategory(new BudgetCategory("Fun", 5000));
+        ui.Database.SaveCategory(new BudgetCategory("Groceries", 22500));
         ui.Database.AddExpense("TARGET #12", 2500, "Fun", day, DateTime.Now);
         var (text, moved) = ui.Database.ApplyTypedBudgetOp(new BudgetOp(BudgetOpKind.Categorize, "Target", null, "Groceries"), day);
         var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { })
