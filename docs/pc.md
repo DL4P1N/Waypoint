@@ -71,7 +71,7 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 | Type | Without AI |
 | --- | --- |
 | "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat. A time range such as "2-3pm" is set for its start. "The rent isn't due friday" is kept as typed, with no deadline. |
-| "take out the trash at 7pm, and the essay is due friday" | Adds one item for each when every one says its own day or time. When Waypoint can't tell them apart, it adds one item and keeps the whole message on it. |
+| "take out the trash at 7pm, and the essay is due friday" | Adds one item for each when every one says its own day or time. "Meds at 8am and 8pm" is two reminders. When Waypoint can't tell them apart, it adds one item with the first thing's own day and time, keeps the whole message on it, and says it may be more than one thing. |
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |

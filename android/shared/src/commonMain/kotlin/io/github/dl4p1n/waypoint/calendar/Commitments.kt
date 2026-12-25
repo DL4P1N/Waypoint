@@ -59,7 +59,9 @@ enum class CommitmentSource { Regular, Calendar, Typed }
  * occurrence row id, or an item id). [planNight] says whether it counts for bedtime. A calendar event that stands in
  * for a regular entry that day has the entry's id as [entryId]. [leaveMinutes] is how long before the start Time to
  * leave says to go, which is [travelMinutes] unless the entry and the calendar each have their own way there. [series]
- * is the same for every occurrence of one repeating calendar event.
+ * is the same for every occurrence of one repeating calendar event, and [occurrence] is that occurrence's key: when
+ * the series first had it, written as 20261207T090000 or 20261207T150000Z, which a moved occurrence keeps. [done] is
+ * a calendar event the user checked off.
  */
 data class Commitment(
   val start: Instant,
@@ -76,6 +78,8 @@ data class Commitment(
   val entryId: String? = null,
   val leaveMinutes: Int = travelMinutes,
   val series: String? = null,
+  val occurrence: String? = null,
+  val done: Boolean = false,
 ) {
   /** When to leave, for a commitment with leave alerts on and a way to get there. */
   val leaveBy: Instant?
@@ -124,7 +128,7 @@ data class Commitment(
  * earlier and in a later week: the same repeating event up to [LOOK_WEEKS] weeks off, or separate events with one
  * title up to [LOOK_WEEKS_APART] weeks off. Leaving the day out is then how a calendar says canceled or moved. Exams
  * and other one-off events of the course say nothing about the weeks between them. Otherwise the entry fills in. So a caller reads the calendar [LOOK_DAYS] days either side of the days it asks
- * about.
+ * about. An occurrence the calendar moved away from such a day is still the entry, at its new time.
  *
  * [plain] holds the calendars' timed events that aren't commitments themselves (plain events), which an entry can
  * still be the same as.
@@ -150,9 +154,13 @@ class Commitments(
 
   /**
    * A day's commitments in order. An entry shows as typed, as the calendar event that stands in for it, or not at all
-   * when the calendar canceled or moved it. An event stands in once: a second entry it also covers is left out.
+   * when the calendar canceled or moved it. An event stands in once: a second entry it also covers is left out. An
+   * entry the calendar moved to this day or this time is here as that event, with the entry's own minutes to get
+   * there and Time to leave. A calendar event the user checked off counts for nothing, as on the PC: it isn't here,
+   * and the entry it stands in for doesn't come back in its place. [withDone] gives those too, for Week, which draws
+   * them crossed out.
    */
-  fun on(date: LocalDate): List<Commitment> {
+  fun on(date: LocalDate, withDone: Boolean = false): List<Commitment> {
     val slots = slotsOn[date].orEmpty()
     val used = HashSet<String>()
     val regular = ArrayList<Commitment>()
@@ -164,7 +172,13 @@ class Commitments(
         !speaksFor(entry, date) -> regular += regularOn(entry, date)
       }
     }
-    return (datedOn[date].orEmpty().filter { it.ref !in used || it.source != CommitmentSource.Calendar } + regular).sortedBy { it.start }
+    // An entry the calendar moved here, from another day or another time today, is still that entry.
+    for (slot in slots) {
+      if (slot.ref in used) continue
+      val entry = movedFrom(slot) ?: continue
+      if (used.add(slot.ref)) regular += asEntry(entry, date, slot)
+    }
+    return (datedOn[date].orEmpty().filter { it.ref !in used || it.source != CommitmentSource.Calendar } + regular).filter { withDone || !it.done }.sortedBy { it.start }
   }
 
   /** The earliest commitment on a day, or only those that count for bedtime with [planNightOnly]. */
@@ -260,6 +274,27 @@ class Commitments(
     }
   }
 
+  /**
+   * The entry that [slot] is, moved (the PC's SameCommitment.MovedFrom): the calendar first had this occurrence at the
+   * entry's time on a day the entry happens, nothing stands in for the entry there, and the calendar speaks for that
+   * day, so the entry was left out of it. Null when it's no entry's.
+   */
+  private fun movedFrom(slot: Commitment): ScheduleEntry? {
+    val original = originalStart(slot) ?: return null
+    if (original == slot.start) return null
+    val from = dayOf(original)
+    val was = slot.copy(start = original, end = original + (slot.end - slot.start))
+    return entries.firstOrNull { it.happensOn(from) && sameThing(it, from, was) && standIn(it, from, slotsOn[from].orEmpty()) == null && speaksFor(it, from) }
+  }
+
+  /** When a repeating event's occurrence was first set for, from its key; null for a one-off or a whole-day event. */
+  private fun originalStart(slot: Commitment): Instant? {
+    val found = OCCURRENCE_KEY.matchEntire(slot.occurrence ?: return null) ?: return null
+    val (year, month, day, hour, minute, second) = found.destructured
+    val local = runCatching { LocalDateTime(year.toInt(), month.toInt(), day.toInt(), hour.toInt(), minute.toInt(), second.toInt()) }.getOrNull() ?: return null
+    return local.toInstant(if (found.groupValues[7].isNotEmpty()) TimeZone.UTC else zone)
+  }
+
   /** Whether [slot] is [entry] as it happens on [date]. The entry's own first and last day aren't looked at. */
   private fun sameThing(entry: ScheduleEntry, date: LocalDate, slot: Commitment): Boolean {
     if (slot.source != CommitmentSource.Calendar || dayOf(slot.start) != date) return false
@@ -301,6 +336,9 @@ class Commitments(
 
     /** The same for events that aren't one repeating event but share a title, as some calendars write a weekly class. */
     const val LOOK_WEEKS_APART = 2
+
+    /** An occurrence's key for a timed series: 20261207T090000 on the series' own clock, or 20261207T150000Z. */
+    private val OCCURRENCE_KEY = Regex("""(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)""")
 
     /** The days either side of the ones asked about that a caller reads the calendar for. */
     const val LOOK_DAYS = 7 * LOOK_WEEKS

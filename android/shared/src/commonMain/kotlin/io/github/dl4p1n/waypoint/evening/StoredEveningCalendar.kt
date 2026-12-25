@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.evening
 
 import io.github.dl4p1n.waypoint.calendar.CommitmentSource
 import io.github.dl4p1n.waypoint.calendar.Commitments
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
 import io.github.dl4p1n.waypoint.calendar.toStored
@@ -62,7 +63,10 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
  * day the calendar canceled or moved it.
  */
 fun Commitments.briefingOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
-  on(day).filter { it.source == CommitmentSource.Regular || it.entryId != null }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time, it.type) }
+  on(day).filter { it.source == CommitmentSource.Regular || it.entryId != null }.map {
+    val occurrence = if (it.entryId != null) it.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull() else null
+    BriefingClass(it.title, it.start.toLocalDateTime(zone).time, it.type, occurrence)
+  }
 
 /** A day's commitments as the time they take, with the way there and back. */
 fun Commitments.busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> =

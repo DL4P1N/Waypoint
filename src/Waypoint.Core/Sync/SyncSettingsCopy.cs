@@ -30,9 +30,16 @@ public static class SyncSettingsCopy
     /// <summary>
     /// At each start with sync on: a settings.json with every bedtime reminder's minutes set to nothing means off, which
     /// the phones can't read, so it's written as the Bedtime reminders switch. A switch already picked is left as it is.
+    /// When the minutes are back in the file, an off written here that way is taken back, so bedtime is on again here
+    /// and on the phones. An off the user picked, in Settings or on a phone, is a later write and stays.
     /// </summary>
     public static void CopyRemindersOff(WaypointDatabase database, BedtimeSettings fileBedtime)
     {
+        if (database.BedtimeRemindersOffForFile() && BedtimeSwitch.Apply(null, database.GetBedtimeChoices(), fileBedtime).Reminders)
+        {
+            database.ClearBedtimeRemindersOffForFile();
+        }
+
         if (database.SyncIsOn)
         {
             WriteRemindersOff(database, fileBedtime);
@@ -46,7 +53,7 @@ public static class SyncSettingsCopy
             return false;
         }
 
-        database.SetBedtimeReminders(false);
+        database.SetBedtimeRemindersOffForFile();
         return true;
     }
 

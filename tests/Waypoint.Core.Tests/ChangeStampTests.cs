@@ -104,6 +104,59 @@ public sealed class ChangeStampTests : IDisposable
         Assert.Equal(version, SchemaVersion(path));
     }
 
+    [Fact]
+    public void The_calendar_stamp_moves_with_each_calendar_change_and_stays_put_otherwise()
+    {
+        var stamp = _database.CalendarChangeStamp();
+        Assert.NotNull(stamp);
+
+        _database.CreateNote("Made up note", "Made up body", Now);
+        _database.SetPreference("made_up_setting", "1");
+        Assert.Equal(stamp, _database.CalendarChangeStamp());
+        Assert.Equal(stamp, _database.CalendarChangeStamp());
+
+        var calendar = CalendarChanges(() => _database.AddCalendar("Made up school", "https://example.test/made-up.ics", Waypoint.Core.Calendar.EventType.Class, Now));
+        CalendarChanges(() => _database.SetCalendarOptions(calendar, Waypoint.Core.Calendar.EventType.Class, 10, reminders: true, leaveAlerts: true));
+        CalendarChanges(() => Raw($"INSERT INTO calendar_events (uid, calendar_id, event_uid, title, due_date) VALUES ('made-up-1', {calendar}, 'made-up', 'Made up lecture', '2030-08-05')"));
+        CalendarChanges(() => Raw("UPDATE calendar_events SET done = 1 WHERE event_uid = 'made-up'"));
+        CalendarChanges(() => Raw("DELETE FROM calendar_events WHERE event_uid = 'made-up'"));
+        CalendarChanges(() => _database.RemoveCalendar(calendar, Now));
+
+        // Inside a single write what's read may yet be undone, so there's no stamp to keep anything by.
+        _database.InOneWrite(write => Assert.Null(write.CalendarChangeStamp()));
+
+        // A restore never gives back a stamp from before it.
+        var backup = _database.BackUpNow(Now);
+        var before = _database.CalendarChangeStamp();
+        Assert.True(_database.RestoreBackup(backup, Now.AddMinutes(1)).Restored);
+        Assert.NotEqual(before, _database.CalendarChangeStamp());
+    }
+
+    private void Raw(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    private T CalendarChanges<T>(Func<T> change)
+    {
+        var before = _database.CalendarChangeStamp();
+        var result = change();
+        var after = _database.CalendarChangeStamp();
+        Assert.NotNull(after);
+        Assert.NotEqual(before, after);
+        return result;
+    }
+
+    private void CalendarChanges(Action change) => CalendarChanges(() =>
+    {
+        change();
+        return 0;
+    });
+
     private static List<string> StampTriggers(string path) => AllTriggers(path).Where(name => name.StartsWith("stamp_", StringComparison.Ordinal)).ToList();
 
     private static List<string> AllTriggers(string path)

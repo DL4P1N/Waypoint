@@ -21,9 +21,10 @@ import kotlinx.datetime.atTime
 
 /**
  * Something on today's schedule, for the briefing: a class for its Class line, and anything else the regular schedule
- * has (a shift, a weekly appointment) for Also on your schedule, as the PC's.
+ * has (a shift, a weekly appointment) for Also on your schedule, as the PC's. [occurrenceId] is the calendar event that
+ * stands in for it today, when one does: that event isn't named again with the items.
  */
-data class BriefingClass(val title: String, val start: LocalTime, val type: EventType = EventType.Class)
+data class BriefingClass(val title: String, val start: LocalTime, val type: EventType = EventType.Class, val occurrenceId: Long? = null)
 
 /**
  * The morning briefing and the Sunday summary, worked out on the phone from what's on it, as the PC's Briefing, with
@@ -49,20 +50,24 @@ object Briefing {
 
   /**
    * The morning briefing. [items] are the open items; [classes] today's classes and what else the regular schedule
-   * has; [money] the budget's, for its safe to spend line.
+   * has; [money] the budget's, for its safe to spend line. Each thing is named once: a calendar event that stands in
+   * for a regular entry today is on the schedule's lines only (its item's id is the occurrence's made negative, as
+   * [BriefingItems] makes it).
    */
   fun build(now: LocalDateTime, items: List<ItemEntity>, classes: List<BriefingClass>, money: SummaryMoney? = null): String {
     val today = now.date
+    val standIns = classes.mapNotNull { it.occurrenceId }.map { -it }.toSet()
+    val listed = if (standIns.isEmpty()) items else items.filter { it.id !in standIns }
     val (lessons, others) = classes.sortedBy { it.start }.partition { it.type == EventType.Class }
     fun at(entry: BriefingClass) = "${entry.title} at ${EveningClock.clock(entry.start)}"
     val lines =
       listOf(
         line("Class", lessons.map(::at)),
         line("Also on your schedule", others.map(::at)),
-        line("Scheduled today", scheduled(items, today)),
-        line("Due today", titles(items, today)),
-        line("Scheduled tomorrow", scheduled(items, today.plusDays(1))),
-        line("Due tomorrow", titles(items, today.plusDays(1))),
+        line("Scheduled today", scheduled(listed, today)),
+        line("Due today", titles(listed, today)),
+        line("Scheduled tomorrow", scheduled(listed, today.plusDays(1))),
+        line("Due tomorrow", titles(listed, today.plusDays(1))),
         money?.safeToSpendLine,
       )
     val text = lines.filterNotNull().joinToString("\n")

@@ -46,9 +46,9 @@ class ScheduleVectorsTest {
       case.events.map {
         val start = LocalDateTime.parse(it.start)
         StoredOccurrence(
-          id = it.id, calendarId = if (it.series == null) it.id else case.events.first { first -> first.series == it.series }.id, eventUid = it.series ?: "made-up-${it.id}", occurrence = "", title = it.title, group = it.group, allDay = false,
+          id = it.id, calendarId = if (it.series == null) it.id else case.events.first { first -> first.series == it.series }.id, eventUid = it.series ?: "made-up-${it.id}", occurrence = it.original?.replace("-", "")?.replace(":", "").orEmpty(), title = it.title, group = it.group, allDay = false,
           start = start.toInstant(zone), end = LocalDateTime.parse(it.end).toInstant(zone), date = start.date, endDate = null,
-          location = it.place, repeats = false, type = EventType.valueOf(it.type),
+          location = it.place, repeats = false, type = EventType.valueOf(it.type), done = it.done,
         )
       }
     val calendars = case.events.associate { it.id to CalendarInfo(it.id, "c${it.id}", "Made-up calendar", "calendar.example.com", travelMinutes = it.calendarTravelMinutes, leaveAlerts = it.calendarLeaveAlerts) }
@@ -106,6 +106,10 @@ class ScheduleVectorsTest {
     val calendarTravelMinutes: Int,
     val calendarLeaveAlerts: Boolean,
     val series: String? = null,
+    /** When the series first had this occurrence, local; the stored key is the same written as 20261207T090000. */
+    val original: String? = null,
+    /** The user checked it off. */
+    val done: Boolean = false,
   )
 
   @Serializable private data class VectorDay(val date: String, val expect: List<ExpectedThing>)

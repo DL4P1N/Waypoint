@@ -16,6 +16,16 @@
       "snooze_says": "Bedtime reminder back in 15 minutes."
     },
     {
+      "name": "cleared by the PC when settings.json has its minutes again, so as if never picked",
+      "pick": "",
+      "choices": null,
+      "now": "2026-12-07T22:31:00",
+      "snoozed_until": null,
+      "reminds": "Routine",
+      "wind_down": true,
+      "snooze_says": "Bedtime reminder back in 15 minutes."
+    },
+    {
       "name": "on",
       "pick": "on",
       "choices": null,

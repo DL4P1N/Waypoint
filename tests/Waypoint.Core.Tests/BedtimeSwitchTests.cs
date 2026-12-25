@@ -122,6 +122,60 @@ public sealed class BedtimeSwitchTests : IDisposable
     }
 
     [Fact]
+    public void Minutes_put_back_in_the_file_turn_bedtime_on_again_when_the_app_wrote_the_off()
+    {
+        _place.Database.TurnSyncOn(new string('a', 32), DateTimeOffset.UtcNow);
+        SyncSettingsCopy.CopyRemindersOff(_place.Database, NothingInFile);
+        Assert.False(_place.Database.GetBedtimeReminders());
+        Assert.Null(Reminds(NothingInFile, RoutineTime));
+
+        // Another start with the file still empty changes nothing.
+        SyncSettingsCopy.CopyRemindersOff(_place.Database, NothingInFile);
+        Assert.False(_place.Database.GetBedtimeReminders());
+
+        // The minutes are back: the switch is as if never picked, here and on the phones, and the file is followed.
+        SyncSettingsCopy.CopyRemindersOff(_place.Database, new BedtimeSettings());
+        Assert.Null(_place.Database.GetBedtimeReminders());
+        Assert.Equal("", _place.Database.GetPreference(BedtimeSwitch.PreferenceKey));
+        Assert.Equal(BedtimeTask.Routine, Reminds(new BedtimeSettings(), RoutineTime));
+
+        // And emptied again, off again.
+        SyncSettingsCopy.CopyRemindersOff(_place.Database, NothingInFile);
+        Assert.False(_place.Database.GetBedtimeReminders());
+    }
+
+    [Theory]
+    [InlineData("settings")]
+    [InlineData("phone, off again")]
+    [InlineData("phone, on then off")]
+    public void Minutes_put_back_in_the_file_never_undo_an_off_the_user_picked(string picked)
+    {
+        _place.Database.TurnSyncOn(new string('a', 32), DateTimeOffset.UtcNow);
+        SyncSettingsCopy.CopyRemindersOff(_place.Database, NothingInFile);
+        Assert.False(_place.Database.GetBedtimeReminders());
+
+        // The user's own off, in Settings here or written by a sync from a phone, which goes straight to the table.
+        if (picked == "settings")
+        {
+            _place.Database.SetBedtimeReminders(false);
+        }
+        else
+        {
+            using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_place.Path_}");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = (picked.Contains("on then", StringComparison.Ordinal) ? "INSERT OR REPLACE INTO preferences (key, value) VALUES ('bedtime_reminders', 'on');" : "")
+                + "INSERT OR REPLACE INTO preferences (key, value) VALUES ('bedtime_reminders', 'off');";
+            command.ExecuteNonQuery();
+        }
+
+        SyncSettingsCopy.CopyRemindersOff(_place.Database, new BedtimeSettings());
+
+        Assert.False(_place.Database.GetBedtimeReminders());
+        Assert.Null(Reminds(new BedtimeSettings(), RoutineTime));
+    }
+
+    [Fact]
     public void Turning_sync_on_with_a_file_with_no_minutes_writes_off()
     {
         SyncSettingsCopy.Copy(_place.Database, NothingInFile);

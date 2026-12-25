@@ -79,16 +79,35 @@ internal static partial class OneRequest
             return null;
         }
 
-        var parts = new List<(string Text, When When)>();
+        // "Remind me to call mom at 5pm and to pay rent on the 1st": the second "to" is still what to be reminded of.
+        var reminds = RemindMeTo().IsMatch(Politeness().Replace(typed, ""));
+        var parts = new List<(string Text, When When, bool Timed)>();
         for (var from = 0; from < cuts.Count - 1;)
         {
+            // "Meds at 8am and 8pm": a time and nothing else is the thing before it once more, at that time.
+            if (parts.Count > 0
+                && OnlyTime().Match(typed[cuts[from].Start..cuts[from + 1].End].Trim()) is { Success: true } again
+                && TimeSaid().Matches(parts[^1].Text) is { Count: 1 } said
+                && parts[^1].Text[..said[0].Index] + again.Groups["time"].Value + parts[^1].Text[(said[0].Index + said[0].Length)..] is var repeated
+                && Stands(repeated) is { } same)
+            {
+                parts.Add((repeated, same.When, same.Timed));
+                from++;
+                continue;
+            }
+
             // The shortest that stands on its own, so "call mom and dad at 5pm" isn't cut in the middle.
             var to = from + 1;
-            (string Text, When When)? found = null;
+            (string Text, When When, bool Timed)? found = null;
             for (; to < cuts.Count && found is null; to++)
             {
                 var text = typed[cuts[from].Start..cuts[to].End].Trim();
-                found = Stands(text) is { } when ? (text, when) : null;
+                if (reminds && parts.Count > 0 && text.StartsWith("to ", StringComparison.OrdinalIgnoreCase))
+                {
+                    text = $"remind me {text}";
+                }
+
+                found = Stands(text) is { } stands ? (text, stands.When, stands.Timed) : null;
             }
 
             if (found is not { } part)
@@ -107,9 +126,51 @@ internal static partial class OneRequest
             from = to - 1;
         }
 
-        // A day said once may be for the times beside it too, unless it's only the day something is due.
-        return parts.Count < 2 || (parts.Any(part => part.When == When.Time) && parts.Any(part => part.When == When.Day)) ? null : parts.ConvertAll(part => part.Text);
+        if (parts.Count < 2)
+        {
+            return null;
+        }
+
+        // A day said once may be for the times beside it too, unless it's only the day something is due, or every time
+        // comes before it and what has the day is something else to do, with no time: "call mom at 5pm and pay rent on the 1st".
+        var lastTime = parts.FindLastIndex(part => part.When == When.Time);
+        var firstDay = parts.FindIndex(part => part.When == When.Day);
+        var mixed = lastTime >= 0 && firstDay >= 0;
+        return mixed && (lastTime > firstDay || parts.Any(part => part.When == When.Day && (part.Timed || !StartsItsOwn(part.Text))))
+            ? null
+            : parts.ConvertAll(part => part.Text);
     }
+
+    /// <summary>Whether a part begins something of its own to do, as "pay rent" and "remind me to" do and "dinner" doesn't.</summary>
+    private static bool StartsItsOwn(string part)
+    {
+        var bare = Politeness().Replace(part, "");
+        return bare.StartsWith("remind", StringComparison.OrdinalIgnoreCase) || Verb().IsMatch(bare) || Command().IsMatch(bare);
+    }
+
+    /// <summary>
+    /// The first thing in a message that may hold several, when it says a day or a time and what comes after it says
+    /// one too: "dentist friday at 3" of "dentist friday at 3 and gym at 5". Null when there's no such place to cut,
+    /// as in "rock and roll concert saturday at 8pm", where only the whole of it says when.
+    /// </summary>
+    public static string? FirstOfSeveral(string typed)
+    {
+        foreach (Match cut in LooseCuts().Matches(typed))
+        {
+            var first = typed[..cut.Index].Trim();
+            var rest = typed[(cut.Index + cut.Length)..].Trim();
+            if (first.Length > 0 && rest.Length > 0 && SaysWhen(first))
+            {
+                return SaysWhen(rest) ? first : null;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool SaysWhen(string text) =>
+        LocalCaptureParser.Parse(text, new DateTime(2026, 1, 5, 0, 1, 0)) is LocalCaptureResult.Added { Capture: var read }
+        && (read.Date is not null || read.Time is not null || read.Recurs is not null || read.RepeatMinutes is not null);
 
     private enum When
     {
@@ -119,8 +180,8 @@ internal static partial class OneRequest
         Due,
     }
 
-    /// <summary>When a part of a message is, or null if it isn't surely one thing with its own day or time.</summary>
-    private static When? Stands(string text)
+    /// <summary>When a part of a message is and whether it says a time, or null if it isn't surely one thing with its own day or time.</summary>
+    private static (When When, bool Timed)? Stands(string text)
     {
         // Read just after one midnight and just before the next: a time alone has gone by then, and a day hasn't moved.
         var day = new DateTime(2026, 1, 5);
@@ -133,9 +194,9 @@ internal static partial class OneRequest
             return null;
         }
 
-        return early.Kind == ItemKind.Deadline ? When.Due
+        return (early.Kind == ItemKind.Deadline ? When.Due
             : early.Recurs is null && early.Date == DateOnly.FromDateTime(day) && late.Date > early.Date ? When.Time
-            : When.Day;
+            : When.Day, early.Time is not null);
     }
 
     /// <summary>The line with <see cref="Taken"/> for each run of words the title hasn't, or null when the two can't be matched up.</summary>
@@ -256,6 +317,20 @@ internal static partial class OneRequest
     /// <summary>Where one thing may end and the next begin. "But" isn't one, since what follows it changes what came before.</summary>
     [GeneratedRegex(@"(?:(?<!\b(?:dr|mr|mrs|ms|prof|st|ave|ch|pg|pp|no|vs|etc|jr|sr|apt|dept|[a-z]))[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus)\s+)*|\s+(?:and|also|plus)\s+(?:(?:also|then)\s+)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Cuts();
+
+    /// <summary>The same places, and "but", for finding the first thing in a message that can't be told apart.</summary>
+    [GeneratedRegex(@"(?:(?<!\b(?:dr|mr|mrs|ms|prof|st|ave|ch|pg|pp|no|vs|etc|jr|sr|apt|dept|[a-z]))[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus|but)\s+)*|\s+(?:and|also|plus|but)\s+(?:(?:also|then)\s+)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LooseCuts();
+
+    [GeneratedRegex(@"^remind\s+me\s+to\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RemindMeTo();
+
+    /// <summary>A part that is a time with am or pm and nothing else: "8pm", "at 8:30 pm".</summary>
+    [GeneratedRegex(@"^(?:at\s+)?(?<time>\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|noon|midnight)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OnlyTime();
+
+    [GeneratedRegex(@"\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TimeSaid();
 
     /// <summary>"No wait, saturday" takes back something said before it.</summary>
     [GeneratedRegex(@"\b(?:actually|instead|wait|sorry|nope|no|never\s*mind|scratch|not|cancel)\b|n['\u2019]t\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

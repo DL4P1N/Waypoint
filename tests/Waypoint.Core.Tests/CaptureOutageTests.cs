@@ -287,6 +287,79 @@ public sealed class CaptureOutageTests : IDisposable
         Assert.Equal(typed, item.Body);
     }
 
+    // A Monday morning three days before the year ends.
+    private static readonly DateTime YearEnd = new(2026, 12, 28, 10, 0, 0);
+
+    /// <summary>What's typed on Monday, Dec 28 at 10 AM with AI off: each item on a line, and what was said back.</summary>
+    private async Task<(string Added, IReadOnlyList<StoredItem> Items, string? Reply)> ReadAtYearEnd(string typed)
+    {
+        var service = new CaptureService(_database, new OffSorter(), clock: () => YearEnd);
+        string? reply = null;
+        service.Sorted += outcome => reply = outcome.Answer;
+        service.Capture(typed, new DateTimeOffset(YearEnd));
+        await service.ProcessPendingAsync();
+        Assert.Empty(_database.GetPendingCaptures());
+        var items = _database.GetOpenItems().OrderBy(item => item.Id).ToList();
+        return (string.Join(" | ", items.Select(item => $"{item.Kind}: {item.Title} ({item.DueDate:MMM d}{(item.DueAt is { } at ? $" {at.LocalDateTime:HH:mm}" : "")})")), items, reply);
+    }
+
+    [Theory]
+    [InlineData("remind me to call mom at 5pm and to pay rent on the 1st", "Reminder: Call mom (Dec 28 17:00) | Reminder: Pay rent (Jan 1)")]
+    [InlineData("call mom at 5pm and pay rent on the 1st", "Reminder: Call mom (Dec 28 17:00) | Task: Pay rent (Jan 1)")]
+    [InlineData("remind me to water the plants at 6pm and to feed the cat at 7pm", "Reminder: Water the plants (Dec 28 18:00) | Reminder: Feed the cat (Dec 28 19:00)")]
+    [InlineData("meds at 8am and 8pm", "Reminder: Meds (Dec 29 08:00) | Reminder: Meds (Dec 28 20:00)")]
+    [InlineData("remind me to take my meds at 8am, 2pm and 8pm", "Reminder: Take my meds (Dec 29 08:00) | Reminder: Take my meds (Dec 28 14:00) | Reminder: Take my meds (Dec 28 20:00)")]
+    [InlineData("dentist friday at 3pm and 5pm", "Reminder: Dentist (Jan 1 15:00) | Reminder: Dentist (Jan 1 17:00)")]
+    // The ones that were told apart before still are.
+    [InlineData("take out the trash at 7pm, and the essay is due friday", "Reminder: Take out the trash (Dec 28 19:00) | Deadline: The essay (Jan 1)")]
+    [InlineData("lunch with mom at noon and dinner with dad at 6", "Reminder: Lunch with mom (Dec 28 12:00) | Reminder: Dinner with dad (Dec 28 18:00)")]
+    [InlineData("essay due friday, lab report due monday, quiz wednesday at 2pm", "Deadline: Essay (Jan 1) | Deadline: Lab report (Dec 28) | Reminder: Quiz (Dec 30 14:00)")]
+    [InlineData("flight at 6am friday, hotel checkout at 11am sunday", "Reminder: Flight (Jan 1 06:00) | Reminder: Hotel checkout (Jan 3 11:00)")]
+    [InlineData("essay due dec 31 and party jan 1 at 8pm", "Deadline: Essay (Dec 31) | Reminder: Party (Jan 1 20:00)")]
+    [InlineData("trip dec 30 - jan 2 and dentist jan 4 at 3pm", "Task: Trip (Dec 30) | Reminder: Dentist (Jan 4 15:00)")]
+    public async Task With_ai_off_each_thing_that_says_when_for_itself_is_added_with_its_own_day_and_time(string typed, string added)
+    {
+        var read = await ReadAtYearEnd(typed);
+
+        Assert.Equal(added, read.Added);
+        Assert.All(read.Items, item => Assert.Null(item.Body));
+        Assert.Null(read.Reply);
+    }
+
+    [Theory]
+    [InlineData("trash at 7pm, and the essay due friday, and gym at 6am tomorrow", "Reminder: Trash, and the essay friday, and gym at 6am (Dec 28 19:00)")]
+    [InlineData("work 9 to 5 tomorrow and dentist at 6", "Task: Work 9 to 5 and dentist (Dec 29)")]
+    [InlineData("take out the trash at 7pm but the essay is due friday", "Reminder: Take out the trash but the essay (Dec 28 19:00)")]
+    [InlineData("call mom at 5pm and tell her the party is friday at 9pm", "Reminder: Call mom and tell her the party is at 9pm (Dec 28 17:00)")]
+    [InlineData("dentist friday at 3 and gym at 5", "Reminder: Dentist and gym at 5 (Jan 1 15:00)")]
+    [InlineData("call mom at 5pm and dad at 6pm", "Reminder: Call mom and dad at 6pm (Dec 28 17:00)")]
+    [InlineData("gym at 8am and lunch at 12 on friday", "Reminder: Gym and lunch at 12 (Dec 29 08:00)")]
+    [InlineData("lunch at 12 and dinner on friday", "Reminder: Lunch and dinner (Dec 28 12:00)")]
+    [InlineData("meds at 8am and 8pm tomorrow", "Reminder: Meds and 8pm (Dec 29 08:00)")]
+    public async Task With_ai_off_what_cannot_be_told_apart_keeps_the_first_things_own_day_and_time_and_says_so(string typed, string added)
+    {
+        var read = await ReadAtYearEnd(typed);
+
+        Assert.Equal(added, read.Added);
+        Assert.Equal(typed, Assert.Single(read.Items).Body);
+        Assert.Equal(LocalCaptureExtras.MaybeSeveral, read.Reply);
+    }
+
+    [Theory]
+    [InlineData("buy eggs, milk and bread tomorrow", "Task: Buy eggs, milk and bread (Dec 29)")]
+    [InlineData("meeting with alex and sam friday at 2pm", "Reminder: Meeting with alex and sam (Jan 1 14:00)")]
+    [InlineData("rock and roll concert saturday at 8pm", "Reminder: Rock and roll concert (Jan 2 20:00)")]
+    [InlineData("read chapters 3 and 4 by thursday", "Deadline: Read chapters 3 and 4 (Dec 31)")]
+    [InlineData("remind me to call mom and dad tomorrow at 5pm", "Reminder: Call mom and dad (Dec 29 17:00)")]
+    [InlineData("remind me to call mom at 5pm and add milk to the shopping list", "Reminder: Call mom and add milk to the shopping list (Dec 28 17:00)")]
+    public async Task With_ai_off_one_thing_with_an_and_in_it_stays_one_and_nothing_is_said(string typed, string added)
+    {
+        var read = await ReadAtYearEnd(typed);
+
+        Assert.Equal(added, read.Added);
+        Assert.Null(read.Reply);
+    }
+
     [Theory]
     [InlineData("remind me to pick up milk, eggs, and oat bread at 6pm")]
     [InlineData("dentist friday 3pm")]

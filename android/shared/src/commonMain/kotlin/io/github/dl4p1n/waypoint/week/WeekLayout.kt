@@ -12,6 +12,7 @@ import io.github.dl4p1n.waypoint.data.endsAt
 import io.github.dl4p1n.waypoint.data.itemKind
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -196,9 +197,10 @@ object WeekLayout {
 
   /**
    * Calendar events that aren't commitments: a timed deadline is a marker at its time, a timed event a block (an
-   * hour long when it has no length). All-day ones go in the strip, on every day they cover.
+   * hour long when it has no length). All-day ones go in the strip, on every day they cover. One with no length that
+   * stands in for a regular entry ends when [standInEnds] says, by occurrence id: it's as long as the entry.
    */
-  fun calendarEntries(occurrences: List<StoredOccurrence>, zone: TimeZone): Pair<List<WeekEntry>, List<StripEntry>> {
+  fun calendarEntries(occurrences: List<StoredOccurrence>, zone: TimeZone, standInEnds: Map<Long, Instant> = emptyMap()): Pair<List<WeekEntry>, List<StripEntry>> {
     val blocks = mutableListOf<WeekEntry>()
     val strip = mutableListOf<StripEntry>()
     for (o in occurrences) {
@@ -212,7 +214,7 @@ object WeekLayout {
       when (o.type) {
         EventType.Deadline -> blocks += WeekEntry(start.date, start.time, null, o.title, WeekBlockKind.Marker, o.type, occurrence = o)
         else -> {
-          val endAt = o.end ?: startAt
+          val endAt = o.end?.takeIf { it > startAt } ?: standInEnds[o.id] ?: startAt
           val until = (if (endAt > startAt) endAt else startAt + DEFAULT_EVENT_MINUTES.minutes).toLocalDateTime(zone)
           val endTime = if (until.date == start.date) until.time else LocalTime(0, 0)
           blocks += WeekEntry(start.date, start.time, endTime, o.title, WeekBlockKind.Event, o.type, occurrence = o, detail = o.location)
