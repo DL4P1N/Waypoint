@@ -81,13 +81,17 @@ private enum class OpenDialog { None, PickDate, Rename, Waiting, WaitUntil, Feed
 /**
  * A row's ⋯ and its menu, in the PC's order and words: doing it, changing it, copying it, and Delete last, each part
  * set apart by a rule. Reschedule and Move to filter open their own short lists in the same menu. When the row is one
- * of several selected, the menu is the selection's instead. [trigger] is what opens it: the row's ⋯, or a Week block.
+ * of several selected, the menu is the selection's instead. [onStart] opens a Start session on the row, with a tiny
+ * step first or not, and picks up the one that's [paused] on it; without it the menu has no way to start. [trigger] is
+ * what opens it: the row's ⋯, or a Week block.
  */
 @Composable
 fun ItemMenu(
   item: Item,
   viewModel: TodoViewModel,
   onEdit: (Item) -> Unit = {},
+  onStart: ((Item, tinyStep: Boolean) -> Unit)? = null,
+  paused: Boolean = false,
   trigger: @Composable (open: () -> Unit) -> Unit = { open -> MoreButton(onClick = open, description = "More for ${item.title}", modifier = Modifier.testTag(TodoTags.menu(item.id))) },
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -119,7 +123,7 @@ fun ItemMenu(
         when (page) {
           MenuPage.Main -> {
             var last: RowActionGroup? = null
-            for (action in RowActions.forItem(item, state.canMove(item), waiting = waiting != null, feedback = state.offersWaiting)) {
+            for (action in RowActions.forItem(item, state.canMove(item), waiting = waiting != null, feedback = state.offersWaiting, start = onStart != null, paused = paused && onStart != null)) {
               if (!state.offersWaiting && action in extrasOnly) continue
               val group = RowActions.groupOf(action)
               if (last != null && group != last) WaypointMenuDivider()
@@ -133,6 +137,8 @@ fun ItemMenu(
                     close()
                     when (action) {
                       RowAction.Done -> if (Doses.isDose(item) && state.offersWaiting) viewModel.tookIt(item) else viewModel.finish(item)
+                      RowAction.PickUp, RowAction.Start -> onStart?.invoke(item, false)
+                      RowAction.SmallerStep -> onStart?.invoke(item, true)
                       RowAction.Dose -> viewModel.setDose(item, !Doses.isDose(item))
                       RowAction.WaitOn -> dialog = OpenDialog.Waiting
                       RowAction.CopyDraft -> waiting?.let { viewModel.say(UiMessage(copyFollowUp(context, it))) }

@@ -359,7 +359,7 @@ Matching:
 
 | Type | To do | Week | Done box |
 |---|---|---|---|
-| Deadline | A row on its due day, like today's feed rows. Overdue stays until done, never red. | Top strip on its day, or a marker at the due time when it has one. | Yes |
+| Deadline | A row on its due day, like today's feed rows. Overdue stays until done, for the 30 days a read looks back, never red. | Top strip on its day, or a marker at the due time when it has one. | Yes |
 | Exam | A row under **Scheduled** on its day, from the time it's within 14 days. | A block when it has an end, else a marker, colored "Soon" within 3 days. | Yes |
 | Appointment | Under **Scheduled**, today and tomorrow only. | A block. | Yes |
 | Event | Under **Scheduled**, today and tomorrow only. | A block, or top strip if all-day. | Yes |

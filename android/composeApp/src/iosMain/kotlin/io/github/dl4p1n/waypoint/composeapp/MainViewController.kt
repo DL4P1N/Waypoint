@@ -94,6 +94,7 @@ fun MainViewController(): UIViewController {
         statementPicker = picker,
         corrections = phone.corrections,
         commitments = phone::commitmentsFrom,
+        spots = phone.spots,
       )
     }
   }.also { screen = it }

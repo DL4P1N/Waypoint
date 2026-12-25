@@ -23,7 +23,7 @@ import kotlinx.datetime.toJavaLocalDate
  * occurrence of a repeating series is a row of its own by the same rules, so a weekly class never fills To do while a
  * weekly appointment shows the day before and on the day.
  *
- * - Deadline: a row on its day, and it stays until it's done.
+ * - Deadline: a row on its day, and it stays until it's done, for [OVERDUE_DAYS], as far back as a calendar read looks.
  * - Exam: a row from 14 days before.
  * - Appointment and Event: today and tomorrow only.
  * - Class and Work shift: never on To do.
@@ -36,6 +36,7 @@ import kotlinx.datetime.toJavaLocalDate
  */
 object CalendarTodo {
   const val EXAM_DAYS = 14L
+  const val OVERDUE_DAYS = 30L
 
   fun rows(occurrences: List<StoredOccurrence>, today: LocalDate, zone: ZoneId): List<Item> =
     occurrences.filter { !it.hidden && !it.shownAsItem && shows(it, today) }.map { onItsDay(it, toItem(it, zone), today) }
@@ -63,14 +64,15 @@ object CalendarTodo {
   @OptIn(ExperimentalCoroutinesApi::class)
   fun rowsByDay(days: Flow<LocalDate>, occurrences: (LocalDate, LocalDate) -> Flow<List<StoredOccurrence>>, zone: ZoneId): Flow<List<Item>> =
     days.distinctUntilChanged().flatMapLatest { day ->
-      occurrences(day.minusDays(30), day.plusDays(EXAM_DAYS + 1)).map { rows(it, day, zone) }
+      occurrences(day.minusDays(OVERDUE_DAYS), day.plusDays(EXAM_DAYS + 1)).map { rows(it, day, zone) }
     }
 
   fun shows(o: StoredOccurrence, today: LocalDate): Boolean {
     val days = ChronoUnit.DAYS.between(today, o.date.toJavaLocalDate())
-    val over = o.lastDay.toJavaLocalDate() < today
+    val last = o.lastDay.toJavaLocalDate()
+    val over = last < today
     return when (o.type) {
-      EventType.Deadline -> !over || !o.done
+      EventType.Deadline -> !over || (!o.done && last >= today.minusDays(OVERDUE_DAYS))
       EventType.Exam -> !over && days <= EXAM_DAYS
       EventType.Appointment, EventType.Event -> !over && days <= 1
       EventType.Class, EventType.Shift -> false

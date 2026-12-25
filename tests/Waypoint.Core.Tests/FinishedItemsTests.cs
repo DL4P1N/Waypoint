@@ -157,7 +157,8 @@ public sealed class FinishedItemsTests : IDisposable
     {
         var late = StoreEvent("late", InDays(0));
         _database.SetDone(late, true);
-        _database.ReplaceCalendarEvents([new CalendarEvent("late", "late", null, InDays(-1), null)]);
+        // From before the days an overdue deadline is kept, so only unchecking it lists it.
+        _database.ReplaceCalendarEvents([new CalendarEvent("late", "late", null, InDays(-40), null)]);
 
         _database.SetDone(_database.GetFinishedForList(DateTime.Now).Single(), false);
 

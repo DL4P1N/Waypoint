@@ -382,6 +382,10 @@
                         <!-- Bedtime -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Bedtime" />
                         <TextBlock x:Name="Tonight" Style="{StaticResource Note}" Margin="0,0,0,4" />
+                        <CheckBox x:Name="BedtimeRemindersOn" Margin="0,4,0,0" AutomationProperties.Name="Bedtime reminders" Checked="OnBedtimeRemindersTicked" Unchecked="OnBedtimeRemindersTicked">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="Bedtime reminders" Foreground="{DynamicResource PrimaryText}" />
+                        </CheckBox>
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,0,8" Text="Off means nothing about bedtime is sent on any of your devices." />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

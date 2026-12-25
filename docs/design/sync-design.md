@@ -319,7 +319,9 @@ again later merges cleanly.
   bedtime have a base in it with the Settings page's choices laid over it in `preferences`. When sync is turned on,
   the PC writes the classes and bedtime in use into those preferences, so the phone gets them even if they were only
   ever in the file.
-- **Synced preference keys**: `class_schedule`, `bedtime_choices`, `work_commute_minutes`, `hourly_rate`,
+- **Synced preference keys**: `class_schedule`, `bedtime_choices`, `bedtime_reminders` (the Bedtime reminders switch,
+  `on` or `off`, no row until it's picked; a key of its own because an app from before it rewrites `bedtime_choices`
+  whole), `work_commute_minutes`, `hourly_rate`,
   `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
@@ -337,8 +339,10 @@ again later merges cleanly.
   clock doesn't move, nothing is sent back, and the cursor moves past it, so it isn't sent again either. A device on
   an older version that still sends one syncs as before, without that record. The cases are in
   `vectors/merge/refused-preferences.json`. The same holds for a key an older version doesn't know yet: it's refused
-  there, and since the cursor moved past it, that device gets it after an update only once the key is stamped again.
-  So the PC stamps `bank_linked_accounts` again after each bank sync, changed or not.
+  there, and the cursor moves past it. So each cursor keeps the list of keys the version that set it knew, and after
+  an update that knows others the device reads the peer's feed from the start once, which brings the row it refused and
+  changes nothing else. A version from before that needed the key stamped again, so the PC stamps
+  `bank_linked_accounts` again after each bank sync, changed or not.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
   key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email

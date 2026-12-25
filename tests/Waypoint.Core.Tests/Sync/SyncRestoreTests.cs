@@ -110,6 +110,25 @@ public sealed class SyncRestoreTests : IDisposable
     }
 
     [Fact]
+    public void APhonesFeedIsReadAgainOnceAfterAnUpdateThatSyncsMoreSettings()
+    {
+        // As a version before the newest synced settings left it: it refused those rows, and its cursor moved past them.
+        var file = Path.Combine(_place.Folder, "sync-cursors.json");
+        var store = new PcSyncStore(Database, Device, file);
+        File.WriteAllText(file, new System.Text.Json.Nodes.JsonObject
+        {
+            ["epoch"] = store.Epoch,
+            ["cursors"] = new System.Text.Json.Nodes.JsonObject { [Phone] = new System.Text.Json.Nodes.JsonObject { ["epoch"] = "phone-epoch", ["seq"] = 42 } },
+        }.ToJsonString());
+
+        Assert.Equal(new SyncCursor("phone-epoch", 0), store.CursorFor(Phone));
+
+        store.MergeStaged(Phone, new SyncCursor("phone-epoch", 43), DateTimeOffset.UtcNow);
+        Assert.Equal(new SyncCursor("phone-epoch", 43), store.CursorFor(Phone));
+        Assert.Equal(new SyncCursor("phone-epoch", 43), new PcSyncStore(Database, Device, file).CursorFor(Phone));
+    }
+
+    [Fact]
     public void ABackupFromBeforeSyncDoesNotDouble()
     {
         if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")

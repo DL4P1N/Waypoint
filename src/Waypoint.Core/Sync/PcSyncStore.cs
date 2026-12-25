@@ -21,6 +21,9 @@ public sealed class PcSyncStore : ISyncStore
     private readonly WaypointDatabase _database;
     private readonly string _cursorFile;
     private readonly TimeZoneInfo? _zone;
+
+    // Kept with each cursor: the settings this version syncs. A version that didn't know one refused its row and moved on.
+    private static readonly string SettingKeys = string.Join(',', SyncSchema.Shared.Table("preferences")?.OnlyKeys ?? []);
     private readonly Dictionary<string, List<SyncRecord>> _staged = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
@@ -120,6 +123,10 @@ public sealed class PcSyncStore : ISyncStore
     /// </summary>
     public bool FixClockAhead(DateTimeOffset now) => _database.FixSyncClockAhead(now.ToUnixTimeMilliseconds());
 
+    /// <summary>
+    /// How far the peer's feed is merged. After an update that syncs more settings it's back at the start, once, so one
+    /// the older version refused isn't missed (docs/design/sync-design.md 1.8); what's already here merges as no change.
+    /// </summary>
     public SyncCursor? CursorFor(string peer)
     {
         var file = ReadCursors();
@@ -129,7 +136,7 @@ public sealed class PcSyncStore : ISyncStore
         }
 
         return file["cursors"]?[peer] is JsonObject cursor
-            ? new SyncCursor(cursor["epoch"]!.GetValue<string>(), cursor["seq"]!.GetValue<long>())
+            ? new SyncCursor(cursor["epoch"]!.GetValue<string>(), cursor["settings"]?.GetValue<string>() == SettingKeys ? cursor["seq"]!.GetValue<long>() : 0)
             : null;
     }
 
@@ -144,7 +151,7 @@ public sealed class PcSyncStore : ISyncStore
                 file = new JsonObject { ["epoch"] = Epoch, ["cursors"] = new JsonObject() };
             }
 
-            file["cursors"]![peer] = new JsonObject { ["epoch"] = through.Epoch, ["seq"] = through.Seq };
+            file["cursors"]![peer] = new JsonObject { ["epoch"] = through.Epoch, ["seq"] = through.Seq, ["settings"] = SettingKeys };
             Platform.DurableFile.WriteAllText(_cursorFile, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
     }

@@ -14,6 +14,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.dl4p1n.waypoint.evening.BedtimeChoices
@@ -168,6 +171,23 @@ class EveningScreensTest {
     assertEquals("Made up stretch", last.eveningStepName)
     assertEquals(listOf("Pack the bag"), last.routineSteps)
     compose.onNodeWithText(BedtimeWords.SAVED).assertIsDisplayed()
+  }
+
+  @Test
+  fun bedtime_reminders_is_a_switch_of_its_own() {
+    var settings by mutableStateOf(BedtimeSettings())
+    val saved = ArrayList<BedtimeChoices>()
+    compose.setContent {
+      WaypointTheme {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+          BedtimeSectionContent(settings, BedtimeChoices.NONE, "", setReminders = { settings = settings.copy(reminders = it) }) { saved += it; null }
+        }
+      }
+    }
+    compose.onNodeWithTag(BedtimeTags.REMINDERS).assertIsOn().performClick()
+    compose.onNodeWithTag(BedtimeTags.REMINDERS).assertIsOff()
+    assertEquals(false, settings.reminders)
+    assertEquals(emptyList<BedtimeChoices>(), saved)
   }
 
   @Test

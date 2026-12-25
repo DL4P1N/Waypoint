@@ -32,6 +32,8 @@ import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
+import io.github.dl4p1n.waypoint.spots.SpotModel
+import io.github.dl4p1n.waypoint.spots.SpotStore
 import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
 import io.github.dl4p1n.waypoint.find.FindStore
 import io.github.dl4p1n.waypoint.history.HistoryStore
@@ -163,8 +165,21 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
   val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch), scope)
-  val evening: EveningStore = EveningStore(db, ::localNow, EveningLocal(prefs), calendar = StoredEveningCalendar(db), budget = { budgetStore.current() })
+  private val spotStore = SpotStore(db, ::localNow)
+  val evening: EveningStore =
+    EveningStore(
+      db,
+      ::localNow,
+      EveningLocal(prefs),
+      calendar = StoredEveningCalendar(db),
+      lastSpotSaved = spotStore::lastSaved,
+      working = spotStore::workingOn,
+      budget = { budgetStore.current() },
+    )
   val bedtime = BedtimeModel(evening, scope, changed = { requestRefill() })
+
+  /** Save my spot. Saving one checks it off tonight's list, and quiets tonight's reminder to. */
+  val spots = SpotModel(spotStore, scope, saved = { bedtime.refresh() })
 
   /**
    * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync
@@ -425,6 +440,12 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             extras[PhoneActions.PAGE]?.let(Page::named)?.let { pageChannel.trySend(it) }
           }
           UNNotificationDismissActionIdentifier -> refill.shown(id)
+          // Opens the app on the form, over To do, as Android's button does.
+          PhoneActions.BEDTIME_SAVE_SPOT -> {
+            refill.shown(id)
+            pageChannel.trySend(Page.Todo)
+            spots.open { todo.say(it) }
+          }
           else -> {
             val reply = refill.answer(action, id, extras)
             appLog("Waypoint notifications: $action on $id: ${reply ?: "nothing to do"}")

@@ -28,20 +28,46 @@ public static class SyncSettingsCopy
     }
 
     /// <summary>
+    /// At each start with sync on: a settings.json with every bedtime reminder's minutes set to nothing means off, which
+    /// the phones can't read, so it's written as the Bedtime reminders switch. A switch already picked is left as it is.
+    /// </summary>
+    public static void CopyRemindersOff(WaypointDatabase database, BedtimeSettings fileBedtime)
+    {
+        if (database.SyncIsOn)
+        {
+            WriteRemindersOff(database, fileBedtime);
+        }
+    }
+
+    private static bool WriteRemindersOff(WaypointDatabase database, BedtimeSettings fileBedtime)
+    {
+        if (database.GetBedtimeReminders() is not null || database.GetBedtime(fileBedtime).Reminders)
+        {
+            return false;
+        }
+
+        database.SetBedtimeReminders(false);
+        return true;
+    }
+
+    /// <summary>
     /// Fills every bedtime value the page left to the file. What the page already saved is kept as it is. Returns
     /// whether anything was written.
     /// </summary>
     public static bool Copy(WaypointDatabase database, BedtimeSettings fileBedtime)
     {
-        var wrote = false;
+        var wrote = WriteRemindersOff(database, fileBedtime);
         var saved = database.GetBedtimeChoices();
         var file = saved.ApplyTo(fileBedtime);
+
+        // Steps with no minutes because everything is off weren't turned off themselves, so they come back with the rest.
+        var off = BedtimeSwitch.NothingSet(fileBedtime);
         var whole = new BedtimeChoices(
             saved.SleepHours ?? file.SleepHours,
             saved.ReadyMinutes ?? file.ReadyMinutes,
             saved.LatestBedtime ?? (file.LatestBedtime is { } latest ? BedtimeChoices.FormatTime(latest) : null),
-            saved.EveningStep ?? file.EveningStepMinutes is not null,
-            saved.WindDownStep ?? file.WindDownStepMinutes is not null,
+            saved.EveningStep ?? (off ? null : file.EveningStepMinutes is not null),
+            saved.WindDownStep ?? (off ? null : file.WindDownStepMinutes is not null),
             saved.RoutineSteps ?? file.RoutineSteps ?? [],
             saved.QuietAfterWrapUp ?? file.QuietAfterWrapUp,
             saved.LateCheckIns ?? file.LateCheckIns,

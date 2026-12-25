@@ -1,0 +1,102 @@
+{
+  "about": [
+    "The Bedtime reminders switch: the synced preference bedtime_reminders, on or off, over the default times (BedtimeSwitchVectorTests.cs on the PC, BedtimeSwitchVectorsTest.kt for both phones).",
+    "Every case is Monday evening, December 7 2026, before a made-up shift from home at 8 AM Tuesday, so bedtime is 11:15 PM. pick is the stored preference, or null for no row. choices is bedtime_choices, or null.",
+    "reminds is the stage that goes out at now, or null for nothing. wind_down is whether tonight's list shows. snooze_says is what Not now answers."
+  ],
+  "cases": [
+    {
+      "name": "never picked, so reminders go out",
+      "pick": null,
+      "choices": null,
+      "now": "2026-12-07T22:31:00",
+      "snoozed_until": null,
+      "reminds": "Routine",
+      "wind_down": true,
+      "snooze_says": "Bedtime reminder back in 15 minutes."
+    },
+    {
+      "name": "on",
+      "pick": "on",
+      "choices": null,
+      "now": "2026-12-07T22:31:00",
+      "snoozed_until": null,
+      "reminds": "Routine",
+      "wind_down": true,
+      "snooze_says": "Bedtime reminder back in 15 minutes."
+    },
+    {
+      "name": "off: no stage, and no wind-down list",
+      "pick": "off",
+      "choices": null,
+      "now": "2026-12-07T22:31:00",
+      "snoozed_until": null,
+      "reminds": null,
+      "wind_down": false,
+      "snooze_says": "Bedtime reminders are off. Turn them on in Settings, Bedtime."
+    },
+    {
+      "name": "off, at bedtime itself",
+      "pick": "off",
+      "choices": null,
+      "now": "2026-12-07T23:16:00",
+      "snoozed_until": null,
+      "reminds": null,
+      "wind_down": false,
+      "snooze_says": "Bedtime reminders are off. Turn them on in Settings, Bedtime."
+    },
+    {
+      "name": "on, at bedtime itself",
+      "pick": "on",
+      "choices": null,
+      "now": "2026-12-07T23:16:00",
+      "snoozed_until": null,
+      "reminds": "Bed",
+      "wind_down": true,
+      "snooze_says": "Bedtime reminder back in 15 minutes."
+    },
+    {
+      "name": "on, a snooze comes back",
+      "pick": "on",
+      "choices": null,
+      "now": "2026-12-07T23:35:00",
+      "snoozed_until": "2026-12-07T23:34:00",
+      "reminds": "Bed",
+      "wind_down": true,
+      "snooze_says": "Bedtime reminder back in 15 minutes."
+    },
+    {
+      "name": "off, a snooze set before does not come back",
+      "pick": "off",
+      "choices": null,
+      "now": "2026-12-07T23:35:00",
+      "snoozed_until": "2026-12-07T23:34:00",
+      "reminds": null,
+      "wind_down": false,
+      "snooze_says": "Bedtime reminders are off. Turn them on in Settings, Bedtime."
+    },
+    {
+      "name": "off wins over a wind-down step that is ticked",
+      "pick": "off",
+      "choices": {
+        "EveningStep": true,
+        "WindDownStep": true
+      },
+      "now": "2026-12-07T22:46:00",
+      "snoozed_until": null,
+      "reminds": null,
+      "wind_down": false,
+      "snooze_says": "Bedtime reminders are off. Turn them on in Settings, Bedtime."
+    },
+    {
+      "name": "a value neither app writes counts as never picked",
+      "pick": "maybe",
+      "choices": null,
+      "now": "2026-12-07T22:31:00",
+      "snoozed_until": null,
+      "reminds": "Routine",
+      "wind_down": true,
+      "snooze_says": "Bedtime reminder back in 15 minutes."
+    }
+  ]
+}

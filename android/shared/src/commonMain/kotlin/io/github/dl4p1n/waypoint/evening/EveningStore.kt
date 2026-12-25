@@ -193,7 +193,12 @@ class EveningStore(
   suspend fun choices(): BedtimeChoices = BedtimeChoices.parse(preference(BedtimeChoices.KEY))
 
   /** The settings in use: the saved choices over the PC's defaults (the phone has no settings.json). */
-  suspend fun bedtimeSettings(): BedtimeSettings = choices().applyTo(BedtimeSettings())
+  suspend fun bedtimeSettings(): BedtimeSettings = choices().applyTo(BedtimeSettings()).copy(reminders = BedtimeSwitch.read(preference(BedtimeSwitch.KEY)))
+
+  /** The Bedtime reminders switch: every bedtime reminder on or off, on the paired devices too. */
+  suspend fun setReminders(on: Boolean) = setPreference(BedtimeSwitch.KEY, BedtimeSwitch.write(on))
+
+  fun observeReminders(): Flow<Boolean> = observePreference(BedtimeSwitch.KEY).map(BedtimeSwitch::read)
 
   /** Returns why they weren't saved, or null once they are. */
   suspend fun setChoices(choices: BedtimeChoices): String? {
@@ -415,6 +420,7 @@ class EveningStore(
     val now = clock()
     val schedule = bedtimeSchedule()
     if (!schedule.plan(now).isSchoolNight) return EveningReply(BedtimeRoutine.NOTHING_TONIGHT, true)
+    if (!schedule.settings.reminders) return EveningReply(BedtimeSwitch.OFF_REPLY, true)
     val minutes = schedule.settings.snoozeMinutes
     local.snoozedUntil = now.plusMinutes(minutes.toLong())
     return BedtimeRoutine.snoozed(minutes)

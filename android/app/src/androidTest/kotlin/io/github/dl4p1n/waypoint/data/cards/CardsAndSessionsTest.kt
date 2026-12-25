@@ -19,6 +19,7 @@ import io.github.dl4p1n.waypoint.data.session.SessionRepository
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -237,8 +238,10 @@ class CardsAndSessionsTest {
     sessions.smaller()
     sessions.smaller()
 
+    assertNull(sessions.observePausedItem().first())
     assertEquals(SessionStatus.Paused, sessions.pause().session!!.status)
     assertNull(sessions.active())
+    assertEquals(task.id, sessions.observePausedItem().first())
 
     val back = sessions.start(task.id)
     assertEquals("Your only job right now: Get it on your screen or in your hands, and do nothing else yet. You don't have to do the rest yet.", back.text)

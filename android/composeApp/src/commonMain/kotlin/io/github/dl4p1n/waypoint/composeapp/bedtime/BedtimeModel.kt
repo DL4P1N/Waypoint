@@ -50,7 +50,7 @@ class BedtimeModel(private val store: EveningStore, private val scope: Coroutine
 
   init {
     scope.launch {
-      combine(store.observeChoices(), store.observeWeekly(), store.observeDates(store.now().date)) { _, _, _ -> }.collect { reload() }
+      combine(store.observeChoices(), store.observeReminders(), store.observeWeekly(), store.observeDates(store.now().date)) { _, _, _, _ -> }.collect { reload() }
     }
     scope.launch {
       while (true) {
@@ -97,6 +97,18 @@ class BedtimeModel(private val store: EveningStore, private val scope: Coroutine
     }
     return problem
   }
+
+  /** The Bedtime reminders switch: every bedtime notification on or off, on the paired devices too. */
+  fun setReminders(on: Boolean) {
+    scope.launch {
+      store.setReminders(on)
+      reload()
+      changed()
+    }
+  }
+
+  /** Shows [text] on the bar, such as what Save my spot kept. */
+  fun say(text: String) = _state.update { it.copy(bar = UndoMessage(text, action = null, id = ++nextId)) }
 
   fun closeBar() = _state.update { it.copy(bar = null) }
 

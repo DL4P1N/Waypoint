@@ -2,6 +2,8 @@ package io.github.dl4p1n.waypoint.core.session
 
 import java.time.Duration
 import java.time.LocalDateTime
+import kotlin.time.toJavaDuration
+import kotlinx.datetime.toKotlinLocalDateTime
 
 enum class SessionStatus {
   Active,
@@ -75,9 +77,7 @@ object Activation {
       "Say out loud what the very first bit is",
     )
 
-  val STALE_AFTER: Duration = Duration.ofHours(12)
-  private val DAY_TURNS_OVER: Duration = Duration.ofHours(4)
-  private val OVERNIGHT_GAP: Duration = Duration.ofHours(3)
+  val STALE_AFTER: Duration = SessionAge.STALE_AFTER.toJavaDuration()
   private val STALE_TRIAL: Duration = Duration.ofMinutes(30)
 
   /** A fixed action for when no better one can be had. Each ask goes smaller, then stays there. */
@@ -85,15 +85,8 @@ object Activation {
 
   fun jobReply(action: String) = "Your only job right now: $action. You don't have to do the rest yet."
 
-  /**
-   * Whether a session left alone since then is past picking up as it stands: half a day with nothing done, or its
-   * day is over and it's been a few hours. It's paused, not ended, so its place is kept.
-   */
-  fun isStale(lastActivity: LocalDateTime, now: LocalDateTime): Boolean {
-    val gap = Duration.between(lastActivity, now)
-    return gap > STALE_AFTER ||
-      (gap > OVERNIGHT_GAP && now.minus(DAY_TURNS_OVER).toLocalDate().isAfter(lastActivity.minus(DAY_TURNS_OVER).toLocalDate()))
-  }
+  /** Whether a session left alone since then is past picking up as it stands ([SessionAge]). */
+  fun isStale(lastActivity: LocalDateTime, now: LocalDateTime): Boolean = SessionAge.isStale(lastActivity.toKotlinLocalDateTime(), now.toKotlinLocalDateTime())
 
   fun isStaleTrial(promptAt: LocalDateTime, now: LocalDateTime): Boolean = Duration.between(promptAt, now) > STALE_TRIAL
 }

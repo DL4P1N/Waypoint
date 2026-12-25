@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.core.suggest
 
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.session.Session
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -9,9 +10,15 @@ import java.time.LocalTime
 /**
  * What the top of To do shows, worked out as the PC's TodayView.ShowSuggestion does: the suggestion with its reason,
  * or what's going on while a commitment runs, or nothing. [showsStart] is the row's Start, which steps aside while
- * the suggestion has its own, or while a session is going.
+ * the suggestion has its own, or while a session is going. [session] is that session, whose own card is the way back
+ * into it, as the PC's session card stays up in Ask.
  */
-data class SuggestionShown(val pick: NextActionPick? = null, val busyLine: String? = null, val showsStart: Boolean = true) {
+data class SuggestionShown(
+  val pick: NextActionPick? = null,
+  val busyLine: String? = null,
+  val showsStart: Boolean = true,
+  val session: Session? = null,
+) {
   val showsCard: Boolean get() = pick != null || busyLine != null
 }
 
@@ -20,6 +27,9 @@ object SuggestionCard {
   const val START = "Start"
   const val NOT_NOW = "Not now"
   const val SAVE_SPOT = "Save my spot"
+
+  /** On the card of the session that's going: opens it again. */
+  const val OPEN = "Open"
 
   /** How a session started here says where it came from, as the PC's TodayView does. */
   const val SUGGESTED_METHOD = "suggested"
@@ -41,10 +51,10 @@ object SuggestionCard {
     skipped: Set<String>,
     declined: Set<String>,
     habits: SuggestionHabits,
-    sessionGoing: Boolean,
+    session: Session?,
     bedtime: LocalDateTime? = null,
   ): SuggestionShown {
-    if (sessionGoing) return SuggestionShown(showsStart = false)
+    if (session != null) return SuggestionShown(showsStart = false, session = session)
     val live = open.filter { !it.done && !it.canceled }
     val busy = NextAction.commitments(now, live, bedtime = bedtime)
     val pick = NextAction.pick(live, busy, now, skipped, habits, declined)

@@ -7,6 +7,7 @@ files here, and both must pass the same vectors. The plan is `docs/design/genera
 runtime/rules.json          the guesser's words, phrases, weights and threshold (packed into both apps)
 runtime/windows-zones.json  Windows zone names (Outlook's TZID) to IANA names, from CLDR
 tests/guess-vectors.json    made-up events with the type, guess, confidence and source each must get
+tests/todo-vectors.json     which events To do lists, by type and day (plan 2.6)
 tests/ics/*.ics             made-up calendar files (CRLF, kept byte for byte by .gitattributes)
 tests/ics-vectors.json      every occurrence a parser must read from each .ics file
 ```
@@ -96,6 +97,15 @@ confidence follows. A user rule's guess is its type.
   - `rules[]`: `{ scope: series | title, key, type, hidden? }`. A null type only hides.
   - `expect`: `type` (used), `guess` (top), `confidence`, and `source` (`guess`, `user` or `title`, as stored in
     `type_source`). All four must match.
+
+## todo-vectors.json
+
+- `today`: the day To do is looked at.
+- `cases[]`: `id`, `type`, `date` (the event's first day), `endDate` (optional, the day after its last), `done`
+  (optional), `note`, and `shows`: the day it's listed under, or null when it isn't on To do. A done one may still be
+  crossed out on the page; the cases only cover one that's over.
+
+The PC runs them in `CalendarToDoVectorTests` and Android in `CalendarTodoTest`. The iPhone's To do has no calendar rows.
 
 ## ics-vectors.json
 

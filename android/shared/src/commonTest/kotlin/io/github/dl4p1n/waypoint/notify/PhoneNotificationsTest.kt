@@ -117,12 +117,21 @@ class PhoneNotificationsTest {
       )
     assertEquals(PhoneActions.bedtimeStep(BedtimeTask.EveningStep), step.category)
     assertEquals("Stretch", step.extras[PhoneActions.STEP])
+    // Asks for a spot until one is saved tonight; the button opens the app on the form.
+    val spot =
+      EveningPhoneNotifications.of(
+        PlannedNotification("bedtime:2026-12-08:SaveSpot", now, "Save your spot", "", NotificationKind.Stage, BedtimeTask.SaveSpot, morning, saveSpot = true)
+      )
+    assertEquals(PhoneActions.BEDTIME_SPOT, spot.category)
     val briefing = EveningPhoneNotifications.of(PlannedNotification("briefing:2026-12-08", now, "Today", "Nothing on the schedule today.", NotificationKind.Briefing))
     assertNull(briefing.category)
     assertEquals("Home", briefing.extras[PhoneActions.PAGE])
 
     val categories = PhoneActions.categories(BedtimeSettings(eveningStepName = "Stretch"))
     assertEquals(listOf("Done: Stretch", "Skip tonight"), categories.single { it.id == step.category }.actions.map { it.title })
+    val spotButtons = categories.single { it.id == PhoneActions.BEDTIME_SPOT }.actions
+    assertEquals(listOf("Save my spot", "Skip tonight"), spotButtons.map { it.title })
+    assertEquals(listOf(true, false), spotButtons.map { it.opensApp })
     assertEquals(listOf("Done", "Not now"), categories.single { it.id == PhoneActions.TODO_FINISHES }.actions.map { it.title })
   }
 

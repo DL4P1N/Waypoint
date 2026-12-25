@@ -88,7 +88,7 @@ object EveningNotifications {
     val today = now.date
     val tonight = schedule.plan(now).morning
 
-    log.snoozedUntil?.takeIf { it.isAfter(now) }?.let { until ->
+    log.snoozedUntil?.takeIf { it.isAfter(now) && schedule.settings.reminders }?.let { until ->
       val plan = schedule.plan(until)
       if (plan.isSchoolNight) {
         val (title, body) = BedtimeRoutine.describe(BedtimeReminder(BedtimeTask.Bed, plan), settings = schedule.settings)

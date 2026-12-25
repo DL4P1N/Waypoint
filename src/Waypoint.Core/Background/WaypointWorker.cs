@@ -143,9 +143,10 @@ public sealed partial class WaypointWorker
         {
             database.UpgradeWindDownSteps(FileBedtime);
             Sync.SyncSettingsCopy.CopyIfWaiting(database, FileBedtime);
+            Sync.SyncSettingsCopy.CopyRemindersOff(database, FileBedtime);
         }
 
-        BedtimeSchedule = new BedtimeSchedule(database.GetBedtimeChoices().ApplyTo(FileBedtime), Schedule, database.GetFirstShift, database.GetFirstCalendarCommitment);
+        BedtimeSchedule = new BedtimeSchedule(database.GetBedtime(FileBedtime), Schedule, database.GetFirstShift, database.GetFirstCalendarCommitment);
 
         // AI is off on a new install. One from before AI was optional is switched to the Claude plan once, as it was.
         AiSwitchOn.RunOnce(database);

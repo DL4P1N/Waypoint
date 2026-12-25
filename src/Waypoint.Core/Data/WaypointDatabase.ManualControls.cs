@@ -35,6 +35,14 @@ public sealed partial class WaypointDatabase
         return null;
     }
 
+    /// <summary>Whether Bedtime reminders was turned on or off, here or on a phone, or null when it never was.</summary>
+    public bool? GetBedtimeReminders() => BedtimeSwitch.Read(GetPreference(BedtimeSwitch.PreferenceKey));
+
+    public void SetBedtimeReminders(bool on) => SetPreference(BedtimeSwitch.PreferenceKey, BedtimeSwitch.Write(on));
+
+    /// <summary>The bedtime in use, with what Settings saved over <paramref name="file"/>.</summary>
+    public BedtimeSettings GetBedtime(BedtimeSettings file) => BedtimeSwitch.Apply(GetBedtimeReminders(), GetBedtimeChoices(), file);
+
     /// <summary>The typed commute, else the one from settings.</summary>
     public int GetCommuteMinutes() =>
         int.TryParse(GetPreference(CommuteKey), NumberStyles.None, CultureInfo.InvariantCulture, out var typed) ? typed : DefaultCommuteMinutes;

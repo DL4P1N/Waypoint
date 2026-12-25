@@ -89,7 +89,9 @@ import io.github.dl4p1n.waypoint.composeapp.settings.SettingsScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.EditScreen
+import io.github.dl4p1n.waypoint.composeapp.spots.SaveSpotScreen
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
+import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import io.github.dl4p1n.waypoint.composeapp.ui.OpenedOver
@@ -134,7 +136,8 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * do; [pageRequests] opens a page from outside, such as a tapped notification. [settings] is what
  * the Settings page reads and changes: sync, work hours and the summaries. [budget] is Budget's model:
  * the bar's Budget button gets its red dot while a payment app payment needs an answer, Home glances at it, and a
- * purchase Find found opens on Budget's Purchases. [statementPicker] is the phone's file picker for Budget's bank file
+ * purchase Find found opens on Budget's Purchases. [spots] is Save my spot's form, opened from To do and tonight's
+ * list. [statementPicker] is the phone's file picker for Budget's bank file
  * import.
  */
 @Composable
@@ -158,6 +161,7 @@ fun WaypointApp(
   statementPicker: StatementPicker? = null,
   corrections: SeriesCorrections? = null,
   commitments: ((LocalDate) -> Flow<Commitments>)? = null,
+  spots: SpotModel? = null,
 ) {
   WaypointTheme(settings.look) {
     var page by remember { mutableStateOf(startPage) }
@@ -171,11 +175,13 @@ fun WaypointApp(
     val notesState by notes.state.collectAsState()
     // The add and edit form, over whichever page opened it, with the bar stepping aside as for an open note.
     val editing by todo.edit.collectAsState()
+    // Save my spot is over the page in the same way.
+    val savingSpot = spots?.state?.collectAsState()?.value?.open == true
     val bedtimeState by (bedtime?.state ?: remember { MutableStateFlow(BedtimeUi()) }).collectAsState()
 
     val reduceMotion = LocalReduceMotion.current
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null) || editing != null
+    val detailOpen = (page == Page.Lists && openListId != null) || (page == Page.Notes && editor != null) || editing != null || savingSpot
     val barShown = !detailOpen && !keyboardUp
     val focus = LocalFocusManager.current
 
@@ -335,13 +341,14 @@ fun WaypointApp(
             corrections = corrections,
             commitments = commitments,
             findFrom = findFrom,
+            spots = spots,
           )
         }
         // Home, To do, Week and Budget are one pager, swiped between; a page from More fades up over it, sliding a
         // little in from the right, and going back to the pager fades it away.
         CompositionLocalProvider(LocalOverlayCount provides overlays) {
           val slide = pageSlidePx()
-          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize().then(if (editing != null) Modifier.clearAndSetSemantics {} else Modifier), transitionSpec = { arrive(slide) }, label = "page") { shown ->
+          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize().then(if (editing != null || savingSpot) Modifier.clearAndSetSemantics {} else Modifier), transitionSpec = { arrive(slide) }, label = "page") { shown ->
             if (shown == null) {
               TabPager(pager, swipeable = PageSwipe.allowed(free = !moreOpen && barShown && overlays.open == 0, swiping), content = pageContent)
             } else {
@@ -351,6 +358,7 @@ fun WaypointApp(
         }
 
         OpenedOver(editing) { EditScreen(it) }
+        OpenedOver(spots?.takeIf { savingSpot }) { SaveSpotScreen(it) }
         MoreOverlay(moreOpen, onClose = { moreOpen = false }) { MoreSheet(current = page, counts = counts, onPick = go) }
       }
 
@@ -482,7 +490,10 @@ private fun PageContent(
   corrections: SeriesCorrections?,
   commitments: ((LocalDate) -> Flow<Commitments>)?,
   findFrom: Page,
+  spots: SpotModel?,
 ) {
+  // What was saved shows on the bar of the page the form was opened from.
+  val saveSpot: (((String) -> Unit) -> (() -> Unit)?) = { say -> spots?.let { model -> { model.open(say) } } }
   when (page) {
     Page.Home ->
       HomeScreen(
@@ -491,16 +502,16 @@ private fun PageContent(
         notes,
         topBar,
         links,
-        tonight = bedtime?.let { model -> { TonightSection(model, onBedtime) } },
+        tonight = bedtime?.let { model -> { TonightSection(model, onBedtime, saveSpot(model::say)) } },
         money = money,
         waiting = waiting,
         commitments = commitments,
       )
-    Page.Todo -> TodoScreen(todo, topBar, waiting)
+    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) })
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo, corrections = corrections)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
-    Page.Bedtime -> if (bedtime != null) BedtimeScreen(bedtime, topBar) else BedtimePage(topBar)
+    Page.Bedtime -> if (bedtime != null) BedtimeScreen(bedtime, topBar, saveSpot(bedtime::say)) else BedtimePage(topBar)
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
     Page.Notes -> NotesScreen(notes, topBar)
     Page.History -> HistoryScreen(history, topBar)

@@ -4,7 +4,6 @@ import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.session.Activation
-import io.github.dl4p1n.waypoint.core.session.JsonStrings
 import io.github.dl4p1n.waypoint.core.session.SavedSpot
 import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.core.session.Session
@@ -23,7 +22,13 @@ import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionMemory
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.data.toItem
+import io.github.dl4p1n.waypoint.spots.SpotStore
 import java.time.LocalDateTime
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toKotlinLocalDateTime
 
 /** What a session button did: the line to show, and the session as it is now (null once it's over). */
 data class SessionReply(val text: String, val session: Session?)
@@ -40,6 +45,7 @@ class SessionRepository(
 ) {
   private val sessions = db.sessions()
   private val spots = db.savedSpots()
+  private val spotStore = SpotStore(db, { clock.now().toKotlinLocalDateTime() }, working = ::activeTaskTitle)
   private val cards = db.cards()
 
   /** What the suggestion remembers. Pause is the session card's Not now, so its item is passed over for a while. */
@@ -52,6 +58,9 @@ class SessionRepository(
 
   /** The session put off with Pause, which Pick up where I left off brings back. */
   suspend fun paused(): Session? = sessions.newest(SessionStatus.Paused.name)?.toSession()
+
+  /** The item of the session [paused] gives, whose row offers to pick it up. */
+  fun observePausedItem(): Flow<Long?> = sessions.observeNewest(SessionStatus.Paused.name).map { it?.itemId }.distinctUntilChanged()
 
   /** What the session card shows: the one going, or else the one that's paused. */
   suspend fun current(): Session? = active() ?: paused()
@@ -79,7 +88,7 @@ class SessionRepository(
             SessionMachine.pickUp(paused, now)
           } else {
             val steps = if (task.parentItemId != null) listOf(Step(task.id, task.title)) else openSteps(task.id)
-            val spot = SavedSpots.spotFor(task.title, spots.newestFirst().map { it.toSpot() }, now)
+            val spot = SavedSpots.spotFor(task.title, spots.newestFirst().map { it.toSpot() }, now.toKotlinLocalDateTime())
             SessionMachine.start(task.id, task.title, steps, spot, method, now)
           }
         val saved = save(started.session)
@@ -154,46 +163,15 @@ class SessionRepository(
   suspend fun workedOnSince(itemId: Long, since: LocalDateTime): Boolean = sessions.workedOnSince(itemId, Formats.storeMoment(since)!!)
 
   /** Save my spot. Returns the problem to show when there's nothing to save, or what it says once saved. */
-  suspend fun saveSpot(form: SpotForm): SpotCheck {
-    val now = clock.now()
-    return db.withTransaction {
-      when (val checked = SavedSpots.check(form, activeIn(now)?.taskTitle)) {
-        is SpotCheck.Problem -> checked
-        is SpotCheck.Ready -> {
-          spots.insert(
-            SavedSpotEntity(
-              project = checked.project,
-              stopped = checked.stopped,
-              next = checked.next,
-              links = JsonStrings.write(checked.links),
-              thoughts = JsonStrings.write(checked.thoughts),
-              createdAt = Formats.storeMoment(now)!!,
-            )
-          )
-          checked
-        }
-      }
-    }
-  }
+  suspend fun saveSpot(form: SpotForm): SpotCheck = spotStore.save(form)
 
-  /**
-   * The answer to "What's the next thing to do when you come back?": the next step for the spot that asked, if it was
-   * saved in the last hour, as the PC's SetHandoffNext. Returns what to say, or null when no spot is waiting.
-   */
-  suspend fun setSpotNext(next: String): String? {
-    if (next.isBlank()) return null
-    val since = Formats.storeMoment(clock.now().minus(SavedSpots.QUESTION_WINDOW))!!
-    return db.withTransaction {
-      val waiting = spots.waitingForNext(since) ?: return@withTransaction null
-      spots.setNext(waiting.id, next.trim())
-      SavedSpots.nextSavedReply(waiting.project, next)
-    }
-  }
+  /** The answer to "What's the next thing to do when you come back?" ([SpotStore.setNext]). */
+  suspend fun setSpotNext(next: String): String? = spotStore.setNext(next)
 
   /** The task being worked on, to fill in Save my spot's project. */
   suspend fun activeTaskTitle(): String? = active()?.taskTitle
 
-  suspend fun lastSpotSaved(): LocalDateTime? = Formats.readMoment(spots.lastSaved())
+  suspend fun lastSpotSaved(): LocalDateTime? = spotStore.lastSaved()?.toJavaLocalDateTime()
 
   suspend fun spots(): List<SavedSpot> = spots.newestFirst().map { it.toSpot() }
 

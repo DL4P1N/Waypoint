@@ -58,6 +58,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
 import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.MenuLine
+import io.github.dl4p1n.waypoint.composeapp.ui.OutlinedButton
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.composeapp.ui.PageTitle
@@ -85,6 +86,7 @@ import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.endsAt
@@ -114,9 +116,11 @@ import kotlinx.datetime.LocalTime
  * With [waiting], the ⋯ also has Android's Waiting on lines: Waiting on someone... for an open task or deadline, and
  * for one that's waiting, Copy follow-up draft, Still waiting and Not waiting anymore; a waiting row says who it's
  * waiting on and until when, and one not due back yet stays off the list until its day, as on Android.
+ *
+ * [onSaveSpot] opens Save my spot, whose button sits under the figures as it does under Android's suggestion.
  */
 @Composable
-fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null) {
+fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null, onSaveSpot: (() -> Unit)? = null) {
   val all by model.state.collectAsState()
   val waitState = waiting?.state?.collectAsState()?.value
   val waits = waitState?.byItem.orEmpty()
@@ -147,6 +151,11 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null)
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") { PageTitle(TodoWords.PAGE_TITLE) }
         if (state.loaded) item(key = "figures") { Figures(figures(state, now), calmItem().padding(top = 14.dp)) }
+        if (state.loaded && onSaveSpot != null) {
+          item(key = "save-spot") {
+            Row(calmItem().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp)) { OutlinedButton(SavedSpots.TITLE, onSaveSpot, small = true) }
+          }
+        }
         if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->
           val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null

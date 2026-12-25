@@ -271,7 +271,7 @@ Add anything that happens every week (a class, practice, or shift) under **Regul
 
 Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted.
 
-Events show on To do and in Week view, an all-day event of several days through its last one. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
+Events show on To do and in Week view, an all-day event of several days through its last one. A deadline you haven't checked off stays under **Overdue** for 30 days, though nothing suggests starting on one from an earlier day. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
 
 ### Work hours
 
@@ -288,6 +288,7 @@ The night before a class or shift that starts before noon, Waypoint walks you to
 
 - **Wind-down steps**: two of your own, named under Settings, Bedtime. They start as "Evening step" (75 minutes before bed) and "Wind-down step" (30 minutes before). Untick one to turn its reminder off.
 - A small checklist shows during the wind-down. Check steps off there, or say "done stretch". Nothing is ever checked off for you.
+- **Bedtime reminders**, at the top of Settings, Bedtime, turns every one off or on at once: the stages, the snooze and late-night check-ins, on this PC and on paired phones. While it's off there's no wind-down list, and Home still says when to be in bed.
 - "Snooze bedtime" brings the last reminder back once. "No more bedtime reminders tonight" ends them.
 - Once you've saved your spot, that reminder stays quiet.
 - If the PC wakes late, you get only the latest reminder, with anything you missed.
