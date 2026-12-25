@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Waypoint.App;
 using Waypoint.Core.Budget;
+using Waypoint.Core.Capture;
 using Waypoint.Core.Remote;
 
 namespace Waypoint.App.Tests;
@@ -33,24 +34,38 @@ public sealed class BudgetViewTests
             .Select(row => UiTest.Prop<string>(row, "Title")!)
             .ToList();
 
-    [Theory]
-    [InlineData("12.345", 1235L)]
-    [InlineData("0.125", 13L)]
-    [InlineData("$1,200.50", 120050L)]
-    [InlineData("12", 1200L)]
-    public void Typed_amounts_round_half_cents_up_like_money_does(string typed, long cents) =>
-        Assert.Equal(cents, BudgetFormWindow.ParseCents(typed));
-
-    [Theory]
-    [InlineData("99999999999999999")]
-    [InlineData("$1,000,000,000,000.01")]
-    [InlineData("12345678901234567890.5")]
-    public void An_amount_past_a_trillion_dollars_is_turned_away_instead_of_crashing(string typed) =>
-        Assert.Null(BudgetFormWindow.ParseCents(typed));
-
     [Fact]
-    public void A_trillion_dollars_is_still_an_amount() =>
-        Assert.Equal(100_000_000_000_000L, BudgetFormWindow.ParseCents("1,000,000,000,000"));
+    public void A_comma_in_a_money_box_can_be_the_decimal_mark_and_an_amount_that_could_be_two_is_asked_about() => Ui.Run(ui =>
+    {
+        // Every other reading is in shared/budget/typed-money-vectors.json, which the phones run too.
+        var form = new BudgetFormWindow(null!, "New expense", "Add", Today);
+        form.AddMoney("amount", "Amount, such as 12.50");
+        long? saved = null;
+        form.Submit = values =>
+        {
+            saved = values.Cents("amount");
+            return new OpReply("Read it", true);
+        };
+        var box = UiTest.Descendants<TextBox>((DependencyObject)form.Content).Single();
+        var answer = UiTest.Named<TextBlock>(form, "Answer");
+
+        box.Text = "1,250";
+        UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Null(saved);
+        Assert.Equal("\"1,250\" could be $1,250.00 or $1.25. Type it as 1250 or 1,25.", new System.Windows.Documents.TextRange(answer.ContentStart, answer.ContentEnd).Text);
+
+        box.Text = "12,50";
+        UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal(1250, saved);
+
+        box.Text = "twelve";
+        UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
+        ui.Pump();
+        Assert.Equal("Try an amount like 12.50.", new System.Windows.Documents.TextRange(answer.ContentStart, answer.ContentEnd).Text);
+        form.Close();
+    });
 
     [Fact]
     public void The_expense_date_has_today_and_yesterday_one_click_away() => Ui.Run(ui =>
