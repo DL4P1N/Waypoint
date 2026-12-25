@@ -403,6 +403,70 @@ public sealed class TellerSyncTests : IDisposable
         Assert.Equal("BRIGHTWATER BISTRO", Assert.Single(Spending()).Title);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_deleted_pending_charge_stays_deleted_when_a_later_purchase_there_posts_with_it(bool newestFirst)
+    {
+        SetUp();
+        Card_("txn_p", "2026-11-14", "-4.50", "BLUE PLATE", "pending");
+        await Link();
+        _database.DeletePurchase(Assert.Single(Spending()).Id, Now.LocalDateTime);
+
+        // Both post before the next sync, and the later one was never seen pending.
+        _cardTransactions.Clear();
+        Card_("txn_new", "2026-11-16", "-4.50", "BLUE PLATE");
+        Card_("txn_q", "2026-11-14", "-4.50", "BLUE PLATE");
+        if (!newestFirst)
+        {
+            _cardTransactions.Reverse();
+        }
+
+        await _sync.SyncAsync();
+        await _sync.SyncAsync();
+
+        Assert.Equal(new DateOnly(2026, 11, 16), Assert.Single(Spending()).Date);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_pending_charge_is_moved_to_the_posted_one_nearest_it_in_any_order(bool newestFirst)
+    {
+        SetUp();
+        Card_("txn_p", "2026-11-14", "-4.50", "BLUE PLATE", "pending");
+        await Link();
+
+        _cardTransactions.Clear();
+        Card_("txn_new", "2026-11-16", "-4.50", "BLUE PLATE");
+        Card_("txn_q", "2026-11-14", "-4.50", "BLUE PLATE");
+        if (!newestFirst)
+        {
+            _cardTransactions.Reverse();
+        }
+
+        await _sync.SyncAsync();
+
+        Assert.Equal([new DateOnly(2026, 11, 14), new DateOnly(2026, 11, 16)], Spending().Select(row => row.Date).Order());
+    }
+
+    [Fact]
+    public async Task A_pending_charge_that_was_deleted_stays_deleted_beside_another_of_the_same_amount()
+    {
+        SetUp();
+        Card_("txn_a", "2026-11-14", "-4.50", "BLUE PLATE", "pending");
+        Card_("txn_b", "2026-11-14", "-4.50", "LANTERN BOOKS", "pending");
+        await Link();
+        _database.DeletePurchase(Assert.Single(Spending(), row => row.Title == "BLUE PLATE").Id, Now.LocalDateTime);
+
+        _cardTransactions.Clear();
+        Card_("txn_c", "2026-11-14", "-4.50", "BLUE PLATE");
+        Card_("txn_d", "2026-11-14", "-4.50", "LANTERN BOOKS");
+        await _sync.SyncAsync();
+
+        Assert.Equal("LANTERN BOOKS", Assert.Single(Spending()).Title);
+    }
+
     [Fact]
     public async Task A_pending_charge_that_comes_back_after_its_card_file_was_imported_counts_once()
     {
