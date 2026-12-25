@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Budget.Teller;
@@ -12,7 +14,8 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// What's stored, synced, matched or sent reads the same whatever the PC's regional format is. German has its own
-/// day names, Finnish writes 9.30, Swedish has a minus sign of its own, and Thai and Saudi Arabian count other years.
+/// day names, Finnish writes 9.30, Swedish has a minus sign of its own, Thai and Saudi Arabian count other years, and in Turkish a capital I isn't
+/// an i.
 /// </summary>
 public sealed class CultureTests : IDisposable
 {
@@ -35,7 +38,7 @@ public sealed class CultureTests : IDisposable
         TempFolders.Delete(_folder);
     }
 
-    public static TheoryData<string> Regions => ["de-DE", "fi-FI", "sv-SE", "th-TH", "ar-SA"];
+    public static TheoryData<string> Regions => ["de-DE", "fi-FI", "sv-SE", "th-TH", "ar-SA", "tr-TR"];
 
     private static T In<T>(string region, Func<T> work)
     {
@@ -50,6 +53,33 @@ public sealed class CultureTests : IDisposable
             CultureInfo.CurrentCulture = before;
         }
     }
+
+    /// <summary>
+    /// Patterns made as the app is built take the letters of the PC it's built on, and the installer builds it on the
+    /// user's own. The two that other work is changing are left out.
+    /// </summary>
+    [Fact]
+    public void Patterns_that_ignore_case_match_the_same_letters_on_every_PC()
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var loose = typeof(WaypointDatabase).Assembly.GetTypes()
+            .Where(type => type.Namespace?.StartsWith("Waypoint.Core.Budget", StringComparison.Ordinal) != true && type != typeof(Doses))
+            .SelectMany(type => type.GetMembers(all))
+            .Where(member => member.GetCustomAttribute<GeneratedRegexAttribute>() is { } pattern
+                && pattern.Options.HasFlag(RegexOptions.IgnoreCase) && !pattern.Options.HasFlag(RegexOptions.CultureInvariant))
+            .Select(member => $"{member.DeclaringType!.Name}.{member.Name}");
+
+        Assert.Empty(loose);
+    }
+
+    [Theory]
+    [InlineData("REMIND ME TO CALL JO FRIDAY AT 3")]
+    [InlineData("DINNER CHRISTMAS EVE AT 6")]
+    [InlineData("I DID THE DISHES")]
+    [InlineData("SPENT $12 ON DINNER")]
+    [InlineData("WHAT IS DUE FRIDAY?")]
+    public void Typed_capitals_read_the_same_in_Turkish(string typed) =>
+        Assert.Equal($"{In("en-US", () => LocalCaptureExtras.Read(typed, Now))}", $"{In("tr-TR", () => LocalCaptureExtras.Read(typed, Now))}");
 
     private static void SameAsEnglish(string region, Func<string> work) => Assert.Equal(In("en-US", work), In(region, work));
 

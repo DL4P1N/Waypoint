@@ -257,72 +257,72 @@ public static partial class LocalCaptureExtras
 
     private const string Amount = @"(?<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)";
 
-    [GeneratedRegex(@"^note(?:\s+to\s+self)?\s*:\s*(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    [GeneratedRegex(@"^note(?:\s+to\s+self)?\s*:\s*(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex NoteLead();
 
-    [GeneratedRegex(@"^(?:i\s+)?(?:just\s+)?spent\s+\$?\s?" + Amount + @"(?:\s+(?:dollars|bucks))?\s+(?:on|for|at)\s+(?<what>.*\p{L}.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:i\s+)?(?:just\s+)?spent\s+\$?\s?" + Amount + @"(?:\s+(?:dollars|bucks))?\s+(?:on|for|at)\s+(?<what>.*\p{L}.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Spent();
 
     /// <summary>With no "$", only an amount with cents counts, so "12 eggs" isn't money, and neither is "8.30 pm".</summary>
-    [GeneratedRegex(@"^(?:\$\s?" + Amount + @"|(?<amount>[0-9][0-9,]*\.[0-9]{2}))\s+(?:(?:on|for|at)\s+)?(?![ap]\.?\s?m\b)(?<what>.*\p{L}.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:\$\s?" + Amount + @"|(?<amount>[0-9][0-9,]*\.[0-9]{2}))\s+(?:(?:on|for|at)\s+)?(?![ap]\.?\s?m\b)(?<what>.*\p{L}.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Paid();
 
-    [GeneratedRegex(@"^(?:can|could)\s+(?:i|we)\s+(?:still\s+)?(?<verb>afford|spend)\b(?<rest>.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:can|could)\s+(?:i|we)\s+(?:still\s+)?(?<verb>afford|spend)\b(?<rest>.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Afford();
 
-    [GeneratedRegex(@"^\s*[?.!]*$|\$|\b(?:money|dollars?|bucks|cash)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*[?.!]*$|\$|\b(?:money|dollars?|bucks|cash)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MoneyWord();
 
     /// <summary>A price with "$" anywhere, or a number right after the verb with nothing counted by it, so "2 tickets" isn't $2.</summary>
-    [GeneratedRegex(@"\$\s?" + Amount + @"|^\s+(?<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)(?=\s*(?:[?.!]*$|\s(?:dollars|bucks|on|for|at|today|tonight|now|right|this)\b))", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\$\s?" + Amount + @"|^\s+(?<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)(?=\s*(?:[?.!]*$|\s(?:dollars|bucks|on|for|at|today|tonight|now|right|this)\b))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Price();
 
-    [GeneratedRegex(@"\bon\s+(?:my|the)\s+(?<card>.+?)(?:\s+card)?\s*[?.!]*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bon\s+(?:my|the)\s+(?<card>.+?)(?:\s+card)?\s*[?.!]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OnCard();
 
-    [GeneratedRegex(@"^(?!how\s+much\s+(?:more\s+|free\s+|study\s+)*(?:time|energy|effort|sleep)\b)(?!.*\b(?:minutes?|mins|hours?|hrs)\b)(?:what(?:['’]?s|\s+is|\s+are)|how\s+much)\b.*\b(?:balances?|safe\s+to\s+spend|money\s+(?:do|have)|can\s+(?:i|we)\s+(?:still\s+)?spend|left\s+to\s+spend|(?:in|on)\s+(?:my\s+)?(?:checking|savings|bank\s+account|card))\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?!how\s+much\s+(?:more\s+|free\s+|study\s+)*(?:time|energy|effort|sleep)\b)(?!.*\b(?:minutes?|mins|hours?|hrs)\b)(?:what(?:['’]?s|\s+is|\s+are)|how\s+much)\b.*\b(?:balances?|safe\s+to\s+spend|money\s+(?:do|have)|can\s+(?:i|we)\s+(?:still\s+)?spend|left\s+to\s+spend|(?:in|on)\s+(?:my\s+)?(?:checking|savings|bank\s+account|card))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Figures();
 
-    [GeneratedRegex(@"^(?:what|when|where|which|who|whose|why|how|whats|whens|wheres|whos)\b|^(?:do|did|am|was|can|could|should|will|would|have)\s+(?:i|we)\b|^(?:is|are|was|were|does|did)\s+(?:he|she|they|it|there|any|that|this|my|the)\b.*\?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:what|when|where|which|who|whose|why|how|whats|whens|wheres|whos)\b|^(?:do|did|am|was|can|could|should|will|would|have)\s+(?:i|we)\b|^(?:is|are|was|were|does|did)\s+(?:he|she|they|it|there|any|that|this|my|the)\b.*\?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuestionWord();
 
     /// <summary>A question even with no question mark: "when is the recital", but not "when I get home call the bank".</summary>
-    [GeneratedRegex(@"^(?:what|when|where|which|who|whose|why|how)(?:['’]?s\b|\s+(?:is|are|was|were|am|do|does|did|can|could|should|would|will|has|have|had|much|many|long|often)\b)(?!.*:)|^(?:do|did|am|can|could|should|will|would|have)\s+(?:i|we)\b(?!.*:)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:what|when|where|which|who|whose|why|how)(?:['’]?s\b|\s+(?:is|are|was|were|am|do|does|did|can|could|should|would|will|has|have|had|much|many|long|often)\b)(?!.*:)|^(?:do|did|am|can|could|should|will|would|have)\s+(?:i|we)\b(?!.*:)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PlainQuestion();
 
-    [GeneratedRegex(@"^(?:(?:i(?:['’]ve|['’]m|\s+am|\s+have)?\s+)?(?:just\s+|already\s+)?(?:done|finished)(?:\s+with)?|i\s+(?:just\s+|already\s+)?did)\s+(?<what>\S.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:i(?:['’]ve|['’]m|\s+am|\s+have)?\s+)?(?:just\s+|already\s+)?(?:done|finished)(?:\s+with)?|i\s+(?:just\s+|already\s+)?did)\s+(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DoneWords();
 
-    [GeneratedRegex(@"^(?:please\s+)?(?:move|reschedule|cancel|rename|postpone|push|delete|remove|check\s+off|uncheck|reopen|change|mark)\s+(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    [GeneratedRegex(@"^(?:please\s+)?(?:move|reschedule|cancel|rename|postpone|push|delete|remove|check\s+off|uncheck|reopen|change|mark)\s+(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex ChangeWord();
 
-    [GeneratedRegex(@"\bremind\s+(?:me|us)\b|\bkeep\s+reminding\b|^reminder\b|\b(?:don'?t|do\s+not)\s+let\s+me\s+forget\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bremind\s+(?:me|us)\b|\bkeep\s+reminding\b|^reminder\b|\b(?:don'?t|do\s+not)\s+let\s+me\s+forget\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AsksToRemind();
 
-    [GeneratedRegex(@"\b(?:don'?t|do\s+not|stop|quit|no\s+longer)\s+(?:remind(?:ing)?|keep\s+reminding)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:don'?t|do\s+not|stop|quit|no\s+longer)\s+(?:remind(?:ing)?|keep\s+reminding)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StopReminding();
 
     /// <summary>"Make it 9pm" and "actually 5pm" change something said before, and "took my meds at 8am" has already happened.</summary>
-    [GeneratedRegex(@"^(?:actually|no|nope|sorry|wait|make|it|it's|that's|i|i'(?:m|ve|ll|d)|we|took|ate|had|slept|woke|went|got|was|were|paid|spent|finished|did|left)\b|\b(?:instead|it|that|them|those)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:actually|no|nope|sorry|wait|make|it|it's|that's|i|i'(?:m|ve|ll|d)|we|took|ate|had|slept|woke|went|got|was|were|paid|spent|finished|did|left)\b|\b(?:instead|it|that|them|those)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FollowsOnOrPast();
 
-    [GeneratedRegex(@"^(?:undo\b|break\s+down\s)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:undo\b|break\s+down\s)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UndoOrBreakDown();
 
-    [GeneratedRegex(@"^break\s+down\s+(?<what>\S.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^break\s+down\s+(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BreakDown();
 
-    [GeneratedRegex(@"^(?:what (?:do|should) i (?:do|work on|start with)|what now|what'?s next|what next)(?: now| next| first| today)?\s*[?.!]*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:what (?:do|should) i (?:do|work on|start with)|what now|what'?s next|what next)(?: now| next| first| today)?\s*[?.!]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhatNext();
 
-    [GeneratedRegex(@"^buy\s+(?:some\s+)?(?<what>\S.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^buy\s+(?:some\s+)?(?<what>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Buy();
 
     /// <summary>"get eggs" and "get paper towels", but not "get ready", "get a haircut" or "get car inspected".</summary>
-    [GeneratedRegex(@"^get\s+(?:some\s+)?(?<what>(?!(?:ready|back|to|up|out|in|on|off|into|started|going|rid|over|through|well|dressed|home|sleep|together|along|around|away|down|there|better|done|my|the|a|an|it|that|this|his|her|their|our|your|him|them|me)\b)[\p{L}'’-]+(?:\s+(?![\p{L}]+ed\b)[\p{L}'’-]+)?)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^get\s+(?:some\s+)?(?<what>(?!(?:ready|back|to|up|out|in|on|off|into|started|going|rid|over|through|well|dressed|home|sleep|together|along|around|away|down|there|better|done|my|the|a|an|it|that|this|his|her|their|our|your|him|them|me)\b)[\p{L}'’-]+(?:\s+(?![\p{L}]+ed\b)[\p{L}'’-]+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Get();
 
-    [GeneratedRegex(@"^(?:the|my|a|an|that|this)\s+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:the|my|a|an|that|this)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Article();
 
     /// <summary>The end of the sentence, left alone on a title once the date before it was taken out: "Call the bank ."</summary>

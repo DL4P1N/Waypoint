@@ -429,11 +429,11 @@ public static partial class StudyGuide
     private static string Escape(string text) => text.Replace("</", "< /", StringComparison.Ordinal);
 
     /// <summary>"**On the exam:** x", "- On the exam: x", "> **On the exam**: x", and so on.</summary>
-    [GeneratedRegex(@"^(?:[-*+>]\s*|\d+[.)]\s*)*(?:\*\*|__)?\s*On\s+the\s+(?:exam|test|midterm|final)\s*(?:(?:\*\*|__)\s*:|:\s*(?:\*\*|__)?)\s*(?<text>.+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:[-*+>]\s*|\d+[.)]\s*)*(?:\*\*|__)?\s*On\s+the\s+(?:exam|test|midterm|final)\s*(?:(?:\*\*|__)\s*:|:\s*(?:\*\*|__)?)\s*(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FlagLine();
 
     /// <summary>A heading such as "## On the exam" or "## Exam material", whose list items are flags.</summary>
-    [GeneratedRegex(@"^#{1,6}\s+(?:On\s+the\s+exam|Exam\s+(?:material|topics|notes)|What'?s\s+on\s+the\s+exam)\s*:?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^#{1,6}\s+(?:On\s+the\s+exam|Exam\s+(?:material|topics|notes)|What'?s\s+on\s+the\s+exam)\s*:?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FlagHeading();
 
     [GeneratedRegex(@"^(?:[-*+]|\d+[.)])\s+(?<text>.+)$")]

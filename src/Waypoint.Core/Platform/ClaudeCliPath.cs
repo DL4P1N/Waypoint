@@ -147,6 +147,6 @@ public static partial class ClaudeCliPath
     }
 
     /// <summary>The script or program npm's batch file runs, given beside the file as "%dp0%\..." or "%~dp0\...".</summary>
-    [GeneratedRegex(@"""%~?dp0%?\\(?<target>[^""%]+?\.(?:js|mjs|cjs|exe))""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"""%~?dp0%?\\(?<target>[^""%]+?\.(?:js|mjs|cjs|exe))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ShimTarget();
 }
