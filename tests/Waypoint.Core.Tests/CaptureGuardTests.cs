@@ -152,6 +152,20 @@ public sealed class CaptureGuardTests : IDisposable
     [InlineData("I don't want to keep getting asked about the gym, cancel it", "Gym membership")]
     [InlineData("I can't make the dentist, cancel it", "Dentist appointment")]
     [InlineData("I'm not going to the dentist or the gym", "Dentist appointment, Gym membership")]
+    // Saying it isn't cancelled yet is only why: the "cancel it" after it asks.
+    [InlineData("I haven't cancelled the dentist yet, please cancel it", "Dentist appointment")]
+    [InlineData("I didn't cancel the dentist appointment, cancel it now", "Dentist appointment")]
+    [InlineData("I never cancelled the gym membership, can you cancel it", "Gym membership")]
+    [InlineData("the dentist hasn't been canceled yet. Cancel that please", "Dentist appointment")]
+    [InlineData("I still haven't cancelled the gym so cancel it", "Gym membership")]
+    // And without one, or with a "don't", it still stays.
+    [InlineData("I haven't cancelled the dentist yet", "")]
+    [InlineData("I didn't cancel the dentist appointment", "")]
+    [InlineData("I haven't cancelled the dentist yet, don't cancel it", "")]
+    [InlineData("I haven't cancelled the dentist yet, and I won't cancel it", "")]
+    [InlineData("I haven't cancelled the dentist yet, keep it", "")]
+    [InlineData("I didn't cancel the dentist, cancel the gym", "Gym membership")]
+    [InlineData("I haven't cancelled the dentist. The gym is too far, cancel it", "Gym membership")]
     public async Task What_the_message_says_not_to_cancel_stays(string typed, string gone)
     {
         var dentist = Add("Dentist appointment");
