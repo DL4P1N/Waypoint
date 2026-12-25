@@ -96,6 +96,41 @@ public sealed partial class MarkdownBoxTests
         return data;
     }
 
+    [Theory]
+    [InlineData("The red apple fell.", 7, 13, "The red apple fell.", 3, "The apple red apple fell.")]
+    [InlineData("The red apple fell.", 4, 8, "One two.", 4, "One red two.")]
+    [InlineData("The **red** apple.", 3, 7, "One two.", 3, "One **red** two.")]
+    [InlineData("- The red apple", 3, 7, "One two.", 3, "One red two.")]
+    [InlineData("The red apple.", 3, 4, "Onetwo.", 3, "One two.")]
+    [InlineData("The red apple.", 4, 7, "One two.", 4, "One redtwo.")]
+    public void A_space_at_the_edge_of_what_was_copied_is_pasted_too(string from, int start, int end, string into, int at, string expected) => Ui.Run(ui =>
+    {
+        var source = Open(ui, from);
+        Select(source, 0, start, end);
+        var copied = Copied(source);
+        var box = Open(ui, into);
+        Caret(box, 0, at);
+
+        box.Paste(copied, plain: false);
+
+        Assert.Equal(expected, Md(box));
+    });
+
+    [Fact]
+    public void Two_lines_copied_from_inside_each_keep_the_spaces_at_both_ends() => Ui.Run(ui =>
+    {
+        var box = Open(ui, "One two\n\nthree four\n\nab");
+        var lines = box.Document.Blocks.SelectMany(Paragraphs).ToList();
+        Paragraph Line(string text) => lines.Single(line => new TextRange(line.ContentStart, line.ContentEnd).Text == text);
+        box.Selection.Select(MarkdownBox.PointerAt(Line("One two"), 3), MarkdownBox.PointerAt(Line("three four"), 6));
+        var copied = Copied(box);
+        box.CaretPosition = MarkdownBox.PointerAt(Line("ab"), 1);
+
+        box.Paste(copied, plain: false);
+
+        Assert.EndsWith("a two\n\nthree b", Md(box), StringComparison.Ordinal);
+    });
+
     private const string ThreeLines = "```\na = 1\n    b = __2__\nc = 3\n```";
 
     [Fact]
