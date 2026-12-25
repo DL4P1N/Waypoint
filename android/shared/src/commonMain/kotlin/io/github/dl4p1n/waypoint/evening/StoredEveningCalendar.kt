@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.evening
 
+import io.github.dl4p1n.waypoint.calendar.CommitmentSource
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
@@ -21,7 +22,8 @@ import kotlinx.datetime.toLocalDateTime
  *
  * [courseCode] tells a regular class and the same class in a calendar apart: the shared rules' pattern
  * (shared/calendar/runtime/rules.json, checked against it in StoredEveningCalendarTest), so the phone needn't read the
- * rules file. Each look reads a day either side, so an event that crosses midnight in [TimeZone] isn't lost.
+ * rules file. Each look reads a day either side, so an event that crosses midnight in [TimeZone] isn't lost, and the
+ * weeks either side that tell whether a calendar canceled or moved a class that day ([Commitments.LOOK_DAYS]).
  */
 class StoredEveningCalendar(private val db: WaypointDatabase, private val courseCode: Regex = Regex(COURSE_CODE)) : EveningCalendar {
   override suspend fun firstMorning(day: LocalDate, zone: TimeZone): MorningCommitment? =
@@ -33,16 +35,17 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
     return days.associateWith { day -> commitments.firstOn(day, planNightOnly = true)?.let { MorningCommitment.of(it.start, it.title, it.travelMinutes, zone) } }
   }
 
-  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = commitments(day, day, zone).briefingOn(day)
+  override suspend fun classesOn(day: LocalDate, zone: TimeZone): List<BriefingClass> = commitments(day, day, zone).briefingOn(day, zone)
 
   override suspend fun busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> = commitments(day, day, zone).busyOn(day, zone)
 
-  /** The regular schedule and the stored occurrences from [first] to [last], a day either side, joined. Time to leave reads it too. */
+  /** The regular schedule and the stored occurrences from [first] to [last], joined. Time to leave reads it too. */
   suspend fun commitments(first: LocalDate, last: LocalDate, zone: TimeZone): Commitments {
     val entries = db.regularSchedule().active().mapNotNull { it.toEntry() }
     val calendars = db.calendars().active().map { it.toInfo() }.associateBy { it.id }
-    val occurrences = db.calendars().occurrencesBetween(first.minusDays(1).toString(), last.plusDays(1).toString()).map { it.toStored() }
-    return Commitments(entries, occurrences.mapNotNull { it.toCommitment(calendars[it.calendarId]) }, zone, courseCode)
+    val around = Commitments.LOOK_DAYS + 1L
+    val occurrences = db.calendars().occurrencesBetween(first.minusDays(around).toString(), last.plusDays(around).toString()).map { it.toStored() }
+    return Commitments.of(entries, occurrences, calendars, zone, courseCode)
   }
 
   companion object {
@@ -54,10 +57,12 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
 /**
  * A day for the briefing: what the regular schedule has that day, a class for the Class line and anything else (a
  * shift, a weekly appointment) for Also on your schedule. Only the regular schedule, as the PC's briefing: a class
- * that a calendar has isn't on the Class line, and a calendar's appointments and exams are listed with the open items
- * ([BriefingItems]).
+ * that only a calendar has isn't on the Class line, and a calendar's appointments and exams are listed with the open
+ * items ([BriefingItems]). An entry a calendar also has is listed as the calendar has it that day, and not at all on a
+ * day the calendar canceled or moved it.
  */
-fun Commitments.briefingOn(day: LocalDate): List<BriefingClass> = entries.filter { it.happensOn(day) }.map { BriefingClass(it.name, it.start, it.type) }
+fun Commitments.briefingOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
+  on(day).filter { it.source == CommitmentSource.Regular || it.entryId != null }.map { BriefingClass(it.title, it.start.toLocalDateTime(zone).time, it.type) }
 
 /** A day's commitments as the time they take, with the way there and back. */
 fun Commitments.busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> =

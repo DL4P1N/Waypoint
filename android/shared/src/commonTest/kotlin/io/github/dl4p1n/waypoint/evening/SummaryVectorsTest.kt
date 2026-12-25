@@ -59,8 +59,8 @@ class SummaryVectorsTest {
         classes.mapIndexed { index, it ->
           ScheduleEntry(index.toString(), it.text("title")!!, EventType.valueOf(it.text("type") ?: "Class"), setOf(today.dayOfWeek), it.time("start")!!, it.time("end")!!, travelMinutes = it.getValue("travel").jsonPrimitive.int)
         }
-      val commitments = Commitments(entries, occurrences.mapNotNull { it.toCommitment(null) }, zone, Regex(StoredEveningCalendar.COURSE_CODE))
-      val schedule = commitments.briefingOn(today)
+      val commitments = Commitments.of(entries, occurrences, emptyMap(), zone, Regex(StoredEveningCalendar.COURSE_CODE))
+      val schedule = commitments.briefingOn(today, zone)
       // What's busy is the regular schedule and the calendar's commitments, as the phones' EveningStore reads them.
       val scheduled = commitments.busyOn(today, zone)
 

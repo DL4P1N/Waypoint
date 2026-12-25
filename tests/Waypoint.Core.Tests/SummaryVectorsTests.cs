@@ -33,8 +33,7 @@ public sealed class SummaryVectorsTests
             var meetings = testCase["classes"]!.AsArray().Select(node => node!)
                 .Select(node => new ClassMeeting(Text(node["title"])!, "", [today.DayOfWeek], Time(node["start"])!.Value, Time(node["end"])!.Value, node["travel"]!.GetValue<int>(), Enum.Parse<EventType>(Text(node["type"]) ?? "Class")))
                 .ToArray();
-            var classes = new ClassSchedule(today, today, meetings, []);
-            var withCalendar = new ClassSchedule(today, today, meetings, [])
+            var classes = new ClassSchedule(today, today, meetings, [])
             {
                 Calendar = (first, last) => slots.Where(slot => DateOnly.FromDateTime(slot.Start) >= first && DateOnly.FromDateTime(slot.Start) <= last).ToList(),
             };
@@ -48,7 +47,7 @@ public sealed class SummaryVectorsTests
             Assert.True(Text(expected["briefing"]) == briefing, $"{name}: the briefing reads\n{briefing}");
             if (expected.AsObject().ContainsKey("study"))
             {
-                Assert.Equal((name, Text(expected["study"])), (name, StudyWindows.Find(now, items, StudyWindows.Busy(today, withCalendar, shifts, items), dayEnd)?.Line));
+                Assert.Equal((name, Text(expected["study"])), (name, StudyWindows.Find(now, items, StudyWindows.Busy(today, classes, shifts, items), dayEnd)?.Line));
             }
 
             Assert.Equal((name, Text(expected["week"])), (name, Briefing.BuildWeek(now, items)));

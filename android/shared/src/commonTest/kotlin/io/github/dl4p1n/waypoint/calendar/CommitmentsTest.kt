@@ -95,7 +95,7 @@ class CommitmentsTest {
   }
 
   @Test
-  fun aMatchingGroupOrTitleCountsAsTheSameButADifferentTimeDoesNot() {
+  fun aMatchingGroupOrTitleCountsAsTheSameWhenTheTimesOverlapOrStartClose() {
     val byGroup = Commitment.fromCalendar(occurrence("g", "Lecture", at(monday, 9), 50, group = "CS 220-01 Fall 2026"), EventType.Class)!!
     assertEquals(1, commitments(listOf(lecture), listOf(byGroup)).on(monday).size)
 
@@ -104,8 +104,11 @@ class CommitmentsTest {
     val sameTitle = Commitment.fromCalendar(occurrence("s", "Soccer Practice!", at(saturday, 10), 90), EventType.Appointment)!!
     assertEquals(1, commitments(listOf(soccer), listOf(sameTitle)).on(saturday).size)
 
+    // A quarter of an hour later still overlaps, so it's the same class; one after it ends is another meeting.
     val later = Commitment.fromCalendar(occurrence("l2", "CS 220 Lecture", at(monday, 9, 15), 50), EventType.Class)!!
-    assertEquals(2, commitments(listOf(lecture), listOf(later)).on(monday).size)
+    assertEquals(listOf("CS 220 Lecture"), commitments(listOf(lecture), listOf(later)).on(monday).map { it.title })
+    val afternoon = Commitment.fromCalendar(occurrence("l3", "CS 220 Lecture", at(monday, 14), 50), EventType.Class)!!
+    assertEquals(2, commitments(listOf(lecture), listOf(afternoon)).on(monday).size)
 
     val other = Commitment.fromCalendar(occurrence("o", "MATH 221 Lecture", at(monday, 9), 50), EventType.Class)!!
     assertEquals(2, commitments(listOf(lecture), listOf(other)).on(monday).size)
