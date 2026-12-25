@@ -148,6 +148,9 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("remind me at 6 to walk the dog/pay rent")]
     [InlineData("remind me at 6 to buy eggs the essay is due friday")]
     [InlineData("remind me at 6pm to eat dinner note: the wifi is Lantern")]
+    [InlineData("remind me to study at 7pm for the exam on friday")]
+    [InlineData("remind me at 7pm to study for the exam friday")]
+    [InlineData("remind me to pack at 9pm before the trip saturday")]
     public async Task What_is_not_clearly_a_reminder_waits_for_the_provider(string typed)
     {
         var service = new CaptureService(_database, new Sorter(_ => throw Outage("offline")), clock: () => Start);
@@ -169,6 +172,11 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("remind me to call Dr. Quill at 5pm about the form", "Call Dr. Quill about the form")]
     [InlineData("tomorrow at 5pm, remind me to call mom", "Call mom")]
     [InlineData("remind me tomorrow to call mom at 5 p.m.", "Call mom")]
+    [InlineData("remind me friday to call mom at 5pm", "Call mom")]
+    [InlineData("remind me friday to study for the exam at 7pm", "Study for the exam")]
+    [InlineData("study at 7pm for friday's exam", "Study for friday's exam")]
+    [InlineData("friday dentist at 3pm", "Dentist")]
+    [InlineData("remind me at 7pm to call mom tomorrow", "Call mom")]
     [InlineData("remind me to take my meds at 8pm and keep reminding me until it's done", "Take my meds")]
     [InlineData("remind me to add milk to the shopping list at 6pm", "Add milk to the shopping list")]
     [InlineData("dentist friday 3pm", "Dentist")]

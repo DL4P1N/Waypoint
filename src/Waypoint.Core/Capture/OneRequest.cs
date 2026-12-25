@@ -42,6 +42,12 @@ internal static partial class OneRequest
             return false;
         }
 
+        // "Study at 7pm for the exam on friday": the day may be the exam's. With the day first, a time at the end is the item's.
+        if (DayOfAnother().IsMatch(line) && !EndsWithTime().IsMatch(typed))
+        {
+            return false;
+        }
+
         line = Opening().Replace(line, "").TrimEnd(' ', ',', '.', '!', '?', Taken);
         if (Stops().IsMatch(line) || AfterTaken().IsMatch(line) || StrayCommand().IsMatch(line))
         {
@@ -222,6 +228,12 @@ internal static partial class OneRequest
 
     [GeneratedRegex(@"\u0001.*\w.*\u0001", RegexOptions.Singleline)]
     private static partial Regex SaysWhenTwice();
+
+    [GeneratedRegex(@"\u0001.*\b(?:for|before|after|about|until|till|since)\s+(?:[^\s\u0001]+\s+){1,5}\u0001", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex DayOfAnother();
+
+    [GeneratedRegex(@"(?:\bat\s+\d{1,2}(?::\d{2})?|\d:\d{2}|\d\s*[ap]\.?\s?m|\bnoon|\bmidnight)\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EndsWithTime();
 
     [GeneratedRegex(@"\b\w+'s\b")]
     private static partial Regex Whose();
