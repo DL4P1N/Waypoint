@@ -1,5 +1,5 @@
 {
-  "about": "Lists in a note, edited in the formatted editor: the PC's MarkdownBox and the phones' NoteDoc run every case (MarkdownBoxListVectorsTests.cs, ListVectorsTest.kt). Markdown goes by the column a line starts at, so a line under a list item moves when the item's marker gets wider or narrower, or it would be read as part of another item. A step is one of: caret (a line and a place in its text, both from 0), do (number, bullet, indent, outdent, soft-enter), or type (text typed key by key, a new line being Enter). After the steps the note is expected, and read again it has the same lines under the same items. Everything in it is made up.",
+  "about": "Lists in a note, edited in the formatted editor: the PC's MarkdownBox and the phones' NoteDoc run every case (MarkdownBoxListVectorsTests.cs, ListVectorsTest.kt). Markdown goes by the column a line starts at, so a line under a list item moves when the item's marker gets wider or narrower, or it would be read as part of another item. A step is one of: caret (a line and a place in its text, both from 0), do (number, bullet, indent, outdent, soft-enter), type (text typed key by key, a new line being Enter), or paste (plain lines pasted at the caret). Enter or a paste at the start of a line that has text puts the new lines above it, and the line stays what it was: a ticked task stays ticked. After the steps the note is expected, and read again it has the same lines under the same items. Everything in it is made up.",
   "cases": [
     {
       "name": "numbering a bullet keeps its sub-items under it",
@@ -48,6 +48,30 @@
       "note": "-   wide\n\n      still its text\n    - under\nlazy\n\n        code\n-\n  - under an empty one\n",
       "steps": [{"caret": [0, 4]}, {"type": "r"}],
       "expected": "-   wider\n\n      still its text\n    - under\nlazy\n\n        code\n-\n  - under an empty one\n"
+    },
+    {
+      "name": "Enter at the start of a ticked item leaves it ticked, with an open item above it",
+      "note": "- [x] pay rent\n- [ ] call bank",
+      "steps": [{"caret": [0, 0]}, {"type": "\n!"}, {"caret": [0, 0]}, {"type": "new"}],
+      "expected": "- [ ] new\n- [x] !pay rent\n- [ ] call bank"
+    },
+    {
+      "name": "Enter at the start of a numbered item numbers the new line, and its sub-items stay under the text",
+      "note": "3. three\n   - under it\n4. four",
+      "steps": [{"caret": [0, 0]}, {"type": "\n"}, {"caret": [0, 0]}, {"type": "new"}],
+      "expected": "3. new\n4. three\n   - under it\n5. four"
+    },
+    {
+      "name": "lines pasted at the start of a ticked item go above it as open items, and it stays ticked",
+      "note": "- [ ] first\n- [x] pay rent\n- [ ] call bank",
+      "steps": [{"caret": [1, 0]}, {"paste": "one\ntwo\nthree"}],
+      "expected": "- [ ] first\n- [ ] one\n- [ ] two\n- [x] threepay rent\n- [ ] call bank"
+    },
+    {
+      "name": "lines pasted at the start of a quote stay in the quote",
+      "note": "> pay rent",
+      "steps": [{"caret": [0, 0]}, {"paste": "one\ntwo"}],
+      "expected": "> one\n> twopay rent"
     }
   ]
 }

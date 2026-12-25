@@ -16,7 +16,7 @@ public sealed partial class MarkdownBoxTests
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shared", "notes", "list-vectors.json")))!;
         var cases = root["cases"]!.AsArray();
-        Assert.True(cases.Count >= 8, $"The shared file should hold at least 8 cases, has {cases.Count}");
+        Assert.True(cases.Count >= 12, $"The shared file should hold at least 12 cases, has {cases.Count}");
 
         foreach (var testCase in cases.Select(node => node!))
         {
@@ -32,6 +32,11 @@ public sealed partial class MarkdownBoxTests
                 if (step["type"] is { } typed)
                 {
                     Type(box, typed.GetValue<string>());
+                }
+
+                if (step["paste"] is { } pasted)
+                {
+                    box.Paste(Clip(text: pasted.GetValue<string>()), plain: false);
                 }
 
                 switch (step["do"]?.GetValue<string>())
