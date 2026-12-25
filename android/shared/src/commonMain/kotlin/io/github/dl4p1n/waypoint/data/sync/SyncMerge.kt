@@ -92,10 +92,13 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     }
 
     // The general rule, rule 2, rule 5's delete against a change, and the parts of rules 3 and 6 that need both sides.
+    // Whenever the two copies are put together, born is the later of the two, as on the PC (vectors/merge/born.json),
+    // so it ends the same everywhere. A copy here that stays whole stays as it is.
     fun combine(l: SyncRecord, i: SyncRecord, collect: Boolean): SyncRecord {
-      if (l.gone != null && i.gone != null) return l.copy(gone = maxOf(l.gone, i.gone), groups = emptyMap())
-      if (i.gone != null) return if (i.gone > SyncJson.newest(l)) l.copy(gone = i.gone, groups = emptyMap()) else l
-      if (l.gone != null) return if (SyncJson.newest(i) > l.gone) i.copy(born = l.born) else l
+      val born = maxOf(l.born, i.born)
+      if (l.gone != null && i.gone != null) return l.copy(born = born, gone = maxOf(l.gone, i.gone), groups = emptyMap())
+      if (i.gone != null) return if (i.gone > SyncJson.newest(l)) l.copy(born = born, gone = i.gone, groups = emptyMap()) else l
+      if (l.gone != null) return if (SyncJson.newest(i) > l.gone) i.copy(born = born) else l
       val groups = LinkedHashMap(l.groups)
       var lostText: SyncGroup? = null
       for ((name, ig) in i.groups) {
@@ -111,7 +114,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         if (name == "schedule") schedules[key(l)] = lg to ig
         if (name == "text" && kindOf(l, i) == "Note" && lg.value["body"] != ig.value["body"]) lostText = if (incomingWins) lg else ig
       }
-      val result = l.copy(groups = groups)
+      val result = l.copy(born = born, groups = groups)
       lostText?.let { copies += noteCopy(result, it) }
       return result
     }

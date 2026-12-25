@@ -684,6 +684,13 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
 time, then counter, then device, so every device picks the same winner. When the two values are equal, only the stamp
 moves up to the higher one, and the row itself isn't written. The rules below refine this.
 
+**`born`** can differ for one uid: a setting each device made by itself (`pref:<key>`), or any row after a restore,
+which stamps what it brings back as born again. Whenever the merge puts two copies of a record together (both live,
+both deleted, a delete that wins, a change that brings a deleted record back), `born` is the later of the two. A copy
+that stays whole, because the incoming delete or change is older, stays as it is and goes back. So `born` ends the
+same on every device. It never picks a value: each group carries its own stamp on the wire, and both apps keep a
+group's stamp in `sync_fields` whenever it isn't `born`. `vectors/merge/born.json` has the cases.
+
 **Concurrent** means neither change saw the other. Two values of a group are concurrent when their stamps differ,
 they were stamped by different devices, the incoming base isn't the local stamp, and the local base isn't the
 incoming stamp. A device's own edits are never concurrent with each other, however its syncs fell between them. Only
