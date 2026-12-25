@@ -38,25 +38,28 @@ public sealed partial class WaypointDatabase
     /// posted row takes the deleted one's place when the amount, the days and the merchant's name all fit.
     /// </summary>
     /// <param name="elsewhere">
-    /// The IDs of pending charges on other bank accounts that count as this same one, which this one's list never has.
-    /// Null when they aren't known, such as while one of those accounts can't be read. Then only one in
+    /// The IDs of pending charges on other bank accounts, which this one's list never has. Null when those of an account that
+    /// counts as this same one aren't known, such as while it can't be read. Then only one in
     /// <paramref name="own"/> is taken as dropped, since any other missing here may still be pending there, but a posted
     /// row still takes the place of a missing pending one it fits, so it isn't counted twice.
     /// </param>
-    /// <param name="own">The IDs of pending charges this same bank account listed last time, which are its own for certain.</param>
+    /// <param name="own">
+    /// The IDs of pending charges this same bank account listed last time, which are its own for certain. They're looked
+    /// after wherever they were kept, since it may have counted as another account then.
+    /// </param>
     public ImportResult ImportBankPurchases(string account, IReadOnlyList<BankRow> rows, DateOnly windowFrom, IReadOnlyCollection<string>? elsewhere, IReadOnlyCollection<string>? own = null)
     {
         var waiting = GetWaitList().ToList();
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var fetched = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var vanished = StoredPending(connection, account)
+        var vanished = StoredPending(connection, account, own)
             .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && elsewhere?.Contains(id) != true && stored.Date >= windowFrom)
             .ToList();
 
         // Pending charges the person deleted that the bank no longer lists. One of them posting under a new ID is
         // the same purchase, so it mustn't come back as a new one.
-        var deleted = StoredPending(connection, account, deleted: true)
+        var deleted = StoredPending(connection, account, own, deleted: true)
             .Where(stored => stored.Key[BankPendingPrefix.Length..] is var id && !fetched.Contains(id) && elsewhere?.Contains(id) != true && stored.Date >= windowFrom)
             .ToList();
 
@@ -158,19 +161,25 @@ public sealed partial class WaypointDatabase
     private sealed record PendingRow(long Id, string Key, DateOnly Date, long Cents, string Title);
 
     /// <summary>
-    /// The pending charges kept for an account: the ones that count, or with <paramref name="deleted"/> the ones the
-    /// person deleted. One the bank dropped has a key of its own, so it's in neither.
+    /// The pending charges kept for an account, and those in <paramref name="own"/> kept for any other: the ones that
+    /// count, or with <paramref name="deleted"/> the ones the person deleted. One the bank dropped has a key of its own, so it's in neither.
     /// </summary>
-    private static List<PendingRow> StoredPending(SqliteConnection connection, string account, bool deleted = false)
+    private static List<PendingRow> StoredPending(SqliteConnection connection, string account, IReadOnlyCollection<string>? own, bool deleted = false)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = """
+        var keys = (own ?? []).Select((id, index) => (Name: $"$own{index}", Key: BankKey(id, pending: true))).ToList();
+        command.CommandText = $"""
             SELECT i.id, i.import_key, i.due_date, i.amount_cents, i.title FROM items i JOIN captures c ON c.id = i.capture_id
-            WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = $canceled AND substr(i.import_key, 1, length($prefix)) = $prefix
+            WHERE (c.text = $source OR i.import_key IN ({string.Join(", ", keys.Select(key => key.Name))})) AND i.kind = 'Expense' AND i.canceled = $canceled AND substr(i.import_key, 1, length($prefix)) = $prefix
             """;
         command.Parameters.AddWithValue("$source", $"{SpendingRow.ImportedPrefix}{account}");
         command.Parameters.AddWithValue("$prefix", BankPendingPrefix);
         command.Parameters.AddWithValue("$canceled", deleted ? 1 : 0);
+        foreach (var (name, key) in keys)
+        {
+            command.Parameters.AddWithValue(name, key);
+        }
+
         var rows = new List<PendingRow>();
         using var reader = command.ExecuteReader();
         while (reader.Read())

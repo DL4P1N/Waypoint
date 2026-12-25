@@ -836,6 +836,66 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task After_Change_a_pending_charge_the_bank_drops_still_comes_off()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 0, Today.AddDays(-5)));
+        SetUp();
+        Card_("txn_hold", "2026-11-18", "-75.00", "HARBOR FUEL", "pending");
+        Card_("txn_1", "2026-11-17", "-23.50", "BRIGHTWATER BISTRO");
+        await Link();
+        _sync.SetBudgetName("acc_card", "Contoso Card");
+
+        _cardTransactions.RemoveAt(0);
+        await _sync.SyncAsync();
+
+        Assert.Equal("BRIGHTWATER BISTRO", Assert.Single(Spending()).Title);
+    }
+
+    [Fact]
+    public async Task After_Change_a_pending_charge_that_posts_under_a_new_id_counts_once()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 0, Today.AddDays(-5)));
+        SetUp();
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        Card_("txn_q", "2026-11-18", "-6.25", "LANTERN BOOKS", "pending");
+        await Link();
+        _database.DeletePurchase(Assert.Single(Spending(), row => row.Title == "LANTERN BOOKS").Id, Now.LocalDateTime);
+        _sync.SetBudgetName("acc_card", "Contoso Card");
+
+        _cardTransactions.Clear();
+        Card_("txn_p2", "2026-11-19", "-40.00", "BLUE PLATE");
+        Card_("txn_q2", "2026-11-19", "-6.25", "LANTERN BOOKS");
+        await _sync.SyncAsync();
+
+        Assert.Equal(4000, Assert.Single(Spending()).AmountCents);
+    }
+
+    [Fact]
+    public async Task After_Change_another_card_on_the_old_name_leaves_its_pending_charges()
+    {
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 0, Today.AddDays(-5)));
+        SetUp();
+
+        // The card that keeps the name is read after the one that leaves it.
+        _teller.Json("/accounts", new[]
+        {
+            FakeTeller.Account("acc_card", "enr_1", Bank, "Rewards Visa", "credit", "credit_card", "9876"),
+            FakeTeller.Account("acc_two", "enr_1", Bank, "Travel Visa", "credit", "credit_card", "1122"),
+        });
+        _teller.Json("/accounts/acc_two/transactions", new[] { FakeTeller.Transaction("txn_t0", "acc_two", "2026-11-15", "-12.00", "LANTERN BOOKS") });
+        _teller.Json("/accounts/acc_two/balances", FakeTeller.Balance("acc_two", "10.00", "900.00"));
+        await Link();
+        _sync.SetBudgetName("acc_two", Card);
+        Card_("txn_p", "2026-11-18", "-40.00", "BLUE PLATE", "pending");
+        await _sync.SyncAsync();
+        _sync.SetBudgetName("acc_card", "Contoso Card");
+
+        await _sync.SyncAsync();
+
+        Assert.Equal(1200 + 4000, Spending().Sum(row => row.AmountCents));
+    }
+
+    [Fact]
     public async Task After_Change_the_account_sync_made_can_be_removed_and_the_one_the_bank_counts_as_cant()
     {
         _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 0, Today.AddDays(-5)));
