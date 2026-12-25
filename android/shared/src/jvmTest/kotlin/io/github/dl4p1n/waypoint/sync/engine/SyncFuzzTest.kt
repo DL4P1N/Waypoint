@@ -973,9 +973,10 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
   // ---- The end of a run: everything syncs, then the checks.
 
   private suspend fun settleAndCheck(pc: FuzzPc, phones: Map<String, FuzzPhone>): String? {
-    // The clocks are put right, and every phone pairs.
+    // The clocks are put right, and every phone pairs. One the PC removed hears of it at its next sync, so it syncs first.
     for (p in phones.values) {
       p.clockWrongMs = 0
+      if (p.engine.pairState() == PairState.PAIRED) note("end ${p.name} sync -> " + phoneStep(pc, p, buildJsonObject { put("d", p.name); put("op", "sync") }))
       if (p.engine.pairState() != PairState.PAIRED) note("end ${p.name} pair -> " + phoneStep(pc, p, buildJsonObject { put("d", p.name); put("op", "pair") }))
     }
     settle(pc, phones, "settle")?.let { return it }
