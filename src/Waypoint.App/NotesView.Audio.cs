@@ -113,7 +113,7 @@ public partial class NotesView
         else
         {
             _audioBusy = true;
-            AudioButton.IsEnabled = false;
+            using var busy = new BusyButton(AudioButton);
             Bar.Show("Keeping this note's audio...");
             try
             {
@@ -142,16 +142,17 @@ public partial class NotesView
     {
         StopPlayback();
         _audioBusy = true;
-        AudioButton.IsEnabled = false;
         NoteAudioResult result;
-        try
+        using (new BusyButton(AudioButton))
         {
-            result = await Work.Run(() => audio.Delete(noteId));
-        }
-        finally
-        {
-            _audioBusy = false;
-            AudioButton.IsEnabled = true;
+            try
+            {
+                result = await Work.Run(() => audio.Delete(noteId));
+            }
+            finally
+            {
+                _audioBusy = false;
+            }
         }
 
         Bar.Show(result.Message);
