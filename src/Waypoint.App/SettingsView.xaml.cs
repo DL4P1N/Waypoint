@@ -903,8 +903,9 @@ public partial class SettingsView : UserControl
 
     private async void OnHourlyRateSaved(object sender, RoutedEventArgs e)
     {
-        var rate = BudgetFormWindow.ParseCents(HourlyRate.Text) is { } cents ? cents / 100m : (decimal?)null;
-        await FieldSaved(() => _settings.SetHourlyRate(rate), HourlyRateHint, "Try an amount like 20.00.", _rateEdits);
+        var typed = HourlyRate.Text;
+        var rate = TypedMoney.ToCents(typed) is { } cents ? cents / 100m : (decimal?)null;
+        await FieldSaved(() => _settings.SetHourlyRate(rate), HourlyRateHint, TypedMoney.Problem(typed, "Try an amount like 20.00."), _rateEdits);
     }
 
     /// <summary>

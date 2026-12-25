@@ -93,6 +93,32 @@ class BudgetStoreTest {
   }
 
   @Test
+  fun undo_after_a_merchants_change_puts_back_each_category_and_its_rule_deleted_ones_too() = withStore { db, store ->
+    for (name in listOf("Food", "Fun", "Gifts")) store.change { addCategory(name, null, BudgetPeriod.Month) }
+    val today = LocalDate(2026, 12, 8)
+    val first = store.change { addExpense("LANTERN CO #12", 1800, "Food", today) }!!.itemId!!
+    val gone = store.change { addExpense("LANTERN CO #14", 900, "Gifts", today) }!!.itemId!!
+    store.change { addExpense("Lantern Co", 700, null, today) }
+    store.change { deletePurchase(gone) }
+    val before = db.budget().allExpenses().map { it.category }
+
+    // The deleted one moves too, in case it's put back, but isn't counted: Budget doesn't show it.
+    val reply = store.change { categorizeMerchant(first, "Fun") }!!
+    assertEquals("Lantern Co now counts as Fun (2 moved)", reply.text)
+    assertEquals(listOf("Fun", "Fun", "Fun"), db.budget().allExpenses().map { it.category })
+
+    assertEquals("Lantern Co is back as it was", store.change(reply.undo!!)!!.text)
+    assertEquals(before, db.budget().allExpenses().map { it.category })
+    assertTrue(db.budget().allMerchantRules().isEmpty(), "it had no rule before")
+
+    // With a rule before, Undo puts that one back.
+    store.change { categorizeMerchant(first, "Gifts") }
+    val again = store.change { categorizeMerchant(first, "Fun") }!!
+    store.change(again.undo!!)
+    assertEquals(listOf("lantern co" to "Gifts"), db.budget().allMerchantRules().map { it.match to it.category })
+  }
+
+  @Test
   fun reading_todays_page_keeps_net_worth_for_the_day_and_one_row_a_day() {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()

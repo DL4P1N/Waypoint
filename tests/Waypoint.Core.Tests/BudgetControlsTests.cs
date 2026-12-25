@@ -189,12 +189,54 @@ public sealed class BudgetControlsTests : IDisposable
         Spend("TARGET 00099999", 4000, daysAgo: 70);
         Spend("Lantern Books", 1500);
 
-        var reply = _database.CategorizeMerchant(first.Id, "groceries");
+        var (reply, _) = _database.CategorizeMerchant(first.Id, "groceries");
 
         Assert.Equal(new OpReply("Target now counts as Groceries (2 moved)"), reply);
         Assert.Equal(["Groceries", "Groceries", "Fun"], new[] { "TARGET #12", "TARGET 00099999", "Lantern Books" }.Select(title => Row(title).Category));
         // A later charge with a new store number follows the rule.
         Assert.Equal("Groceries", Spend("TARGET 00077777", 1200).Category);
+    }
+
+    [Fact]
+    public void Undo_puts_each_purchase_and_the_merchants_rule_back_deleted_ones_too()
+    {
+        _database.SaveMerchantRule("target", "Fun");
+        var first = Spend("TARGET #12", 2500, "Meals out");
+        var second = Spend("TARGET 00099999", 4000, "Groceries", daysAgo: 70);
+        var gone = Spend("TARGET #13", 900, "Meals out");
+        foreach (var (purchase, category) in new[] { (first, "Meals out"), (second, "Groceries"), (gone, "Meals out") })
+        {
+            _database.CategorizePurchase(purchase.Id, category);
+        }
+
+        var deleted = _database.DeletePurchase(gone.Id, DateTime.Now);
+
+        // The deleted one moves too, in case it's put back, but isn't counted: Budget doesn't show it.
+        var (reply, moved) = _database.CategorizeMerchant(first.Id, "Fun");
+        Assert.Equal("Target now counts as Fun (2 moved)", reply.Text);
+
+        Assert.Equal("Target is back as it was", _database.UndoCategorizeMerchant(moved!).Text);
+        _database.UndoDelete(deleted!, DateTime.Now);
+        Assert.Equal(["Meals out", "Groceries", "Meals out"], new[] { "TARGET #12", "TARGET 00099999", "TARGET #13" }.Select(title => Row(title).Category));
+        Assert.Equal("Fun", Spend("TARGET 00077777", 1200, "Groceries").Category);
+
+        // A merchant with no rule before has none after, and one moved again since stays where it was put.
+        var books = Spend("Lantern Books", 1500, "Groceries");
+        var more = Spend("LANTERN BOOKS #4", 700, "Groceries");
+        moved = _database.CategorizeMerchant(books.Id, "Fun").Moved;
+        _database.CategorizePurchase(more.Id, "Meals out");
+        _database.UndoCategorizeMerchant(moved!);
+        Assert.Equal(["Groceries", "Meals out"], new[] { "Lantern Books", "LANTERN BOOKS #4" }.Select(title => Row(title).Category));
+        Assert.Equal("Meals out", Spend("LANTERN BOOKS #9", 800, "Meals out").Category);
+    }
+
+    [Fact]
+    public void A_typed_merchant_rule_doesnt_count_deleted_purchases_it_moves()
+    {
+        Spend("TARGET #12", 2500);
+        _database.DeletePurchase(Spend("TARGET #13", 900).Id, DateTime.Now);
+
+        Assert.Equal("Target now counts as Groceries (1 moved)", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.Categorize, "Target", null, "groceries"), _today));
     }
 
     [Fact]
@@ -207,7 +249,7 @@ public sealed class BudgetControlsTests : IDisposable
         Spend("KMART 0042", 2000);
         Spend("PARTY CITY", 900);
 
-        Assert.Equal(new OpReply("Art now counts as Groceries (2 moved)"), _database.CategorizeMerchant(art.Id, "Groceries"));
+        Assert.Equal(new OpReply("Art now counts as Groceries (2 moved)"), _database.CategorizeMerchant(art.Id, "Groceries").Reply);
 
         Assert.Equal(["Groceries", "Groceries", "Fun", "Fun", "Fun"], new[] { "Art", "ART SUPPLY CO #4", "WALMART #55", "KMART 0042", "PARTY CITY" }.Select(title => Row(title).Category));
         // The rule goes on the same way: a later Walmart isn't taken for the art shop, and Arts and Crafts is.

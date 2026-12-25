@@ -195,6 +195,38 @@ public sealed class CaptureGuardTests : IDisposable
     [InlineData("clear the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
     [InlineData("the packing list is old, clear it", "socks, hat, oat milk, almond milk, travel bag", "")]
     [InlineData("we're done with the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("don't clear the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I don’t want you to clear the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("please never delete everything on the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I have everything I need for class", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("got the socks. don't take the hat off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("don't take the hat off, I got the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("don't take off the socks, the hat or the travel bag", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("I didn't get the socks", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("didn't get the socks but got the hat", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("got the milk, couldn't find the oat milk", "almond milk", "socks, hat, oat milk, travel bag")]
+    [InlineData("put the hat back on the packing list, I got the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("clear the packing list but keep the hat", "socks, oat milk, almond milk, travel bag", "hat")]
+    [InlineData("clear the packing list, just don't remove the hat", "socks, oat milk, almond milk, travel bag", "hat")]
+    [InlineData("don't clear everything, just take the socks off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("got the socks, still need the hat", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("I don't need the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("we don't have to bring the hat anymore", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("don't get the travel bag", "travel bag", "socks, hat, oat milk, almond milk")]
+    [InlineData("I have everything on the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("why don't you clear the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("can't you just clear the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("don't forget to clear the packing list", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("I don't need anything on the packing list, clear it", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("we don't need the packing list, remove everything", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("the store was out of socks", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("we haven't packed the socks or the hat yet", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("can you not remove the socks", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("don't you dare clear the packing list", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("don't keep the hat", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("the store was out of oat milk, got everything else", "socks, hat, almond milk, travel bag", "oat milk")]
+    [InlineData("got the socks, not the hat", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("I got everything I needed", "socks, hat, oat milk, almond milk, travel bag", "")]
     public async Task Only_what_the_message_names_or_covers_comes_off_a_list(string typed, string gone, string left)
     {
         string[] all = ["socks", "hat", "oat milk", "almond milk", "travel bag"];
@@ -227,15 +259,33 @@ public sealed class CaptureGuardTests : IDisposable
     [InlineData("got the socks", false)]
     [InlineData("add socks to the packing list", false)]
     [InlineData("clear everything except the hat off the packing list", false)]
+    [InlineData("don't delete the packing list", false)]
+    [InlineData("I'm not deleting the packing list yet", false)]
+    [InlineData("don't delete the Groceries list, delete the packing list", true)]
     [InlineData("the packing list can go", true)]
     [InlineData("delete the packing list", true)]
     public async Task A_whole_list_goes_only_when_the_message_is_about_all_of_it(string typed, bool goes)
     {
         _database.AddToList("Packing", ["socks", "hat"], Used(), Now);
+        _database.AddToList("Groceries", ["bread"], Used(), Now);
 
         await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListDelete, "Packing", Entries: ["socks"])]));
 
         Assert.Equal(!goes, _database.GetListNames().Contains("Packing"));
+    }
+
+    [Theory]
+    [InlineData("don't", 2)]
+    [InlineData("no, don't clear it", 2)]
+    [InlineData("yes", 0)]
+    public async Task Answering_a_question_about_a_list_with_dont_leaves_it(string typed, int left)
+    {
+        _database.AddToList("Packing", ["socks", "hat"], Used(), Now);
+        await Say("is the packing list old", (_, _) => new CaptureResult([], Answer: "Should I clear the Packing list?"));
+
+        await Say(typed, (_, _) => new CaptureResult([], Ops: [new AssistantOp(AssistantOpKind.ListRemove, "Packing", Entries: ["socks", "hat"])]));
+
+        Assert.Equal(left, _database.GetListEntries("Packing").Count);
     }
 
     // Asking to start, with more in the note

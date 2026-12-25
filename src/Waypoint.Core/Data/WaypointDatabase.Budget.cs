@@ -564,6 +564,9 @@ public sealed partial class WaypointDatabase
     public IReadOnlyList<ScheduledItem> GetSchedule()
     {
         using var lease = Connect(out var connection);
+        // A bill keeps the name of a card taken off the budget, so putting the card back puts the bill back on it. Until
+        // then it comes out of checking, and reads that way.
+        var cards = ReadBudgetAccounts(connection).Where(account => account.Kind == AccountKind.Card).Select(account => account.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT label, amount_cents, days, earlier_on_weekend, pattern, anchor, id, account FROM budget_schedule ORDER BY id";
 
@@ -579,7 +582,7 @@ public sealed partial class WaypointDatabase
                 Enum.Parse<PayPattern>(reader.GetString(4)),
                 reader.IsDBNull(5) ? null : DateOnly.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
                 reader.GetInt64(6),
-                Account: reader.IsDBNull(7) ? null : reader.GetString(7)));
+                Account: reader.IsDBNull(7) || !cards.Contains(reader.GetString(7)) ? null : reader.GetString(7)));
         }
 
         var calendar = ReadPayCalendar();
@@ -1128,7 +1131,7 @@ public sealed partial class WaypointDatabase
 
         if (Waypoint.Core.Budget.Teller.TellerSync.LinkedNames(GetPreference(Waypoint.Core.Budget.Teller.TellerSync.StateKey)).Contains(account.Name, StringComparer.OrdinalIgnoreCase))
         {
-            return (new OpReply($"{account.Name} is linked through bank sync, so the next sync would add it again. In Settings, Change makes that bank account count as another one, and Remove takes the bank off.", true), null);
+            return (new OpReply(LinkedAccounts.CantRemove(account.Name), true), null);
         }
 
         // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.
@@ -1411,17 +1414,19 @@ public sealed partial class WaypointDatabase
     /// Moves every purchase from one purchase's merchant to a category and teaches the merchant, the same as typing
     /// "Target was groceries". It's the menu's Change category for every one of a merchant, so it's asked for by
     /// name and says how many moved. The rule uses the merchant's clean name when the raw name holds it, so later
-    /// charges with new store numbers still match.
+    /// charges with new store numbers still match. Moved is what <see cref="UndoCategorizeMerchant"/> puts back.
     /// </summary>
-    public OpReply CategorizeMerchant(long itemId, string category)
+    public (OpReply Reply, MerchantMove? Moved) CategorizeMerchant(long itemId, string category)
     {
         if (GetCategories().FirstOrDefault(found => Same(found.Name, category)) is not { } target)
         {
-            return new OpReply($"There's no {category.Trim()} category");
+            return (new OpReply($"There's no {category.Trim()} category"), null);
         }
 
+        // The rule and the purchases it moves are one write, so a failure between can't leave a rule nothing follows.
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
         string? title;
-        using (Connect(out var connection))
         using (var command = connection.CreateCommand())
         {
             command.CommandText = "SELECT title FROM items WHERE id = $id AND kind = 'Expense'";
@@ -1431,31 +1436,54 @@ public sealed partial class WaypointDatabase
 
         if (title is null)
         {
-            return new OpReply("Couldn't find that purchase");
+            return (new OpReply("Couldn't find that purchase"), null);
         }
 
         var clean = MerchantName.Clean(title);
         var match = title.Contains(clean, StringComparison.OrdinalIgnoreCase) ? clean : title;
+        var (oldRule, covered) = Categorize(connection, match, target.Name, itemId);
+        transaction.Commit();
 
-        // The rule and the purchases it moves are one write, so a failure between can't leave a rule nothing follows.
-        int moved;
-        using (Connect(out var connection))
-        using (var transaction = Begin(connection))
+        var changed = covered.Where(purchase => purchase.Category != target.Name).Select(purchase => (purchase.Id, purchase.Category)).ToList();
+        return (new OpReply($"{clean} now counts as {target.Name} ({covered.Count(purchase => purchase.Counts)} moved)"),
+            new MerchantMove(clean, target.Name, match.ToLowerInvariant(), oldRule, changed));
+    }
+
+    /// <summary>
+    /// Undo for <see cref="CategorizeMerchant"/>: each purchase goes back to its own category and the merchant to the
+    /// rule it had, or to none. One moved somewhere else since then stays where it was put.
+    /// </summary>
+    public OpReply UndoCategorizeMerchant(MerchantMove moved)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        using (var command = connection.CreateCommand())
         {
-            var followed = Categorize(connection, match, target.Name);
-            using (var command = connection.CreateCommand())
+            command.CommandText = "UPDATE items SET category = $old WHERE id = $id AND category = $category";
+            command.Parameters.AddWithValue("$category", moved.Category);
+            var id = command.Parameters.Add("$id", SqliteType.Integer);
+            var old = command.Parameters.Add("$old", SqliteType.Text);
+            foreach (var (itemId, category) in moved.Purchases)
             {
-                command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
-                command.Parameters.AddWithValue("$category", target.Name);
-                command.Parameters.AddWithValue("$id", itemId);
+                id.Value = itemId;
+                old.Value = (object?)category ?? DBNull.Value;
                 command.ExecuteNonQuery();
             }
-
-            moved = followed.Contains(itemId) ? followed.Count : followed.Count + 1;
-            transaction.Commit();
         }
 
-        return new OpReply($"{clean} now counts as {target.Name} ({moved} moved)");
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = moved.OldRuleCategory is null
+                ? "DELETE FROM merchant_rules WHERE match = $match AND category = $category"
+                : "UPDATE merchant_rules SET category = $old WHERE match = $match AND category = $category";
+            command.Parameters.AddWithValue("$match", moved.Rule);
+            command.Parameters.AddWithValue("$category", moved.Category);
+            command.Parameters.AddWithValue("$old", (object?)moved.OldRuleCategory ?? DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return new OpReply($"{moved.Merchant} is back as it was");
     }
 
     /// <summary>
@@ -1561,27 +1589,39 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        var moved = Categorize(connection, merchant, category).Count;
+        var moved = Categorize(connection, merchant, category).Covered.Count(purchase => purchase.Counts);
         transaction.Commit();
         return $"{merchant} now counts as {category} ({moved} moved)";
     }
 
-    /// <summary>Teaches a merchant its category and moves every purchase the rule covers. Returns the ones it covers.</summary>
-    private static List<long> Categorize(SqliteConnection connection, string merchant, string category)
+    /// <summary>
+    /// Teaches a merchant its category and moves every purchase the rule covers, and <paramref name="also"/>. Returns
+    /// the category the rule had, null for a new one, and each purchase it covers with the category it had. One that's
+    /// deleted, or another copy of one already counted, moves too but doesn't count, since Budget doesn't show it.
+    /// </summary>
+    private static (string? OldRule, List<(long Id, string? Category, bool Counts)> Covered) Categorize(SqliteConnection connection, string merchant, string category, long? also = null)
     {
+        string? oldRule;
+        using (var had = connection.CreateCommand())
+        {
+            had.CommandText = "SELECT category FROM merchant_rules WHERE match = $match";
+            had.Parameters.AddWithValue("$match", merchant.ToLowerInvariant());
+            oldRule = had.ExecuteScalar() as string;
+        }
+
         SaveMerchantRule(connection, merchant, category);
 
         var rule = merchant.Trim().ToLowerInvariant();
-        var found = new List<long>();
+        var found = new List<(long Id, string? Category, bool Counts)>();
         using (var find = connection.CreateCommand())
         {
-            find.CommandText = "SELECT id, title FROM items WHERE kind = 'Expense'";
+            find.CommandText = $"SELECT i.id, i.title, i.category, i.canceled = 0 AND {CountedSql("i")} FROM items i WHERE i.kind = 'Expense'";
             using var reader = find.ExecuteReader();
             while (reader.Read())
             {
-                if (MerchantName.RuleCovers(reader.GetString(1).ToLowerInvariant(), rule))
+                if (reader.GetInt64(0) == also || MerchantName.RuleCovers(reader.GetString(1).ToLowerInvariant(), rule))
                 {
-                    found.Add(reader.GetInt64(0));
+                    found.Add((reader.GetInt64(0), reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetBoolean(3)));
                 }
             }
         }
@@ -1590,13 +1630,13 @@ public sealed partial class WaypointDatabase
         command.CommandText = "UPDATE items SET category = $category WHERE id = $id";
         command.Parameters.AddWithValue("$category", category);
         var id = command.Parameters.Add("$id", SqliteType.Integer);
-        foreach (var itemId in found)
+        foreach (var purchase in found)
         {
-            id.Value = itemId;
+            id.Value = purchase.Id;
             command.ExecuteNonQuery();
         }
 
-        return found;
+        return (oldRule, found);
     }
 
     /// <summary>

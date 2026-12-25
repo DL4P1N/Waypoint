@@ -360,6 +360,12 @@ public sealed partial class CaptureService(
             IReadOnlyList<SortedItem> items = begun
                 ? []
                 : [read ?? new SortedItem(ItemKind.Note, capture.FileName is { } file ? FileNote.Title(file) : capture.Text, null, null)];
+            if (read is { Body: null } && !OneRequest.Is(capture.Text, read.Title))
+            {
+                // It may hold more than the one thing read from it, so the whole of it is kept with that.
+                items = [read with { Body = capture.Text }];
+            }
+
             var outcome = new CaptureOutcome(items, [], begun ? ParkedPartway : read is not null ? ParkedAsRead : Parked, Origin: capture.Origin);
             database.InOneWrite(write =>
             {

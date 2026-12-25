@@ -181,12 +181,12 @@ public sealed class BankProfiles
     /// <summary>Wording in a checking row that says money moved to savings or investing.</summary>
     public Regex TransferWording() => _transferWording ??= new Regex(
         string.Join('|', new[] { "TRANSFER", "SAVINGS", "INVEST", "BROKERAGE", Brokerage.Name }.Concat(Brokerage.CheckingDescriptors).Select(Regex.Escape)),
-        RegexOptions.IgnoreCase);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Words that make a scheduled bill a savings transfer or investing purchase.</summary>
     public Regex SavingWords() => _savingWords ??= new Regex(
         $@"\b(sav(e|es|ing|ings)|transfer\w*|invest\w*|{Regex.Escape(Brokerage.Name)}|cushion|brokerage|roth|ira|etf|index fund)\b",
-        RegexOptions.IgnoreCase);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>A wording setting as a regular expression, or why it can't be used.</summary>
     internal static Regex CompileSetting(string pattern, string setting, RegexOptions options)
@@ -240,7 +240,7 @@ public sealed class CheckingProfile
     /// </summary>
     public IReadOnlyList<string> SavingsDescriptors { get; init; } = ["NORTHWIND SAVINGS"];
 
-    public Regex PurchasePrefixPattern() => _purchasePrefix ??= Compile(PurchasePrefix, nameof(PurchasePrefix), RegexOptions.IgnoreCase);
+    public Regex PurchasePrefixPattern() => _purchasePrefix ??= Compile(PurchasePrefix, nameof(PurchasePrefix), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public Regex ReferenceSuffixPattern() => _referenceSuffix ??= Compile(ReferenceSuffix, nameof(ReferenceSuffix), RegexOptions.None);
 
@@ -312,7 +312,14 @@ public sealed class RewardsCardProfile : CardProfile
 /// <summary>Where savings transfers and investing go.</summary>
 public sealed class BrokerageProfile
 {
-    public string Name { get; init; } = "Fabrikam";
+    /// <summary>What it's called until bank-profiles.json names it. The other built-in names are made up, and this one is said on the page.</summary>
+    public const string NotNamed = "brokerage";
+
+    public string Name { get; init; } = NotNamed;
+
+    /// <summary>Its name where a sentence needs one, or "your brokerage".</summary>
+    [JsonIgnore]
+    public string Said => Name == NotNamed ? $"your {NotNamed}" : Name;
 
     /// <summary>How money moved to it appears in a checking export.</summary>
     public IReadOnlyList<string> CheckingDescriptors { get; init; } = ["FABRIKAM INV"];

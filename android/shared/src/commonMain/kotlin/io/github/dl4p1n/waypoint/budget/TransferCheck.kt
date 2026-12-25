@@ -167,7 +167,7 @@ object TransferCheck {
     } else {
       "Nothing to check these against yet. Import a checking CSV or link checking with bank sync."
     }, "")
-    if (statuses.any { it.investing }) rows += ReportRow("For investing, this shows the money moving. Purchases inside $brokerageName aren't read.", "")
+    if (statuses.any { it.investing }) rows += ReportRow("For investing, this shows the money moving. Purchases inside ${BankProfiles.current.brokerageSaid} aren't read.", "")
     return ReportSection("TRANSFERS", rows)
   }
 

@@ -77,9 +77,9 @@ public static partial class AskedFor
         // once the others were gone, it would find the one that's left.
         var found = entries.Select(entry => (Text: entry, Only: OnlyMatch(entry, onList))).OrderBy(entry => entry.Only is not null).Select(entry => entry.Only ?? entry.Text).ToList();
         var known = onList.Concat(found).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var (said, kept) = WithoutKept(note);
+        var (said, kept, refuses) = WithoutKept(note);
         var wanted = NamedIn(said, known, op.Name);
-        if (wanted.Count == 0 && Reply(note, context) is { } question)
+        if (wanted.Count == 0 && !refuses && Reply(note, context) is { } question)
         {
             wanted = NamedIn(question, known, op.Name);
             if (wanted.Count == 0 && Names(question, op.Name))
@@ -90,9 +90,10 @@ public static partial class AskedFor
 
         if (MeansAll(said, op.Name, wanted.Count > 0, context))
         {
-            wanted = known.Except(NamedIn(kept, known, op.Name), StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            wanted = known.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
+        wanted.ExceptWith(NamedIn(kept, known, op.Name));
         var run = found.Where(wanted.Contains).ToList();
         var left = found.Where(entry => !wanted.Contains(entry)).ToList();
         return (run.Count == 0 ? null : op with { Entries = run }, left.Count == 0 ? null : op with { Entries = left });
@@ -104,8 +105,11 @@ public static partial class AskedFor
     /// </summary>
     private static bool ToDelete(string note, string? list, AssistantContext context, IReadOnlyList<string> onList)
     {
-        var (said, kept) = WithoutKept(note);
-        if (kept.Length > 0 || (NamedIn(said, onList, list).Count > 0 && !WholeWords().IsMatch(said)))
+        var (said, kept, _) = WithoutKept(note);
+
+        // "Don't delete the grocery list, delete the packing list" only keeps the other one.
+        var keepsAnother = !Names(kept, list) && NamedIn(kept, onList, list).Count == 0 && (context.Lists ?? []).Any(other => Names(kept, other));
+        if ((kept.Length > 0 && !keepsAnother) || (NamedIn(said, onList, list).Count > 0 && !WholeWords().IsMatch(said)))
         {
             return false;
         }
@@ -126,7 +130,9 @@ public static partial class AskedFor
             return false;
         }
 
-        if (GotManyWords().IsMatch(note) && !NotGot().IsMatch(note))
+        // "I have everything I need for class" is only about a list when it says so.
+        var isAboutThings = !EverythingNeeded().IsMatch(note) || Names(note, list) || ListWord().IsMatch(note);
+        if (isAboutThings && GotManyWords().IsMatch(note) && !NotGot().IsMatch(note))
         {
             return !namesSome || WholeWords().IsMatch(note);
         }
@@ -171,17 +177,49 @@ public static partial class AskedFor
         return exact.Count == 1 ? exact[0] : exact.Count == 0 && holding.Count == 1 ? holding[0] : null;
     }
 
-    /// <summary>The note without what it says to keep, and what that is: "got everything" and "eggs" of "got everything except eggs".</summary>
-    private static (string Said, string Kept) WithoutKept(string note)
+    /// <summary>
+    /// The note without what it says to keep, and what that is: "got everything" and "eggs" of "got everything except
+    /// eggs", or "got the socks" and "don't take the hat off". Refuses is whether it says not to, or not yet.
+    /// </summary>
+    private static (string Said, string Kept, bool Refuses) WithoutKept(string note)
     {
         var text = Plain(note);
-        return (KeepWords().Replace(text, " "), string.Join(' ', KeepWords().Matches(text).Select(match => match.Groups["kept"].Value)));
+        var rest = KeepWords().Replace(text, " ");
+        var refused = RefusedWords().Matches(rest).Select(match => match.Value).ToList();
+        var kept = KeepWords().Matches(text).Select(match => match.Groups["kept"].Value).Concat(refused);
+        return (RefusedWords().Replace(rest, " "), string.Join(' ', kept), refused.Count > 0);
     }
 
     private static IEnumerable<string> Clauses(string note) => ClauseBreak().Split(Plain(note)).Where(clause => clause.Length > 0);
 
     [GeneratedRegex(@"(?:\b(?:except(?:\s+for)?|besides|apart\s+from|aside\s+from|other\s+than|but\s+(?:not|no|forgot|still\s+need|didn't\s+(?:get|find)|couldn't\s+(?:get|find)))|(?<=\b(?:all|everything|every|both|rest|whole|it|them|list)\b[^,.;!?\n]{0,20})\bbut)\b(?<kept>[^.;!?\n]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeepWords();
+
+    /// <summary>"Don't clear", "never delete" and "I'm not removing", but not "why don't you clear" or "can't you clear", which ask for it.</summary>
+    private const string NotTaking = @"(?<!\bwhy\s+)\b(?:(?:can'?t|won'?t|wouldn'?t)(?!\s+you\b)|don'?t|do\s+not|never|not|didn'?t|haven'?t|hasn'?t|shouldn'?t|cannot|without|instead\s+of|rather\s+than)\s+"
+        + @"(?:(?:(?:need|have)\s+to|want|you|me|us|it|to|please|ever|dare|just|yet|actually|let|anyone|go|and|mean|think|sure|ready|if|whether|we|i|should|be|been)\s+){0,6}"
+        + @"(?:(?:clear|delet|remov|eras|wip|cross|drop|toss|scrap|ditch|scratch|empt|trash|cancel|touch|check|tick|throw|get(?:ting)?\s+rid)\w*|(?:take|taking|taken|took)\b(?=[^.,;!?\n]{0,60}\b(?:off|out|away)\b))";
+
+    /// <summary>"Didn't get", "couldn't find" and "don't have", but not "don't have to get", which is done with it.</summary>
+    private const string NotGotten = @"\b(?:didn'?t|did\s+not|haven'?t|have\s+not|hasn'?t|couldn'?t|could\s+not|can'?t|cannot|never|(?<!\bdo\s+)not)\s+(?:(?:even|yet|actually|really|quite|ever|been|(?:able|managed?)\s+to)\s+){0,3}"
+        + @"(?:get|got|gotten|find|found|buy|bought|pack|packed|grab|grabbed|pick|picked|see|have(?!\s+to\b))\b|\b(?:don'?t|do\s+not)\s+have\b(?!\s+to\b)";
+
+    /// <summary>"Keep the hat", "still need the hat", "put the hat back", "don't forget the hat", "they were out of hats".</summary>
+    private const string Keeping = @"(?<!(?:n't|\bdont|\bnot|\bnever|\blonger)\s[^.,;!?\n]{0,20})(?:\bkeep(?:ing)?\b(?!\s+reminding)|(?<!\bi\s+)\b(?:leave|leaving)\s+(?:the|my|a|it|them|that|those|this|these|all|everything|some|both|our)\b|\bstill\s+(?:need|want|missing|have\s+to\s+(?:get|buy|pack|find))\b|\bput(?:ting)?\b[^.,;!?\n]{0,40}\bback\b)"
+        + @"|\b(?:don'?t|do\s+not|never)\s+forget\b(?!\s+to\s+(?!(?:get|buy|pack|bring|grab)\b))|(?:\b(?:was|were|is|are|all|sold|ran)|'s|'re)\s+out\s+of\b|(?<=[,.;]\s*(?:and\s+)?)not\s+(?:the|my|any|all)\b";
+
+    /// <summary>"Don't" and "not yet" alone, as an answer.</summary>
+    private const string JustNo = @"(?:(?<!\b(?:i|we)\s+)\b(?:don'?t|do\s+not)|\b(?:didn'?t|haven'?t|not\s+yet))(?=\s*(?:$|[.,;!?]))|\b(?:don'?t|do\s+not)\s+do\s+(?:that|it|this)\b";
+
+    /// <summary>
+    /// What a note says not to take away, or not to have yet, up to where it goes on to something else: "don't take the
+    /// socks or the hat off" of "don't take the socks or the hat off, I got the milk".
+    /// </summary>
+    [GeneratedRegex(@"(?:" + NotTaking + "|" + NotGotten + "|" + Keeping + "|" + JustNo + @")[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cross|check|drop|empty|erase|add)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RefusedWords();
+
+    [GeneratedRegex(@"\bhave\b[^.,;!?\n]{0,20}\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?needs?\b|\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?need(?:ed|s)?\s+(?:for|to)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EverythingNeeded();
 
     [GeneratedRegex(@"[,.;!?\n]+|\b(?:and|then|but|so)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ClauseBreak();

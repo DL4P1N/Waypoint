@@ -59,7 +59,7 @@ class TransferCheckTest {
     val section = TransferCheck.section(statuses, null, false)
     assertTrue(section.rows[section.rows.size - 2].label.contains("Nothing to check these against yet"))
     assertTrue(section.rows[section.rows.size - 2].label.contains("Import a checking CSV or link checking with bank sync"))
-    assertTrue(section.rows.last().label.contains("Purchases inside brokerage aren't read"))
+    assertTrue(section.rows.last().label.contains("Purchases inside your brokerage aren't read"))
   }
 
   @Test

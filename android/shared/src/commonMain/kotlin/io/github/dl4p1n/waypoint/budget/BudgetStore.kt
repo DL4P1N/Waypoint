@@ -306,6 +306,7 @@ class BudgetStore(
         val existing = dao.allMerchantRules().firstOrNull { it.match == write.match }
         if (existing == null) dao.insertMerchantRule(MerchantRuleEntity(match = write.match, category = write.category)) else dao.updateMerchantRule(existing.copy(category = write.category))
       }
+      is BudgetWrite.DeleteMerchantRule -> dao.allMerchantRules().firstOrNull { it.match == write.match }?.let { dao.deleteMerchantRule(it) }
       is BudgetWrite.AddWait -> dao.insertWait(WaitEntity(description = write.description, priceCents = write.priceCents, addedAt = write.addedAt, hours = write.hours, reason = write.reason))
       is BudgetWrite.SetWaitDecision -> dao.allWaits().firstOrNull { it.id == write.id }?.let { dao.updateWait(it.copy(decision = write.decision)) }
       is BudgetWrite.AddIncome -> dao.insertOtherIncome(OtherIncomeEntity(receivedOn = write.receivedOn.toString(), source = write.source, amountCents = write.amountCents))

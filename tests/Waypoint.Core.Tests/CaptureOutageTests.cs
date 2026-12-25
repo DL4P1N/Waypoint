@@ -128,6 +128,26 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("when is the lab due friday at 5pm?")]
     [InlineData("email the advisor friday")]
     [InlineData("So today I want to clean the kitchen, write two pages of the paper, call the bank about the card, then get to the dentist at 3pm and after that buy a birthday present")]
+    [InlineData("remind me to take out the trash at 7pm, and the essay is due friday")]
+    [InlineData("remind me to call mom at 5pm and add milk to the shopping list")]
+    [InlineData("remind me to submit the lab at 9pm. also I spent $12 on lunch")]
+    [InlineData("remind me at 6pm to start dinner and delete the dentist reminder")]
+    [InlineData("I paid rent, remind me tomorrow at 9am to email the landlord the receipt, and cancel the gym task")]
+    [InlineData("remind me to call mom at 5pm add milk to the shopping list")]
+    [InlineData("remind me at 6pm to start dinner delete the dentist reminder")]
+    [InlineData("remind me to call mom at 5 p.m. Add milk to the shopping list")]
+    [InlineData("remind me to call mom at 5pm and text dad")]
+    [InlineData("remind me to call mom at 5pm; dentist friday")]
+    [InlineData("remind me at 6pm to buy milk and pay rent")]
+    [InlineData("remind me at 6pm to buy milk, rent is due")]
+    [InlineData("remind me to call mom at 5pm and remind me to pay rent at 6pm")]
+    [InlineData("gym at 5 remind me friday to bring shoes")]
+    [InlineData("remind me to take my meds every day at 8am and 8pm")]
+    [InlineData("dentist friday 3pm and add milk to the shopping list")]
+    [InlineData("call mom at 5pm, buy milk")]
+    [InlineData("remind me at 6 to walk the dog/pay rent")]
+    [InlineData("remind me at 6 to buy eggs the essay is due friday")]
+    [InlineData("remind me at 6pm to eat dinner note: the wifi is Lantern")]
     public async Task What_is_not_clearly_a_reminder_waits_for_the_provider(string typed)
     {
         var service = new CaptureService(_database, new Sorter(_ => throw Outage("offline")), clock: () => Start);
@@ -137,6 +157,112 @@ public sealed class CaptureOutageTests : IDisposable
 
         Assert.Equal(typed, _database.GetPendingCaptures().Single().Text);
         Assert.Empty(_database.GetOpenItems());
+    }
+
+    [Theory]
+    [InlineData("remind me to call mom at 5pm", "Call mom")]
+    [InlineData("remind me to buy milk and eggs at 6pm", "Buy milk and eggs")]
+    [InlineData("call mom and dad at 4", "Call mom and dad")]
+    [InlineData("remind me to take my meds every day at 8am", "Take my meds")]
+    [InlineData("remind me to pick up milk, eggs, and oat bread at 6pm", "Pick up milk, eggs, and oat bread")]
+    [InlineData("remind me at 6pm to clean the kitchen and the bathroom", "Clean the kitchen and the bathroom")]
+    [InlineData("remind me to call Dr. Quill at 5pm about the form", "Call Dr. Quill about the form")]
+    [InlineData("tomorrow at 5pm, remind me to call mom", "Call mom")]
+    [InlineData("remind me tomorrow to call mom at 5 p.m.", "Call mom")]
+    [InlineData("remind me to take my meds at 8pm and keep reminding me until it's done", "Take my meds")]
+    [InlineData("remind me to add milk to the shopping list at 6pm", "Add milk to the shopping list")]
+    [InlineData("dentist friday 3pm", "Dentist")]
+    [InlineData("take my daily pill at 8am", "Take my pill")]
+    [InlineData("finish today's reading at 3pm", "Finish today's reading")]
+    [InlineData("hey can you remind me to call mom at 5pm", "Hey can you call mom")]
+    [InlineData("remind me to call mom at 5pm. Thanks!", "Call mom Thanks")]
+    [InlineData("remind me in 20 minutes", "Remind me in 20 minutes")]
+    [InlineData("take out trash every thursday night", "Take out trash night")]
+    [InlineData("remind me that rent is due tomorrow at 9am", "Rent is due")]
+    [InlineData("remind me to turn in the essay and lab report by friday at 5pm", "Turn in the essay and lab report")]
+    public async Task One_request_is_set_at_once_however_it_is_put(string typed, string title)
+    {
+        var service = new CaptureService(_database, new Sorter(_ => throw Outage("offline")), clock: () => Start);
+        service.Capture(typed, new DateTimeOffset(Start));
+
+        await service.ProcessPendingAsync();
+
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Equal((ItemKind.Reminder, title), (_database.GetOpenItems().Single().Kind, _database.GetOpenItems().Single().Title));
+    }
+
+    [Fact]
+    public async Task A_message_with_several_parts_is_all_read_once_the_provider_is_back()
+    {
+        const string Typed = "remind me to call mom at 5pm and add milk to the shopping list";
+        var away = true;
+        var service = new CaptureService(_database, new Sorter(_ => away ? throw new TimeoutException() : new CaptureResult(
+            [new SortedItem(ItemKind.Reminder, "Call mom", new DateOnly(2026, 11, 4), null, new TimeOnly(17, 0)), new SortedItem(ItemKind.Shopping, "milk", null, null)])), clock: () => Start);
+        service.Capture(Typed, new DateTimeOffset(Start));
+        await service.ProcessPendingAsync();
+
+        // It's said to be waiting, and why, and it's tried again.
+        Assert.Equal(Typed, _database.GetPendingCaptures().Single().Text);
+        Assert.NotNull(service.LastProblem);
+        Assert.NotNull(service.RetryAt);
+
+        away = false;
+        await service.ProcessPendingAsync();
+
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Equal(["Call mom", "milk"], _database.GetOpenItems().Select(item => item.Title).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task With_ai_on_and_no_key_a_message_with_several_parts_waits_and_the_reason_is_said()
+    {
+        const string NoKey = "AI is on but has no key. Add one in Settings > AI.";
+        var service = new CaptureService(_database, new Sorter(_ => throw new AiProviderException(AiProblem.NotSetUp, NoKey)), clock: () => Start);
+        service.Capture("remind me to call mom at 5pm and add milk to the shopping list", new DateTimeOffset(Start));
+        service.Capture("remind me to submit the lab at 9pm", new DateTimeOffset(Start));
+
+        await service.ProcessPendingAsync();
+
+        // The reminder set at once doesn't take the reason away from the one still waiting.
+        Assert.Single(_database.GetPendingCaptures());
+        Assert.Equal(NoKey, service.LastProblem);
+        Assert.NotNull(service.RetryAt);
+    }
+
+    [Fact]
+    public async Task With_ai_off_a_message_with_several_parts_is_read_at_once_with_all_its_words()
+    {
+        var service = new CaptureService(_database, new OffSorter(), clock: () => Start);
+        service.Capture("remind me to call mom at 5pm and add milk to the shopping list", new DateTimeOffset(Start));
+
+        await service.ProcessPendingAsync();
+
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Equal("Call mom and add milk to the shopping list", _database.GetOpenItems().Single().Title);
+    }
+
+    private sealed class OffSorter : ICaptureSorter
+    {
+        public bool CanSort(string text, AssistantContext context) => false;
+
+        public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CaptureResult?>(null);
+    }
+
+    [Fact]
+    public async Task A_message_with_several_parts_the_sorter_can_never_read_keeps_every_word()
+    {
+        const string Typed = "remind me to take out the trash at 7pm, and the essay is due friday";
+        _database.AddCapture(Typed, new DateTimeOffset(Start));
+        var service = new CaptureService(_database, new Sorter(_ => throw new AiInvalidReplyException("there was no JSON answer")), clock: () => Start);
+
+        for (var round = 0; round <= CaptureService.MaxFailures; round++)
+        {
+            await service.ProcessPendingAsync();
+        }
+
+        Assert.Empty(_database.GetPendingCaptures());
+        Assert.Equal(Typed, _database.GetOpenItems().Single().Body);
     }
 
     [Fact]

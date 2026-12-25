@@ -136,19 +136,19 @@ public static partial class LocalCaptureExtras
 
     /// <summary>
     /// Whether <paramref name="item"/>, read from this text, is surely a reminder the person wants: one asked for with
-    /// "remind me", or a short line with a time or a repeat that isn't about something past or said before. A long text
-    /// that only mentions a time may hold several things.
+    /// "remind me", or a line with a time or a repeat that isn't about something past or said before. It has to be a short
+    /// line that asks for nothing else (<see cref="OneRequest"/>), since whatever else it said would be lost.
     /// </summary>
     public static bool IsClearReminder(string typed, SortedItem item)
     {
         var text = Plain(typed);
-        if (item is not { Kind: ItemKind.Reminder, DueDate: not null } || StopReminding().IsMatch(text))
+        if (item is not { Kind: ItemKind.Reminder, DueDate: not null } || StopReminding().IsMatch(text) || !IsLine(typed.Trim()) || !OneRequest.Is(typed, item.Title))
         {
             return false;
         }
 
         return AsksToRemind().IsMatch(text)
-            || (IsLine(typed.Trim()) && (item.DueTime is not null || item.Recurs is not null) && !ChangeWord().IsMatch(text) && !FollowsOnOrPast().IsMatch(text));
+            || ((item.DueTime is not null || item.Recurs is not null) && !ChangeWord().IsMatch(text) && !FollowsOnOrPast().IsMatch(text));
     }
 
     /// <summary>"What do I do now?" and the like, which is about what's pressing rather than anything to look up.</summary>

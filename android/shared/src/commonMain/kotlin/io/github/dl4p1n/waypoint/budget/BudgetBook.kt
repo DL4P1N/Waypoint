@@ -81,7 +81,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
   private fun spendDay(row: ExpenseRow): LocalDate? = BudgetText.date(row.dueDate ?: row.createdAt.take(10))
 
   /** CountedSql: not an imported row matched to a purchase still counted. A typed match that was deleted lets it count. */
-  private fun counted(row: ExpenseRow): Boolean {
+  internal fun counted(row: ExpenseRow): Boolean {
     val key = row.importKey ?: return true
     return matchesByKey[key].orEmpty().none { match ->
       val matched = expensesByUid[match.itemUid] ?: return@none false
@@ -286,6 +286,9 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
   fun schedule(): List<ScheduledItem> {
     val calendar = data.payCalendar.sortedBy { it.payOn }.groupBy { it.scheduleId }
       .mapValues { (_, rows) -> rows.mapNotNull { BudgetText.date(it.payOn) } }
+    // A bill keeps the name of a card taken off the budget, so putting the card back puts the bill back on it. Until
+    // then it comes out of checking, and reads that way.
+    val cards = data.accounts.filter { it.kind == AccountKind.Card.name }.map { it.name }
     return data.schedule.sortedBy { it.id }.map { row ->
       ScheduledItem(
         row.label,
@@ -296,7 +299,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
         BudgetText.date(row.anchor),
         row.id,
         calendar[row.id],
-        row.account,
+        row.account?.takeIf { name -> cards.any { it.equals(name, ignoreCase = true) } },
       )
     }
   }

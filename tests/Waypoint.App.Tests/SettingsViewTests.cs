@@ -867,6 +867,20 @@ public sealed class SettingsFieldHintTests
 
         UiTest.Named<System.Windows.Controls.TextBox>(view, "HourlyRate").Text = "abc";
         UiTest.Call(view, "OnHourlyRateSaved", null, null);
+        var hint = UiTest.Named<System.Windows.Controls.TextBlock>(view, "HourlyRateHint");
+        Assert.Equal("Try an amount like 20.00.", hint.Text);
+
+        // Hourly pay reads as the budget's money boxes do: what could be two amounts is asked about, and a comma can be the decimal mark.
+        UiTest.Named<System.Windows.Controls.TextBox>(view, "HourlyRate").Text = "15,500";
+        UiTest.Call(view, "OnHourlyRateSaved", null, null);
+        Assert.Equal("\"15,500\" could be $15,500.00 or $15.50. Type it as 15500 or 15,50.", hint.Text);
+        Assert.Null(ui.Database.GetHourlyRate());
+        UiTest.Named<System.Windows.Controls.TextBox>(view, "HourlyRate").Text = "15,50";
+        UiTest.Call(view, "OnHourlyRateSaved", null, null);
+        Assert.Equal(15.50m, ui.Database.GetHourlyRate());
+
+        UiTest.Named<System.Windows.Controls.TextBox>(view, "HourlyRate").Text = "abc";
+        UiTest.Call(view, "OnHourlyRateSaved", null, null);
         UiTest.Named<System.Windows.Controls.TextBox>(view, "Commute").Text = "abc";
         UiTest.Call(view, "OnCommuteSaved", null, null);
 
