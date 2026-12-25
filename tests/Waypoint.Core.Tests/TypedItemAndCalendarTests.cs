@@ -24,7 +24,7 @@ public sealed class TypedItemAndCalendarTests : IDisposable
     {
         _database = new WaypointDatabase(_path);
         _calendar = _database.AddCalendar("Made up school", "https://example.test/made-up.ics", EventType.Deadline, DateTime.Now);
-        _sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(() => $"BEGIN:VCALENDAR\r\n{_events}END:VCALENDAR\r\n")), _database);
+        _sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(() => $"BEGIN:VCALENDAR\r\n{_events}END:VCALENDAR\r\n")), _database, readTime: TestLimits.CalendarRead);
     }
 
     public void Dispose()

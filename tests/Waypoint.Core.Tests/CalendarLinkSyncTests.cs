@@ -47,7 +47,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
     {
         var id = _database.AddCalendar("Made up", link, usually, DateTime.Now);
         var calendar = new FakeCalendar(_ => Ok(body()));
-        return (new CalendarLinkSync(new HttpClient(calendar), _database, clock), id, calendar);
+        return (new CalendarLinkSync(new HttpClient(calendar), _database, clock, readTime: TestLimits.CalendarRead), id, calendar);
     }
 
     private static string Ics(params string[] events) => "BEGIN:VCALENDAR\r\n" + string.Concat(events) + "END:VCALENDAR\r\n";
@@ -157,7 +157,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
         Assert.Equal("It has more in it than Waypoint can read.", sync.LastError);
         Assert.Equal(["Paper"], Titles());
 
-        var added = await new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database).AddAsync("https://example.test/other.ics");
+        var added = await new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(feed))), _database, readTime: TestLimits.CalendarRead).AddAsync("https://example.test/other.ics");
         Assert.Equal((false, "Couldn't read that link: it has more in it than Waypoint can read."), (added.Ok, added.Text));
         Assert.Single(_database.GetCalendars());
 
@@ -280,7 +280,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
             response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v1\"");
             return response;
         });
-        var sync = new CalendarLinkSync(new HttpClient(calendar), _database, () => now);
+        var sync = new CalendarLinkSync(new HttpClient(calendar), _database, () => now, readTime: TestLimits.CalendarRead);
         await sync.RefreshAsync(id);
         Run("""
             CREATE TABLE writes (n INTEGER);
@@ -296,7 +296,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
 
         // A 200 with the same body: Google and Outlook often ignore ETags.
         var plain = new FakeCalendar(_ => Ok(Feed("Paper")));
-        var same = new CalendarLinkSync(new HttpClient(plain), _database, () => now);
+        var same = new CalendarLinkSync(new HttpClient(plain), _database, () => now, readTime: TestLimits.CalendarRead);
         await same.RefreshAsync(id);
         Assert.Equal(0, Scalar("SELECT n FROM writes"));
 
@@ -329,7 +329,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
 
             return response;
         });
-        var sync = new CalendarLinkSync(new HttpClient(calendar), _database, () => now);
+        var sync = new CalendarLinkSync(new HttpClient(calendar), _database, () => now, readTime: TestLimits.CalendarRead);
 
         await sync.SyncDueAsync();
         await sync.SyncDueAsync();
@@ -447,7 +447,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
 
         var other = _database.AddCalendar("Quiet", "https://example.test/quiet.ics", null, DateTime.Now);
         _database.SetCalendarOptions(other, null, 0, reminders: false, leaveAlerts: false);
-        var quiet = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(Ics(Timed("exam-2", "MADE 102 Final exam", day.AddHours(8), day.AddHours(10)))))), _database);
+        var quiet = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(Ics(Timed("exam-2", "MADE 102 Final exam", day.AddHours(8), day.AddHours(10)))))), _database, readTime: TestLimits.CalendarRead);
         await quiet.RefreshAsync(other);
         Assert.Equal(0, _database.PlanCalendarReminders(DateTime.Now));
     }
@@ -482,7 +482,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
     public async Task Adding_names_the_calendar_from_itself_and_never_repeats_the_link()
     {
         var body = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Made Up Family\r\n" + AllDay("dinner", "Made up dinner", Tomorrow) + "END:VCALENDAR\r\n";
-        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(body))), _database);
+        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => Ok(body))), _database, readTime: TestLimits.CalendarRead);
 
         var reply = await sync.AddAsync("webcal://example.test/made-up.ics");
 
@@ -492,7 +492,7 @@ public sealed class CalendarLinkSyncTests : IDisposable
         Assert.Equal(("Made Up Family", "example.test", (EventType?)null), (calendar.Name, calendar.Host, calendar.Usually));
         Assert.Equal(CalendarLinks.AlreadyAdded, (await sync.AddAsync(Link)).Text);
 
-        var broken = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => new HttpResponseMessage(HttpStatusCode.NotFound))), _database);
+        var broken = new CalendarLinkSync(new HttpClient(new FakeCalendar(_ => new HttpResponseMessage(HttpStatusCode.NotFound))), _database, readTime: TestLimits.CalendarRead);
         var failed = await broken.AddAsync("https://example.test/secret-token-made-up.ics");
         Assert.False(failed.Ok);
         Assert.DoesNotContain("secret-token", failed.Text);

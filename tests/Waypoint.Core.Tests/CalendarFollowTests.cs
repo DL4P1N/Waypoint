@@ -39,7 +39,7 @@ public sealed class CalendarFollowTests : IDisposable
     private (CalendarLinkSync Sync, long Id) Calendar(string name, Func<string> body)
     {
         var id = _database.AddCalendar(name, $"https://example.test/{Guid.NewGuid()}.ics", EventType.Deadline, DateTime.Now);
-        return (new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database), id);
+        return (new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database, readTime: TestLimits.CalendarRead), id);
     }
 
     private StoredItem Typed(string title, DateOnly day)

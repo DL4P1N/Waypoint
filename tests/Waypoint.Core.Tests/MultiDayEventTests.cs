@@ -42,7 +42,7 @@ public sealed class MultiDayEventTests : IDisposable
     private async Task<(CalendarLinkSync Sync, long Id)> Read(Func<string> body, Func<DateTimeOffset>? clock = null)
     {
         var id = _database.AddCalendar("Made up family", $"https://example.test/{Guid.NewGuid()}.ics", EventType.Event, DateTime.Now);
-        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database, clock);
+        var sync = new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database, clock, readTime: TestLimits.CalendarRead);
         await sync.RefreshAsync(id);
         return (sync, id);
     }
@@ -270,7 +270,7 @@ public sealed class MultiDayEventTests : IDisposable
 
         _database = new WaypointDatabase(_path);
         body = Ics(Days("party", "Made up party", _today, _today));
-        await new CalendarLinkSync(new HttpClient(new FakeCalendar(() => body)), _database).RefreshAsync(id);
+        await new CalendarLinkSync(new HttpClient(new FakeCalendar(() => body)), _database, readTime: TestLimits.CalendarRead).RefreshAsync(id);
 
         Assert.True(_database.GetOpenItems().Single(item => item.Title == "Made up party").Id > used);
     }

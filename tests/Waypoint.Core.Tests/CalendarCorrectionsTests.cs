@@ -49,7 +49,7 @@ public sealed class CalendarCorrectionsTests : IDisposable
     {
         var id = _database.AddCalendar("Made up family", "https://example.test/made-up.ics", usually, DateTime.Now);
         var fake = new FakeCalendar(Feed);
-        var sync = new CalendarLinkSync(new HttpClient(fake), _database);
+        var sync = new CalendarLinkSync(new HttpClient(fake), _database, readTime: TestLimits.CalendarRead);
         await sync.RefreshAsync(id);
         return (sync, id, fake);
     }
@@ -193,7 +193,7 @@ public sealed class CalendarCorrectionsTests : IDisposable
         var id = _database.AddCalendar("Made up school", "https://example.test/school.ics", EventType.Class, DateTime.Now);
         var start = DateTime.Now.AddHours(2);
         var body = "BEGIN:VCALENDAR\r\n" + Timed("lab", "MADE 110 Lab", start, start.AddHours(1), "LOCATION:Room 9\r\n") + "END:VCALENDAR\r\n";
-        await new CalendarLinkSync(new HttpClient(new FakeCalendar(() => body)), _database).RefreshAsync(id);
+        await new CalendarLinkSync(new HttpClient(new FakeCalendar(() => body)), _database, readTime: TestLimits.CalendarRead).RefreshAsync(id);
 
         Assert.Null(_database.GetNextCalendarLeave(DateTime.Now));
         _database.SetCalendarOptions(id, EventType.Class, 25, reminders: true, leaveAlerts: true);

@@ -37,7 +37,7 @@ public sealed class CalendarFilterTests : IDisposable
     {
         var id = _database.AddCalendar(name, $"https://example.test/{Guid.NewGuid()}.ics", null, DateTime.Now);
         var body = "BEGIN:VCALENDAR\r\n" + string.Concat(events) + "END:VCALENDAR\r\n";
-        await new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database).RefreshAsync(id);
+        await new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database, readTime: TestLimits.CalendarRead).RefreshAsync(id);
         return id;
     }
 

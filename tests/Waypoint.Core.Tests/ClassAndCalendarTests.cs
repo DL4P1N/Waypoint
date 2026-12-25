@@ -66,7 +66,7 @@ public sealed class ClassAndCalendarTests : IDisposable
             _calendar = _database.AddCalendar("Made up school", "https://example.test/made-up.ics", EventType.Class, DateTime.Now);
         }
 
-        await new CalendarLinkSync(new HttpClient(new FakeCalendar($"BEGIN:VCALENDAR\r\n{events}END:VCALENDAR\r\n")), _database).RefreshAsync(_calendar);
+        await new CalendarLinkSync(new HttpClient(new FakeCalendar($"BEGIN:VCALENDAR\r\n{events}END:VCALENDAR\r\n")), _database, readTime: TestLimits.CalendarRead).RefreshAsync(_calendar);
     }
 
     private long EventId(string uid, DateTime start)

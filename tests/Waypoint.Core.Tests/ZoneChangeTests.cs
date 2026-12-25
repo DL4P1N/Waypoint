@@ -62,7 +62,7 @@ public sealed class ZoneChangeTests : IDisposable
             };
             response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v1\"");
             return response;
-        })), _database, () => now);
+        })), _database, () => now, readTime: TestLimits.CalendarRead);
         await sync.RefreshAsync(id);
 
         var there = Move();

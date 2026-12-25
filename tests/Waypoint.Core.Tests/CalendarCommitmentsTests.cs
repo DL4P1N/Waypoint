@@ -47,7 +47,7 @@ public sealed class CalendarCommitmentsTests : IDisposable
             + Timed("picnic", "Made up picnic", _day.AddDays(1).AddHours(9), _day.AddDays(1).AddHours(11))
             + Timed("shift", "Made up shift", _day.AddDays(2).AddHours(7), _day.AddDays(2).AddHours(15))
             + "END:VCALENDAR\r\n";
-        await new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database).RefreshAsync(id);
+        await new CalendarLinkSync(new HttpClient(new FakeCalendar(body)), _database, readTime: TestLimits.CalendarRead).RefreshAsync(id);
         _database.SetCalendarOptions(id, null, 20, reminders: true, leaveAlerts: true);
         _database.CorrectSeries(EventId("dentist"), EventType.Appointment, hide: false, DateTime.Now);
         _database.CorrectSeries(EventId("picnic"), EventType.Event, hide: false, DateTime.Now);
