@@ -321,7 +321,9 @@ again later merges cleanly.
   ever in the file.
 - **Synced preference keys**: `class_schedule`, `bedtime_choices`, `bedtime_reminders` (the Bedtime reminders switch,
   `on` or `off`, no row until it's picked; a key of its own because an app from before it rewrites `bedtime_choices`
-  whole), `work_commute_minutes`, `hourly_rate`,
+  whole. The PC writes `off` itself at a start with sync on when settings.json has no reminder minutes, and remembers
+  that it did in a preference that never syncs. At a start where the minutes are back and nobody has picked since,
+  here or on a phone, it writes an empty value, which every app reads as never picked, so bedtime is on again), `work_commute_minutes`, `hourly_rate`,
   `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from

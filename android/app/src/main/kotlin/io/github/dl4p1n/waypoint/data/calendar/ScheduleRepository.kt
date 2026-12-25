@@ -41,6 +41,7 @@ import io.github.dl4p1n.waypoint.calendar.CorrectionReply
 import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.calendar.TimeToLeave
 import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
 import io.github.dl4p1n.waypoint.calendar.toStored
@@ -616,7 +617,10 @@ class ScheduleRepository(
       val chosen = rules[o.calendarId]?.takeIf { it.isNotEmpty() }?.let { CalendarReminders.remindBefore(o.eventUid, o.title, it, ::stem) }
       if (chosen != null) o.copy(remindBefore = chosen) else o
     }
-    return CalendarReminders.planAll(withChoice, calendars, zone, threshold)
+    // An appointment the regular schedule has too, with Time to leave: that alert is the one for getting there.
+    val first = today.minusDays(1).toKotlinLocalDate()
+    val scheduleLeaves = TimeToLeave.scheduleLeaves(TimeToLeave.ahead(commitmentsNow(zone), first, REMINDER_DAYS_AHEAD.toInt() + 2))
+    return CalendarReminders.planAll(withChoice, calendars, zone, threshold, scheduleLeaves)
   }
 
   // Remind me before (plan 2.7).

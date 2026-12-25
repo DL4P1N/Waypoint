@@ -190,8 +190,10 @@ public static class ReminderPlan
     /// ahead. An exam gets 1 day and 45 minutes before. An appointment gets 7 PM the evening before ("Tomorrow: Dentist
     /// at 10:00 AM"), then one when it's time to leave when its calendar has minutes to get there and Time to leave
     /// on, else 30 minutes before. Deadlines are planned as assignments are, and the other types get none.
+    /// With <paramref name="leaveFromSchedule"/>, the appointment is also a regular schedule entry with Time to leave,
+    /// which says when to get going, so only the evening before is planned here.
     /// </summary>
-    public static IReadOnlyList<PlannedReminder> ForCalendarEvent(Calendar.EventType type, string title, DateTime start, int travelMinutes, bool leaveAlerts, DateTime now)
+    public static IReadOnlyList<PlannedReminder> ForCalendarEvent(Calendar.EventType type, string title, DateTime start, int travelMinutes, bool leaveAlerts, DateTime now, bool leaveFromSchedule = false)
     {
         IEnumerable<PlannedReminder> reminders = type switch
         {
@@ -199,9 +201,10 @@ public static class ReminderPlan
             Calendar.EventType.Appointment =>
             [
                 new PlannedReminder(DateOnly.FromDateTime(start).AddDays(-1).ToDateTime(EveningBefore), $"Tomorrow: {title} at {start.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}"),
-                leaveAlerts && travelMinutes > 0
-                    ? new PlannedReminder(start.AddMinutes(-travelMinutes), "Time to leave")
-                    : new PlannedReminder(start - AppointmentLead, null),
+                .. leaveFromSchedule ? (IEnumerable<PlannedReminder>)[]
+                    : [leaveAlerts && travelMinutes > 0
+                        ? new PlannedReminder(start.AddMinutes(-travelMinutes), "Time to leave")
+                        : new PlannedReminder(start - AppointmentLead, null)],
             ],
             _ => [],
         };

@@ -54,15 +54,59 @@ public static partial class AskedFor
     {
         var titles = context.OpenItems.Select(open => open.Title).Append(item.Title).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var (said, spared, refuses) = WithoutSpared(note, titles);
+        var (anyway, asking) = CancelledAnyway(note, titles);
+        if (anyway.Contains(item.Title))
+        {
+            return true;
+        }
+
         if (Spares(said, spared, item.Title, titles))
         {
             return false;
         }
 
+        // That "cancel it" was about the one it named, so it asks for nothing else.
+        said = asking is null ? said : said.Replace(asking, " ", StringComparison.Ordinal);
         return Names(said, item.Title)
             || (!refuses && AnswersAbout(note, ItemRef.Format(item), item.Title, context))
             || (TakesAway(said) && (ManyWords().IsMatch(said) || !NamesAny(said, context)));
     }
+
+    /// <summary>
+    /// What a note asks to cancel though it first says it isn't cancelled, which only tells how things stand: "I haven't
+    /// cancelled the dentist yet, please cancel it". Asking is the "cancel it" that does the asking. Nothing when
+    /// something else is named in between, or the asking is itself a "don't".
+    /// </summary>
+    private static (HashSet<string> Names, string? Asking) CancelledAnyway(string note, IReadOnlyList<string> titles)
+    {
+        var about = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var clause in Clauses(note))
+        {
+            var named = NamedIn(clause, titles, null);
+            if (NotCancelledYet().IsMatch(clause))
+            {
+                about = named;
+            }
+            else if (named.Count > 0)
+            {
+                about = [];
+            }
+            else if (about.Count > 0 && CancelIt().IsMatch(clause) && !SparedWords().IsMatch(clause))
+            {
+                return (about, clause);
+            }
+        }
+
+        return ([], null);
+    }
+
+    /// <summary>"Haven't cancelled", "didn't cancel" and "hasn't been canceled": how things stand, not a wish to keep it.</summary>
+    [GeneratedRegex(@"\b(?:haven'?t|have\s+not|hasn'?t|has\s+not|didn'?t|did\s+not|never|not)\s+(?:(?:yet|actually|even|really|ever|been)\s+){0,2}cancel(?:l?ed)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NotCancelledYet();
+
+    /// <summary>A clause that tells Waypoint to cancel the thing just spoken of.</summary>
+    [GeneratedRegex(@"^\W*(?:(?:please|just|now|also|(?:can|could|would|will)\s+you|you\s+can|go\s+ahead(?:\s+and)?|i\s+want\s+to|i\s+need\s+to|i'd\s+like\s+to|let's)\s+){0,4}cancel\s+(?:it|that|this|them|those)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CancelIt();
 
     /// <summary>
     /// Whether what a note says to keep is about <paramref name="title"/>. "Don't cancel the gym appointment, cancel the

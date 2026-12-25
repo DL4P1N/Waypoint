@@ -111,7 +111,11 @@ public sealed partial class CaptureService
 
         // Of the two ways to say it can't move something, the PC's own names the page to do it on.
         var hint = asksToChange && reading.Hint == LocalCaptureParser.MoveHint ? null : reading.Hint;
-        FinishPlain(capture, round, [Ready(LocalCaptureExtras.WithAllWords(reading.Item!, capture.Text), capture, writtenAt)], [], hint ?? (asksToChange ? ChangeNeedsAi : null));
+        // One that may hold several things has the first one's own day and time, and says so.
+        (SortedItem Item, string? Hint) one = reading.Kind == LocalReadingKind.Item && reading.Hint is null && !asksToChange
+            ? LocalCaptureExtras.AsOne(reading.Item!, capture.Text, writtenAt)
+            : (LocalCaptureExtras.WithAllWords(reading.Item!, capture.Text), null);
+        FinishPlain(capture, round, [Ready(one.Item, capture, writtenAt)], [], hint ?? (asksToChange ? ChangeNeedsAi : one.Hint));
     }
 
     /// <summary>

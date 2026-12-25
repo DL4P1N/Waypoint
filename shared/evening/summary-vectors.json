@@ -1,5 +1,5 @@
 {
-  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts (a shift with days_ago started that many days before), the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null). A case may also give calendar events, each with its type as the calendar reads or the user corrected it: a timed one has start and end, an all-day one has neither and may run through a last day, and one may be hidden or checked off. They join the open items as To do lists them (a deadline always, an exam from 14 days before, an appointment or event today and tomorrow, a class or shift never; one of several days on today while it goes on), in due order: by day, then by time with timeless ones last. A calendar's classes never go on the Class line, which is the regular schedule's; a class that is on the regular schedule and in a calendar is one class, listed as the calendar has it that day (shared/calendar/tests/schedule-vectors.json has the rule). A calendar's timed classes, shifts, appointments and exams are busy time for the study window from start to end, whatever their length, unless hidden or checked off; a case with no study line leaves the study window out.",
+  "about": "The morning briefing, its study window and the Sunday summary, the same on the PC and the phones. Everything here is made up. Dec 7 2026 is a Monday. Each case gives the open items, the day's regular schedule (classes, and entries with a type other than Class) and shifts (a shift with days_ago started that many days before), the budget's safe to spend and its stale balances, and when the day's suggestions stop (the wind-down, or 10 PM when it's null). A case may also give calendar events, each with its type as the calendar reads or the user corrected it: a timed one has start and end, an all-day one has neither and may run through a last day, and one may be hidden or checked off. They join the open items as To do lists them (a deadline always, an exam from 14 days before, an appointment or event today and tomorrow, a class or shift never; one of several days on today while it goes on), in due order: by day, then by time with timeless ones last. A calendar's classes never go on the Class line, which is the regular schedule's; a class that is on the regular schedule and in a calendar is one class, listed as the calendar has it that day (shared/calendar/tests/schedule-vectors.json has the rule), and a calendar's exam or appointment that stands in for a regular schedule entry is named once, on the schedule's lines, not again with the items. A calendar's timed classes, shifts, appointments and exams are busy time for the study window from start to end, whatever their length, unless hidden or checked off; a case with no study line leaves the study window out.",
   "cases": [
     {
       "name": "a day with a class, a shift and an exam this week",
@@ -304,6 +304,30 @@
         "briefing": "Scheduled today: Made-up advising at 4:30 PM",
         "study": "Study window: 6:30 PM to 7:00 PM for Made-up midterm (Wed)",
         "week": "Exams: Made-up midterm (Wed)"
+      }
+    },
+{
+      "name": "an exam in a typed class's slot and a typed appointment that a calendar also has are each named once",
+      "now": "2026-12-07T07:30:00",
+      "items": [
+        { "id": 1, "kind": "Deadline", "title": "Lab report", "due": "2026-12-07" }
+      ],
+      "classes": [
+        { "title": "CS 220", "start": "09:00", "end": "09:50", "travel": 0 },
+        { "title": "Made-up physio", "type": "Appointment", "start": "15:00", "end": "15:45", "travel": 0 }
+      ],
+      "calendar": [
+        { "title": "CS 220 Midterm", "type": "Exam", "date": "2026-12-07", "start": "09:00", "end": "09:50" },
+        { "title": "Made-up physio", "type": "Appointment", "date": "2026-12-07", "start": "15:00", "end": "15:45" },
+        { "title": "Made-up dentist", "type": "Appointment", "date": "2026-12-07", "start": "17:00", "end": "17:30" }
+      ],
+      "shifts": [],
+      "safe_to_spend_cents": null,
+      "stale_balances": null,
+      "day_end": null,
+      "expected": {
+        "briefing": "Also on your schedule: CS 220 Midterm at 9:00 AM, Made-up physio at 3:00 PM\nScheduled today: Made-up dentist at 5:00 PM\nDue today: Lab report",
+        "week": "Exams: CS 220 Midterm (Mon)\nDeadlines: 1\nBusiest day: Monday (2 due)"
       }
     }
   ]

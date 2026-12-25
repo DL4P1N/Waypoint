@@ -1,5 +1,6 @@
 using System.Globalization;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
 
 namespace Waypoint.Core.Schedule;
 
@@ -94,8 +95,7 @@ public static class WeekLayout
     /// </summary>
     public static IReadOnlyList<WeekEntry> ClassEntries(ClassSchedule? schedule, DateOnly start) =>
         schedule is null ? []
-        : Enumerable.Range(0, 7)
-            .SelectMany(offset => schedule.GetClasses(start.AddDays(offset)))
+        : schedule.GetClasses(start, 7)
             .Where(occurrence => occurrence.CalendarEvent is null)
             .Select(occurrence => new WeekEntry(
                 DateOnly.FromDateTime(occurrence.Start),
@@ -105,6 +105,33 @@ public static class WeekLayout
                 occurrence.Meeting.Type == Calendar.EventType.Shift ? WeekBlockKind.Work : WeekBlockKind.Class,
                 Detail: string.IsNullOrWhiteSpace(occurrence.Meeting.Room) ? null : occurrence.Meeting.Room))
             .ToList();
+
+    /// <summary>Whether Week shows a typed class under a filter: under All, the class's own group, and a calendar that has that group under it.</summary>
+    public static bool ShowsClass(ToDoFilter? filter, string course) =>
+        filter is null
+        || (filter.Source == FilterSource.Group && filter.Course == course)
+        || (filter.Source == FilterSource.Calendar && (filter.Groups ?? []).Contains(course));
+
+    /// <summary>
+    /// The calendar events that stand in for a typed class in the week starting on this day, each with the class as
+    /// it is that day. Week shows such an event wherever it shows the class, so the class is under its own filter on
+    /// every day it meets, once (plan 2.5), and draws one with no end as long as the class (<see cref="CalendarEntry"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<long, ClassOccurrence> StandIns(ClassSchedule? schedule, DateOnly start) =>
+        schedule is null ? new Dictionary<long, ClassOccurrence>()
+        : schedule.GetClasses(start, 7)
+            .Where(occurrence => occurrence is { CalendarEvent: not null, Regular: not null })
+            .GroupBy(occurrence => occurrence.CalendarEvent!.Value)
+            .ToDictionary(group => group.Key, group => group.First());
+
+    /// <summary>
+    /// Whether Week shows a calendar's block or strip entry under a filter: when the filter holds it
+    /// (<paramref name="matches"/>), or it stands in for a typed class the filter shows (<paramref name="standIns"/>,
+    /// from <see cref="StandIns"/>).
+    /// </summary>
+    public static bool ShowsCalendar(ToDoFilter? filter, StoredItem item, Func<ToDoFilter, StoredItem, bool> matches, IReadOnlyDictionary<long, ClassOccurrence> standIns) =>
+        filter is null || matches(filter, item)
+        || (standIns.TryGetValue(item.Id, out var standIn) && ShowsClass(filter, ItemGroups.ShortCourse(standIn.Regular!.Course.Trim())));
 
     public static IReadOnlyList<WeekEntry> ShiftEntries(IEnumerable<WorkShift> shifts) =>
         shifts.Select(shift => new WeekEntry(shift.Date, shift.Start, shift.End, "Work", WeekBlockKind.Work)).ToList();
@@ -135,8 +162,10 @@ public static class WeekLayout
     /// A timed calendar occurrence that isn't a deadline (docs/design/general-calendar-plan.md 2.6): a class in the class
     /// color, a shift in the work color, and an appointment or event as an event block, each until its own end, or an
     /// hour when it has none that day. An exam with no length is a marker. A whole-day one gives null, for the strip.
+    /// One with no end that stands in for a typed class (<paramref name="standIn"/>, from <see cref="StandIns"/>) is
+    /// as long as that class, as it is everywhere else.
     /// </summary>
-    public static WeekEntry? CalendarEntry(StoredItem item)
+    public static WeekEntry? CalendarEntry(StoredItem item, ClassOccurrence? standIn = null)
     {
         if (item.DueDate is not { } date || item.DueAt is not { } dueAt)
         {
@@ -146,6 +175,7 @@ public static class WeekLayout
         var start = TimeOnly.FromDateTime(dueAt.LocalDateTime);
         var end = item.EndsAt is { } endsAt && endsAt > dueAt
             ? DateOnly.FromDateTime(endsAt.LocalDateTime) == date ? TimeOnly.FromDateTime(endsAt.LocalDateTime) : TimeOnly.MaxValue
+            : standIn is not null && DateOnly.FromDateTime(standIn.Start) == date && standIn.Meeting.End > start ? standIn.Meeting.End
             : (TimeOnly?)null;
         var kind = item.EventType switch
         {

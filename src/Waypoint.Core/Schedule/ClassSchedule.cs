@@ -87,6 +87,13 @@ public sealed record ClassSchedule
     /// </summary>
     public Func<DateOnly, DateOnly, IReadOnlyList<CalendarSlot>>? Calendar { get; set; }
 
+    /// <summary>
+    /// Says whether what <see cref="Calendar"/> reads has changed: the same from one call to the next while nothing
+    /// has, and null when that can't be told. With it set, the calendars' events are read once and kept until it
+    /// changes. Without it, or while it's null, every question reads them itself.
+    /// </summary>
+    public Func<string?>? CalendarStamp { get; set; }
+
     /// <summary>The calendars' timed events that start on a day; none without calendars.</summary>
     public IReadOnlyList<CalendarSlot> CalendarOn(DateOnly date) =>
         Calendar?.Invoke(date, date).Where(slot => DateOnly.FromDateTime(slot.Start) == date).ToList() ?? [];
@@ -105,6 +112,14 @@ public sealed record ClassSchedule
 
     /// <summary>A day's classes in order.</summary>
     public IReadOnlyList<ClassOccurrence> GetClasses(DateOnly date) => OnDay(_values, date, Slots());
+
+    /// <summary>The classes of <paramref name="days"/> days from <paramref name="first"/>, in order, with the calendars read once for all of them.</summary>
+    public IReadOnlyList<ClassOccurrence> GetClasses(DateOnly first, int days)
+    {
+        var values = _values;
+        var slots = Slots();
+        return Enumerable.Range(0, days).SelectMany(offset => OnDay(values, first.AddDays(offset), slots)).ToList();
+    }
 
     /// <summary>
     /// The next meeting that hasn't started yet, of those <paramref name="which"/> lets through, or null once there are
@@ -151,7 +166,8 @@ public sealed record ClassSchedule
     /// <summary>
     /// A day's meetings in order, each as it really is that day: as typed, as the calendar event that stands in for
     /// it, or left out when the calendar canceled or moved it, or the user marked that event done or canceled.
-    /// An event stands in once: a second meeting it also covers is left out.
+    /// An event stands in once: a second meeting it also covers is left out. A meeting the calendar moved to this day
+    /// or this time is here as that event, with the meeting's own minutes to get there and Time to leave.
     /// </summary>
     private static IReadOnlyList<ClassOccurrence> OnDay(Values values, DateOnly date, SlotBook? slots)
     {
@@ -181,36 +197,97 @@ public sealed record ClassSchedule
             }
         }
 
+        // A meeting the calendar moved here, from another day or another time today, is still that meeting.
+        if (slots is not null)
+        {
+            bool HappensOn(ClassMeeting meeting, DateOnly day) =>
+                day >= values.TermStart && day <= values.TermEnd && !values.NoClassDates.Contains(day) && meeting.HappensOn(day);
+            foreach (var slot in slots.On(date).Where(slot => !slot.Gone && slot.Original is not null && !used.Contains(slot.EventId)).ToList())
+            {
+                if (SameCommitment.MovedFrom(slot, values.Meetings, HappensOn, slots.On) is { } meeting && used.Add(slot.EventId))
+                {
+                    found.Add(SameCommitment.AsOccurrence(meeting, date, slot));
+                }
+            }
+        }
+
         return found.OrderBy(occurrence => occurrence.Start).ToList();
     }
 
-    private SlotBook? Slots() => Calendar is { } read && _values.Meetings.Length > 0 ? new SlotBook(read) : null;
+    private readonly KeptSlots _kept = new();
+
+    /// <summary>
+    /// The calendars' events for one question. With <see cref="CalendarStamp"/> saying nothing has changed since the
+    /// last question, they're the ones read for that one. The stamp is read first, so what's kept under it was read no
+    /// earlier than it: a change made in between is at worst read again by the next question, never missed.
+    /// </summary>
+    private SlotBook? Slots()
+    {
+        if (Calendar is not { } read || _values.Meetings.Length == 0)
+        {
+            return null;
+        }
+
+        if (CalendarStamp?.Invoke() is not { } stamp)
+        {
+            return new SlotBook(read);
+        }
+
+        var kept = _kept.Now;
+        if (kept is null || kept.Stamp != stamp || kept.Read != read)
+        {
+            _kept.Now = kept = new Kept(stamp, read, new SlotBook(read));
+        }
+
+        return kept.Book;
+    }
+
+    /// <summary>What was read while the stamp was this.</summary>
+    private sealed record Kept(string Stamp, Func<DateOnly, DateOnly, IReadOnlyList<CalendarSlot>> Read, SlotBook Book);
+
+    /// <summary>Where the kept events are held. Never part of what makes two schedules the same.</summary>
+    private sealed class KeptSlots
+    {
+        public volatile Kept? Now;
+
+        public override bool Equals(object? obj) => obj is KeptSlots;
+
+        public override int GetHashCode() => 0;
+    }
 
     /// <summary>
     /// The calendars' events by day, read a stretch at a time as days are asked for: the weeks either side of a day
     /// that <see cref="SameCommitment.SpeaksFor"/> looks at, and a few weeks on, so looking ahead day by day reads
-    /// only now and then.
+    /// only now and then. The last few stretches stay, so one kept between questions doesn't read again for today
+    /// after a look months ahead. Each stretch is whole before it's seen, so two threads can ask at once.
     /// </summary>
     private sealed class SlotBook(Func<DateOnly, DateOnly, IReadOnlyList<CalendarSlot>> read)
     {
         private const int Around = 7 * SameCommitment.LookWeeks;
         private const int Ahead = 28;
+        private const int StretchesKept = 8;
 
-        private DateOnly _from = DateOnly.MaxValue;
-        private DateOnly _to = DateOnly.MinValue;
-        private ILookup<DateOnly, CalendarSlot>? _byDay;
+        private volatile Stretch[] _stretches = [];
 
         public IEnumerable<CalendarSlot> On(DateOnly date)
         {
-            if (_byDay is null || date < _from || date > _to)
+            var stretches = _stretches;
+            foreach (var known in stretches)
             {
-                _from = Add(date, -2 * Around);
-                _to = Add(date, 2 * Around + Ahead);
-                _byDay = read(_from, _to).ToLookup(slot => DateOnly.FromDateTime(slot.Start));
+                if (date >= known.From && date <= known.To)
+                {
+                    return known.ByDay[date];
+                }
             }
 
-            return _byDay[date];
+            var from = Add(date, -2 * Around);
+            var to = Add(date, 2 * Around + Ahead);
+            var stretch = new Stretch(from, to, read(from, to).ToLookup(slot => DateOnly.FromDateTime(slot.Start)));
+            _stretches = [stretch, .. stretches.Take(StretchesKept - 1)];
+            return stretch.ByDay[date];
         }
+
+        private sealed record Stretch(DateOnly From, DateOnly To, ILookup<DateOnly, CalendarSlot> ByDay);
 
         private static DateOnly Add(DateOnly date, int days) =>
             days < 0 ? (date.DayNumber + days < DateOnly.MinValue.DayNumber ? DateOnly.MinValue : date.AddDays(days))

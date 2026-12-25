@@ -79,6 +79,13 @@ object TimeToLeave {
   fun nextAt(commitments: List<Commitment>, now: Instant, sent: Set<String>): Instant? =
     stages(commitments).filter { it.at > now && it.key !in sent && it.commitment.start > now }.minOfOrNull { it.at }
 
+  /**
+   * The calendar events among [commitments] that stand in for a regular schedule entry and get Time to leave through
+   * it, by occurrence id. An appointment among them needs no reminder of its own before it starts (CalendarReminders).
+   */
+  fun scheduleLeaves(commitments: List<Commitment>): Set<Long> =
+    commitments.filter { it.entryId != null && eligible(it) }.mapNotNull { it.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull() }.toSet()
+
   /** Today's and tomorrow's commitments, which are all an alert can be for when the phone checks as it wakes. */
   fun upcoming(commitments: Commitments, today: LocalDate): List<Commitment> = ahead(commitments, today, 2)
 

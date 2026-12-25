@@ -62,6 +62,15 @@ class CalendarRemindersTest {
     assertEquals(listOf(at(before, 19)), times(dentist, leaving))
     // A phone without Time to leave keeps the 30 minutes before.
     assertEquals(listOf(at(before, 19), at(day, 13, 30)), times(dentist, leaving, leave = false))
+    // Typed in the regular schedule too, with Time to leave: that says when to go, so only the evening before is left.
+    assertEquals(listOf(at(before, 19)), CalendarReminders.plan(dentist, calendar, zone, threshold, leaveFromSchedule = true).map { it.at })
+    assertEquals(listOf(at(before, 19)), CalendarReminders.planAll(listOf(dentist), mapOf(1L to calendar), zone, threshold, scheduleLeaves = setOf(1L)).map { it.at })
+    assertEquals(2, CalendarReminders.planAll(listOf(dentist), mapOf(1L to calendar), zone, threshold, scheduleLeaves = setOf(2L)).size)
+    assertEquals(2, CalendarReminders.plan(dentist, calendar, zone, threshold, leaveAlerts = false, leaveFromSchedule = true).size)
+    // The user's own Remind me before is never dropped.
+    assertEquals(listOf(at(day, 13, 0)), CalendarReminders.plan(dentist.copy(remindBefore = 60), calendar, zone, threshold, leaveFromSchedule = true).map { it.at })
+    // An exam in a class's slot keeps both of its own.
+    assertEquals(2, CalendarReminders.plan(event(EventType.Exam, "MADE 101 Midterm"), calendar, zone, threshold, leaveFromSchedule = true).size)
   }
 
   @Test

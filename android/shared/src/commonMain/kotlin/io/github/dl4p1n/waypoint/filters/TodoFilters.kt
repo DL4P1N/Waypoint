@@ -158,7 +158,9 @@ object TodoFilters {
   /**
    * Whether a Week block or strip entry shows under [filter]. A calendar event has its calendar in [calendarId] and its
    * group in [group]; a typed item comes as [item]. [regular] is the regular schedule and [shift] a work shift: with
-   * typed items they're what Personal shows.
+   * typed items they're what Personal shows. [entryName] is the regular entry's name, for an entry and for the calendar
+   * event that stands in for it that day (plan 2.5): both show under Personal and under the entry's own course, so a
+   * class is there on every day it meets.
    */
   fun showsOnWeek(
     filter: TodoFilter?,
@@ -169,19 +171,29 @@ object TodoFilters {
     regular: Boolean = false,
     shift: Boolean = false,
     standIns: Map<Long, StandIn> = emptyMap(),
+    entryName: String? = null,
   ): Boolean {
     if (filter == null) return true
-    if (calendarId != null) {
-      val course = group?.takeIf { it.isNotBlank() }?.let(::shortCourse)
-      return when (filter.source) {
-        FilterSource.Calendar -> calendarId == filter.calendarId || (course != null && course in filter.groups)
-        FilterSource.Group -> course != null && course == filter.group
-        FilterSource.Personal -> shift
+    val entryCourse = entryName?.takeIf { it.isNotBlank() }?.let(::shortCourse)
+    val asEntry =
+      when (filter.source) {
+        FilterSource.Calendar -> entryCourse != null && entryCourse in filter.groups
+        FilterSource.Group -> entryCourse != null && entryCourse == filter.group
+        FilterSource.Personal -> regular || entryName != null
         FilterSource.Custom -> false
       }
+    if (calendarId != null) {
+      val course = group?.takeIf { it.isNotBlank() }?.let(::shortCourse)
+      return asEntry ||
+        when (filter.source) {
+          FilterSource.Calendar -> calendarId == filter.calendarId || (course != null && course in filter.groups)
+          FilterSource.Group -> course != null && course == filter.group
+          FilterSource.Personal -> shift
+          FilterSource.Custom -> false
+        }
     }
     if (item != null) return matches(filter, item, filters, standIns)
-    return filter.source == FilterSource.Personal && (regular || shift)
+    return asEntry || (filter.source == FilterSource.Personal && shift)
   }
 }
 

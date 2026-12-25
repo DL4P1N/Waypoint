@@ -75,13 +75,20 @@ public sealed partial class WaypointWorker
 
     /// <summary>
     /// Uses the regular schedule as it is in the database now, in place, so bedtime, Time to leave, Week and the
-    /// briefing follow it without a restart. Call after the phone's changes come in too.
+    /// briefing follow it without a restart. Call after the phone's changes come in too. The calendars' appointments
+    /// have their reminders planned again, since an entry with Time to leave takes the place of the one before it starts.
     /// </summary>
     public void ScheduleChanged()
     {
         Schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), FileSchedule));
         _database.ScheduleCourses = ScheduleCourseNames(Schedule);
+        _database.RegularScheduleChanged();
         _host.Changed();
+        _ = Tracked(() =>
+        {
+            _database.PlanCalendarReminders(_clock(), Schedule);
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>Class entries are groups, as classes were: their names make To do filters.</summary>
@@ -191,7 +198,7 @@ public sealed partial class WaypointWorker
         _host.Changed();
         _ = Tracked(() =>
         {
-            _database.PlanCalendarReminders(_clock());
+            _database.PlanCalendarReminders(_clock(), Schedule);
             return Task.CompletedTask;
         });
         if (SyncsCalendar)

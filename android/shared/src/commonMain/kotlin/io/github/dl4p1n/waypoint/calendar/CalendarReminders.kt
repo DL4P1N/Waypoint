@@ -73,9 +73,12 @@ object CalendarReminders {
 
   /**
    * Every reminder of one occurrence, past ones too, soonest first. Each is before the event starts. [leaveAlerts] says
-   * whether this phone shows Time to leave; one that doesn't (the iPhone) keeps an appointment's 30 minutes before.
+   * whether this phone shows Time to leave; one that doesn't keeps an appointment's 30 minutes before.
+   * [leaveFromSchedule] says the occurrence stands in for a regular schedule entry that has Time to leave
+   * ([TimeToLeave.scheduleLeaves]): that is its alert for getting there, so the appointment keeps only the evening
+   * before, as when its calendar has Time to leave.
    */
-  fun plan(o: StoredOccurrence, calendar: CalendarInfo?, zone: TimeZone, threshold: Int, leaveAlerts: Boolean = true): List<CalendarReminder> {
+  fun plan(o: StoredOccurrence, calendar: CalendarInfo?, zone: TimeZone, threshold: Int, leaveAlerts: Boolean = true, leaveFromSchedule: Boolean = false): List<CalendarReminder> {
     if (!reminds(o, calendar, threshold)) return emptyList()
     val start = o.start
     val due = start ?: o.date.atStartOfDayIn(zone)
@@ -104,7 +107,7 @@ object CalendarReminders {
         EventType.Appointment -> {
           if (start == null) emptyList()
           else {
-            val leave = leaveAlerts && calendar!!.leaveAlerts && calendar.travelMinutes > 0
+            val leave = leaveAlerts && (leaveFromSchedule || (calendar!!.leaveAlerts && calendar.travelMinutes > 0))
             listOfNotNull(
               r(0, eveningAt, "Tomorrow: ${o.title} at $time", true),
               if (leave) null else r(1, start - APPOINTMENT_LEAD, "Starts at $time", true),
@@ -116,8 +119,14 @@ object CalendarReminders {
     return planned.filter { it.at < it.until }.distinctBy { it.at }.sortedBy { it.at }
   }
 
-  fun planAll(occurrences: List<StoredOccurrence>, calendars: Map<Long, CalendarInfo>, zone: TimeZone, threshold: Int, leaveAlerts: Boolean = true): List<CalendarReminder> =
-    occurrences.flatMap { plan(it, calendars[it.calendarId], zone, threshold, leaveAlerts) }
+  fun planAll(
+    occurrences: List<StoredOccurrence>,
+    calendars: Map<Long, CalendarInfo>,
+    zone: TimeZone,
+    threshold: Int,
+    leaveAlerts: Boolean = true,
+    scheduleLeaves: Set<Long> = emptySet(),
+  ): List<CalendarReminder> = occurrences.flatMap { plan(it, calendars[it.calendarId], zone, threshold, leaveAlerts, it.id in scheduleLeaves) }
 
   /**
    * What to show now: for each event that hasn't started, its latest reminder that's due and not yet [sent]. An

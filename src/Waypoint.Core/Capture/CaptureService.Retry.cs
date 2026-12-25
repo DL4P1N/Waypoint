@@ -150,7 +150,8 @@ public sealed partial class CaptureService
         }
 
         var writtenAt = capture.CreatedAt.ToLocalTime().DateTime;
-        return LocalCaptureExtras.Read(capture.Text, writtenAt) is { Kind: LocalReadingKind.Item, Item: { } item }
+        return LocalCaptureExtras.Read(capture.Text, writtenAt) is { Kind: LocalReadingKind.Item, Hint: var hint, Item: { } read }
+            && (hint is null ? LocalCaptureExtras.AsOne(read, capture.Text, writtenAt).Item : read) is var item
             && (item.DueDate is not null || item.Recurs is not null || item.Kind is not (ItemKind.Task or ItemKind.Note))
             ? Ready(item, capture, writtenAt)
             : null;

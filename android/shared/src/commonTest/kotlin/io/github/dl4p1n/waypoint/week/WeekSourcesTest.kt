@@ -101,6 +101,70 @@ class WeekSourcesTest {
   }
 
   @Test
+  fun aTypedClassShowsOnceUnderPersonalAndItsOwnCourseOnEveryDayItMeets() {
+    // Typed CS 220 on Tuesday and Thursday; the calendar has Tuesday's lecture, with no group of its own.
+    val typed = ScheduleEntry("4", "CS 220", EventType.Class, setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), LocalTime(9, 0), LocalTime(9, 50))
+    val lecture = stored(20, "CS 220 Lecture", EventType.Class, "09:05", 50)
+    val grouped = stored(21, "Made-up paper", EventType.Deadline, "23:59", 0, group = "CS 220 - Fall 2026")
+    val other = stored(22, "Made-up lab", EventType.Class, "13:00", 50, group = "MATH 221")
+    val all = listOf(lecture, grouped, other)
+    val school = TodoFilter(-8, "Made-up school", FilterSource.Calendar, calendarId = 8, groups = setOf("CS 220", "MATH 221"))
+    val elsewhere = TodoFilter(-9, "Made-up other school", FilterSource.Calendar, calendarId = 9, groups = setOf("CS 220"))
+    val course = TodoFilter(-80, "CS 220", FilterSource.Group, calendarId = 8, group = "CS 220")
+    val math = TodoFilter(-81, "MATH 221", FilterSource.Group, calendarId = 8, group = "MATH 221")
+    val personal = TodoFilter(1, "Personal", FilterSource.Personal)
+    val own = TodoFilter(2, "Made-up list", FilterSource.Custom)
+    val filters = listOf(school, course, math, elsewhere, personal, own)
+    val commitments = Commitments(listOf(typed), all.mapNotNull { it.toCommitment(calendar) }, zone, SharedFiles.rules)
+
+    fun classes(filter: TodoFilter?) =
+      WeekSources.build(sunday, emptyList(), commitments, all, now, zone, filter = filter, filters = filters).plan.days.flatMap { day ->
+        day.blocks.map { it.entry }.filter { it.title.startsWith("CS 220") }.map { "${it.date.dayOfWeek.name.take(3)} ${it.title}" }
+      }
+
+    val both = listOf("TUE CS 220 Lecture", "THU CS 220")
+    assertEquals(both, classes(null))
+    assertEquals(both, classes(personal))
+    assertEquals(both, classes(course))
+    assertEquals(both, classes(elsewhere))
+    assertEquals(both, classes(school))
+    assertEquals(emptyList(), classes(math))
+    assertEquals(emptyList(), classes(own))
+  }
+
+  @Test
+  fun aCalendarEventWithNoEndThatStandsInForATypedEntryIsAsLongAsTheEntry() {
+    // A typed class and a typed weekly club (a plain event); the calendar has both with only a start.
+    val lecture = ScheduleEntry("4", "CS 220", EventType.Class, setOf(DayOfWeek.TUESDAY), LocalTime(9, 0), LocalTime(9, 50))
+    val club = ScheduleEntry("5", "Made-up club", EventType.Event, setOf(DayOfWeek.TUESDAY), LocalTime(18, 0), LocalTime(19, 30))
+    val all = listOf(stored(20, "CS 220 Lecture", EventType.Class, "09:05", 0), stored(21, "Made-up club", EventType.Event, "18:00", 0), stored(22, "Made-up talk", EventType.Event, "13:00", 0))
+    val commitments = Commitments.of(listOf(lecture, club), all, mapOf(8L to calendar), zone, Regex(SharedFiles.rules.courseCode.pattern))
+    val blocks = WeekSources.build(sunday, emptyList(), commitments, all, now, zone).plan.days[2].blocks.map { it.entry }.associateBy { it.title }
+
+    assertEquals(setOf("CS 220 Lecture", "Made-up club", "Made-up talk"), blocks.keys)
+    assertEquals(LocalTime(9, 55), blocks.getValue("CS 220 Lecture").end)
+    assertEquals(LocalTime(19, 30), blocks.getValue("Made-up club").end)
+    // One that is nobody's entry is still an hour.
+    assertEquals(LocalTime(14, 0), blocks.getValue("Made-up talk").end)
+  }
+
+  @Test
+  fun aCheckedOffCalendarClassIsStillDrawnButIsNotBusyTime() {
+    val typed = ScheduleEntry("4", "CS 220", EventType.Class, setOf(DayOfWeek.TUESDAY), LocalTime(9, 0), LocalTime(9, 50))
+    fun day(done: Boolean): WeekDay {
+      val all = listOf(stored(20, "CS 220 Lecture", EventType.Class, "09:05", 50).copy(done = done))
+      val commitments = Commitments.of(listOf(typed), all, mapOf(8L to calendar), zone, Regex(SharedFiles.rules.courseCode.pattern))
+      return WeekSources.build(sunday, emptyList(), commitments, all, now, zone).plan.days[2]
+    }
+
+    assertEquals(listOf("CS 220 Lecture" to false), day(done = false).blocks.map { it.entry.title to it.entry.done })
+    assertTrue(day(done = false).free.none { it.from <= 9 * 60 + 30 && it.to >= 9 * 60 + 40 })
+    // Checked off: drawn once, crossed out, the typed class doesn't come back, and its time is free.
+    assertEquals(listOf("CS 220 Lecture" to true), day(done = true).blocks.map { it.entry.title to it.entry.done })
+    assertTrue(day(done = true).free.any { it.from <= 9 * 60 + 30 && it.to >= 9 * 60 + 40 })
+  }
+
+  @Test
   fun blocksAndStripEntriesReadAloudWithTheirTypeTimeAndPlace() {
     val view = week()
     val tuesdayBlocks = view.plan.days[2].blocks.map { it.entry }.associateBy { it.title }

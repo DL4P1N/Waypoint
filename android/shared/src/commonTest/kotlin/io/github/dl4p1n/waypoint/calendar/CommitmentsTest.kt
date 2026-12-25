@@ -49,6 +49,32 @@ class CommitmentsTest {
   private fun commitments(entries: List<ScheduleEntry>, calendar: List<Commitment> = emptyList()) = Commitments(entries, calendar, zone, SharedFiles.rules)
 
   @Test
+  fun aClassTheCalendarMovedIsStillTheTypedClassWithItsTimeToLeave() {
+    fun lectureAt(id: Long, start: Instant, key: String) =
+      Commitment(start, start + 50.minutes, "CS 220 Lecture", EventType.Class, CommitmentSource.Calendar, "calendar:$id", series = "1:cs220", occurrence = key)
+    val tuesday = monday.days(1)
+    // The series is written in UTC: 9:00 in Chicago is 15:00Z in December. Monday's meeting was moved to Tuesday at 8.
+    val moved = lectureAt(2, at(tuesday, 8), "20261207T150000Z")
+    val all = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T150000Z"), moved, lectureAt(3, at(monday.days(7), 9), "20261214T150000Z")))
+
+    assertEquals(emptyList(), all.on(monday))
+    val only = all.on(tuesday).single()
+    assertEquals(Triple("CS 220 Lecture", at(tuesday, 8), "entry-1"), Triple(only.title, only.start, only.entryId))
+    assertEquals(at(tuesday, 7, 40), only.leaveBy)
+    assertEquals(listOf(LeaveStage.Warning, LeaveStage.LeaveNow), TimeToLeave.stages(all.on(tuesday)).map { it.stage })
+    assertEquals(at(tuesday, 8), all.next(at(monday, 7))?.start)
+
+    // Written on the series' own wall clock, the key reads in the phone's zone.
+    val wall = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T090000"), moved.copy(occurrence = "20261207T090000"), lectureAt(3, at(monday.days(7), 9), "20261214T090000")))
+    assertEquals("entry-1", wall.on(tuesday).single().entryId)
+    // A one-off event, or a key that can't be read, is nobody's moved class.
+    for (key in listOf(null, "", "20261207", "made up")) {
+      val plain = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T090000"), moved.copy(occurrence = key), lectureAt(3, at(monday.days(7), 9), "20261214T090000")))
+      assertEquals(null, plain.on(tuesday).single().entryId, "key $key")
+    }
+  }
+
+  @Test
   fun anEntryHappensOnItsDaysBetweenItsFirstAndLastDay() {
     val term = lecture.copy(startsOn = monday, endsOn = monday.days(9), skipDates = setOf(monday.days(7)))
     assertTrue(term.happensOn(monday))
@@ -131,6 +157,34 @@ class CommitmentsTest {
     assertFalse(run.planNight)
     assertEquals("Morning run", schedule.firstOn(monday)!!.title)
     assertEquals("CS 220", schedule.firstOn(monday, planNightOnly = true)!!.title)
+  }
+
+  @Test
+  fun aCalendarEventTheUserCheckedOffCountsForNothingAndTheTypedClassStaysAway() {
+    val calendar = CalendarInfo(3, "c3", "Made-up school", "calendar.example.com", travelMinutes = 15, leaveAlerts = true)
+    fun stored(id: Long, title: String, type: EventType, hour: Int, done: Boolean) =
+      StoredOccurrence(
+        id = id, calendarId = 3, eventUid = "u$id", occurrence = "", title = title, group = null, allDay = false,
+        start = at(monday, hour), end = at(monday, hour) + 50.minutes, date = monday, endDate = null, location = null, repeats = false, type = type, done = done,
+      )
+    fun schedule(done: Boolean) =
+      Commitments.of(listOf(lecture), listOf(stored(1, "CS 220 Lecture", EventType.Class, 9, done), stored(2, "Made-up dentist", EventType.Appointment, 14, done)), mapOf(3L to calendar), zone, Regex(SharedFiles.rules.courseCode.pattern))
+
+    val on = schedule(done = false)
+    assertEquals(listOf("CS 220 Lecture", "Made-up dentist"), on.on(monday).map { it.title })
+    assertTrue(on.isBusy(at(monday, 9, 30)))
+
+    // Checked off, as on the PC: not busy, not what bedtime plans around, no Time to leave, not next, and the typed class doesn't fill in.
+    val off = schedule(done = true)
+    assertEquals(emptyList(), off.on(monday))
+    assertFalse(off.isBusy(at(monday, 9, 30)))
+    assertFalse(off.isBusy(at(monday, 14, 30)))
+    assertNull(off.firstOn(monday, planNightOnly = true))
+    assertEquals(emptyList(), TimeToLeave.stages(TimeToLeave.upcoming(off, monday)).filter { it.commitment.start < at(monday.days(1), 0) })
+    assertEquals(at(monday.days(2), 9), off.next(at(monday, 7))?.start)
+    // Week still draws them, crossed out.
+    assertEquals(listOf("CS 220 Lecture", "Made-up dentist"), off.on(monday, withDone = true).map { it.title })
+    assertTrue(off.on(monday, withDone = true).all { it.done })
   }
 
   @Test
