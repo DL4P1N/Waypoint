@@ -326,32 +326,32 @@ public sealed class AiCoreTests : IDisposable
         Now,
         [
             new StoredItem(1, ItemKind.Task, "Water the ferns", null, null, false),
-            new StoredItem(2, ItemKind.Expense, "Made Up Diner", new DateOnly(2026, 11, 1), 1234, false, Account: "Lantern Card"),
+            new StoredItem(2, ItemKind.Expense, "Made Up Diner", new DateOnly(2026, 11, 1), 1234, false, Account: "Fabrikam Card"),
             new StoredItem(5, ItemKind.Expense, "Typed Noodles", new DateOnly(2026, 11, 2), 4321, false),
             new StoredItem(6, ItemKind.Expense, "Old Kiosk", new DateOnly(2026, 10, 1), 8765, false),
-            new StoredItem(7, ItemKind.Reminder, "Call the landlord", null, 9999, false, Account: "Lantern Card"),
+            new StoredItem(7, ItemKind.Reminder, "Call the landlord", null, 9999, false, Account: "Fabrikam Card"),
         ],
         [
             new StoredItem(3, ItemKind.Task, "Fold the kite", null, null, true),
-            new StoredItem(4, ItemKind.Expense, "Pretend Grocer", new DateOnly(2026, 11, 2), 5678, true, Account: "Lantern Card"),
+            new StoredItem(4, ItemKind.Expense, "Pretend Grocer", new DateOnly(2026, 11, 2), 5678, true, Account: "Fabrikam Card"),
         ],
         SafeToSpendCents: 4000,
         Categories: ["Food", "Wants"],
-        Accounts: ["Lantern Card"],
+        Accounts: ["Fabrikam Card"],
         MoneyNotes: ["Made up note about money"],
         Conversation:
         [
-            new Exchange(Now, "what is lantern card at", "Lantern Card: $321.45 as of Nov 1", []),
+            new Exchange(Now, "what is fabrikam card at", "Fabrikam Card: $321.45 as of Nov 1", []),
             new Exchange(Now, "that one was a gift", "Marked it one time", ["item:4"]),
             new Exchange(Now, "pretend grocer again", "Noted", []),
             new Exchange(Now, "remind me about the ferns", "Added Water the ferns to To do", ["item:1"]),
         ],
         WaitingRepayments: [new PaymentAppRepayment("made-up-1", "Invented Friend", 2200, "tacos", DateOnly.FromDateTime(Now))],
-        Balances: ["Lantern Card: $321.45"]);
+        Balances: ["Fabrikam Card: $321.45"]);
 
     private static void AssertNoNumbers(string input)
     {
-        foreach (var leak in new[] { "Made Up Diner", "Pretend Grocer", "pretend grocer", "12.34", "56.78", "Lantern", "lantern", "321", "Made up note about money", "Safe to spend", "that one was a gift", "Invented Friend", "22.00", "43.21", "4321", "Old Kiosk", "99.99", "9999" })
+        foreach (var leak in new[] { "Made Up Diner", "Pretend Grocer", "pretend grocer", "12.34", "56.78", "Fabrikam", "fabrikam", "321", "Made up note about money", "Safe to spend", "that one was a gift", "Invented Friend", "22.00", "43.21", "4321", "Old Kiosk", "99.99", "9999" })
         {
             Assert.DoesNotContain(leak, input);
         }
@@ -384,7 +384,7 @@ public sealed class AiCoreTests : IDisposable
         Assert.Contains("Safe to spend", shared.Input);
         Assert.Contains("Made Up Diner", shared.Input);
         Assert.Contains("Pretend Grocer", shared.Input);
-        Assert.Contains("Lantern Card: $321.45 as of Nov 1", shared.Input);
+        Assert.Contains("Fabrikam Card: $321.45 as of Nov 1", shared.Input);
         Assert.Contains("Invented Friend", shared.Input);
     }
 

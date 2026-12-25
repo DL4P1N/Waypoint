@@ -18,12 +18,12 @@ public sealed class TellerClientTests
     [Fact]
     public async Task Accounts_are_read_with_the_token_as_the_basic_auth_user_and_a_pinned_version()
     {
-        _teller.Json("/accounts", new[] { FakeTeller.Account("acc_1", "enr_1", "Maplecrest Credit Union", "Everyday Checking", "depository", "checking", "4321") });
+        _teller.Json("/accounts", new[] { FakeTeller.Account("acc_1", "enr_1", "Fabrikam Credit Union", "Everyday Checking", "depository", "checking", "4321") });
 
         var accounts = await Client().GetAccountsAsync(Token);
 
         var account = Assert.Single(accounts);
-        Assert.Equal(("acc_1", "enr_1", "Maplecrest Credit Union", "4321", true), (account.Id, account.EnrollmentId, account.Institution, account.LastFour, account.Open));
+        Assert.Equal(("acc_1", "enr_1", "Fabrikam Credit Union", "4321", true), (account.Id, account.EnrollmentId, account.Institution, account.LastFour, account.Open));
         var request = Assert.Single(_teller.Requests);
         Assert.Equal($"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes(Token + ":"))}", request.Authorization);
         Assert.Equal(TellerClient.ApiVersion, request.Version);
@@ -132,16 +132,16 @@ public sealed class TellerClientTests
         {
             foreach (var code in codes)
             {
-                var text = TellerProblems.Describe(kind, code, "Maplecrest Credit Union");
+                var text = TellerProblems.Describe(kind, code, "Fabrikam Credit Union");
                 Assert.EndsWith(".", text);
                 Assert.DoesNotContain((char)0x2014, text);
                 Assert.DoesNotContain((char)0x2013, text);
             }
         }
 
-        Assert.Contains("security code", TellerProblems.Describe(TellerProblemKind.LinkAgain, "enrollment.disconnected.user_action.mfa_required", "Maplecrest Credit Union"));
-        Assert.Contains("Link again", TellerProblems.Describe(TellerProblemKind.LinkAgain, null, "Maplecrest Credit Union"));
-        Assert.Contains("100", TellerProblems.Describe(TellerProblemKind.LoginLimit, null, "Maplecrest Credit Union"));
+        Assert.Contains("security code", TellerProblems.Describe(TellerProblemKind.LinkAgain, "enrollment.disconnected.user_action.mfa_required", "Fabrikam Credit Union"));
+        Assert.Contains("Link again", TellerProblems.Describe(TellerProblemKind.LinkAgain, null, "Fabrikam Credit Union"));
+        Assert.Contains("100", TellerProblems.Describe(TellerProblemKind.LoginLimit, null, "Fabrikam Credit Union"));
     }
 
     [Fact]
@@ -162,5 +162,5 @@ public sealed class TellerClientTests
     [InlineData("depository", "savings", AccountKind.Savings)]
     [InlineData("depository", "money_market", AccountKind.Savings)]
     public void Teller_account_types_become_budget_kinds(string type, string subtype, AccountKind kind) =>
-        Assert.Equal(kind, TellerMapping.KindOf(new TellerAccount("acc_1", "enr_1", "Maplecrest Credit Union", "Account", type, subtype, "1111", true)));
+        Assert.Equal(kind, TellerMapping.KindOf(new TellerAccount("acc_1", "enr_1", "Fabrikam Credit Union", "Account", type, subtype, "1111", true)));
 }

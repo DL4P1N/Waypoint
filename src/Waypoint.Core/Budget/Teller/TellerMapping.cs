@@ -66,7 +66,7 @@ public static partial class TellerMapping
 
     private static readonly string[] Filler = ["the", "bank", "of", "first", "national", "credit", "union", "federal", "financial"];
 
-    /// <summary>The bank name's first word that says which bank it is, such as Maplecrest in "The Maplecrest Bank".</summary>
+    /// <summary>The bank name's first word that says which bank it is, such as Fabrikam in "The Fabrikam Bank".</summary>
     private static string? FirstWord(string institution) =>
         Word().Matches(institution).Select(match => match.Value).FirstOrDefault(word => word.Length > 2 && !Filler.Contains(word, StringComparer.OrdinalIgnoreCase));
 

@@ -822,16 +822,16 @@ public sealed class TellerSyncTests : IDisposable
     [Fact]
     public async Task An_account_can_be_set_to_count_as_another_budget_account()
     {
-        _database.SaveBudgetAccount(new BudgetAccount("Lantern Street Checking", AccountKind.Checking, 0, Today.AddDays(-5)));
+        _database.SaveBudgetAccount(new BudgetAccount("Lucerne Checking", AccountKind.Checking, 0, Today.AddDays(-5)));
         SetUp();
         await Link();
 
-        Assert.Contains("Lantern Street Checking", _sync.BudgetNamesFor(AccountKind.Checking));
-        Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_chk", "Lantern Street Checking"));
+        Assert.Contains("Lucerne Checking", _sync.BudgetNamesFor(AccountKind.Checking));
+        Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_chk", "Lucerne Checking"));
         _checkingTransactions.Add(FakeTeller.Transaction("txn_c1", "acc_chk", "2026-11-19", "-8.25", "LANTERN BOOKS", type: "card_payment"));
         await _sync.SyncAsync();
 
-        Assert.Equal(87525, _database.GetBudgetAccounts().Single(account => account.Name == "Lantern Street Checking").BalanceCents);
+        Assert.Equal(87525, _database.GetBudgetAccounts().Single(account => account.Name == "Lucerne Checking").BalanceCents);
         Assert.Equal(825, Spending().Single(row => row.Title == "LANTERN BOOKS").AmountCents);
     }
 
@@ -1019,32 +1019,32 @@ public sealed class TellerSyncTests : IDisposable
     public void A_teller_account_finds_the_budget_account_it_already_is()
     {
         var account = new TellerAccount("acc_1", "enr_1", "The Fabrikam Credit Union", "Rewards Visa", "credit", "credit_card", "9876", true);
-        (string, AccountKind)[] existing = [("Fabrikam Card", AccountKind.Card), ("Lantern Street Card", AccountKind.Card), ("Fabrikam Checking", AccountKind.Checking)];
+        (string, AccountKind)[] existing = [("Fabrikam Card", AccountKind.Card), ("Lucerne Card", AccountKind.Card), ("Fabrikam Checking", AccountKind.Checking)];
 
         Assert.Equal("Fabrikam Card", TellerMapping.DefaultName(account, AccountKind.Card, existing, []));
-        Assert.Equal("Lantern Street Card", TellerMapping.DefaultName(account with { Institution = "Lantern Street Bank", LastFour = "0000" }, AccountKind.Card, existing, []));
-        Assert.Equal("Card 9876 Plus", TellerMapping.DefaultName(account with { Institution = "Quillon Bank" }, AccountKind.Card, [("Card 9876 Plus", AccountKind.Card)], []));
-        Assert.Equal("Quillon Bank Rewards Visa", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, []));
-        Assert.Equal("Quillon Bank Rewards Visa 1111", TellerMapping.DefaultName(account with { Institution = "Quillon Bank", LastFour = "1111" }, AccountKind.Card, existing, ["Quillon Bank Rewards Visa"]));
+        Assert.Equal("Lucerne Card", TellerMapping.DefaultName(account with { Institution = "Lucerne Bank", LastFour = "0000" }, AccountKind.Card, existing, []));
+        Assert.Equal("Card 9876 Plus", TellerMapping.DefaultName(account with { Institution = "Northwind Bank" }, AccountKind.Card, [("Card 9876 Plus", AccountKind.Card)], []));
+        Assert.Equal("Northwind Bank Rewards Visa", TellerMapping.DefaultName(account with { Institution = "Northwind Bank", LastFour = "1111" }, AccountKind.Card, existing, []));
+        Assert.Equal("Northwind Bank Rewards Visa 1111", TellerMapping.DefaultName(account with { Institution = "Northwind Bank", LastFour = "1111" }, AccountKind.Card, existing, ["Northwind Bank Rewards Visa"]));
     }
 
     [Fact]
     public async Task A_budget_name_changed_while_a_sync_runs_is_kept()
     {
-        _database.SaveBudgetAccount(new BudgetAccount("Lantern Street Checking", AccountKind.Checking, 0, Today.AddDays(-5)));
+        _database.SaveBudgetAccount(new BudgetAccount("Lucerne Checking", AccountKind.Checking, 0, Today.AddDays(-5)));
         SetUp();
         await Link();
 
         // Settings changes what checking counts as while the sync is partway through reading it.
         _teller.Routes["/accounts/acc_chk/transactions"] = _ =>
         {
-            Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_chk", "Lantern Street Checking"));
+            Assert.StartsWith("Saved.", _sync.SetBudgetName("acc_chk", "Lucerne Checking"));
             return FakeTeller.Answer(HttpStatusCode.OK, "[]");
         };
         await _sync.SyncAsync();
 
         var accounts = Assert.Single(_sync.State.Links).Accounts;
-        Assert.Equal("Lantern Street Checking", accounts.Single(account => account.Id == "acc_chk").BudgetName);
+        Assert.Equal("Lucerne Checking", accounts.Single(account => account.Id == "acc_chk").BudgetName);
         Assert.Equal(Card, accounts.Single(account => account.Id == "acc_card").BudgetName);
     }
 }

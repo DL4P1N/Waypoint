@@ -19,7 +19,7 @@ namespace Waypoint.App.Tests;
 /// <summary>Settings, Budget: the four setup steps, linking in the browser, and each linked bank's buttons. All made up.</summary>
 public sealed class BankSyncSettingsTests
 {
-    private const string Enrollment = """{"accessToken":"token_madeup_quillon","user":{"id":"usr_1"},"enrollment":{"id":"enr_9","institution":{"name":"Quillon Savings Bank"}}}""";
+    private const string Enrollment = """{"accessToken":"token_madeup_fabrikam","user":{"id":"usr_1"},"enrollment":{"id":"enr_9","institution":{"name":"Fabrikam Savings Bank"}}}""";
 
     /// <summary>A made-up Teller with one checking account and nothing in it.</summary>
     private sealed class QuietTeller : HttpMessageHandler
@@ -45,7 +45,7 @@ public sealed class BankSyncSettingsTests
 
             var body = path switch
             {
-                "/accounts" => """[{"id":"acc_q1","enrollment_id":"enr_9","institution":{"id":"quillon","name":"Quillon Savings Bank"},"name":"Everyday Checking","type":"depository","subtype":"checking","last_four":"2468","status":"open"}]""",
+                "/accounts" => """[{"id":"acc_q1","enrollment_id":"enr_9","institution":{"id":"fabrikam","name":"Fabrikam Savings Bank"},"name":"Everyday Checking","type":"depository","subtype":"checking","last_four":"2468","status":"open"}]""",
                 "/accounts/acc_q1/balances" => """{"account_id":"acc_q1","ledger":"410.00","available":"402.50"}""",
                 _ => "[]",
             };
@@ -213,7 +213,7 @@ public sealed class BankSyncSettingsTests
         }
 
         var note = UiTest.Named<TextBlock>(view, "TellerNote");
-        Until(ui, () => note.Text.StartsWith("Linked Quillon Savings Bank.", StringComparison.Ordinal));
+        Until(ui, () => note.Text.StartsWith("Linked Fabrikam Savings Bank.", StringComparison.Ordinal));
         return view;
     }
 
@@ -231,11 +231,11 @@ public sealed class BankSyncSettingsTests
         Assert.Contains("Link again", buttons);
         Assert.Contains("Remove", buttons);
         Assert.Contains("Everyday Checking ending 2468", UiTest.Descendants<TextBlock>(rows).Select(text => text.Text).First(text => text.StartsWith("Everyday", StringComparison.Ordinal)));
-        Assert.Equal(40250, ui.Database.GetBudgetAccounts().Single(account => account.Name == "Quillon Savings Bank Everyday Checking").BalanceCents);
+        Assert.Equal(40250, ui.Database.GetBudgetAccounts().Single(account => account.Name == "Fabrikam Savings Bank Everyday Checking").BalanceCents);
 
         var remove = UiTest.Descendants<Button>(rows).First(button => (button.Content as string) == "Remove");
         remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, remove));
-        Until(ui, () => note.Text.StartsWith("Removed Quillon Savings Bank.", StringComparison.Ordinal));
+        Until(ui, () => note.Text.StartsWith("Removed Fabrikam Savings Bank.", StringComparison.Ordinal));
         Assert.Equal(1, teller.Deletes);
         Assert.Equal(Visibility.Visible, UiTest.Named<TextBlock>(view, "NoTellerLinks").Visibility);
     });

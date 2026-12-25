@@ -346,7 +346,7 @@ public sealed class PlainCaptureTests : IDisposable
     [InlineData("can I still spend?", null, null)]
     [InlineData("can I afford 2 tickets at $40?", 4000L, null)]
     [InlineData("can I afford 2 tickets?", null, null)]
-    [InlineData("can I afford $65 on my Lantern card?", 6500L, "Lantern")]
+    [InlineData("can I afford $65 on my Fabrikam card?", 6500L, "Fabrikam")]
     public void What_can_be_afforded_is_read_with_its_price(string text, long? cents, string? card) =>
         Assert.Equal(new FigureQuestion(true, cents, card), LocalCaptureExtras.ReadFigureQuestion(text));
 
