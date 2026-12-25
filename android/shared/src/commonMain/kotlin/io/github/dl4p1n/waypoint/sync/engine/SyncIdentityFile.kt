@@ -156,9 +156,12 @@ class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) :
       SyncCursor(epoch, seq)
     }
 
-  override fun setCursor(peer: String, cursor: SyncCursor) =
+  override fun cursorSettings(peer: String): String? =
+    (((snapshot()["cursors"] as? JsonObject)?.get(peer) as? JsonObject)?.get("settings") as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+  override fun setCursor(peer: String, cursor: SyncCursor, settings: String) =
     lock.locked {
-      val cursors = (state["cursors"] as? JsonObject).orEmpty() + (peer to SyncMessages.cursor(cursor))
+      val cursors = (state["cursors"] as? JsonObject).orEmpty() + (peer to JsonObject(SyncMessages.cursor(cursor) + ("settings" to JsonPrimitive(settings))))
       save(JsonObject(state + ("cursors" to JsonObject(cursors))))
     }
 

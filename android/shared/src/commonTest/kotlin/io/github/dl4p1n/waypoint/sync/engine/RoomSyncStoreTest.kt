@@ -70,6 +70,18 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun the_pcs_feed_is_read_again_once_after_an_update_that_syncs_more_settings() = SyncDbTesting.withDatabase { db ->
+    // As a version before the newest synced settings left it: it refused those rows, and its cursor moved past them.
+    val file = MemoryTextStorage("""{"device":"$phone","cursors":{"$pc":{"epoch":"pc-epoch","seq":42}}}""")
+    fun store() = RoomSyncStore(db, VectorSchema.schema, SyncIdentityFile(file, MemoryBox()), zone = { TimeZone.UTC })
+    store().turnOn(now)
+    assertEquals(SyncCursor("pc-epoch", 0), store().cursorFor(pc))
+
+    store().mergeStaged(pc, SyncCursor("pc-epoch", 43), now)
+    assertEquals(SyncCursor("pc-epoch", 43), store().cursorFor(pc))
+  }
+
+  @Test
   fun the_local_change_number_moves_for_changes_here_and_not_for_what_a_merge_wrote() = SyncDbTesting.withDatabase { db ->
     val store = store(db)
     db.item("7a000000-0000-4000-8000-000000000031", "Made up thing here")

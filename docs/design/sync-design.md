@@ -339,8 +339,10 @@ again later merges cleanly.
   clock doesn't move, nothing is sent back, and the cursor moves past it, so it isn't sent again either. A device on
   an older version that still sends one syncs as before, without that record. The cases are in
   `vectors/merge/refused-preferences.json`. The same holds for a key an older version doesn't know yet: it's refused
-  there, and since the cursor moved past it, that device gets it after an update only once the key is stamped again.
-  So the PC stamps `bank_linked_accounts` again after each bank sync, changed or not.
+  there, and the cursor moves past it. So each cursor keeps the list of keys the version that set it knew, and after
+  an update that knows others the device reads the peer's feed from the start once, which brings the row it refused and
+  changes nothing else. A version from before that needed the key stamped again, so the PC stamps
+  `bank_linked_accounts` again after each bank sync, changed or not.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
   key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email

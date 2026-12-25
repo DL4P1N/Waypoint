@@ -32,6 +32,9 @@ class SyncSchema(json: JsonObject) {
    */
   fun syncs(table: String, uid: String): Boolean = byName[table]?.onlyUids?.contains(uid) ?: true
 
+  /** The settings this version syncs, kept with each peer's cursor (RoomSyncStore.cursorFor). */
+  val settingKeys: String = byName["preferences"]?.onlyUids.orEmpty().joinToString(",") { it.removePrefix("pref:") }
+
   companion object {
     fun parse(text: String): SyncSchema = SyncSchema(Json.parseToJsonElement(text).jsonObject)
   }

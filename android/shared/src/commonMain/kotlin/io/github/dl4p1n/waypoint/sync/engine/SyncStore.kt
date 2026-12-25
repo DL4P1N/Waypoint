@@ -62,7 +62,11 @@ interface SyncIdentity {
 
   fun cursor(peer: String): SyncCursor?
 
-  fun setCursor(peer: String, cursor: SyncCursor)
+  /** [settings] is the settings the version that merged this far syncs, for [cursorSettings]. */
+  fun setCursor(peer: String, cursor: SyncCursor, settings: String)
+
+  /** The settings the version that set [peer]'s cursor syncs, or null when it didn't say. */
+  fun cursorSettings(peer: String): String?
 
   /** Every peer reads this phone's feed again from the start (after a restore). */
   fun resetCursors()
@@ -70,12 +74,14 @@ interface SyncIdentity {
 
 /** An identity held in memory, for tests. */
 class MemorySyncIdentity(override val device: String?) : SyncIdentity {
-  private val cursors = HashMap<String, SyncCursor>()
+  private val cursors = HashMap<String, Pair<SyncCursor, String>>()
 
-  override fun cursor(peer: String) = cursors[peer]
+  override fun cursor(peer: String) = cursors[peer]?.first
 
-  override fun setCursor(peer: String, cursor: SyncCursor) {
-    cursors[peer] = cursor
+  override fun cursorSettings(peer: String) = cursors[peer]?.second
+
+  override fun setCursor(peer: String, cursor: SyncCursor, settings: String) {
+    cursors[peer] = cursor to settings
   }
 
   override fun resetCursors() = cursors.clear()

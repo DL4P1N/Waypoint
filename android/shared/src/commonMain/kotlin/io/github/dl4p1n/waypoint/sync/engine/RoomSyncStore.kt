@@ -159,13 +159,18 @@ class RoomSyncStore(
     if (result.refused == null) {
       // The database's part has committed, so the rows kept apart from it follow.
       privateDb?.commit()
-      identity.setCursor(peer, through)
+      identity.setCursor(peer, through, schema.settingKeys)
       summary?.let { afterMerge(it) }
     }
     return result
   }
 
-  override suspend fun cursorFor(peer: String): SyncCursor? = identity.cursor(peer)
+  /**
+   * After an update that syncs more settings this is back at the feed's start, once, so one the older version refused
+   * isn't missed (docs/design/sync-design.md 1.8). What's already here merges as no change.
+   */
+  override suspend fun cursorFor(peer: String): SyncCursor? =
+    identity.cursor(peer)?.let { if (identity.cursorSettings(peer) == schema.settingKeys) it else it.copy(seq = 0) }
 
   override suspend fun offerAgain(peer: String) = io { sql -> sql.exec("UPDATE sync_rows SET via = NULL WHERE via = ?", peer) }
 
