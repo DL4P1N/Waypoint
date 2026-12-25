@@ -77,7 +77,7 @@ public sealed partial class WaypointDatabase
         """;
 
     /// <summary>
-    /// Which calendar events To do shows, by type (plan 2.6): a deadline from its day on, an exam within
+    /// Which calendar events To do shows, by type (plan 2.6): a deadline until it's done, an exam within
     /// <see cref="ExamShowsDaysAhead"/> days, an appointment or event today and tomorrow, and never a class or shift. One
     /// that covers several days shows until its last, which the query checks with <see cref="EventLastDay"/>.
     /// The query must set $today, $examLast and $tomorrow.

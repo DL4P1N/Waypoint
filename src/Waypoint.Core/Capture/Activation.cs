@@ -267,11 +267,18 @@ public static partial class Activation
     /// <summary>What Done means on a repeating item's card, said where there's room for it.</summary>
     public const string DoneThisTime = "Done for this time. It comes back on its next date.";
 
+    /// <summary>
+    /// A calendar event from an earlier day. A deadline among them stays on To do until it's checked off, but most were
+    /// handed in without saying so here, so nothing picks one to start on by itself.
+    /// </summary>
+    public static bool IsPastEvent(StoredItem item, DateOnly today) => item.Source == ItemSource.Calendar && (item.LastDay ?? item.DueDate) < today;
+
     /// <summary>The soonest thing that could be worked on, preferring whatever the note names.</summary>
     public static StoredItem? PickTask(IReadOnlyList<StoredItem> open, string? note)
     {
+        var today = DateOnly.FromDateTime(DateTime.Now);
         var candidates = open.Where(item => item.ParentRef is null && CanStart(item)).ToList();
-        return candidates.FirstOrDefault(item => note is not null && SearchIndex.Mentions(item.Title, note)) ?? candidates.FirstOrDefault();
+        return candidates.FirstOrDefault(item => note is not null && SearchIndex.Mentions(item.Title, note)) ?? candidates.FirstOrDefault(item => !IsPastEvent(item, today));
     }
 }
 

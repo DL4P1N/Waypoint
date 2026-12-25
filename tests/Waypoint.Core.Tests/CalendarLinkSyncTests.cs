@@ -514,10 +514,10 @@ public sealed class CalendarLinkSyncTests : IDisposable
     }
 
     [Fact]
-    public void Past_events_are_hidden()
+    public void A_deadline_from_over_30_days_ago_is_hidden()
     {
-        var yesterday = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
-        _database.ReplaceCalendarEvents([new CalendarEvent("a", "Old quiz", null, yesterday, null)]);
+        var longAgo = DateOnly.FromDateTime(DateTime.Now.AddDays(-32));
+        _database.ReplaceCalendarEvents([new CalendarEvent("a", "Old quiz", null, longAgo, null)]);
 
         Assert.Empty(Titles());
     }

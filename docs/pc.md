@@ -271,7 +271,7 @@ Add anything that happens every week (a class, practice, or shift) under **Regul
 
 Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted.
 
-Events show on To do and in Week view, an all-day event of several days through its last one. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
+Events show on To do and in Week view, an all-day event of several days through its last one. A deadline you haven't checked off stays under **Overdue** for 30 days, though nothing suggests starting on one from an earlier day. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
 
 ### Work hours
 

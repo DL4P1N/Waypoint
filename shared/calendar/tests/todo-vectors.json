@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "today": "2026-12-09",
+  "cases": [
+    { "id": "deadline-ahead", "type": "Deadline", "date": "2026-12-20", "shows": "2026-12-20", "note": "A deadline is a row on its day, however far off." },
+    { "id": "deadline-yesterday", "type": "Deadline", "date": "2026-12-08", "shows": "2026-12-08", "note": "Overdue stays until done." },
+    { "id": "deadline-30-days-ago", "type": "Deadline", "date": "2026-11-09", "shows": "2026-11-09", "note": "The last day an overdue one is kept." },
+    { "id": "deadline-31-days-ago", "type": "Deadline", "date": "2026-11-08", "shows": null, "note": "Past the 30 days a calendar read looks back." },
+    { "id": "deadline-of-several-days-over", "type": "Deadline", "date": "2026-12-01", "endDate": "2026-12-04", "shows": "2026-12-03", "note": "Overdue from the day after its last one, and listed on that last day." },
+    { "id": "deadline-of-several-days-under-way", "type": "Deadline", "date": "2026-12-07", "endDate": "2026-12-12", "shows": "2026-12-09", "note": "Under today while it goes on." },
+    { "id": "deadline-done-yesterday", "type": "Deadline", "date": "2026-12-08", "done": true, "shows": null, "note": "Done, so there's nothing overdue." },
+    { "id": "exam-14-days-ahead", "type": "Exam", "date": "2026-12-23", "shows": "2026-12-23" },
+    { "id": "exam-15-days-ahead", "type": "Exam", "date": "2026-12-24", "shows": null },
+    { "id": "exam-yesterday", "type": "Exam", "date": "2026-12-08", "shows": null, "note": "An exam that's over is over." },
+    { "id": "appointment-tomorrow", "type": "Appointment", "date": "2026-12-10", "shows": "2026-12-10" },
+    { "id": "appointment-in-two-days", "type": "Appointment", "date": "2026-12-11", "shows": null },
+    { "id": "appointment-yesterday", "type": "Appointment", "date": "2026-12-08", "shows": null },
+    { "id": "event-today", "type": "Event", "date": "2026-12-09", "shows": "2026-12-09" },
+    { "id": "event-of-several-days-last-day", "type": "Event", "date": "2026-12-06", "endDate": "2026-12-10", "shows": "2026-12-09" },
+    { "id": "event-of-several-days-over", "type": "Event", "date": "2026-12-06", "endDate": "2026-12-09", "shows": null },
+    { "id": "class-today", "type": "Class", "date": "2026-12-09", "shows": null },
+    { "id": "shift-today", "type": "Shift", "date": "2026-12-09", "shows": null }
+  ]
+}

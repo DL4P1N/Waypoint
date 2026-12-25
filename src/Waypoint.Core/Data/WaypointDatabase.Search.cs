@@ -80,7 +80,8 @@ public sealed partial class WaypointDatabase
 
     private IEnumerable<SearchDoc> OpenItemDocs(DateTime now) =>
         GetOpenItems()
-            .Where(item => item.Kind != ItemKind.Note)
+            // An overdue calendar deadline is found once, among the past events.
+            .Where(item => item.Kind != ItemKind.Note && !Activation.IsPastEvent(item, DateOnly.FromDateTime(now)))
             .Select(item => item.Kind == ItemKind.Shopping
                 ? new SearchDoc(SearchIndex.Shopping, ShoppingList, item.Title, item.DueDate?.ToDateTime(TimeOnly.MinValue))
                 : new SearchDoc(SearchIndex.Open, item.DueDate is { } date ? $"Due {ShortDate(date)}" : "To do", item.Title, item.DueAt?.LocalDateTime ?? item.DueDate?.ToDateTime(TimeOnly.MinValue), item.Course));

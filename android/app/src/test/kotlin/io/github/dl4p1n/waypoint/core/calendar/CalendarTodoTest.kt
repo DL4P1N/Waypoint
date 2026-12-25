@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.core.calendar
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import java.io.File
 import java.time.LocalDate
 import kotlin.time.toKotlinInstant
 import kotlinx.datetime.toKotlinLocalDate
@@ -11,6 +12,13 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -79,6 +87,22 @@ class CalendarTodoTest {
     assertEquals(null, rows[5].dueTime)
     assertEquals(10L, CalendarTodo.occurrenceId(rows[4]))
     assertEquals(6L, CalendarTodo.occurrenceId(rows[3]))
+  }
+
+  /** shared/calendar/tests/todo-vectors.json, which the PC's GetOpenItems runs too. The file is read from the repo root, outside android/. */
+  @Test
+  fun every_shared_case_is_on_to_do_on_the_day_it_says() {
+    val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "shared/calendar/tests/todo-vectors.json") }.first { it.exists() }
+    val root = Json.parseToJsonElement(file.readText()).jsonObject
+    val day = LocalDate.parse(root.getValue("today").jsonPrimitive.content)
+    fun JsonObject.day(name: String) = this[name]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse)
+
+    for (case in root.getValue("cases").jsonArray.map { it.jsonObject }) {
+      val event =
+        stored(1, "Made-up event", EventType.valueOf(case.getValue("type").jsonPrimitive.content), case.day("date")!!, start = null, done = case["done"]?.jsonPrimitive?.boolean == true)
+          .copy(endDate = case.day("endDate")?.toKotlinLocalDate())
+      assertEquals(case.getValue("id").jsonPrimitive.content, listOfNotNull(case.day("shows")), CalendarTodo.rows(listOf(event), day, zone).map { it.dueDate })
+    }
   }
 
   @Test

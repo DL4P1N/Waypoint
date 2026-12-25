@@ -78,7 +78,7 @@ public sealed class LargeDatabaseTests : IDisposable
         Fill(12_000, """
             INSERT INTO calendar_events (calendar_id, event_uid, occurrence, title, course, due_date, type)
             SELECT 1 + x % 5, 'made-up-' || x, '', 'Made up reading ' || x, 'MADE ' || (100 + x % 30),
-                   CASE WHEN x <= 300 THEN date('now', '+' || (2 + x % 30) || ' days') ELSE date('now', '-' || (2 + x % 900) || ' days') END, 'Deadline' FROM n;
+                   CASE WHEN x <= 300 THEN date('now', '+' || (2 + x % 30) || ' days') ELSE date('now', '-' || (40 + x % 900) || ' days') END, 'Deadline' FROM n;
             """);
 
         TakesUnder(6, () => Assert.Equal(300, Database.GetOpenItems().Count));

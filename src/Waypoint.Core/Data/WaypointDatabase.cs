@@ -22,10 +22,14 @@ public sealed partial class WaypointDatabase
     private const string MonthlyBudgetKey = "monthly_budget_cents";
     private const int MaxRecentlyFinished = 15;
 
+    // Whether an event not done yet can still be on To do: through its last day, and a deadline until it's done, for as
+    // far back as a calendar read looks (plan 2.6). Android's CalendarTodo keeps the same days.
+    private const string EventStillOn = $"({EventLastDay} >= $today OR (type = 'Deadline' AND {EventLastDay} >= date($today, '-30 day')))";
+
     // A step stays out of sight once its parent is closed or past, and comes back if the parent reopens.
     private const string StepIsLive = $"""
         (parent_item_id IS NULL OR parent_item_id IN (SELECT id FROM items WHERE done = 0))
-        AND (parent_event_id IS NULL OR parent_event_id IN (SELECT id FROM calendar_events WHERE done = 0 AND {EventLastDay} >= $today))
+        AND (parent_event_id IS NULL OR parent_event_id IN (SELECT id FROM calendar_events WHERE done = 0 AND {EventStillOn}))
         """;
 
     private static readonly TimeOnly EndOfDay = new(23, 59);
@@ -68,7 +72,7 @@ public sealed partial class WaypointDatabase
         return (long)command.ExecuteScalar()!;
     }
 
-    /// <summary>Open items, soonest first. Calendar events from past days are left out.</summary>
+    /// <summary>Open items, soonest first. Calendar events from past days are left out, except a deadline that isn't done.</summary>
     public IReadOnlyList<StoredItem> GetOpenItems() => GetOpenItems(DateOnly.FromDateTime(DateTime.Now));
 
     /// <summary>The open items as they are on <paramref name="today"/>, which decides the calendar events that show.</summary>
@@ -93,7 +97,7 @@ public sealed partial class WaypointDatabase
             // Each type shows for its own stretch of days (plan 2.6), each event once, and classes and shifts never.
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
-                WHERE done = 0 AND {EventLastDay} >= $today AND {EventOnToDo("calendar_events")} AND {EventShows("calendar_events")}
+                WHERE done = 0 AND {EventStillOn} AND {EventOnToDo("calendar_events")} AND {EventShows("calendar_events")}
                 ORDER BY id
                 """;
             command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
@@ -153,7 +157,8 @@ public sealed partial class WaypointDatabase
     /// <summary>
     /// Finished items that stay on the list a while, so they can be unchecked. One stays while its
     /// date is ahead, or otherwise through the day after it was finished. Canceled ones go to history.
-    /// A past feed event that was unchecked comes along open, since nothing else lists it until it's rechecked.
+    /// A past feed event that was unchecked comes along open, unless it's a deadline still
+    /// among the open items, since nothing else lists it until it's rechecked.
     /// </summary>
     public IReadOnlyList<StoredItem> GetFinishedForList(DateTime now)
     {
@@ -183,7 +188,7 @@ public sealed partial class WaypointDatabase
             command.CommandText = $"""
                 SELECT {EventColumns} FROM calendar_events
                 WHERE ((done = 1 AND canceled = 0 AND ({EventLastDay} >= $today OR done_at >= $since))
-                   OR (done = 0 AND reopened = 1 AND {EventLastDay} < $today))
+                   OR (done = 0 AND reopened = 1 AND NOT {EventStillOn}))
                   AND {EventShows("calendar_events")}
                 ORDER BY id
                 """;
