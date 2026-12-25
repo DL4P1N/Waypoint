@@ -190,8 +190,8 @@ public static partial class FileReader
             return null;
         }
 
-        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        // A file from an older program may not be UTF-8, and is read in the PC's older encoding, as a note file is.
+        return Notes.NoteFileText.Read(bytes);
     }
 
     private static string ReadDocx(string path)
@@ -364,7 +364,7 @@ public static partial class FileReader
     [GeneratedRegex(@"^xl/worksheets/sheet\d+\.xml$")]
     private static partial Regex SheetPath();
 
-    [GeneratedRegex(@"[ymd]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[ymd]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DateFormat();
 
     [GeneratedRegex("\"[^\"]*\"|\\[[^\\]]*\\]")]

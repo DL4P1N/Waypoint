@@ -95,6 +95,15 @@ public sealed class FileDropTests : IDisposable
     }
 
     [Fact]
+    public void A_text_file_from_an_older_program_keeps_its_accents()
+    {
+        var path = Path.Combine(_folder, "menu.txt");
+        File.WriteAllBytes(path, [.. "Caf"u8, 0xE9, .. " jalape"u8, 0xF1, .. "o"u8]);
+
+        Assert.Equal("Caf\u00e9 jalape\u00f1o", FileReader.Read(path).Text);
+    }
+
+    [Fact]
     public void A_file_of_any_name_is_read_if_it_holds_text()
     {
         Assert.Equal("plain words", FileReader.Read(Write("thing.weird", "plain words")).Text);
