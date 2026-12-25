@@ -46,7 +46,7 @@ public sealed class WindDownTests : IDisposable
         {
             Calls++;
             Seen = context;
-            return Task.FromResult(result ?? new CaptureResult([]));
+            return Task.FromResult<CaptureResult?>(result ?? new CaptureResult([]));
         }
     }
 

@@ -148,6 +148,9 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("remind me at 6 to walk the dog/pay rent")]
     [InlineData("remind me at 6 to buy eggs the essay is due friday")]
     [InlineData("remind me at 6pm to eat dinner note: the wifi is Lantern")]
+    [InlineData("remind me to study at 7pm for the exam on friday")]
+    [InlineData("remind me at 7pm to study for the exam friday")]
+    [InlineData("remind me to pack at 9pm before the trip saturday")]
     public async Task What_is_not_clearly_a_reminder_waits_for_the_provider(string typed)
     {
         var service = new CaptureService(_database, new Sorter(_ => throw Outage("offline")), clock: () => Start);
@@ -169,12 +172,17 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("remind me to call Dr. Quill at 5pm about the form", "Call Dr. Quill about the form")]
     [InlineData("tomorrow at 5pm, remind me to call mom", "Call mom")]
     [InlineData("remind me tomorrow to call mom at 5 p.m.", "Call mom")]
+    [InlineData("remind me friday to call mom at 5pm", "Call mom")]
+    [InlineData("remind me friday to study for the exam at 7pm", "Study for the exam")]
+    [InlineData("study at 7pm for friday's exam", "Study for friday's exam")]
+    [InlineData("friday dentist at 3pm", "Dentist")]
+    [InlineData("remind me at 7pm to call mom tomorrow", "Call mom")]
     [InlineData("remind me to take my meds at 8pm and keep reminding me until it's done", "Take my meds")]
     [InlineData("remind me to add milk to the shopping list at 6pm", "Add milk to the shopping list")]
     [InlineData("dentist friday 3pm", "Dentist")]
-    [InlineData("take my daily pill at 8am", "Take my pill")]
+    [InlineData("take my daily pill at 8am", "Take my daily pill")]
     [InlineData("finish today's reading at 3pm", "Finish today's reading")]
-    [InlineData("hey can you remind me to call mom at 5pm", "Hey can you call mom")]
+    [InlineData("hey can you remind me to call mom at 5pm", "Call mom")]
     [InlineData("remind me to call mom at 5pm. Thanks!", "Call mom Thanks")]
     [InlineData("remind me in 20 minutes", "Remind me in 20 minutes")]
     [InlineData("take out trash every thursday night", "Take out trash night")]
@@ -239,7 +247,54 @@ public sealed class CaptureOutageTests : IDisposable
 
         Assert.Empty(_database.GetPendingCaptures());
         Assert.Equal("Call mom and add milk to the shopping list", _database.GetOpenItems().Single().Title);
+        Assert.Equal("remind me to call mom at 5pm and add milk to the shopping list", _database.GetOpenItems().Single().Body);
     }
+
+    /// <summary>What's typed on Wednesday, Nov 4 at 10 AM, with AI off.</summary>
+    private async Task<IReadOnlyList<StoredItem>> ReadWithAiOff(string typed)
+    {
+        var service = new CaptureService(_database, new OffSorter(), clock: () => Start);
+        service.Capture(typed, new DateTimeOffset(Start));
+        await service.ProcessPendingAsync();
+        Assert.Empty(_database.GetPendingCaptures());
+        return _database.GetOpenItems();
+    }
+
+    [Theory]
+    [InlineData("take out the trash at 7pm, and the essay is due friday", "Reminder: Take out the trash (Nov 4 19:00) | Deadline: The essay (Nov 6)")]
+    [InlineData("the essay is due friday. remind me to call mom and dad tomorrow at 5pm", "Deadline: The essay (Nov 6) | Reminder: Call mom and dad (Nov 5 17:00)")]
+    [InlineData("dentist friday 3pm and gym saturday at 9am", "Reminder: Dentist (Nov 6 15:00) | Reminder: Gym (Nov 7 09:00)")]
+    [InlineData("dentist friday 3pm\ngym saturday at 9am\npaper due monday", "Reminder: Dentist (Nov 6 15:00) | Reminder: Gym (Nov 7 09:00) | Deadline: Paper (Nov 9)")]
+    public async Task With_ai_off_things_that_each_say_when_are_added_one_by_one(string typed, string added)
+    {
+        var items = await ReadWithAiOff(typed);
+
+        Assert.Equal(added, string.Join(" | ", items.OrderBy(item => item.Id).Select(item => $"{item.Kind}: {item.Title} ({item.DueDate:MMM d}{(item.DueAt is { } at ? $" {at.LocalDateTime:HH:mm}" : "")})")));
+        Assert.All(items, item => Assert.Null(item.Body));
+    }
+
+    [Theory]
+    [InlineData("remind me to call mom at 5pm and add milk to the shopping list")]
+    [InlineData("dentist friday at 3 and gym at 5")]
+    [InlineData("call mom at 5pm and dad at 6pm")]
+    [InlineData("call mom at 5pm and tell her the party is friday at 9pm")]
+    [InlineData("dentist friday 3pm, no wait, gym saturday at 9am")]
+    [InlineData("take out the trash at 7pm but the essay is due friday")]
+    public async Task With_ai_off_what_cannot_be_told_apart_is_one_item_with_every_word(string typed)
+    {
+        var item = Assert.Single(await ReadWithAiOff(typed));
+
+        Assert.Equal(typed, item.Body);
+    }
+
+    [Theory]
+    [InlineData("remind me to pick up milk, eggs, and oat bread at 6pm")]
+    [InlineData("dentist friday 3pm")]
+    [InlineData("call mom and dad at 4")]
+    [InlineData("$12 lunch")]
+    [InlineData("buy milk and eggs")]
+    [InlineData("gym every monday and wednesday")]
+    public async Task With_ai_off_one_thing_has_no_note_of_its_own_words(string typed) => Assert.Null(Assert.Single(await ReadWithAiOff(typed)).Body);
 
     private sealed class OffSorter : ICaptureSorter
     {

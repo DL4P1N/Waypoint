@@ -10,7 +10,7 @@ namespace Waypoint.Core.Tests;
 /// </summary>
 public sealed class TellerConnectTests
 {
-    private const string Enrollment = """{"accessToken":"token_madeup_quillon","user":{"id":"usr_1"},"enrollment":{"id":"enr_9","institution":{"name":"Quillon Savings Bank"}},"signatures":[]}""";
+    private const string Enrollment = """{"accessToken":"token_madeup_fabrikam","user":{"id":"usr_1"},"enrollment":{"id":"enr_9","institution":{"name":"Fabrikam Savings Bank"}},"signatures":[]}""";
 
     private static TellerConnectHandler Handler(string? enrollmentId = null) => new(50123, "abc123token", "app_madeup42", enrollmentId);
 
@@ -74,7 +74,7 @@ public sealed class TellerConnectTests
         Assert.Equal(200, first.Status);
         var result = first.Ends!;
         Assert.Equal(TellerConnectEnd.Linked, result.End);
-        Assert.Equal(new TellerEnrollment("token_madeup_quillon", "enr_9", "Quillon Savings Bank"), result.Enrollment);
+        Assert.Equal(new TellerEnrollment("token_madeup_fabrikam", "enr_9", "Fabrikam Savings Bank"), result.Enrollment);
         Assert.Equal(410, second.Status);
         Assert.Null(second.Ends);
         Assert.Equal(410, handler.Handle(Get("/connect/abc123token")).Status);
@@ -111,7 +111,7 @@ public sealed class TellerConnectTests
 
     [Fact]
     public void A_printed_enrollment_never_shows_its_token() =>
-        Assert.DoesNotContain("token_madeup_quillon", TellerConnectHandler.Enrollment(Enrollment)!.ToString());
+        Assert.DoesNotContain("token_madeup_fabrikam", TellerConnectHandler.Enrollment(Enrollment)!.ToString());
 
     [Fact]
     public async Task The_listener_serves_the_page_takes_the_enrollment_once_and_closes()

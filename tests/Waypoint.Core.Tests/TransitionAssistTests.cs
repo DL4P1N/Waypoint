@@ -125,7 +125,7 @@ public sealed class TransitionAssistTests : IDisposable
     public void Each_button_word_means_one_thing_on_every_card()
     {
         // The ten minutes say what they do, and Pause is the session card's stop that brings nothing back.
-        Assert.Equal($"{TransitionAssist.FollowUpMinutes} more minutes", CardLabels.MoreTime);
+        Assert.Equal(CardLabels.MoreTime, $"{TransitionAssist.FollowUpMinutes} more minutes");
         Assert.Equal("Pause", CardLabels.Pause);
         Assert.Equal("Not now", CardLabels.NotNow);
         Assert.Equal("Skip", CardLabels.Skip);

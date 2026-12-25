@@ -28,7 +28,7 @@ internal static class FormSaving
     private static async void Later<T>(Window form, Button button, Task<T> saving, Action<T> done)
     {
         var label = button.Content;
-        button.IsEnabled = false;
+        var busy = new BusyButton(button);
         button.Content = "Saving...";
         CancelEventHandler stay = (_, e) => e.Cancel = true;
         form.Closing += stay;
@@ -40,8 +40,8 @@ internal static class FormSaving
         finally
         {
             form.Closing -= stay;
-            button.IsEnabled = true;
             button.Content = label;
+            busy.Dispose();
         }
 
         done(result);

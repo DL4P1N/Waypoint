@@ -397,7 +397,7 @@ public sealed class SettingsViewTests
     public void A_calendars_own_options_open_under_its_row_and_save() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();
-        settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
+        _ = settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
         var view = OpenSchedule(ui, settings);
         Assert.DoesNotContain(UiTest.Descendants<Button>(view), button => button.IsVisible && System.Windows.Automation.AutomationProperties.GetName(button) == "Save options for Calendar");
 
@@ -497,7 +497,7 @@ public sealed class SettingsViewTests
     public void Nothing_on_Settings_points_at_settings_json() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();
-        settings.AddCalendarLinkAsync("https://example.test/feed.ics");
+        _ = settings.AddCalendarLinkAsync("https://example.test/feed.ics");
         var view = OpenSchedule(ui, settings);
 
         var words = UiTest.Descendants<TextBlock>(view).Select(block => block.Text)
@@ -858,7 +858,7 @@ public sealed class SettingsFieldHintTests
             "GetCommuteMinutes" => Database.GetCommuteMinutes(),
             "GetWeeklyHours" => Database.GetWeeklyHours(),
             "DescribeTonight" => "",
-            "GetWorkDates" => Database.GetWorkDates((DateOnly)args![0]),
+            "GetWorkDates" => Database.GetWorkDates((DateOnly)args![0]!),
             "SetHourlyRate" => Database.SetHourlyRate((decimal?)args![0]),
             "GetUnsureSeries" => Array.Empty<Waypoint.Core.Data.UnsureSeries>(),
             "GetHiddenSeries" => Array.Empty<Waypoint.Core.Data.HiddenSeries>(),

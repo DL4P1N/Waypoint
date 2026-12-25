@@ -359,13 +359,7 @@ public sealed partial class CaptureService(
             var read = begun || capture.FileName is not null ? null : ReadForParking(capture);
             IReadOnlyList<SortedItem> items = begun
                 ? []
-                : [read ?? new SortedItem(ItemKind.Note, capture.FileName is { } file ? FileNote.Title(file) : capture.Text, null, null)];
-            if (read is { Body: null } && !OneRequest.Is(capture.Text, read.Title))
-            {
-                // It may hold more than the one thing read from it, so the whole of it is kept with that.
-                items = [read with { Body = capture.Text }];
-            }
-
+                : [read is not null ? LocalCaptureExtras.WithAllWords(read, capture.Text) : new SortedItem(ItemKind.Note, capture.FileName is { } file ? FileNote.Title(file) : capture.Text, null, null)];
             var outcome = new CaptureOutcome(items, [], begun ? ParkedPartway : read is not null ? ParkedAsRead : Parked, Origin: capture.Origin);
             database.InOneWrite(write =>
             {
@@ -571,8 +565,8 @@ public sealed partial class CaptureService(
             left.Count switch
             {
                 0 => null,
-                1 => $"I left {left[0]} alone, since your message didn't name it. To cancel it, say its name.",
-                _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't name them. To cancel one, say its name.",
+                1 => $"I left {left[0]} alone, since your message didn't ask to cancel it. To cancel it, say its name.",
+                _ => $"I left {left[0]} and {left.Count - 1} more alone, since your message didn't ask to cancel them. To cancel one, say its name.",
             },
             kept.Count == 0 ? null : $"I left {string.Join(", ", kept)} alone, since your message didn't ask for that. To remove something, say its name.",
             balances.Count == 0 ? null : $"I left {string.Join(", ", balances)} alone, since your message had no amount in it.",
@@ -710,6 +704,7 @@ public sealed partial class CaptureService(
         var total = budgetOps.Count + ops.Count;
         var budgetReplies = progress.BudgetReplies ?? [];
         var opReplies = progress.OpReplies ?? [];
+        var moves = new List<MerchantMove>();
         for (var step = progress.Next; step < total; step++)
         {
             var op = step < budgetOps.Count ? null : ops[step - budgetOps.Count];
@@ -723,21 +718,29 @@ public sealed partial class CaptureService(
                 try
                 {
                     var current = step;
-                    var (budgetReply, opReply) = database.InOneWrite(write =>
+                    var (budgetReply, moved, opReply) = database.InOneWrite(write =>
                     {
-                        var replies = op is null
-                            ? (write.ApplyBudgetOp(budgetOps[current], DateOnly.FromDateTime(Now)), (OpReply?)null)
-                            : ((string?)null, AssistantOps.Apply(op, write, capture.Id, Now, capture.Text, bedtime));
+                        (string? Budget, MerchantMove? Moved, OpReply? Op) replies = (null, null, null);
+                        if (op is null)
+                        {
+                            (replies.Budget, replies.Moved) = write.ApplyTypedBudgetOp(budgetOps[current], DateOnly.FromDateTime(Now));
+                        }
+                        else
+                        {
+                            replies.Op = AssistantOps.Apply(op, write, capture.Id, Now, capture.Text, bedtime);
+                        }
+
                         write.SetCaptureProgress(capture.Id, (progress with
                         {
                             Next = current + 1,
                             Started = false,
-                            BudgetReplies = [.. budgetReplies, .. replies.Item1 is null ? [] : new[] { replies.Item1 }],
-                            OpReplies = [.. opReplies, .. replies.Item2 is null ? [] : new[] { replies.Item2 }],
+                            BudgetReplies = [.. budgetReplies, .. replies.Budget is null ? [] : new[] { replies.Budget }],
+                            OpReplies = [.. opReplies, .. replies.Op is null ? [] : new[] { replies.Op }],
                         }).Save());
                         return replies;
                     });
                     AddReply(opReply, budgetReply!);
+                    moves.AddRange(moved is null ? [] : [moved]);
                     continue;
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
@@ -784,7 +787,8 @@ public sealed partial class CaptureService(
                 capture.Origin,
                 budgetReplies,
                 opReplies.Where(reply => !reply.IsAnswer).Select(reply => reply.Text).ToList(),
-                ops.Any(op => AssistantOps.IsActivation(op.Kind)) ? write.GetActiveSession(Now) : null);
+                ops.Any(op => AssistantOps.IsActivation(op.Kind)) ? write.GetActiveSession(Now) : null,
+                Moved: moves);
             Keep(write, capture, finished, focus);
             return finished;
         });
