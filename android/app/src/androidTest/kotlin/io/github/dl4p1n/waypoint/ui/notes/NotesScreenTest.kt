@@ -151,8 +151,7 @@ class NotesScreenTest {
     // The toolbar scrolls sideways on a phone, as the PC's wraps.
     compose.onNodeWithTag(NoteToolbarTags.tool("Checklist")).performScrollTo().performClick()
 
-    compose.waitForIdle()
-    assertEquals("- [ ] Charge the phone", viewModel.editor!!.markdown)
+    compose.waitUntil(5_000) { viewModel.editor!!.markdown == "- [ ] Charge the phone" }
     compose.waitUntil(5_000) { body(id) == "- [ ] Charge the phone" }
   }
 
