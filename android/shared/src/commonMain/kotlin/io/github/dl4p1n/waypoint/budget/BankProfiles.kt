@@ -13,9 +13,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * The parts of the PC's bank profiles (src/Waypoint.Core/Budget/BankProfiles.cs) that the Budget page reads: the short
  * name a purchase's account is shown by, the checking wording that moves money to savings or the brokerage, the
  * brokerage's name, and readable merchant names. The PC sends its bank-profiles.json text through sync, and [parse]
- * reads it as the PC does, built-in values and all. Until a phone has been sent one, it uses [NONE]: no wording ties
- * checking rows to savings or the brokerage, which it calls "brokerage", and accounts show their own names, except
- * the built-in checking account, which reads "Checking" as it does on a PC with no profile file.
+ * reads it as the PC does, built-in values and all. Until a phone has been sent one, it uses [NONE], the built-in
+ * values themselves, as a PC with no profile file does.
  *
  * [current] is the one in use, as the PC's BankProfiles.Current is. Nothing here is ever logged.
  */
@@ -33,8 +32,7 @@ class BankProfiles(
   /** Statement text (case ignored) to the name to show, tried before the built-in ones, in order. */
   val merchantNames: List<Pair<String, String>>,
   /**
-   * What a bank file is read with on the phone (CsvImport and CheckingImport on the PC). Unlike the rest, a phone the
-   * PC hasn't sent profiles to uses the PC's built-in ones here, as a PC with no profile file does.
+   * What a bank file is read with on the phone (CsvImport and CheckingImport on the PC).
    */
   val statements: StatementProfiles = StatementProfiles.BUILT_IN,
 ) {
@@ -43,6 +41,9 @@ class BankProfiles(
     if (checkingName != null && account.equals(checkingName, ignoreCase = true)) return checkingShortName ?: account
     return cards.firstOrNull { account.equals(it.first, ignoreCase = true) }?.second ?: account
   }
+
+  /** The brokerage's name where a sentence needs one, or "your brokerage" (Said). */
+  val brokerageSaid: String get() = if (brokerageName == BROKERAGE) "your $BROKERAGE" else brokerageName
 
   /** Wording in a checking row that says money moved to savings or investing (TransferWording). */
   val transferWording: Regex by lazy {
@@ -60,24 +61,27 @@ class BankProfiles(
     /** The PC's built-in profiles, which a profile file's left-out values keep. Made-up banks. */
     internal const val CHECKING = "Northwind Bank checking"
 
-    /**
-     * A phone the PC hasn't sent its bank profiles to. A PC with no profile file sends none, and keeps a checking
-     * export under its built-in checking name and shows it as "Checking", so the phone shows the same.
-     */
-    val NONE = BankProfiles(CHECKING, "Checking", emptyList(), emptyList(), "brokerage", emptyList(), emptyList())
     internal const val CARD = "Contoso Card"
     internal const val REWARDS_CARD = "Lucerne Card"
-    private const val BROKERAGE = "Fabrikam"
+
+    /** What the brokerage is called until a profile file names it (NotNamed). */
+    private const val BROKERAGE = "brokerage"
     internal const val PAYMENT_APP = "Tailspin Pay"
 
-    @Volatile private var loaded: BankProfiles = NONE
+    /**
+     * A phone the PC hasn't sent its bank profiles to: what a file with nothing in it gives. A PC with no profile file
+     * sends none and uses the same built-in values, so both read and say the same.
+     */
+    val NONE: BankProfiles by lazy { from(JsonObject(emptyMap()))!! }
+
+    @Volatile private var loaded: BankProfiles? = null
 
     // Common Kotlin has no ThreadLocal, so unlike the Android app's, profiles given to [use] are seen by every thread
     // while its block runs. Only tests and an import use it, and an import uses the profiles already adopted.
     @Volatile private var scoped: BankProfiles? = null
 
     /** The profiles in use: those the PC sent, or [NONE]. */
-    val current: BankProfiles get() = scoped ?: loaded
+    val current: BankProfiles get() = scoped ?: loaded ?: NONE
 
     /** Uses these profiles from now on. */
     fun adopt(profiles: BankProfiles) {

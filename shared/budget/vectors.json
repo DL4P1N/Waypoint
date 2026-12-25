@@ -10,10 +10,9 @@
   "today and month are what Read is asked for. Neither is the real today, so the wait list is read as of today's midnight.",
   "searches are run through SearchPurchases (PC) and PurchaseSearch.search (phone), limit 50.",
   "expected: sections are {title, rows}, a row is [label, value, flagged, note]; a purchase row is",
-  "[date, title, amount_cents, category, one_off, reimbursed_cents, source, at]. A case without profiles is a phone the PC hasn't sent its bank profiles to: the PC",
-  "test runs with checking and brokerage wording turned off and the brokerage named 'brokerage', which the phone also says.",
+  "[date, title, amount_cents, category, one_off, reimbursed_cents, source, at]. A case without profiles is a PC with no",
+  "bank-profiles.json, which uses its built-in made-up banks and calls the brokerage \"your brokerage\", and a phone the PC sent none to, which does the same.",
   "All names, places and amounts are made up.",
-  "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
   "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
   "steps, when a case has them, are changes made from the Budget page before it's read, in order: balance (Set a balance), limit (Set a card limit), bill (a monthly bill) and afford (Can I afford this?). expected.replies then has what the app says to each.",
   "More steps: categorize moves the purchase with that id to a category, categorize_every moves every one of its merchant's and teaches it, undo takes back the last change that offered Undo, expense adds one typed in the form with no category picked, and remove_account is Set a balance's Remove an account."
@@ -5101,7 +5100,7 @@
         null
        ],
        [
-        "For investing, this shows the money moving. Purchases inside brokerage aren't read.",
+        "For investing, this shows the money moving. Purchases inside your brokerage aren't read.",
         "",
         false,
         null
@@ -8899,6 +8898,886 @@
    }
   },
   {
+   "name": "a_pc_with_no_profile_file_reads_as_a_phone_sent_none",
+   "about": "No bank-profiles.json, so the PC uses its built-in made-up banks and the phones are sent none. Both show a purchase from the built-in checking account as Checking, and one on Contoso Card by the card's name. Both read the built-in wording in a checking export: $100.00 moved to Lucerne savings and $50.00 to the cushion. Nobody has named the brokerage, so the transfer note says \"your brokerage\", never a made-up name, and an old deposit email is \"an older brokerage deposit email\".",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Meals out",
+      "monthly_cents": 20000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 200000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Lucerne savings",
+      "kind": "Savings",
+      "balance_cents": 50000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam cushion",
+      "kind": "Cushion",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Invest transfer",
+      "amount_cents": -5000,
+      "days": "4",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     },
+     {
+      "id": 2,
+      "label": "Savings transfer",
+      "amount_cents": -10000,
+      "days": "3",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     },
+     {
+      "id": 3,
+      "label": "Invest in index fund",
+      "amount_cents": -2500,
+      "days": "2",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "checking|2026-12-03|NORTHWIND SAVINGS TRANSFER|-10000|1",
+      "posted_on": "2026-12-03",
+      "description": "NORTHWIND SAVINGS TRANSFER",
+      "cents": -10000
+     },
+     {
+      "import_key": "checking|2026-12-04|FABRIKAM INV 1234|-5000|1",
+      "posted_on": "2026-12-04",
+      "description": "FABRIKAM INV 1234",
+      "cents": -5000
+     }
+    ],
+    "brokerage_deposits": [
+     {
+      "id": 1,
+      "received_on": "2026-12-02",
+      "cents": 2500
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "OAKHAVEN COFFEE 0099",
+      "due_date": "2026-12-04",
+      "amount_cents": 650,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "checking|2026-12-04|OAKHAVEN COFFEE 0099|-650|1",
+      "account": "Northwind Bank checking",
+      "created_at": "2026-12-04T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "BLUE KETTLE CAFE",
+      "due_date": "2026-12-05",
+      "amount_cents": 1200,
+      "category": "Meals out",
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "Contoso Card|2026-12-05|BLUE KETTLE CAFE|1200|1",
+      "account": "Contoso Card",
+      "created_at": "2026-12-05T18:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "searches": [
+    "oakhaven",
+    "blue kettle"
+   ],
+   "expected": {
+    "safe_to_spend": 4089,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $181.50 left this month",
+    "left_this_week": 0,
+    "left_this_month": 18150,
+    "categories": [
+     [
+      "Meals out",
+      20000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 1850,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-04",
+        "OAKHAVEN COFFEE 0099",
+        650,
+        "Meals out",
+        false,
+        0,
+        "Checking",
+        null
+       ],
+       [
+        "2026-12-05",
+        "BLUE KETTLE CAFE",
+        1200,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Meals out",
+      "cap": 20000,
+      "month_cents": 1850,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": [
+       [
+        "2026-12-04",
+        "OAKHAVEN COFFEE 0099",
+        650,
+        "Meals out",
+        false,
+        0,
+        "Checking",
+        null
+       ],
+       [
+        "2026-12-05",
+        "BLUE KETTLE CAFE",
+        1200,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Meals out",
+        "$18.50 of $200.00, $181.50 left",
+        false,
+        "Meals out is -$181.50 over this month's $200.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 1)",
+        "$1,850.00",
+        false,
+        "Northwind Bank checking is at $1,850.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 4",
+        "$1,675.00",
+        false,
+        "Checking dips to $1,675.00 on Jan 4, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$1,675.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam cushion (as of Dec 1)",
+        "$350.00",
+        true,
+        "Cushion is $150.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "$150.00 to go",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$2,800.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$2,800.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Invest in index fund, Jan 2 (last one, Dec 2: confirmed)",
+        "-$25.00",
+        false,
+        null
+       ],
+       [
+        "Savings transfer, Jan 3 (last one, Dec 3: confirmed)",
+        "-$100.00",
+        false,
+        null
+       ],
+       [
+        "Invest transfer, Jan 4 (last one, Dec 4: confirmed)",
+        "-$50.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": [
+       [
+        "Invest transfer, Dec 4: Confirmed. Seen in the checking export Dec 4.",
+        "$50.00",
+        false,
+        null
+       ],
+       [
+        "Savings transfer, Dec 3: Confirmed. Seen in the checking export Dec 3.",
+        "$100.00",
+        false,
+        null
+       ],
+       [
+        "Invest in index fund, Dec 2: Confirmed. Seen in an older brokerage deposit email Dec 2.",
+        "$25.00",
+        false,
+        null
+       ],
+       [
+        "Checked against checking exports through Dec 4 and older brokerage deposit emails.",
+        "",
+        false,
+        null
+       ],
+       [
+        "For investing, this shows the money moving. Purchases inside your brokerage aren't read.",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "attention": [
+     "Cushion is $150.00 short of $500.00."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Blue Kettle Cafe",
+       "$12.00",
+       false,
+       null
+      ],
+      [
+       "Oakhaven Coffee 0099",
+       "$6.50",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.",
+    "pay_form": null,
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      185000
+     ],
+     [
+      "Lucerne savings",
+      "Savings",
+      60000
+     ],
+     [
+      "Fabrikam cushion",
+      "Cushion",
+      35000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Meals out",
+        "$18.50  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$18.50  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Invest transfer",
+     "Savings transfer",
+     "Invest in index fund"
+    ],
+    "bills_line": "Invest transfer: $50.00 on the 4th of each month, next Jan 4\nSavings transfer: $100.00 on the 3rd of each month, next Jan 3\nInvest in index fund: $25.00 on the 2nd of each month, next Jan 2",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [
+     {
+      "query": "oakhaven",
+      "rows": [
+       [
+        "2026-12-04",
+        "OAKHAVEN COFFEE 0099",
+        650,
+        "Meals out",
+        false,
+        0,
+        "Checking",
+        null
+       ]
+      ]
+     },
+     {
+      "query": "blue kettle",
+      "rows": [
+       [
+        "2026-12-05",
+        "BLUE KETTLE CAFE",
+        1200,
+        "Meals out",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a_repeating_to_do_with_an_amount_is_a_bill_in_the_forecast",
+   "about": "A to-do to pay $900.00 rent on the 1st of each month, with its amount on it, is a bill in the forecast: checking's lowest day ahead is Jan 1, and rent is in what's coming up. A to-do with an amount that doesn't repeat isn't a bill. The PC keeps a to-do's amount in a column, and the phones in what sync holds for them.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 100000,
+      "updated_on": "2026-12-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "5,20",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     },
+     {
+      "id": 2,
+      "label": "Phone plan",
+      "amount_cents": -4500,
+      "days": "12",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-25"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Task",
+      "title": "Pay rent",
+      "due_date": "2027-01-01",
+      "amount_cents": 90000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-12-01T18:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/",
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Task",
+      "title": "Buy a gift",
+      "due_date": "2026-12-20",
+      "amount_cents": 4000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2026-12-01T18:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": null,
+      "due_time": null
+     }
+    ],
+    "preferences": {
+     "monthly_budget_cents": "100000"
+    }
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 1)",
+        "$1,000.00",
+        false,
+        "Northwind Bank checking is at $1,000.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 1",
+        "$905.00",
+        false,
+        "Checking dips to $905.00 on Jan 1, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$1,710.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Dec 20",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 12",
+        "$955.00",
+        false,
+        null
+       ],
+       [
+        "Phone plan, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Phone plan, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Dec 20",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Pay rent, Jan 1",
+        "-$900.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Sun, Dec 20.\n\nPaid on the 5th and 20th of each month.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      5,
+      20
+     ],
+     "next": "2026-12-20",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      100000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan"
+    ],
+    "bills_line": "Phone plan: $45.00 on the 12th of each month, next Dec 12",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
+  },
+  {
    "name": "bank_sync_confirms_transfers",
    "about": "What bank sync on the PC saw leave checking comes in the synced bank_transfers preference. A transfer it shows is confirmed by the same rules as a checking export row: Northwind's savings transfer is seen in bank sync. The investing transfer is in a checking export and in bank sync a day apart for the same cents, so it's one sighting and the export's. Rent of the cushion top up's amount isn't a transfer. Banks and amounts are made up.",
    "today": "2026-12-08",
@@ -9136,7 +10015,7 @@
         null
        ],
        [
-        "For investing, this shows the money moving. Purchases inside brokerage aren't read.",
+        "For investing, this shows the money moving. Purchases inside your brokerage aren't read.",
         "",
         false,
         null

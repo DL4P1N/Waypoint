@@ -20,16 +20,6 @@ public sealed class BudgetVectorsTests
 {
     private static readonly JsonSerializerOptions Written = new() { WriteIndented = false, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>
-    /// A phone that hasn't been sent the PC's bank profiles: no wording ties checking rows to savings or the brokerage,
-    /// which it calls "brokerage". A case with its own profiles is read with those, as the PC's file gives them.
-    /// </summary>
-    private static BankProfiles PhoneProfiles => new()
-    {
-        Checking = new CheckingProfile { SavingsDescriptors = [] },
-        Brokerage = new BrokerageProfile { Name = "brokerage", CheckingDescriptors = [] },
-    };
-
     [Fact]
     public void Every_shared_case_reads_as_expected()
     {
@@ -46,7 +36,8 @@ public sealed class BudgetVectorsTests
             foreach (var testCase in cases)
             {
                 var name = testCase!["name"]!.GetValue<string>();
-                using var profiles = BankProfiles.Use(testCase["profiles"] is { } document ? BankProfiles.Parse(document.GetValue<string>()) : PhoneProfiles);
+                // A case with no profiles is read as a PC with no bank-profiles.json does, and a phone it has sent none.
+                using var profiles = BankProfiles.Use(testCase["profiles"] is { } document ? BankProfiles.Parse(document.GetValue<string>()) : new BankProfiles());
                 var actual = Run(testCase);
                 actuals[name] = actual.DeepClone();
                 var expected = testCase["expected"]!.AsObject();
