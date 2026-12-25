@@ -142,7 +142,9 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       var changed = true
       while (changed) {
         changed = false
-        for ((k, parent) in state.entries.toList()) {
+        // By key, not by entry: on the iPhone an entry can't be read once anything has been taken out of its map.
+        for (k in state.keys.toList()) {
+          val parent = state[k] ?: continue
           // A parent that was live here and is deleted now.
           val wasLive = before[k]?.record?.takeIf { it.gone == null } ?: continue
           if (parent.gone == null) continue
@@ -161,7 +163,8 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
           }
           changed = true
         }
-        for ((k, child) in state.entries.toList()) {
+        for (k in state.keys.toList()) {
+          val child = state[k] ?: continue
           if (child.gone != null || k !in sent) continue
           for ((_, parentKey) in parents(child)) {
             val parent = state[parentKey]
