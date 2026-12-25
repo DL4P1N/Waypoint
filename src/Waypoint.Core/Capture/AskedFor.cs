@@ -126,7 +126,9 @@ public static partial class AskedFor
         var found = entries.Select(entry => (Text: entry, Only: OnlyMatch(entry, onList))).OrderBy(entry => entry.Only is not null).Select(entry => entry.Only ?? entry.Text).ToList();
         var known = onList.Concat(found).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var (said, kept, refuses) = WithoutKept(note);
+        (var anyway, said) = AskedAnyway(note, said, known, op.Name);
         var wanted = NamedIn(said, known, op.Name);
+        wanted.UnionWith(anyway);
         if (wanted.Count == 0 && !refuses && Reply(note, context) is { } question)
         {
             wanted = NamedIn(question, known, op.Name);
@@ -141,7 +143,7 @@ public static partial class AskedFor
             wanted = known.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
-        wanted.ExceptWith(NamedIn(kept, known, op.Name));
+        wanted.ExceptWith(NamedIn(kept, known, op.Name).Except(anyway));
         var run = found.Where(wanted.Contains).ToList();
         var left = found.Where(entry => !wanted.Contains(entry)).ToList();
         return (run.Count == 0 ? null : op with { Entries = run }, left.Count == 0 ? null : op with { Entries = left });
@@ -238,9 +240,62 @@ public static partial class AskedFor
         return (RefusedWords().Replace(rest, " "), string.Join(' ', kept), refused.Count > 0);
     }
 
+    /// <summary>
+    /// What a note asks to take off though it also says it wasn't found or got, which was only the reason: "the store was
+    /// out of eggs, remove eggs", or "I couldn't find the eggs so take them off". Said is what's left of
+    /// <paramref name="said"/> without the words that mean only those.
+    /// </summary>
+    private static (HashSet<string> Names, string Said) AskedAnyway(string note, string said, IReadOnlyList<string> known, string? list)
+    {
+        var anyway = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var text = KeepWords().Replace(Plain(note), " ");
+        var firmlyKept = KeepWords().Matches(Plain(note)).Select(match => match.Groups["kept"].Value).ToList();
+
+        // The last thing said to be missing, which "it" means unless something else on the list was named since.
+        var missing = "";
+        var from = 0;
+        foreach (var match in RefusedWords().Matches(text).Append(null))
+        {
+            foreach (var clause in Clauses(text[from..(match?.Index ?? text.Length)]))
+            {
+                var named = NamedIn(clause, known, list);
+                if (TakesOff().IsMatch(clause) && !WholeWords().IsMatch(clause))
+                {
+                    if (named.Count == 0 && missing.Length > 0 && MeansThing().IsMatch(clause))
+                    {
+                        anyway.UnionWith(NamedIn(missing, known, list));
+                        said = said.Replace(clause, " ", StringComparison.Ordinal);
+                    }
+
+                    // "Couldn't find the oat milk, remove the milk" says more of the oat milk in what's missing.
+                    anyway.UnionWith(named.Where(entry => WordsOf(entry, clause) >= WordsOf(entry, missing)));
+                }
+
+                missing = named.Count > 0 ? "" : missing;
+            }
+
+            if (match is not null)
+            {
+                from = match.Index + match.Length;
+                if (!IsMissing().IsMatch(match.Value))
+                {
+                    firmlyKept.Add(match.Value);
+                    missing = NamedIn(match.Value, known, list).Count > 0 ? "" : missing;
+                }
+                else if (NamedIn(match.Value, known, list).Count > 0)
+                {
+                    missing = match.Value;
+                }
+            }
+        }
+
+        anyway.ExceptWith(NamedIn(string.Join(" . ", firmlyKept), known, list));
+        return (anyway, said);
+    }
+
     private static IEnumerable<string> Clauses(string note) => ClauseBreak().Split(Plain(note)).Where(clause => clause.Length > 0);
 
-    [GeneratedRegex(@"(?:\b(?:except(?:\s+for)?|besides|apart\s+from|aside\s+from|other\s+than|but\s+(?:not|no|forgot|still\s+need|didn't\s+(?:get|find)|couldn't\s+(?:get|find)))|(?<=\b(?:all|everything|every|both|rest|whole|it|them|list)\b[^,.;!?\n]{0,20})\bbut)\b(?<kept>[^.;!?\n]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:\b(?:except(?:\s+for)?|besides|apart\s+from|aside\s+from|other\s+than|but\s+(?:not|no|forgot|still\s+need))|(?<=\b(?:all|everything|every|both|rest|whole|it|them|list)\b[^,.;!?\n]{0,20})\bbut(?!\s+(?:i\s+)?(?:didn't|couldn't)\s+(?:get|find)\b))\b(?<kept>[^.;!?\n]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeepWords();
 
     /// <summary>"Don't clear", "never delete" and "I'm not removing", but not "why don't you clear" or "can't you clear", which ask for it.</summary>
@@ -270,15 +325,29 @@ public static partial class AskedFor
     private const string NotGotten = @"\b(?:didn'?t|did\s+not|haven'?t|have\s+not|hasn'?t|couldn'?t|could\s+not|can'?t|cannot|never|(?<!\bdo\s+)not)\s+(?:(?:even|yet|actually|really|quite|ever|been|(?:able|managed?)\s+to)\s+){0,3}"
         + @"(?:get|got|gotten|find|found|buy|bought|pack|packed|grab|grabbed|pick|picked|see|have(?!\s+to\b))\b|\b(?:don'?t|do\s+not)\s+have\b(?!\s+to\b)";
 
+    private const string OutOf = @"(?:\b(?:was|were|is|are|all|sold|ran)|'s|'re)\s+out\s+of\b";
+
+    /// <summary>Words for not having found or got something, which may be why it should come off.</summary>
+    [GeneratedRegex("^(?:" + NotGotten + "|" + OutOf + ")", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IsMissing();
+
+    /// <summary>A clause that tells Waypoint to take something off, not one that only has such a word: "stop by the store".</summary>
+    [GeneratedRegex(@"^\W*(?:(?:please|just|now|also|(?:can|could|would|will)\s+you|you\s+can|go\s+ahead(?:\s+and)?|(?:i|we)(?:'d\s+like|\s+want|\s+should)(?:\s+you)?|let's|to)\s+){0,4}"
+        + @"(?:(?:remove|delete|scratch|scrap|ditch|toss|skip|forget(?:\s+about)?|never\s*mind|get\s+rid\s+of)\b|drop\b(?!\s+(?:by|in|off)\b)|(?:take|cross|check|get)\b.*\boff\b|(?:i|we)\s+(?:no\s+longer\s+(?:need|want)|(?:don't|do\s+not)\s+(?:need|want)\b.*\bany\s?more)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TakesOff();
+
+    [GeneratedRegex(@"\b(?:it|that|them|those|these)\b(?!\s+(?:\w+\s+)?list\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MeansThing();
+
     /// <summary>"Keep the hat", "still need the hat", "put the hat back", "don't forget the hat", "they were out of hats".</summary>
     private const string Keeping = @"(?<!(?:n't|\bdont|\bnot|\bnever|\blonger)\s[^.,;!?\n]{0,20})(?:\bkeep(?:ing)?\b(?!\s+reminding)|(?<!\bi\s+)\b(?:leave|leaving)\s+(?:the|my|a|it|them|that|those|this|these|all|everything|some|both|our)\b|\bstill\s+(?:need|want|missing|have\s+to\s+(?:get|buy|pack|find))\b|\bput(?:ting)?\b[^.,;!?\n]{0,40}\bback\b)"
-        + @"|\b(?:don'?t|do\s+not|never)\s+forget\b(?!\s+to\s+(?!(?:get|buy|pack|bring|grab)\b))|(?:\b(?:was|were|is|are|all|sold|ran)|'s|'re)\s+out\s+of\b|(?<=[,.;]\s*(?:and\s+)?)not\s+(?:the|my|any|all)\b";
+        + @"|\b(?:don'?t|do\s+not|never)\s+forget\b(?!\s+to\s+(?!(?:get|buy|pack|bring|grab)\b))|" + OutOf + @"|(?<=[,.;]\s*(?:and\s+)?)not\s+(?:the|my|any|all)\b";
 
     /// <summary>"Don't" and "not yet" alone, as an answer.</summary>
     private const string JustNo = @"(?:(?<!\b(?:i|we)\s+)\b(?:don'?t|do\s+not)|\b(?:didn'?t|haven'?t|not\s+yet))(?=\s*(?:$|[.,;!?]))|\b(?:don'?t|do\s+not)\s+do\s+(?:that|it|this)\b";
 
     /// <summary>The rest of what's refused, up to where the note goes on to something else.</summary>
-    private const string RefusedEnd = @"[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cancel|skip|scrap|cross|check|drop|empty|erase|add)\b)";
+    private const string RefusedEnd = @"[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cancel|skip|scrap|cross|check|drop|empty|erase|add)\b|(?:,|\b(?:then|so)\b)\s*(?:forget|never\s*mind|ditch|toss|scratch|get\s+rid)\b)";
 
     /// <summary>
     /// What a note says not to take away, or not to have yet, up to where it goes on to something else: "don't take the

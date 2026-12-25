@@ -314,6 +314,21 @@ public sealed class CaptureGuardTests : IDisposable
     [InlineData("the store was out of oat milk, got everything else", "socks, hat, almond milk, travel bag", "oat milk")]
     [InlineData("got the socks, not the hat", "socks", "hat, oat milk, almond milk, travel bag")]
     [InlineData("I got everything I needed", "socks, hat, oat milk, almond milk, travel bag", "")]
+    [InlineData("the store was out of socks, remove socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("I couldn't find the socks so take them off the list", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("they were out of oat milk, take it off the list", "oat milk", "socks, hat, almond milk, travel bag")]
+    [InlineData("can't find my hat, take the hat off the packing list", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("I didn't get the hat but take it off anyway", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("I couldn't find socks anywhere so forget the socks", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("we're out of socks so I bought some, take socks off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("I never got around to removing the hat, please remove the hat", "hat", "socks, oat milk, almond milk, travel bag")]
+    [InlineData("got the socks but couldn't find the hat, take it off too", "socks, hat", "oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the hat but I got the socks, take them off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the oat milk, remove the milk", "almond milk", "socks, hat, oat milk, travel bag")]
+    [InlineData("couldn't find the socks, stop by the store for socks", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the hat, don't take it off", "", "socks, hat, oat milk, almond milk, travel bag")]
+    [InlineData("couldn't find the hat, take the socks off", "socks", "hat, oat milk, almond milk, travel bag")]
+    [InlineData("the packing list is old, clear it but keep the hat", "socks, oat milk, almond milk, travel bag", "hat")]
     public async Task Only_what_the_message_names_or_covers_comes_off_a_list(string typed, string gone, string left)
     {
         string[] all = ["socks", "hat", "oat milk", "almond milk", "travel bag"];
