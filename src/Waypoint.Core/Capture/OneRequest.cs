@@ -52,6 +52,86 @@ internal static partial class OneRequest
         return parts.Skip(1).All(part => IsMoreOfTheSame(part, ListVerb().IsMatch(parts[0])));
     }
 
+    /// <summary>
+    /// The separate things in a message, when each is surely one and says for itself when it is: "take out the trash at 7pm,
+    /// and the essay is due friday". Null when it can't be told where one ends or which day belongs to what, as in
+    /// "dentist friday at 3 and gym at 5".
+    /// </summary>
+    public static IReadOnlyList<string>? Apart(string typed)
+    {
+        if (TakenBack().IsMatch(typed))
+        {
+            return null;
+        }
+
+        // Every place the message could be cut. A part runs from one of them to another.
+        var cuts = new List<(int End, int Start)> { (0, 0) };
+        cuts.AddRange(Cuts().Matches(typed).Select(match => (match.Index, match.Index + match.Length)));
+        cuts.Add((typed.Length, typed.Length));
+        if (cuts.Count is < 3 or > 12)
+        {
+            return null;
+        }
+
+        var parts = new List<(string Text, When When)>();
+        for (var from = 0; from < cuts.Count - 1;)
+        {
+            // The shortest that stands on its own, so "call mom and dad at 5pm" isn't cut in the middle.
+            var to = from + 1;
+            (string Text, When When)? found = null;
+            for (; to < cuts.Count && found is null; to++)
+            {
+                var text = typed[cuts[from].Start..cuts[to].End].Trim();
+                found = Stands(text) is { } when ? (text, when) : null;
+            }
+
+            if (found is not { } part)
+            {
+                return null;
+            }
+
+            // "Call mom at 5 and dad at 6" goes on with the calling, though "dad at 6" could stand.
+            var bare = Politeness().Replace(part.Text, "");
+            if (parts.Count > 0 && (Refers().IsMatch(bare) || (ListVerb().IsMatch(parts[^1].Text) && !Verb().IsMatch(bare) && !Command().IsMatch(bare) && !Statement().IsMatch(bare) && !bare.StartsWith("remind", StringComparison.OrdinalIgnoreCase))))
+            {
+                return null;
+            }
+
+            parts.Add(part);
+            from = to - 1;
+        }
+
+        // A day said once may be for the times beside it too, unless it's only the day something is due.
+        return parts.Count < 2 || (parts.Any(part => part.When == When.Time) && parts.Any(part => part.When == When.Day)) ? null : parts.ConvertAll(part => part.Text);
+    }
+
+    private enum When
+    {
+        /// <summary>A time with no day, so it's the next time that comes round.</summary>
+        Time,
+        Day,
+        Due,
+    }
+
+    /// <summary>When a part of a message is, or null if it isn't surely one thing with its own day or time.</summary>
+    private static When? Stands(string text)
+    {
+        // Read just after one midnight and just before the next: a time alone has gone by then, and a day hasn't moved.
+        var day = new DateTime(2026, 1, 5);
+        if (LocalCaptureParser.Parse(text, day.AddMinutes(1)) is not LocalCaptureResult.Added { Capture: var early }
+            || (early.Date is null && early.Recurs is null)
+            || Bare(text).SequenceEqual(Bare(early.Title))
+            || !Is(text, early.Title)
+            || LocalCaptureParser.Parse(text, day.AddDays(1).AddMinutes(-1)) is not LocalCaptureResult.Added { Capture: var late })
+        {
+            return null;
+        }
+
+        return early.Kind == ItemKind.Deadline ? When.Due
+            : early.Recurs is null && early.Date == DateOnly.FromDateTime(day) && late.Date > early.Date ? When.Time
+            : When.Day;
+    }
+
     /// <summary>The line with <see cref="Taken"/> for each run of words the title hasn't, or null when the two can't be matched up.</summary>
     private static string? WithoutTaken(string typed, string title)
     {
@@ -160,6 +240,18 @@ internal static partial class OneRequest
 
     [GeneratedRegex(@"\s*(?:[,&+/]|\b(?:and|then|plus)\b)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Joins();
+
+    /// <summary>Where one thing may end and the next begin. "But" isn't one, since what follows it changes what came before.</summary>
+    [GeneratedRegex(@"(?:(?<!\b(?:dr|mr|mrs|ms|prof|st|ave|ch|pg|pp|no|vs|etc|jr|sr|apt|dept|[a-z]))[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus)\s+)*|\s+(?:and|also|plus)\s+(?:(?:also|then)\s+)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Cuts();
+
+    /// <summary>"No wait, saturday" takes back something said before it.</summary>
+    [GeneratedRegex(@"\b(?:actually|instead|wait|sorry|nope|no|never\s*mind|scratch|not|cancel)\b|n['\u2019]t\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TakenBack();
+
+    /// <summary>Words for something named in another part of the message.</summary>
+    [GeneratedRegex(@"\b(?:it|its|that|them|those|these|her|him|he|she|they|then|there)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Refers();
 
     /// <summary>The marks a word ends with, which may end a sentence.</summary>
     [GeneratedRegex(@"[,.;:!?]*$")]
