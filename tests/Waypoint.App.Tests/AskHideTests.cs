@@ -8,14 +8,15 @@ namespace Waypoint.App.Tests;
 /// <summary>Ask can be put to the side for a narrower window, and stays that way next time.</summary>
 public sealed class AskHideTests
 {
-    private static ItemsWindow Shown(UiTest ui)
+    private static ItemsWindow Shown(UiTest ui, bool atKeptPlace = false)
     {
-        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { })
+        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { }) { ShowActivated = false };
+        if (!atKeptPlace)
         {
-            ShowActivated = false,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -20000,
-        };
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = -20000;
+        }
+
         window.Show();
         ui.Pump();
         return window;
@@ -113,6 +114,61 @@ public sealed class AskHideTests
         {
             ItemsWindow.ScreenSizeOf = usual;
         }
+    });
+
+    [Theory]
+    [InlineData("0,0,1600,900")]
+    [InlineData("400,300,1600,900")]
+    public void A_place_kept_on_a_bigger_screen_is_made_to_fit_this_one(string kept) => Ui.Run(ui =>
+    {
+        var usual = ItemsWindow.ScreenSizeOf;
+        ItemsWindow.ScreenSizeOf = _ => new Size(1000, 560);
+        ui.Database.SetPreference("items_window_place", kept);
+        try
+        {
+            var window = Shown(ui, atKeptPlace: true);
+            Assert.True(window.ActualWidth < 1001, $"{window.ActualWidth} wide");
+            Assert.True(window.ActualHeight < 561, $"{window.ActualHeight} high");
+            Assert.True(window.Left + window.ActualWidth < SystemParameters.WorkArea.Left + 1001, $"starts {window.Left} across");
+            Assert.True(window.Top + window.ActualHeight < SystemParameters.WorkArea.Top + 561, $"starts {window.Top} down");
+            window.Close();
+        }
+        finally
+        {
+            ItemsWindow.ScreenSizeOf = usual;
+        }
+    });
+
+    [Fact]
+    public void A_maximized_window_kept_on_a_bigger_screen_goes_back_to_a_size_that_fits_this_one() => Ui.Run(ui =>
+    {
+        var usual = ItemsWindow.ScreenSizeOf;
+        ItemsWindow.ScreenSizeOf = _ => new Size(1000, 560);
+        ui.Database.SetPreference("items_window_place", "0,0,1600,900,max");
+        try
+        {
+            // Not shown, since Windows gives a maximized window the keyboard.
+            var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { });
+            new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Assert.True(window.RestoreBounds.Width < 1001, $"{window.RestoreBounds} when put back");
+            Assert.True(window.RestoreBounds.Height < 561, $"{window.RestoreBounds} when put back");
+            window.Close();
+        }
+        finally
+        {
+            ItemsWindow.ScreenSizeOf = usual;
+        }
+    });
+
+    [Fact]
+    public void A_kept_place_that_fits_opens_there_again() => Ui.Run(ui =>
+    {
+        ui.Database.SetPreference("items_window_place", "20,30,900,500");
+        ui.Database.SetPreference("ask_hidden", "1");
+        var window = Shown(ui, atKeptPlace: true);
+        Assert.Equal(new Rect(20, 30, 900, 500), new Rect(Math.Round(window.Left), Math.Round(window.Top), Math.Round(window.ActualWidth), Math.Round(window.ActualHeight)));
+        window.Close();
     });
 
     [Fact]

@@ -110,6 +110,7 @@ public partial class ItemsWindow : Window
         }
 
         RestorePlace();
+        SourceInitialized += (_, _) => FitScreen();
         DpiChanged += (_, _) => FitMinimum();
         IsVisibleChanged += (_, _) => FitMinimum();
         TodayPage.Work = PageWork.Local;
@@ -596,6 +597,23 @@ public partial class ItemsWindow : Window
             Width = MinWidth;
         }
 
+        MoveOntoScreen();
+    }
+
+    /// <summary>
+    /// The place kept from last time may come from a bigger screen, or a smaller display scale. Once Windows says which
+    /// screen the window opens on, it's made no bigger than that one and moved left or up to be all on it.
+    /// </summary>
+    private void FitScreen()
+    {
+        var screen = ScreenSizeOf(this);
+        Width = Math.Min(Width, screen.Width);
+        Height = Math.Min(Height, screen.Height);
+        MoveOntoScreen();
+    }
+
+    private void MoveOntoScreen()
+    {
         var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero)
         {
@@ -604,10 +622,12 @@ public partial class ItemsWindow : Window
 
         var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
         var scale = VisualTreeHelper.GetDpi(this);
-        Left = LeftOnScreen(Left, Math.Max(Width, MinWidth), area.Left / scale.DpiScaleX, area.Right / scale.DpiScaleX);
+        var (left, top, screen) = (area.Left / scale.DpiScaleX, area.Top / scale.DpiScaleY, ScreenSizeOf(this));
+        Left = LeftOnScreen(Left, Math.Max(Width, MinWidth), left, left + screen.Width);
+        Top = LeftOnScreen(Top, Math.Max(Height, MinHeight), top, top + screen.Height);
     }
 
-    /// <summary>The window's left edge moved just far enough that its right edge is on the screen, never past its left.</summary>
+    /// <summary>The window's left edge moved just far enough that its right edge is on the screen, never past its left. The same for its top and bottom.</summary>
     public static double LeftOnScreen(double left, double width, double screenLeft, double screenRight) =>
         left + width <= screenRight ? left : Math.Max(screenLeft, screenRight - width);
 
