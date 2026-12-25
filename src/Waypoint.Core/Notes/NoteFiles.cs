@@ -197,6 +197,7 @@ public sealed class NoteFiles(INoteFileStore database, string root)
         private readonly List<string> _untracked = [];
         private readonly Dictionary<string, string> _untrackedHashes = new(PathComparer);
         private HashSet<string> _missingHashes = [];
+        private readonly HashSet<string> _missingDirs = new(PathComparer);
         private Dictionary<long, string> _folderDirs = [];
         private Dictionary<string, long> _dirFolders = new(PathComparer);
         private int _written;
@@ -268,6 +269,13 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             var missing = missingRecords.Count;
             var rewrite = missing > 0 && (!folderWasThere || missing == tracked || (tracked >= 2 && missing * 2 > tracked));
             _missingHashes = missingRecords.Select(record => record.FileHash).ToHashSet();
+            foreach (var record in missingRecords)
+            {
+                for (var dir = Path.GetDirectoryName(record.Path); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+                {
+                    _missingDirs.Add(dir);
+                }
+            }
 
             // A file that's back, or a note that's gone, stops waiting.
             var stillMissing = rewrite ? [] : missingRecords.Select(record => record.NoteId).ToHashSet();
@@ -856,6 +864,20 @@ public sealed class NoteFiles(INoteFileStore database, string root)
                 return null;
             }
 
+            // Moving the folder this one is in may have brought it along.
+            if (_dirFolders.TryGetValue(dir, out known))
+            {
+                return known;
+            }
+
+            if (MovedFolder(dir) is { } moved && database.MoveNoteFolder(moved, parent, int.MaxValue))
+            {
+                LoadFolders();
+                _dirFolders[dir] = moved;
+                _changed = true;
+                return moved;
+            }
+
             var made = database.CreateNoteFolder(Path.GetFileName(dir), parent, now);
             if (made.Id == 0)
             {
@@ -865,6 +887,18 @@ public sealed class NoteFiles(INoteFileStore database, string root)
             LoadFolders();
             _dirFolders[dir] = made.Id;
             return made.Id;
+        }
+
+        /// <summary>
+        /// The folder whose directory was moved here from elsewhere in the notes folder, so it keeps its name, which
+        /// can differ from the directory's: "Bio: 101" is kept in "Bio- 101". Null unless exactly one folder with
+        /// notes in it had a directory of this name that's gone.
+        /// </summary>
+        private long? MovedFolder(string dir)
+        {
+            var gone = _folderDirs.Where(folder => PathComparer.Equals(Path.GetFileName(folder.Value), Path.GetFileName(dir))
+                && _missingDirs.Contains(folder.Value) && !Directory.Exists(Full(folder.Value))).Select(folder => folder.Key).ToList();
+            return gone.Count == 1 ? gone[0] : null;
         }
 
         /// <summary>

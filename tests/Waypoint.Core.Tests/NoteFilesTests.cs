@@ -533,6 +533,55 @@ public sealed class NoteFilesTests : IDisposable
         Assert.False(Directory.Exists(File_("Math")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_folder_moved_outside_waypoint_keeps_its_name_and_the_folders_in_it(bool notesOnlyInside)
+    {
+        var folder = _database.CreateNoteFolder("Bio: 101", null, Now).Id;
+        var inside = _database.CreateNoteFolder("Labs: fall", folder, Now).Id;
+        if (!notesOnlyInside)
+        {
+            _database.CreateNote("Cells", "about cells", Now, folder);
+        }
+
+        var lab = _database.CreateNote("Lab 1", "about the lab", Now, inside);
+        _database.CreateNote("Groceries", "milk", Now);
+        _database.CreateNote("Chores", "sweep", Now);
+        _files.Sync(Now);
+
+        Directory.CreateDirectory(File_("School"));
+        Directory.Move(File_("Bio- 101"), File_(@"School\Bio- 101"));
+        _files.Sync(Now);
+
+        var school = Assert.Single(_database.GetNoteFolders());
+        Assert.Equal("School", school.Name);
+        var moved = Assert.Single(school.Children);
+        Assert.Equal((folder, "Bio: 101"), (moved.Id, moved.Name));
+        var labs = Assert.Single(moved.Children);
+        Assert.Equal((inside, "Labs: fall"), (labs.Id, labs.Name));
+        Assert.Equal(inside, _database.GetNote(lab)!.FolderId);
+        Assert.Equal("about the lab", Text(@"School\Bio- 101\Labs- fall\Lab 1.md"));
+        Assert.Equal(0, _files.Sync(Now).Written);
+    }
+
+    [Fact]
+    public void One_note_moved_to_a_folder_of_the_same_name_elsewhere_leaves_the_first_folder_where_it_is()
+    {
+        var folder = _database.CreateNoteFolder("Week: 1", null, Now).Id;
+        var cells = _database.CreateNote("Cells", "about cells", Now, folder);
+        var plants = _database.CreateNote("Plants", "about plants", Now, folder);
+        _files.Sync(Now);
+
+        Directory.CreateDirectory(File_(@"Old\Week- 1"));
+        File.Move(File_(@"Week- 1\Cells.md"), File_(@"Old\Week- 1\Cells.md"));
+        _files.Sync(Now);
+
+        Assert.Equal(folder, _database.GetNote(plants)!.FolderId);
+        Assert.NotEqual(folder, _database.GetNote(cells)!.FolderId);
+        Assert.Contains(_database.GetNoteFolders(), top => top.Id == folder);
+    }
+
     [Fact]
     public void A_missing_notes_folder_is_written_again_instead_of_deleting_every_note()
     {
