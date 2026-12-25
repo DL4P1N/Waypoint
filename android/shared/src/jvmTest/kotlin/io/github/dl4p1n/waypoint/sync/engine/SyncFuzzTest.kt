@@ -396,7 +396,7 @@ class FuzzScript(private val seed: Long, private val steps: Int, kinds: String?)
         if (random.nextInt(3) == 0) step(d, "expenseDelete") { s("tok", t) } else step(d, "expenseCategorize") { s("tok", t); s("category", listOf("Food", "Fun", "Made up").random(random)) }
       }
       92 -> if (on("money")) step(d, "categoryAdd") { s("name", listOf("Fun", "Made up", "Made Up", "Hobby").random(random)); n("cents", random.nextInt(10, 400) * 100) }
-      in 93..94 -> if (on("prefs")) step(d, "pref") { s("key", listOf("hourly_rate", "wait_hours", "theme", "work_commute_minutes").random(random)); s("value", random.nextInt(5, 60).toString()) }
+      in 93..94 -> if (on("prefs")) step(d, "pref") { s("key", listOf("hourly_rate", "wait_hours", "theme", "work_commute_minutes", "bedtime_reminders").random(random)); s("value", random.nextInt(5, 60).toString()) }
       95 ->
         if (on("restore")) {
           if (backups[d] == null || random.nextBoolean()) {
