@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.UndoBarHost
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.composeapp.ui.savingClick
+import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.evening.BedtimeChoices
 import io.github.dl4p1n.waypoint.evening.BedtimePlan
 import io.github.dl4p1n.waypoint.evening.BedtimeRoutine
@@ -123,10 +125,10 @@ object BedtimeWords {
  * get ready, the latest bedtime, the two wind-down steps (a tick turns each one's reminder on, and they're named),
  * Quiet evening, and extra routine steps. Bedtime reminders turns every one of them off or on, here and on the paired
  * devices. Ticks save straight away; the typed boxes wait for Save, as on the PC.
- * Gentle only: nothing here locks anything. Save my spot is Android's only, as the iPhone has no sessions yet.
+ * Gentle only: nothing here locks anything. [onSaveSpot] opens Save my spot, from tonight's list.
  */
 @Composable
-fun BedtimeScreen(model: BedtimeModel, topBar: PageBar) {
+fun BedtimeScreen(model: BedtimeModel, topBar: PageBar, onSaveSpot: (() -> Unit)? = null) {
   val state by model.state.collectAsState()
   val colors = WaypointTheme.colors
   Column(Modifier.fillMaxSize().background(colors.background)) {
@@ -140,7 +142,7 @@ fun BedtimeScreen(model: BedtimeModel, topBar: PageBar) {
           Column(Modifier.animateContentSize(Motion.calm(Motion.MEDIUM))) {
             SubLine(snapshot.tonightLine)
             Appearing(state.schoolNight) { night -> NightFigures(night, Modifier.padding(top = 14.dp)) }
-            TonightList(snapshot.tonight, state.schoolNight, model)
+            TonightList(snapshot.tonight, state.schoolNight, model, onSaveSpot = onSaveSpot)
           }
           CheckRow(BedtimeWords.REMINDERS, snapshot.settings.reminders, model::setReminders, last = true)
           Note(BedtimeWords.REMINDERS_NOTE, Modifier.padding(top = 4.dp))
@@ -156,16 +158,16 @@ fun BedtimeScreen(model: BedtimeModel, topBar: PageBar) {
 
 /**
  * Home's Tonight, on a night with a morning to get up for: the heading with its link to Bedtime, the figures, and
- * during the wind-down tonight's list with Not now and Skip tonight. Nothing on other nights.
+ * during the wind-down tonight's list with Save my spot, Not now and Skip tonight. Nothing on other nights.
  */
 @Composable
-fun TonightSection(model: BedtimeModel, onOpen: () -> Unit) {
+fun TonightSection(model: BedtimeModel, onOpen: () -> Unit, onSaveSpot: (() -> Unit)? = null) {
   val state by model.state.collectAsState()
   Appearing(state.schoolNight) { night ->
     Column(Modifier.animateContentSize(Motion.calm(Motion.MEDIUM))) {
       GroupHeading(BedtimeWords.TONIGHT) { HeadingLink(BedtimeWords.TITLE, onOpen) }
       NightFigures(night)
-      TonightList(state.snapshot?.tonight, night, model, offerSkip = false)
+      TonightList(state.snapshot?.tonight, night, model, offerSkip = false, onSaveSpot = onSaveSpot)
     }
   }
 }
@@ -187,12 +189,12 @@ private fun NightFigures(night: NightAhead, modifier: Modifier = Modifier) {
 
 /**
  * Tonight's list during the wind-down, each step a box to check off by hand (a notification never checks one), then
- * Not now and Skip tonight. Before the wind-down, on a night with a morning and reminders on, [offerSkip] offers Skip
+ * Save my spot, Not now and Skip tonight. Before the wind-down, on a night with a morning and reminders on, [offerSkip] offers Skip
  * tonight alone.
  * Once the night is skipped, it says so instead.
  */
 @Composable
-private fun TonightList(status: BedtimeStatus?, night: NightAhead?, model: BedtimeModel, offerSkip: Boolean = true) {
+private fun TonightList(status: BedtimeStatus?, night: NightAhead?, model: BedtimeModel, offerSkip: Boolean = true, onSaveSpot: (() -> Unit)? = null) {
   Appearing(status) { shown ->
     Column {
       GroupHeading(BedtimeWords.TONIGHT_LIST)
@@ -204,6 +206,7 @@ private fun TonightList(status: BedtimeStatus?, night: NightAhead?, model: Bedti
           Note(BedtimeRoutine.SKIPPED, Modifier.padding(top = 12.dp))
         } else {
           Buttons {
+            if (onSaveSpot != null) OutlinedButton(SavedSpots.TITLE, onSaveSpot, small = true)
             OutlinedButton(BedtimeWords.NOT_NOW, model::notNow, small = true)
             OutlinedButton(BedtimeWords.SKIP_TONIGHT, model::skipTonight, small = true)
           }
@@ -220,8 +223,15 @@ private fun TonightList(status: BedtimeStatus?, night: NightAhead?, model: Bedti
 }
 
 @Composable
-private fun Buttons(content: @Composable RowScope.() -> Unit) {
-  Row(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+private fun Buttons(content: @Composable () -> Unit) {
+  // Three of them don't fit side by side on a narrow phone, or with larger text.
+  FlowRow(
+    Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    content()
+  }
 }
 
 /** Quiet words under the page's other parts, 16 dp in. */

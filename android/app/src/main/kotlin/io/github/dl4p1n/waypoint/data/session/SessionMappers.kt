@@ -5,6 +5,7 @@ import io.github.dl4p1n.waypoint.core.session.JsonStrings
 import io.github.dl4p1n.waypoint.core.session.SavedSpot
 import io.github.dl4p1n.waypoint.core.session.Session
 import io.github.dl4p1n.waypoint.core.session.SessionStatus
+import io.github.dl4p1n.waypoint.data.StoredForms
 
 /* The shared session and saved spot rows (SessionEntities.kt in the shared module) as the Android app reads them. */
 
@@ -53,4 +54,4 @@ fun SessionEntity.Companion.of(session: Session) =
   )
 
 fun SavedSpotEntity.toSpot() =
-  SavedSpot(id, project, stopped, next, JsonStrings.read(links), JsonStrings.read(thoughts), Formats.readMoment(createdAt)!!)
+  SavedSpot(id, project, stopped, next, JsonStrings.read(links), JsonStrings.read(thoughts), StoredForms.readMoment(createdAt)!!)

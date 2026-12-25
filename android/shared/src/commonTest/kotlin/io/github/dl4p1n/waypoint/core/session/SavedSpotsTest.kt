@@ -1,17 +1,20 @@
 package io.github.dl4p1n.waypoint.core.session
 
-import java.time.LocalDate
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 
 /** Save my spot, from the PC's TransitionAssistTests and ManualControls. */
 class SavedSpotsTest {
-  private val now = LocalDate.of(2026, 11, 10).atTime(14, 0)
+  private val now = LocalDate(2026, 11, 10).atTime(14, 0)
 
-  private fun spot(project: String, daysAgo: Long = 0) = SavedSpot(1, project, "page 2", "Write the next part", emptyList(), emptyList(), now.minusDays(daysAgo))
+  private fun spot(project: String, daysAgo: Int = 0) = SavedSpot(1, project, "page 2", "Write the next part", emptyList(), emptyList(), now.date.minus(daysAgo, DateTimeUnit.DAY).atTime(now.time))
 
   @Test
   fun an_empty_form_asks_for_where_you_stopped() {
@@ -83,11 +86,11 @@ class SavedSpotsTest {
 
   @Test
   fun lists_are_stored_as_json_arrays_like_the_pc() {
-    val values = listOf("plain", "with \"quotes\"", "back\\slash", "two\nlines", "")
+    val values = listOf("plain", "with \"quotes\"", "back\\slash", "two\nlines", "", "a\u001bb")
 
     val text = JsonStrings.write(values)
 
-    assertEquals("""["plain","with \"quotes\"","back\\slash","two\nlines",""]""", text)
+    assertEquals("""["plain","with \"quotes\"","back\\slash","two\nlines","","a\u001bb"]""", text)
     assertEquals(values, JsonStrings.read(text))
     assertEquals(emptyList<String>(), JsonStrings.read("[]"))
     assertEquals(listOf("é"), JsonStrings.read("""["é"]"""))

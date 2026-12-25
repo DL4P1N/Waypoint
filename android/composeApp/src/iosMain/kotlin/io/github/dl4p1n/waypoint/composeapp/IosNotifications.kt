@@ -37,6 +37,7 @@ import platform.UserNotifications.UNCalendarNotificationTrigger
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationAction
+import platform.UserNotifications.UNNotificationActionOptionForeground
 import platform.UserNotifications.UNNotificationCategory
 import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
@@ -88,7 +89,7 @@ class IosNotificationCenter : PhoneNotificationCenter {
       categories.map { category ->
         UNNotificationCategory.categoryWithIdentifier(
           category.id,
-          actions = category.actions.map { UNNotificationAction.actionWithIdentifier(it.id, title = it.title, options = NO_OPTIONS) },
+          actions = category.actions.map { UNNotificationAction.actionWithIdentifier(it.id, title = it.title, options = if (it.opensApp) UNNotificationActionOptionForeground else NO_OPTIONS) },
           intentIdentifiers = emptyList<String>(),
           options = NO_OPTIONS,
         )
@@ -121,7 +122,7 @@ class IosNotificationCenter : PhoneNotificationCenter {
   }
 
   companion object {
-    /** No options: a button runs in the background, with no unlock, and isn't destructive. */
+    /** No options: a button runs in the background, with no unlock, and isn't destructive. One that opens the app has Foreground instead. */
     private const val NO_OPTIONS: ULong = 0uL
 
     /** Where the id is kept in userInfo, beside the extras. */

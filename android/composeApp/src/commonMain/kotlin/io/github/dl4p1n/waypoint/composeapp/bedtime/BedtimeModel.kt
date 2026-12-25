@@ -107,6 +107,9 @@ class BedtimeModel(private val store: EveningStore, private val scope: Coroutine
     }
   }
 
+  /** Shows [text] on the bar, such as what Save my spot kept. */
+  fun say(text: String) = _state.update { it.copy(bar = UndoMessage(text, action = null, id = ++nextId)) }
+
   fun closeBar() = _state.update { it.copy(bar = null) }
 
   private fun answer(change: suspend () -> EveningReply) {

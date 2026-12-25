@@ -309,6 +309,7 @@ class NotificationRefill(
           when {
             notice.snoozes -> PhoneActions.BEDTIME_BED
             notice.step != null -> PhoneActions.bedtimeStep(task)
+            notice.saveSpot -> PhoneActions.BEDTIME_SPOT
             else -> PhoneActions.BEDTIME
           }
         val extras = buildMap {
@@ -405,7 +406,7 @@ class NotificationRefill(
     private const val WEEK = "week:"
     private const val BEDTIME = "bedtime:"
 
-    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's, the schedule, and the budget's, whose figures the summaries say. */
+    /** The tables whose changes can change the list: To do's items, reminders and doses taken, the evening's with the spots and sessions its stages speak of, the schedule, and the budget's, whose figures the summaries say. */
     val TABLES =
       arrayOf(
         "items",
@@ -414,6 +415,8 @@ class NotificationRefill(
         "work_hours",
         "work_dates",
         "bedtime_marks",
+        "handoffs",
+        "activation_sessions",
         "preferences",
         "calendars",
         "calendar_occurrences",

@@ -1,7 +1,11 @@
 package io.github.dl4p1n.waypoint.core.session
 
-import java.time.Duration
-import java.time.LocalDateTime
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 /** A saved stopping point, so stopping is a pause and not losing the thread. The PC calls it a handoff. */
 data class SavedSpot(
@@ -24,7 +28,7 @@ sealed interface SpotCheck {
   data class Problem(val text: String) : SpotCheck
 }
 
-/** Save my spot, ported from the PC's SaveSpotWindow, SaveSpotByHand, SaveHandoff and TransitionAssist.SpotFor. */
+/** Save my spot, for both phones, ported from the PC's SaveSpotWindow, SaveSpotByHand, SaveHandoff and TransitionAssist.SpotFor. */
 object SavedSpots {
   const val TITLE = "Save my spot"
   const val PROJECT = "Project"
@@ -37,15 +41,16 @@ object SavedSpots {
   const val THOUGHTS = "Loose thoughts, one per line, optional"
   const val CANCEL = "Cancel"
   const val SAVE = "Save"
+  const val NOT_NOW = "Not now"
   const val EMPTY = "Write where you stopped or what's next, then save."
   const val UNNAMED_PROJECT = "My work"
   const val NOT_WAITING = "That spot isn't waiting for a next step anymore."
 
   /** How long a spot saved with no next step waits for the answer to "What's the next thing to do?", as on the PC. */
-  val QUESTION_WINDOW: Duration = Duration.ofHours(1)
+  val QUESTION_WINDOW: Duration = 1.hours
 
   /** A spot older than this is from another time, so starting again doesn't open on it. */
-  val SPOT_LIFETIME: Duration = Duration.ofDays(30)
+  val SPOT_LIFETIME: Duration = 30.days
 
   private val linkLike = Regex("""^(https?://|[A-Za-z]:[\\/])""")
 
@@ -85,7 +90,7 @@ object SavedSpots {
   fun spotFor(title: String, newestFirst: List<SavedSpot>, now: LocalDateTime): SavedSpot? {
     val titleWords = words(title)
     return newestFirst.firstOrNull { spot ->
-      if (Duration.between(spot.createdAt, now) > SPOT_LIFETIME || words(spot.project).joinToString("").length < 3 || titleWords.isEmpty()) {
+      if (now.toInstant(TimeZone.UTC) - spot.createdAt.toInstant(TimeZone.UTC) > SPOT_LIFETIME || words(spot.project).joinToString("").length < 3 || titleWords.isEmpty()) {
         return@firstOrNull false
       }
       val project = words(spot.project)
@@ -113,7 +118,7 @@ object JsonStrings {
             c == '\n' -> append("\\n")
             c == '\r' -> append("\\r")
             c == '\t' -> append("\\t")
-            c < ' ' -> append("\\u%04x".format(c.code))
+            c < ' ' -> append("\\u").append(c.code.toString(16).padStart(4, '0'))
             else -> append(c)
           }
         }

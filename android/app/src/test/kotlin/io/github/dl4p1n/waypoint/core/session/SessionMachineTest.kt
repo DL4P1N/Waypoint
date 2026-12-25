@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.core.session
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.datetime.toKotlinLocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,7 +39,7 @@ class SessionMachineTest {
 
   @Test
   fun a_saved_spot_opens_on_its_next_step_and_link_and_says_where_it_stopped() {
-    val spot = SavedSpot(1, "Made up essay", "second paragraph", "Write the topic sentence", listOf("https://docs.example.com/essay"), emptyList(), now)
+    val spot = SavedSpot(1, "Made up essay", "second paragraph", "Write the topic sentence", listOf("https://docs.example.com/essay"), emptyList(), now.toKotlinLocalDateTime())
 
     val outcome = started(spot = spot)
 

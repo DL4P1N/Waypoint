@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.calendar.LeaveMoment
 import io.github.dl4p1n.waypoint.calendar.LeaveStage
 import io.github.dl4p1n.waypoint.calendar.TimeToLeave
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.isAfter
@@ -84,16 +85,16 @@ data class PhoneNotification(
   val exact: Instant? = null,
 )
 
-/** A button on a notification. */
-data class PhoneAction(val id: String, val title: String)
+/** A button on a notification. One that [opensApp] brings the app to the front; the rest work in the background. */
+data class PhoneAction(val id: String, val title: String, val opensApp: Boolean = false)
 
 /** A set of buttons the system keeps under one name, which a notification picks by [PhoneNotification.category]. */
 data class PhoneCategory(val id: String, val actions: List<PhoneAction>)
 
 /**
  * The buttons, with the Android app's words: Done and Not now on a reminder (Got it on one that can't be finished),
- * Took it, Not now and Skip on a dose, and on a bedtime stage "Done: <step>" for a wind-down step, Not now on the bedtime stage itself, and Skip tonight on
- * every one. Save my spot is Android's only, as the iPhone has no sessions yet.
+ * Took it, Not now and Skip on a dose, and on a bedtime stage "Done: <step>" for a wind-down step, Save my spot on one that asks for it (it opens the form), Not now
+ * on the bedtime stage itself, and Skip tonight on every one.
  */
 object PhoneActions {
   const val DONE = "Done"
@@ -113,6 +114,7 @@ object PhoneActions {
   const val BEDTIME_DONE = "bedtime.done"
   const val BEDTIME_NOT_NOW = "bedtime.notnow"
   const val BEDTIME_SKIP = "bedtime.skip"
+  const val BEDTIME_SAVE_SPOT = "bedtime.savespot"
   const val CALENDAR_GOT_IT = "calendar.gotit"
 
   /** A reminder whose card finishes it: Done and Not now. */
@@ -149,6 +151,9 @@ object PhoneActions {
   /** The bedtime stage itself and its snooze: Not now and Skip tonight. */
   const val BEDTIME_BED = "bedtime-bed"
 
+  /** A stage that asks for a spot, until one is saved tonight: Save my spot and Skip tonight. */
+  const val BEDTIME_SPOT = "bedtime-spot"
+
   /** A wind-down step's stage: Done: <step> and Skip tonight. */
   fun bedtimeStep(task: BedtimeTask) = "bedtime-step-${task.name}"
 
@@ -179,6 +184,7 @@ object PhoneActions {
       PhoneCategory(CALENDAR, listOf(PhoneAction(CALENDAR_GOT_IT, GOT_IT))),
       PhoneCategory(WAIT, waitButtons),
       PhoneCategory(BEDTIME, listOf(skip)),
+      PhoneCategory(BEDTIME_SPOT, listOf(PhoneAction(BEDTIME_SAVE_SPOT, SavedSpots.TITLE, opensApp = true), skip)),
       PhoneCategory(BEDTIME_BED, listOf(PhoneAction(BEDTIME_NOT_NOW, NOT_NOW), skip)),
       PhoneCategory(bedtimeStep(BedtimeTask.EveningStep), listOf(PhoneAction(BEDTIME_DONE, doneLabel(settings.eveningStepLabel())), skip)),
       PhoneCategory(bedtimeStep(BedtimeTask.WindDownStep), listOf(PhoneAction(BEDTIME_DONE, doneLabel(settings.windDownStepLabel())), skip)),
@@ -512,6 +518,7 @@ object EveningPhoneNotifications {
         !stage -> null
         planned.snoozes -> PhoneActions.BEDTIME_BED
         planned.step != null && planned.task != null -> PhoneActions.bedtimeStep(planned.task)
+        planned.saveSpot -> PhoneActions.BEDTIME_SPOT
         else -> PhoneActions.BEDTIME
       }
     val extras = buildMap {

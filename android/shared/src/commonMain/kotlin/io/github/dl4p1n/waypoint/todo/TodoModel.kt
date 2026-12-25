@@ -167,7 +167,8 @@ class TodoModel(private val store: TodoStore, private val doses: DoseStore, priv
     bar.value = null
   }
 
-  internal fun say(text: String, undo: (suspend () -> Unit)? = null) {
+  /** Shows [text] on the bar, with Undo when it can be taken back. */
+  fun say(text: String, undo: (suspend () -> Unit)? = null) {
     bar.value = TodoBar(text, undo)
   }
 }
