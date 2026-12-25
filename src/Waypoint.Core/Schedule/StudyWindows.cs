@@ -64,13 +64,23 @@ public static class StudyWindows
         return plan.IsSchoolNight && stages.Count > 0 && stages[0].At < fallback ? stages[0].At : fallback;
     }
 
-    /// <summary>What's already booked today: classes with travel, shifts with the commute, last night's too while it still goes on, and timed items.</summary>
+    /// <summary>
+    /// What's already booked today: classes with travel, the calendars' classes, shifts, appointments and exams from
+    /// start to end with their way there, shifts with the commute, last night's too while it still goes on, and timed
+    /// items. A calendar's event is read through <paramref name="classes"/> (<see cref="ClassSchedule.Calendar"/>), so
+    /// one that only a calendar has is busy for as long as it lasts, as on the phones.
+    /// </summary>
     public static IReadOnlyList<(DateTime Start, DateTime End)> Busy(DateOnly day, ClassSchedule? classes, IEnumerable<WorkShift> shifts, IEnumerable<StoredItem> open)
     {
         var busy = new List<(DateTime Start, DateTime End)>();
         foreach (var occurrence in classes?.GetClasses(day) ?? [])
         {
             busy.Add((occurrence.Start.AddMinutes(-occurrence.Meeting.TravelMinutes), day.ToDateTime(occurrence.Meeting.End).AddMinutes(occurrence.Meeting.TravelMinutes)));
+        }
+
+        foreach (var slot in classes?.CalendarOn(day).Where(slot => slot.IsCommitment) ?? [])
+        {
+            busy.Add((slot.Start.AddMinutes(-slot.TravelMinutes), slot.End.AddMinutes(slot.TravelMinutes)));
         }
 
         foreach (var shift in shifts.Where(shift => shift.Date == day || (shift.Date == day.AddDays(-1) && shift.Ends > day.ToDateTime(TimeOnly.MinValue))))

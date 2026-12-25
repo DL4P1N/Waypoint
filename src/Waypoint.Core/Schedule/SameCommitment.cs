@@ -7,8 +7,13 @@ namespace Waypoint.Core.Schedule;
 /// A timed calendar event as the regular schedule sees it: any type but a deadline, from a calendar that's still
 /// there, and not a hidden series. <paramref name="Start"/> and <paramref name="End"/> are local; an event with no
 /// length has them equal. <paramref name="Gone"/> is true once the user marked it done or canceled it.
+/// <paramref name="TravelMinutes"/> is its calendar's way there, none for a shift, which is worked from home.
 /// </summary>
-public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false);
+public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0)
+{
+    /// <summary>Whether it's something to be at, which takes up its time: a class, a shift, an appointment or an exam that's still on.</summary>
+    public bool IsCommitment => !Gone && Type is EventType.Class or EventType.Shift or EventType.Appointment or EventType.Exam;
+}
 
 /// <summary>
 /// Tells when a regular schedule entry and a calendar event are the same thing, so it shows and counts once

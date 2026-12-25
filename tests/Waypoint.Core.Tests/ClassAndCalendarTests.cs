@@ -255,4 +255,29 @@ public sealed class ClassAndCalendarTests : IDisposable
             (slot.Title, slot.Start, slot.End, slot.Place, slot.Type, slot.Gone));
         Assert.Equal(8, _database.GetCalendarSlots(Day(-30), Day(60)).Count);
     }
+
+    [Fact]
+    public async Task The_study_window_works_around_what_a_calendar_has_for_as_long_as_it_lasts()
+    {
+        var tuesday = _monday.AddDays(1);
+        await Read(Once("lab", "Made up lab", tuesday.AddHours(10), tuesday.AddHours(13))
+            + Once("desk", "Made up desk shift", tuesday.AddHours(13).AddMinutes(45), tuesday.AddHours(15))
+            + Once("advising", "Made up advising", tuesday.AddHours(15), tuesday.AddHours(17)));
+        _database.CorrectSeries(EventId("desk", tuesday), EventType.Shift, hide: false, DateTime.Now);
+        _database.CorrectSeries(EventId("advising", tuesday), EventType.Appointment, hide: false, DateTime.Now);
+        _database.SetCalendarOptions(_calendar, EventType.Class, travelMinutes: 15, reminders: true, leaveAlerts: false);
+        var exam = new StoredItem(1, ItemKind.Exam, "Made up midterm", Day(3), null, false);
+
+        (DateTime Start, DateTime End)? Window(DateTime now) =>
+            StudyWindows.ForToday(now, [exam], _schedule, [], null) is { } study ? (study.Start, study.End) : null;
+
+        // The lab is three hours with a quarter of an hour each way, and the shift, worked from home, has no way there.
+        Assert.Equal((tuesday.AddHours(8), tuesday.AddHours(9)), Window(tuesday.AddHours(7)));
+        Assert.Equal((tuesday.AddHours(13).AddMinutes(15), tuesday.AddHours(13).AddMinutes(45)), Window(tuesday.AddHours(9).AddMinutes(20)));
+        Assert.Equal((tuesday.AddHours(17).AddMinutes(15), tuesday.AddHours(18).AddMinutes(15)), Window(tuesday.AddHours(14)));
+
+        // One the user checked off is free time again.
+        _database.SetDone(_database.GetCalendarWeek(Day(1), Day(1)).Single(item => item.Title == "Made up advising"), true);
+        Assert.Equal((tuesday.AddHours(15), tuesday.AddHours(16)), Window(tuesday.AddHours(14)));
+    }
 }

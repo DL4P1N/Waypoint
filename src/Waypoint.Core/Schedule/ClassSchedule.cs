@@ -87,6 +87,10 @@ public sealed record ClassSchedule
     /// </summary>
     public Func<DateOnly, DateOnly, IReadOnlyList<CalendarSlot>>? Calendar { get; set; }
 
+    /// <summary>The calendars' timed events that start on a day; none without calendars.</summary>
+    public IReadOnlyList<CalendarSlot> CalendarOn(DateOnly date) =>
+        Calendar?.Invoke(date, date).Where(slot => DateOnly.FromDateTime(slot.Start) == date).ToList() ?? [];
+
     /// <summary>Takes on another schedule's term and classes, in place.</summary>
     public void Use(ClassSchedule other) => _values = other._values;
 
