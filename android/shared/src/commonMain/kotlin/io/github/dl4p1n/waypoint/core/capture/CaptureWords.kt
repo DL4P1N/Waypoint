@@ -17,6 +17,12 @@ object CaptureWords {
   /** For a repeat no item can hold, such as "the first monday of each month" or "every year". */
   const val REPEAT_HINT = "Try a repeat like every friday, every other week, or the 1st of each month."
 
+  /** For an hour that could be either half of the day, such as "tonight at 4". */
+  const val HALF_HINT = "Say am or pm, like 7am or 7pm."
+
+  /** For "move dentist from 2 to 3pm", which changes something already there rather than adding to it. */
+  const val MOVE_HINT = "To change a day or time, open the item and set it there."
+
   /**
    * What quick capture says it made: "Added Call the bank to To do, with no date", "..., for Fri, Nov 14 at 3:00 PM",
    * "..., due Fri, Nov 14" for a deadline, and "..., every week, for Mon, Nov 16 at 9:00 AM" for one that repeats.
