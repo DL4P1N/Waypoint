@@ -785,6 +785,7 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
       "restore" -> afterRestore(before!!, liveUids(pcRecords(pc)))
       "delete", "noteDelete", "expenseDelete", "listRemove" -> gone += (etok ?: tok)!!
       "listDelete" -> goneList(tok!!)
+      "folderDelete" -> if (answer.s("result") == "Deleted") gone += tok!!
     }
     return answer.toString().take(200)
   }
@@ -927,7 +928,7 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
       "folderRename" -> return p.notes.renameFolder(item(tok, "note_folders") ?: return "skip: not here", title(tok!!, step.getValue("n").jsonPrimitive.int)).problem ?: "ok"
       "folderDelete" -> {
         val choice = if (step.getValue("toParent").jsonPrimitive.boolean) NotesInFolder.MoveToParent else NotesInFolder.MoveToUnfiled
-        return p.notes.deleteFolder(item(tok, "note_folders") ?: return "skip: not here", choice)?.let { "ok" } ?: "skip: not deleted"
+        return p.notes.deleteFolder(item(tok, "note_folders") ?: return "skip: not here", choice)?.let { gone += tok!!; "ok" } ?: "skip: not deleted"
       }
       "expenseAdd" -> {
         val date = LocalDate.parse(step.s("date")!!)
