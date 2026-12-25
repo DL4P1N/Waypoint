@@ -710,6 +710,19 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
+    /// Matches typed items to the calendar events already stored (plan 2.5), for a read that found the calendar as it
+    /// was: an item typed since the last read is still new to it, and would otherwise stay a second row until the
+    /// calendar next changed.
+    /// </summary>
+    public void MatchTypedItems(DateOnly today)
+    {
+        using var lease = ConnectForWrite(out var connection);
+        using var transaction = Begin(connection);
+        MatchTypedItems(connection, today);
+        transaction.Commit();
+    }
+
+    /// <summary>
     /// Matches open typed items to calendar events they're the same as (plan 2.5), so To do shows one row: the typed
     /// one, which carries the user's own reminders and steps. A pair the user split with "Not the same" stays split.
     /// </summary>
