@@ -646,6 +646,19 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   one write once the last page is in. Merging needs the whole set: a parent and its child, an item and the History
   row that closed it, two lists to join. A session that breaks before the end merges nothing, and the next one starts
   again from the same cursor.
+- **What a merge reads.** The PC's merge asks its database for each record as a rule needs it. The phone's merge is
+  the same pure function over plain records, handed only what it can read or change (`MergeNeeds`): the records
+  that came in and everything waiting, every record they name, the children of a record that is deleted, comes
+  back or stops being shown, the records with the same join key, the History rows of the same item and due date, and
+  the rows that undo them. It is run, asked what else its rules could have read given what it decided, and run again
+  until nothing more is asked for. A name the phone keeps only as text (a held value, a record held whole) is found
+  by searching that text. So one changed row costs a few reads, however much the phone holds. When more than a
+  quarter of the phone's records come in at once (a first sync, a restore on the PC) it reads everything once
+  instead. Held values and records that a newer version has a place for, and rows it now keeps whole, are found only
+  by reading everything, so the first merge after an update or a restore does: the phone keeps what it last looked
+  over as (the feed's epoch, the database version, `schema.json`, and a number in the code for rules that change
+  without either) beside its database, where a restore doesn't reach. Tests decide every merge both ways and compare
+  (`RoomSyncStore.comparedWithAll`): the merge vectors, `MergeNeedsTest`, and every random run of `SyncFuzzTest`.
 - **Merge order.** Parent tables first, in `schema.json` order (`calendar_events`, `todo_filters`, `note_folders`,
   `lists`, `items`, `list_entries`, `item_history`, ...). Items that point at items go in two passes. Deletes go in
   reverse order, children first, since the PC's foreign keys never cascade.
