@@ -52,7 +52,7 @@ public static partial class TellerMapping
             .Where(found => found.Kind == kind)
             .Select(found => found.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(name => (word is not null && Regex.IsMatch(name, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase))
+            .Where(name => (word is not null && Regex.IsMatch(name, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 || (account.LastFour is { Length: 4 } last && name.Contains(last, StringComparison.Ordinal)))
             .ToList();
         if (fits.Count == 1 && !taken.Contains(fits[0], StringComparer.OrdinalIgnoreCase))
@@ -92,7 +92,7 @@ public static partial class TellerMapping
     /// <summary>Teller's transaction types for money sent to pay something off, as opposed to a refund.</summary>
     private static readonly string[] PaymentTypes = ["payment", "transfer", "ach", "bill_payment", "digital_payment", "wire"];
 
-    [GeneratedRegex(@"\b(?:PAYMENT|AUTOPAY|AUTO PAY|THANK YOU)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:PAYMENT|AUTOPAY|AUTO PAY|THANK YOU)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PaymentWording();
 
     /// <summary>

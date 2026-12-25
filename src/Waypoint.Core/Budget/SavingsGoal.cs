@@ -131,6 +131,6 @@ public static partial class SavingsPlan
 
     private static string Short(DateOnly date) => date.ToString("MMM d", CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"\b(invest\w*|brokerage|roth|ira|etf|index fund|stocks?|shares)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(invest\w*|brokerage|roth|ira|etf|index fund|stocks?|shares)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex InvestingWords();
 }

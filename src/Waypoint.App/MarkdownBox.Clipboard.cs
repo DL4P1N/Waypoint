@@ -105,7 +105,7 @@ public sealed partial class MarkdownBox
     {
         if (Read(data, MarkdownFormat) is { } markdown)
         {
-            return WebLinksOnly(MarkdownLines.Parse(markdown));
+            return WithEdgeSpaces(WebLinksOnly(MarkdownLines.Parse(markdown)), Read(data, DataFormats.UnicodeText) ?? Read(data, DataFormats.Text));
         }
 
         if (Read(data, DataFormats.Html) is { } html && HtmlToMarkdown.FromClipboard(html) is { Length: > 0 } fromHtml)
@@ -119,6 +119,32 @@ public sealed partial class MarkdownBox
         }
 
         return (Read(data, DataFormats.UnicodeText) ?? Read(data, DataFormats.Text)) is { } text ? WebLinksOnly(MarkdownLines.Parse(text)) : null;
+    }
+
+    /// <summary>
+    /// Markdown drops the spaces at the start and end of a line, so the ones a copy from this editor started or ended
+    /// with, such as in " word", are put back from its plain text. Only on lines that join the text around the caret.
+    /// </summary>
+    private static List<ParsedBlock> WithEdgeSpaces(List<ParsedBlock> blocks, string? text)
+    {
+        if (string.IsNullOrEmpty(text) || blocks.Count == 0)
+        {
+            return blocks;
+        }
+
+        var start = text[..^text.TrimStart(' ', '\t').Length];
+        var end = start.Length == text.Length ? "" : text[text.TrimEnd(' ', '\t').Length..];
+        if (blocks[0] is { Info.Kind: LineKind.Text } first && start.Length > 0 && !(first.Segments.FirstOrDefault()?.Text is [' ' or '\t', ..]))
+        {
+            blocks[0] = first with { Segments = [new Segment(start, default), .. first.Segments] };
+        }
+
+        if (blocks[^1] is { Info.Kind: LineKind.Text } last && end.Length > 0 && !(last.Segments.LastOrDefault()?.Text is [.., ' ' or '\t']))
+        {
+            blocks[^1] = last with { Segments = [.. last.Segments, new Segment(end, default)] };
+        }
+
+        return blocks;
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Budget.Teller;
@@ -12,7 +14,8 @@ namespace Waypoint.Core.Tests;
 
 /// <summary>
 /// What's stored, synced, matched or sent reads the same whatever the PC's regional format is. German has its own
-/// day names, Finnish writes 9.30, Swedish has a minus sign of its own, and Thai and Saudi Arabian count other years.
+/// day names, Finnish writes 9.30, Swedish has a minus sign of its own, Thai and Saudi Arabian count other years, and in Turkish a capital I isn't
+/// an i.
 /// </summary>
 public sealed class CultureTests : IDisposable
 {
@@ -35,7 +38,7 @@ public sealed class CultureTests : IDisposable
         TempFolders.Delete(_folder);
     }
 
-    public static TheoryData<string> Regions => ["de-DE", "fi-FI", "sv-SE", "th-TH", "ar-SA"];
+    public static TheoryData<string> Regions => ["de-DE", "fi-FI", "sv-SE", "th-TH", "ar-SA", "tr-TR"];
 
     private static T In<T>(string region, Func<T> work)
     {
@@ -50,6 +53,32 @@ public sealed class CultureTests : IDisposable
             CultureInfo.CurrentCulture = before;
         }
     }
+
+    /// <summary>
+    /// Patterns made as the app is built take the letters of the PC it's built on, and the installer builds it on the
+    /// user's own.
+    /// </summary>
+    [Fact]
+    public void Patterns_that_ignore_case_match_the_same_letters_on_every_PC()
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var loose = typeof(WaypointDatabase).Assembly.GetTypes()
+            .SelectMany(type => type.GetMembers(all))
+            .Where(member => member.GetCustomAttribute<GeneratedRegexAttribute>() is { } pattern
+                && pattern.Options.HasFlag(RegexOptions.IgnoreCase) && !pattern.Options.HasFlag(RegexOptions.CultureInvariant))
+            .Select(member => $"{member.DeclaringType!.Name}.{member.Name}");
+
+        Assert.Empty(loose);
+    }
+
+    [Theory]
+    [InlineData("REMIND ME TO CALL JO FRIDAY AT 3")]
+    [InlineData("DINNER CHRISTMAS EVE AT 6")]
+    [InlineData("I DID THE DISHES")]
+    [InlineData("SPENT $12 ON DINNER")]
+    [InlineData("WHAT IS DUE FRIDAY?")]
+    public void Typed_capitals_read_the_same_in_Turkish(string typed) =>
+        Assert.Equal($"{In("en-US", () => LocalCaptureExtras.Read(typed, Now))}", $"{In("tr-TR", () => LocalCaptureExtras.Read(typed, Now))}");
 
     private static void SameAsEnglish(string region, Func<string> work) => Assert.Equal(In("en-US", work), In(region, work));
 
@@ -139,12 +168,97 @@ public sealed class CultureTests : IDisposable
         Assert.Equal(before, Keys());
     }
 
-    private List<string> Keys()
+    /// <summary>An older Waypoint wrote a key's amount with the PC's own minus sign, which is another one in these.</summary>
+    [Theory]
+    [InlineData("sv-SE")]
+    [InlineData("fi-FI")]
+    [InlineData("ar-SA")]
+    public void A_bank_file_first_imported_by_an_older_waypoint_with_another_minus_sign_adds_nothing(string region)
+    {
+        var day = new DateOnly(2026, 11, 2);
+        CheckingRow[] checking =
+        [
+            new(day, "MADE UP SHOP", -1250, CheckingKind.Spending), new(day, "MADE UP SHOP", -1250, CheckingKind.Spending),
+            new(day, "MADE UP CAFE \u22125 OFF", -700, CheckingKind.Spending), new(day, "MADE UP TRANSFER", -4000, CheckingKind.Other),
+        ];
+        ImportedTransaction[] payments = [new(day, "PAYMENT SENT BACK", -15000)];
+        ImportedTransaction[] card = [new(day, "MADE UP REFUND", -900), new(day, "MADE UP BOOKS", 2100)];
+        void Import()
+        {
+            _database.ImportChecking(checking);
+            _database.AddCardPayments("Contoso Card", payments);
+            _database.ImportTransactions("Contoso Card", card);
+        }
+
+        // One of them was a purchase typed before, and is still kept out of the budget by its key.
+        _database.AddExpense("Made up shop", 1250, null, day, day.ToDateTime(new TimeOnly(12, 0)));
+        Import();
+        var before = Keys();
+        var spent = _database.GetSpending(day, day).Sum(row => row.AmountCents);
+        var minus = CultureInfo.GetCultureInfo(region).NumberFormat.NegativeSign;
+        Assert.NotEqual("-", minus);
+        Execute(string.Join(';', new[] { "checking_activity", "card_payments", "items", "import_matches" }
+            .Select(table => $"UPDATE {table} SET import_key = replace(import_key, '|-', '|{minus}') WHERE import_key IS NOT NULL")));
+        Assert.NotEqual(before, Keys());
+
+        _ = new WaypointDatabase(_path);
+        Assert.Equal(before, Keys());
+        Import();
+
+        Assert.Equal(before, Keys());
+        Assert.Equal(spent, _database.GetSpending(day, day).Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public void A_paired_phone_hears_of_the_keys_that_were_put_right()
+    {
+        var day = new DateOnly(2026, 11, 2);
+        _database.TurnSyncOn("a1a1a1a1000000000000000000000000", DateTimeOffset.UtcNow);
+        _database.AddExpense("Made up shop", 1250, null, day, day.ToDateTime(new TimeOnly(12, 0)));
+        _database.ImportChecking([new(day, "MADE UP SHOP", -1250, CheckingKind.Spending)]);
+        _database.AddCardPayments("Contoso Card", [new(day, "PAYMENT SENT BACK", -15000)]);
+        string[] tables = ["card_payments", "checking_activity", "import_matches", "items"];
+        Execute(string.Join(';', tables.Select(table => $"UPDATE {table} SET import_key = replace(import_key, '|-', '|\u2212') WHERE import_key IS NOT NULL")));
+        var last = Column("SELECT MAX(seq) FROM sync_rows").Single();
+
+        _ = new WaypointDatabase(_path);
+
+        Assert.Equal(tables, Column($"SELECT DISTINCT table_name FROM sync_rows WHERE seq > {last} ORDER BY 1"));
+    }
+
+    [Fact]
+    public void A_bank_row_already_there_under_both_minus_signs_is_left_alone()
+    {
+        _database.ImportChecking([new(new DateOnly(2026, 11, 2), "MADE UP SHOP", -1250, CheckingKind.Spending)]);
+        Execute("UPDATE checking_activity SET import_key = replace(import_key, '|-', '|\u2212'); UPDATE items SET import_key = replace(import_key, '|-', '|\u2212')");
+        var older = Keys();
+        _database.ImportChecking([new(new DateOnly(2026, 11, 2), "MADE UP SHOP", -1250, CheckingKind.Spending)]);
+        var both = Keys();
+        Assert.Equal(older.Count * 2, both.Count);
+
+        _ = new WaypointDatabase(_path);
+
+        Assert.Equal(both, Keys());
+    }
+
+    private void Execute(string sql)
     {
         using var connection = new SqliteConnection($"Data Source={_path}");
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT import_key FROM checking_activity UNION ALL SELECT import_key FROM card_payments UNION ALL SELECT import_key FROM items WHERE import_key IS NOT NULL ORDER BY 1";
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private List<string> Keys() =>
+        Column("SELECT import_key FROM checking_activity UNION ALL SELECT import_key FROM card_payments UNION ALL SELECT import_key FROM items WHERE import_key IS NOT NULL ORDER BY 1");
+
+    private List<string> Column(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
         using var reader = command.ExecuteReader();
         var keys = new List<string>();
         while (reader.Read())

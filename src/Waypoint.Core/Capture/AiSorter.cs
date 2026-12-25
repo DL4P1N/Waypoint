@@ -566,7 +566,7 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
     }
 
     /// <summary>An amount, or a word that's about money. Too wide on purpose: an exchange left out only costs a little context.</summary>
-    [GeneratedRegex(@"[$€£]|\b\d[\d,]*\.\d{2}\b|\b(?:budget\w*|balance\w*|spen[dt]\w*|afford\w*|pay|pays|paid|payments?|paychecks?|paydays?|income|earn\w*|savings?|cushion|repa(?:y|id)\w*|reimburs\w*|refund\w*|owe[ds]?|owing|purchase\w*|expense\w*|bought|cost\w*|price\w*|bills?|rent|subscription\w*|bucks|dollars?|cents|categor\w*|checking|credit|debit|bank\w*|venmo|net worth|money|cash)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[$€£]|\b\d[\d,]*\.\d{2}\b|\b(?:budget\w*|balance\w*|spen[dt]\w*|afford\w*|pay|pays|paid|payments?|paychecks?|paydays?|income|earn\w*|savings?|cushion|repa(?:y|id)\w*|reimburs\w*|refund\w*|owe[ds]?|owing|purchase\w*|expense\w*|bought|cost\w*|price\w*|bills?|rent|subscription\w*|bucks|dollars?|cents|categor\w*|checking|credit|debit|bank\w*|venmo|net worth|money|cash)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MoneyWords();
 
     public static string BuildNudgePrompt(IReadOnlyList<StoredItem> events, DateTime now, ClassSchedule? schedule)

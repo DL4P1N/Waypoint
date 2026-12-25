@@ -41,6 +41,8 @@ public interface INoteFileStore
 
     FolderEdit CreateNoteFolder(string name, long? parentId, DateTime now);
 
+    bool MoveNoteFolder(long id, long? parentId, int position);
+
     NoteDetail? GetNote(long id);
 
     long CreateNote(string title, string body, DateTime now, long? folderId = null);
@@ -107,8 +109,6 @@ public interface INotesData : INoteFileStore, IPreferences
     int CountNotesInFolder(long? folderId);
 
     FolderEdit RenameNoteFolder(long id, string name);
-
-    bool MoveNoteFolder(long id, long? parentId, int position);
 
     /// <summary>
     /// Puts the folders in that order inside <paramref name="parentId"/> all at once, so a failure partway never

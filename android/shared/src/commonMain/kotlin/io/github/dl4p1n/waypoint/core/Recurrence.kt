@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.core
 
 import io.github.dl4p1n.waypoint.core.time.atDay
+import io.github.dl4p1n.waypoint.core.time.daysTo
 import io.github.dl4p1n.waypoint.core.time.isAfter
 import io.github.dl4p1n.waypoint.core.time.lengthOfMonth
 import io.github.dl4p1n.waypoint.core.time.plusDays
@@ -32,6 +33,17 @@ data class Recurrence(val unit: RecurrenceUnit, val interval: Int = 1, val dayOf
       next = step(next)
     } while (!next.isAfter(after))
     return next
+  }
+
+  /**
+   * Whether [day] is one of the days this comes on, counted from [on], a day it does come on. Every other day from a
+   * Wednesday falls on the Monday before, and not on the Tuesday.
+   */
+  fun falls(on: LocalDate, day: LocalDate): Boolean {
+    val every = interval.coerceAtLeast(1)
+    if (unit != RecurrenceUnit.Month) return day.daysTo(on) % (if (unit == RecurrenceUnit.Week) every * 7L else every.toLong()) == 0L
+    val months = (on.year - day.year) * 12 + on.month.ordinal - day.month.ordinal
+    return months % every == 0 && day.day == minOf(dayOfMonth ?: on.day, day.lengthOfMonth())
   }
 
   private fun step(date: LocalDate): LocalDate {

@@ -29,6 +29,7 @@ class ListVectorsTest {
     step.text("type")?.let { typed ->
       for (c in typed) if (c == '\n') doc.enter() else doc.replace(doc.caret.line, doc.caret.start, doc.caret.end, c.toString())
     }
+    step.text("paste")?.let { doc.replace(doc.caret.line, doc.caret.start, doc.caret.end, it) }
     when (val command = step.text("do")) {
       null -> Unit
       "number" -> doc.toggleList(ItemType.Number)
@@ -43,7 +44,7 @@ class ListVectorsTest {
   @Test
   fun every_shared_case_is_written_as_expected_and_reads_as_shown() {
     val cases = Json.parseToJsonElement(RepoFiles.text("shared/notes/list-vectors.json")).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
-    assertTrue(cases.size >= 8, "The shared file should hold at least 8 cases, has ${cases.size}")
+    assertTrue(cases.size >= 12, "The shared file should hold at least 12 cases, has ${cases.size}")
 
     for (case in cases) {
       val name = case.text("name")!!

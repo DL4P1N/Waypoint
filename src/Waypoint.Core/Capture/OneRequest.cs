@@ -129,7 +129,7 @@ internal static partial class OneRequest
     }
 
     /// <summary>"Hey, can you", "also" and "thanks", which ask for nothing themselves.</summary>
-    [GeneratedRegex(@"^(?:(?:hey|hi|ok|okay|please|pls|also|and|oh|(?:can|could|would|will)\s+you|waypoint)[\s,.!]+)+|[\s,.!]+(?:please|pls|thanks|thank\s+you|thx|ok|okay)[\s.!?]*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:hey|hi|ok|okay|please|pls|also|and|oh|(?:can|could|would|will)\s+you|waypoint)[\s,.!]+)+|[\s,.!]+(?:please|pls|thanks|thank\s+you|thx|ok|okay)[\s.!?]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Politeness();
 
     /// <summary>A day or time said before the request itself: "tomorrow at 5pm, remind me to".</summary>
@@ -137,7 +137,7 @@ internal static partial class OneRequest
     private static partial Regex Opening();
 
     /// <summary>The words around "remind me", which say nothing of when.</summary>
-    [GeneratedRegex(@"^\W*(?:please|remind|me|reminder|to|about|that)\W*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\W*(?:please|remind|me|reminder|to|about|that)\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Asking();
 
     [GeneratedRegex(@"\u0001.*\w.*\u0001", RegexOptions.Singleline)]
@@ -147,46 +147,46 @@ internal static partial class OneRequest
     private static partial Regex Whose();
 
     /// <summary>A sentence that ends with more after it, or words that start another thing. "Dr." and "ch." end nothing.</summary>
-    [GeneratedRegex(@"(?<!\b(?:dr|mr|mrs|ms|prof|st|ave|ch|pg|pp|no|vs|etc|jr|sr|apt|dept|[a-z]))[.!?]+\s+\S|[!?;]\s*\S|\s[-\u2013\u2014]+\s|\u2014|\bnote\s*:|\b(?:but|also|remind|reminder)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\b(?:dr|mr|mrs|ms|prof|st|ave|ch|pg|pp|no|vs|etc|jr|sr|apt|dept|[a-z]))[.!?]+\s+\S|[!?;]\s*\S|\s[-\u2013\u2014]+\s|\u2014|\bnote\s*:|\b(?:but|also|remind|reminder)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Stops();
 
     /// <summary>More said after the day or time, unless it's plainly still about the same thing: "at 5pm about the form", "my daily pill".</summary>
-    [GeneratedRegex(@"(?<!\b(?:my|the|a|an|our|his|her|their|your)\s)\u0001\W*(?!\W|(?:about|with|for|from|before|after|if|when|while|because|until|till|in|into|onto|at|on|of|off|by|during|to|using|through|unless|via|near|room|(?:morning|afternoon|evening|night)$|so\s+(?:i|we|that))\b)\S", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\b(?:my|the|a|an|our|his|her|their|your)\s)\u0001\W*(?!\W|(?:about|with|for|from|before|after|if|when|while|because|until|till|in|into|onto|at|on|of|off|by|during|to|using|through|unless|via|near|room|(?:morning|afternoon|evening|night)$|so\s+(?:i|we|that))\b)\S", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AfterTaken();
 
     /// <summary>A command run on from the words before it with nothing between: "start dinner delete the dentist reminder".</summary>
-    [GeneratedRegex(@"(?<=\w\s)(?<!\b(?:to|go|and|or|not|then|the|a|an|my|our|your|please|help)\s)(?:add|delete|cancel|remove|buy|undo|reschedule|spent|paid)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<=\w\s)(?<!\b(?:to|go|and|or|not|then|the|a|an|my|our|your|please|help)\s)(?:add|delete|cancel|remove|buy|undo|reschedule|spent|paid)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StrayCommand();
 
-    [GeneratedRegex(@"\s*(?:[,&+/]|\b(?:and|then|plus)\b)\s*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*(?:[,&+/]|\b(?:and|then|plus)\b)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Joins();
 
     /// <summary>The marks a word ends with, which may end a sentence.</summary>
     [GeneratedRegex(@"[,.;:!?]*$")]
     private static partial Regex Trailing();
 
-    [GeneratedRegex(@"[ap]\.\s?m\.$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[ap]\.\s?m\.$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HalfOfDay();
 
     /// <summary>What a thing is for, about or in, which isn't part of its name.</summary>
-    [GeneratedRegex(@"\s+(?:about|with|for|from|at|on|in|to|of|before|after)\b.*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s+(?:about|with|for|from|at|on|in|to|of|before|after)\b.*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Tail();
 
     /// <summary>Words that tell of something rather than name it: "rent is due", "I spent $12".</summary>
-    [GeneratedRegex(@"\b(?:is|are|was|were|am|i|we|he|she|they|it|\w+'(?:s\s+(?:due|at|on|in|not|been)|ve|re|ll|d|m)|due|needs?|has|have|had|will|should|must|can|can't|don't|didn't|spent|paid|got|went|said|came|left|lost|broke|ran|moved)\b|\$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:is|are|was|were|am|i|we|he|she|they|it|\w+'(?:s\s+(?:due|at|on|in|not|been)|ve|re|ll|d|m)|due|needs?|has|have|had|will|should|must|can|can't|don't|didn't|spent|paid|got|went|said|came|left|lost|broke|ran|moved)\b|\$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Statement();
 
     /// <summary>What Waypoint is told to do, even alone.</summary>
-    [GeneratedRegex(@"^(?:add|cancel|delete|remove|undo|stop|skip|move|reschedule|rename|clear|note|log|mark|put|buy)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:add|cancel|delete|remove|undo|stop|skip|move|reschedule|rename|clear|note|log|mark|put|buy)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Command();
 
-    [GeneratedRegex(@"^(?:buy|get|grab|pick|bring|pack|order|return|take|call|text|email|e-mail|message|meet|ask|invite|feed|turn|hand|drop|finish|submit|send|print|read|review|study|clean|wash|pay|water|check|do|write)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:buy|get|grab|pick|bring|pack|order|return|take|call|text|email|e-mail|message|meet|ask|invite|feed|turn|hand|drop|finish|submit|send|print|read|review|study|clean|wash|pay|water|check|do|write)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ListVerb();
 
-    [GeneratedRegex(@"^(?:the|my|a|an|some|our|his|her|their|your|this|that|these|those|both|more|\d+|(?:dr|mr|mrs|ms|prof)\.?)\s", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:the|my|a|an|some|our|his|her|their|your|this|that|these|those|both|more|\d+|(?:dr|mr|mrs|ms|prof)\.?)\s", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Determiner();
 
     /// <summary>How something to do begins. A few are things too ("water", "drink"), and those wait for AI.</summary>
-    [GeneratedRegex(@"^(?:answer|apply|ask|bake|be|begin|book|bring|brush|build|call|change|charge|check|clean|close|collect|come|confirm|cook|copy|cut|deposit|do|download|draft|drink|drive|drop|dry|eat|edit|email|e-mail|empty|exercise|fax|feed|fetch|figure|file|fill|find|finish|fix|fold|follow|get|give|go|grab|hand|hang|help|install|iron|join|keep|leave|let|listen|load|lock|look|mail|make|meet|message|mop|mow|open|order|organi[sz]e|pack|pay|phone|pick|plan|play|plug|post|practice|prep|prepare|print|read|refill|register|renew|reply|request|research|reserve|return|review|ride|run|save|scan|schedule|see|sell|send|set|shave|ship|shop|show|shower|shut|sign|sort|start|study|submit|sweep|switch|take|talk|tell|text|throw|tidy|transfer|try|turn|unload|unplug|update|upload|use|vacuum|visit|wait|wake|walk|wash|watch|water|wear|wipe|work|wrap|write)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:answer|apply|ask|bake|be|begin|book|bring|brush|build|call|change|charge|check|clean|close|collect|come|confirm|cook|copy|cut|deposit|do|download|draft|drink|drive|drop|dry|eat|edit|email|e-mail|empty|exercise|fax|feed|fetch|figure|file|fill|find|finish|fix|fold|follow|get|give|go|grab|hand|hang|help|install|iron|join|keep|leave|let|listen|load|lock|look|mail|make|meet|message|mop|mow|open|order|organi[sz]e|pack|pay|phone|pick|plan|play|plug|post|practice|prep|prepare|print|read|refill|register|renew|reply|request|research|reserve|return|review|ride|run|save|scan|schedule|see|sell|send|set|shave|ship|shop|show|shower|shut|sign|sort|start|study|submit|sweep|switch|take|talk|tell|text|throw|tidy|transfer|try|turn|unload|unplug|update|upload|use|vacuum|visit|wait|wake|walk|wash|watch|water|wear|wipe|work|wrap|write)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Verb();
 }

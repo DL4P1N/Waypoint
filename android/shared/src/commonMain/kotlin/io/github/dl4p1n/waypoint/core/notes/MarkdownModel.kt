@@ -123,6 +123,17 @@ data class LineInfo(
       indentLevel = indentLevel,
     )
 
+  /**
+   * A new line put right above this one: an unchecked item taking its place in a numbered list, a normal line above a
+   * heading, and otherwise one of the same kind.
+   */
+  fun before(): LineInfo =
+    when (kind) {
+      LineKind.Item -> next().copy(number = number)
+      LineKind.Heading -> of(LineKind.Text)
+      else -> of(kind, level)
+    }
+
   companion object {
     fun of(kind: LineKind, level: Int = 0) = LineInfo(kind = kind, level = level)
   }

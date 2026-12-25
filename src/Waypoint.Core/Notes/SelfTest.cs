@@ -126,6 +126,6 @@ public static partial class SelfTest
     private static partial Regex Fence();
 
     /// <summary>"Page 3" and "Slide 3" say nothing on their own, so they're named with the file they're from.</summary>
-    [GeneratedRegex(@"^(?:Page|Slide) \d+$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:Page|Slide) \d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PartHeading();
 }

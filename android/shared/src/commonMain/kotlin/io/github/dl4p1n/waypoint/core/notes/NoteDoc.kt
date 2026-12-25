@@ -514,6 +514,10 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
     edit {
       val parts = text.split('\n')
       val line = all[index]
+      if (start == 0 && end < line.text.length) {
+        pasteAbove(index, end, parts)
+        return@edit
+      }
       val style = styleAt(index, start, end)
       all[index] = line.with(segments = replaceSegments(line.segments, start, end, parts[0], style))
       caret = Caret(index, start + parts[0].length)
@@ -526,6 +530,28 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
         caret = Caret(caret.line, part.length)
       }
     }
+  }
+
+  /**
+   * Lines pasted at the start of a line that has text after them: the line is the part after, tick and all, so a
+   * finished task stays finished. The pasted lines go above it, the first on a new line of the kind Enter there makes
+   * ([LineInfo.before]), and the last joins the line's text. [selected] is how much of the line's start is pasted over.
+   */
+  private fun pasteAbove(index: Int, selected: Int, parts: List<String>) {
+    val line = all[index]
+    val kind = line.info.kind
+    val skipsBlank = kind == LineKind.Item || kind == LineKind.Quote || kind == LineKind.More
+    val above = parts.dropLast(1).filter { !skipsBlank || it.isNotBlank() }
+    val joins = parts.last()
+    var at = index
+    var info = line.info.before()
+    for (part in above) {
+      all.add(at, newLine(info, if (part.isEmpty()) emptyList() else listOf(Segment(part))))
+      info = if (info.kind == LineKind.Item) info.next() else info
+      at++
+    }
+    if (selected > 0 || joins.isNotEmpty()) all[at] = line.with(segments = replaceSegments(line.segments, 0, selected, joins, InlineStyle.Plain))
+    caret = Caret(at, joins.length)
   }
 
   // Enter, Backspace and Delete
@@ -584,9 +610,10 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
         info.kind == LineKind.Quote -> LineInfo.of(LineKind.Quote)
         else -> LineInfo.of(LineKind.Text)
       }
-    if (info.kind == LineKind.Heading && offset == 0 && length > 0) {
-      // Enter at the start of a heading leaves a normal line above it, as in a word processor.
-      all.add(index, newLine(LineInfo.of(LineKind.Text)))
+    if (offset == 0 && length > 0 && !(shift && info.kind == LineKind.Item)) {
+      // At the start of a line, the new line is the empty one above, and the text keeps its own record: a task's tick
+      // stays with it, and it's written as it was. Above a heading it's a normal line, as in a word processor.
+      all.add(index, newLine(info.before()))
       caret = Caret(index + 1, 0)
       return
     }

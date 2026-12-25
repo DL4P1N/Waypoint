@@ -116,15 +116,23 @@ internal sealed class MemorySettings : ISettingsData
             .Select(calendar => new CalendarLinkRow(calendar.Id, calendar.Name, CalendarLinks.Host(calendar.Link), $"Read {calendar.Reads} times.", true, OptionsOf(calendar.Id)))
             .ToList();
 
-    public Task<string> AddCalendarLinkAsync(string? link)
+    /// <summary>When it's set, a calendar being added waits for this, as one from the web would.</summary>
+    public Task? CalendarAnswers { get; set; }
+
+    public async Task<string> AddCalendarLinkAsync(string? link)
     {
+        if (CalendarAnswers is { } answers)
+        {
+            await answers;
+        }
+
         if (CalendarLinks.Clean(link) is not { } clean)
         {
-            return Task.FromResult(CalendarLinks.NotALink);
+            return CalendarLinks.NotALink;
         }
 
         Calendars.Add((Calendars.Count + 1, "Calendar", clean, false, 1));
-        return Task.FromResult(CalendarLinks.Added("Calendar", 3));
+        return CalendarLinks.Added("Calendar", 3);
     }
 
     public string RenameCalendarLink(long id, string? name)

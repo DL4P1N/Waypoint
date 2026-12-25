@@ -22,6 +22,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.number
 import kotlinx.datetime.yearMonth
 
 /** What quick capture made of a line. The Android app maps it to its java.time Capture and Item. */
@@ -52,12 +53,16 @@ sealed interface CaptureResult {
  * this follows the same rules with fixed patterns:
  * - Dates: today, tonight, tomorrow, the day after tomorrow, weekday names (the next one, or this one when it's
  *   today), "next friday", "friday the 20th", "on the 15th", "in 3 days", "in 2 weeks", "a week from friday", "friday next week", 11/14, 11/14/2026, 2026-11-14, "Nov 14"
- *   and "14 November". A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
+ *   and "14 November". "Nov 14-15" is its first day, since an item holds one. Christmas, christmas eve, new year's eve and
+ *   day, halloween, thanksgiving and valentine's day are read too. A short day name (fri, sat, sun, wed) counts after on, for, due, by, this or next, or when
  *   only a time follows it ("dentist fri 3pm"). It doesn't count alone, or after words like the, a, we or get, so
  *   "lie in the sun", "the day we wed" and "sun" keep their words, as do "study for SAT" and "shop for sun hat".
  * - Times: 3pm, 3:30 pm, 15:30, noon, midnight, "at 4" (the next sensible 4 o'clock), "in 20 minutes", "in 2 hours".
- *   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9").
+ *   Morning, afternoon, evening or night after a day settles which half a bare hour is in ("saturday night at 9"), and
+ *   so does the thing itself ("morning run at 7", "night shift at 10"). 1, 2 or 3 at night is after midnight, so it's
+ *   the next day's date.
  *   A range ("2-3pm", "9am to 5pm", "2:30-4") is its first time, since an item holds no end.
+ *   Two bare numbers are one after "from" with a day ("from 2 to 3 tomorrow"), or beside a part of the day ("7-9 tonight").
  * - Repeats: daily, weekly, biweekly, monthly (but not "weekly report", which is a name), every day, every monday, every 2 weeks, every other week, every other friday,
  *   "1st of each month".
  *   They make a Reminder on its next date. A repeat holds one day of the week, so "every monday and wednesday" and
@@ -66,7 +71,8 @@ sealed interface CaptureResult {
  * - "due" or "by" before a date makes a Deadline, or a Reminder after "remind me", and "exam" or "midterm" with a date makes an Exam when
  *   it's the exam itself, not "study for chem exam", "midterm grade" or "eye exam".
  * A date is never made up: with no date words there's no date, except a time alone, which means today, or
- * tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint.
+ * tomorrow once that time has passed. A time beside a day that can't be read ("next week at noon") gives a hint, and so do
+ * an hour that could be either half of the day ("tonight at 4") and a change to something else ("move dentist to 3pm").
  */
 object QuickCapture {
   private const val FULL_DAYS =
@@ -81,8 +87,12 @@ object QuickCapture {
   private const val ORDINALS = "first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th"
   private const val NUMBERS = "\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
 
+  /** The holidays the parser can date. */
+  private const val HOLIDAYS =
+    """(?:christmas|xmas)(?:\s+(?:eve|day))?|new\s+year['\u2019]?s?\s+(?:eve|day)|halloween|thanksgiving(?:\s+day)?|valentine['\u2019]?s?\s+day"""
+
   /** What can follow "two weeks from": a day that's always read. */
-  private const val DAY_AHEAD = """(?:(?:(?:this|next|on)\s+)?(?:$FULL_DAYS|$SHORT_DAYS|today|$TOMORROW)\b(?!['\u2019])|the\s+\d{1,2}(?:st|nd|rd|th)\b|\d{1,2}/\d{1,2}\b|\d{4}-\d{1,2}-\d{1,2}\b|(?:$MONTHS)\.?\s+\d)"""
+  private const val DAY_AHEAD = """(?:(?:(?:this|next|on)\s+)?(?:$FULL_DAYS|$SHORT_DAYS|today|$TOMORROW)\b(?!['\u2019])|the\s+\d{1,2}(?:st|nd|rd|th)\b|\d{1,2}/\d{1,2}\b|\d{4}-\d{1,2}-\d{1,2}\b|(?:$MONTHS)\.?\s+\d|(?:$HOLIDAYS)(?=\s*(?:$|[,.;:!?)]|\d|(?:at|by|with|for|in)\b)))"""
 
   /** "due friday", "by 11/14", "on monday", "for tomorrow", "starting 11/12". Due and by make it a deadline. */
   private const val LEAD = """(?:\b(due|by)\s+(?:on\s+)?|\b(?:on|for|starting|from)\s+)?"""
@@ -92,6 +102,10 @@ object QuickCapture {
 
   /** Marks where a time was taken out. */
   private const val TIME_GAP = "\u0002"
+
+  /** What a part of the day before it says the time of: "morning run", "night bible study". */
+  private const val PART_THINGS =
+    "run|jog|walk|hike|ride|swim|workout|gym|yoga|stretch|shift|class|lecture|lab|seminar|practice|rehearsal|meeting|standup|call|service|mass|prayers?|meditation|routine|session|study|nap|coffee|snack|meds|medicine|medication|pills?|vitamins?|feeding|flight|train|drive|commute|show|game|movie|market|duty|chores|appointment|party|dinner|supper"
 
   /** A date with no year that's this far behind means next year's, as on the PC. */
   private const val PAST_DAYS_BEFORE_NEXT_YEAR = 30L
@@ -117,10 +131,10 @@ object QuickCapture {
       """\b(?:every|each)\s+(?:first|third|fourth|fifth|last|1st|3rd|4th|5th)\s+(?:$FULL_DAYS|$SHORT_DAYS)\b|\b(?:monthly|(?:every|each)\s+month)\s+on\s+the\s+(?:$ORDINALS)\s+(?:$FULL_DAYS|$SHORT_DAYS)\b"""
     )
 
-  /** A repeat left unread ("every year", "every 4 hours") and days that repeat ("tuesdays"). */
+  /** A repeat left unread ("every year", "every 4 hours", "every christmas") and days that repeat ("tuesdays"). */
   private val unreadRepeat =
     rx(
-      """\b(?:every|each)\s+(?:(?:$NUMBERS|few|couple|of|other|single|second|third|half|\d{1,2}(?:st|nd|rd|th))\s+){0,3}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])"""
+      """\b(?:every|each)\s+(?:$HOLIDAYS)\b|\b(?:every|each)\s+(?:(?:$NUMBERS|few|couple|of|other|single|second|third|half|\d{1,2}(?:st|nd|rd|th))\s+){0,3}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])"""
     )
   private val pluralWeekday = rx("""\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b""")
 
@@ -164,6 +178,25 @@ object QuickCapture {
   private val endsInFor = rx("""\bfor\s+$""")
 
   private val dayAfterTomorrow = rx("""$LEAD\b(?:the\s+)?day\s+after\s+(?:$TOMORROW)\b""")
+
+  /** "christmas eve" and "on thanksgiving", with the weekday if it's said too. */
+  private val holiday = rx("""$LEAD\b($HOLIDAYS)\b(?!['\u2019])(?:,?\s+(?:on\s+)?($FULL_DAYS|$SHORT_DAYS)\b)?""")
+
+  /** What comes after a holiday when it's still the day: "christmas eve dinner", but not "christmas eve pajamas". */
+  private val holidayEvent = rx("""^\s+(?:dinner|lunch|brunch|breakfast|supper|party|mass|service|church|parade|fireworks|concert)\b""")
+  private val notOnHoliday = rx("""\b(?:for|before|after|until|till|since|like|than|near|around|happy|merry|every|each)\s+(?:the\s+)?$""")
+  private val goesOn = rx("""^\s*(?:in|with|for|if|because|and)\b""")
+  private val weekdayBefore = rx("""\b($FULL_DAYS|$SHORT_DAYS),?\s+(?=$DAY_GAP)""")
+  private val anotherDay = rx("""\b(?:$FULL_DAYS|$SHORT_DAYS|today|tonight|$TOMORROW|(?:$MONTHS)\.?\s+\d{1,2})\b|\d/\d""")
+
+  /** A holiday left in a line with a time: one that can't be dated ("easter at 4"), or one that may be another day ("christmas party at 8"). */
+  private val unreadHoliday = rx("""\b(?:$HOLIDAYS|new\s+year['\u2019]?s|easter(?:\s+(?:sunday|monday))?|good\s+friday|black\s+friday|cyber\s+monday|(?:mother|father|president|veteran)s?['\u2019]?s?\s+day|(?:labor|memorial|mlk|columbus|independence|earth|election)\s+day|st\.?\s+patrick['\u2019]?s\s+day|juneteenth)\b(?!['\u2019])""")
+  private val endsInHolidayFor = rx("""\bfor\s+(?:the\s+)?$""")
+
+  /** An errand for a holiday is done before it: "shop for christmas at 3". */
+  private val errand = rx("""^\s*(?:buy|get|shop|shopping|order|pick|wrap|pack|plan|prep|prepare|make|bake|cook|call|email|text|ask|clean|decorate|find|look|write|print|return|drop|mail|send)\b""")
+  private val namedFriday = rx("""\b(?:good|black|cyber|easter)\s+$""")
+
   private val todayWord = rx("""$LEAD\b(today|tonight)\b(?!['\u2019]s\b)""")
   private val tomorrowWord = rx("""$LEAD\b($TOMORROW)\b(?!['\u2019]s\b)""")
   private val iso = rx("""$LEAD\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
@@ -180,6 +213,15 @@ object QuickCapture {
   private val endsInAt = rx("""\bat\s+$""")
   private val endsInTake = rx("""\btake\s+$""")
   private val leadsToDay = rx("""^(?:due|on|from|starting)\b""")
+
+  /** The end of "nov 14-15", "nov 28 to dec 2" or "11/14-11/16", once its first day has been taken out. */
+  private val daysTo = rx("""$DAY_GAP (?:(\s*)[-\u2013\u2014]\s*|\s*(?:to|through|thru|until|till)\s+)(?:($MONTHS)\.?\s+(\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})/(\d{1,2})(?:/\d{2,4})?|(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTHS)|(\d{1,2})(?:st|nd|rd|th)?)\b(?:,?\s+(\d{4})\b)?(?!\s*(?:[:./-]\d|[ap]\.?\s?m\b))""")
+  private val isoTo = rx("""$DAY_GAP\s*(?:[-\u2013\u2014]|\b(?:to|through|thru|until|till)\b)\s*\d{4}-\d{1,2}-\d{1,2}\b""")
+
+  /** The start of "14-15 november", once the 15th has been taken out. */
+  private val daysFrom = rx("""(?:\b(due|by)\s+(?:the\s+)?)?\b(\d{1,2})(?:st|nd|rd|th)?(?:[-\u2013\u2014]|\s+(?:to|through|thru)\s+)\s*$DAY_GAP""")
+  private val rangeCanEnd = rx("""^\s*(?:$|$DAY_GAP|[,.;:!?)]|(?:with|at(?!\s+\d)|in|on|for|because|if|and)\b)""")
+
   private val monthDay = rx("""$LEAD\b($MONTHS)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?""")
   private val dayMonth = rx("""$LEAD(?:\bthe\s+)?\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTHS)\b(?:,?\s+(\d{4})\b)?""")
 
@@ -227,7 +269,23 @@ object QuickCapture {
 
   /** "move it from 2 to 3pm" is a change of time, and in "bring 2 to 3pm meeting" the 2 is a count. */
   private val movesTime = rx("""^\s*(?:please\s+)?(?:move|reschedule|change|push|postpone|switch|bump)\b""")
+
+  /** "move dentist to 3pm", "reschedule it from friday to monday": something already there gets a new day or time. */
+  private val movesIt = rx("""^[\s$DAY_GAP$TIME_GAP]*(?:(?:to|and|please)\s+)*(?:move|reschedule|change|push|postpone|switch|bump)\b""")
+  private val movesTo = rx("""\b(?:to|until|till)\s+[$DAY_GAP$TIME_GAP]|[$DAY_GAP$TIME_GAP]\s*(?:to|until|till)\s+(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?\s?m\b\.?\s*)?(?:$|[/$DAY_GAP$TIME_GAP])|(?:noon|midday|midnight|next|today|tonight|$TOMORROW|$FULL_DAYS|$SHORT_DAYS|$MONTHS)\b)|\bfrom\s+\d{1,2}(?::\d{2})?\s+to\s+\d{1,2}(?::\d{2})?\s*(?:$|[$DAY_GAP$TIME_GAP])""")
   private val countsNext = rx("""\b(?:add|bring|invite|send|give|drop|assign)\s+$""")
+
+  /** What two bare numbers count or name in "read 7-9 tonight", "rows 7-9" and "raise it from 2 to 3", so they aren't hours. */
+  private val takesNumbers = rx("""\b(?:read|reread|skim|do|finish|solve|answer|review|cover|watch|play|print|memorize|buy|get|need|score|scored|won|lost|add|bring|invite|send|give|drop|assign|rows?|seats?|lanes?|aisles?|ages?|episodes?|eps?|levels?|songs?|tracks?|lines?|items?|tasks?|exercises?|reps?|sets?|sections|parts|modules|lessons|lectures|weeks|rooms|games|scenes|acts|slides|figures|tables|labs|quizzes)\.?\s+$""")
+  private val changesAmount = rx("""^\s*(?:please\s+)?(?:raise|lower|increase|decrease|reduce|cut|drop|turn|go|count|update|adjust|edit|convert|bring|taper|move|reschedule|change|push|postpone|switch|bump)\b|\b(?:ages?|grades?|size)\s*$""")
+  private val shortDayNext = rx("""\b($SHORT_DAYS)\.?\s+$""")
+
+  /** The part of the day a thing is in, when that's its name: "morning run", "evening bible study", "movie night". */
+  private val partOfThing = rx("""\b(morning|evening|night)\s+(?:[a-z'\u2019-]+\s+)?(?:$PART_THINGS)(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in|for|and)\b))""")
+  private val partFirstThing = rx("""^[\s,$DAY_GAP$TIME_GAP]*(?:(?:the|my|our|a|an)\s+)?(morning|evening|night)\s+(?!(?:lights?|stand|cream|guard|glory|gown|dress|owl|person|mode|notes?|before|after|of|and|or|to|in|at|with|on|for)\b)[a-z'\u2019-]+(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in|for|and)\b))""")
+  private val thingNight = rx("""\b(?:game|movie|film|date|trivia|poker|quiz|bingo|karaoke|family|girls|guys|taco|pizza|opening|craft)\s+(night)(?=\s*(?:$|[,$DAY_GAP$TIME_GAP]|(?:with|at|in)\b))""")
+  private val aboutThing = rx("""\b(?:for|about|before|after|until|till|from|during|of|good|last)\s+(?:(?:the|my|our|a|an|his|her|their)\s+)?(?:[a-z]+['\u2019]s\s+)?$""")
+  private val goesFor = rx("""\b(?:go|going|went|out|head|heading|leave)\s+for\s+(?:(?:the|my|our|a|an)\s+)?$""")
 
   private val timeWord = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(noon|midday|midnight)\b""")
   private val timeHalf = rx("""(?:\b(?:at|by)\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?""")
@@ -255,6 +313,15 @@ object QuickCapture {
 
   private val dueWord = rx("""\bdue\b""")
 
+  /** "essay is due friday" is the essay, but in "see what is due friday" the words stay. */
+  private val isDue = rx("""(?:\s+(?:is|are)|['\u2019]s)\s+due\b""")
+  private val isBeforeDay = rx("""(?:\s+(?:is|are)|['\u2019]s)\s+(?=$DAY_GAP)""")
+  private val asksWhat = rx("""^\s*$|\b(?:what|whatever|who|when|which|how|where|why|that|it|this|there)$""")
+
+  /** "stop by friday" is a visit, not something to stop by then. */
+  private val visitsNext = rx("""\b(?:stop(?:ping)?|drop(?:ping)?|swing(?:ing)?|pop(?:ping)?)\s+$|^\s*come\s+$""")
+  private val stopItself = rx("""\b(?:pit|full|one|bus|rest|truck|next|last|first|a|the|must)[\s-]+stop\s+$""")
+
   /** A title that is an exam ("chem exam 2", "midterm in room 204"), not one that only mentions it ("exam booklet"). */
   private val examItself =
     rx(
@@ -269,7 +336,7 @@ object QuickCapture {
   private val leadingFiller = rx("""^(?:to|about|that|and)\s+""")
   private val trailingFiller = rx("""\s+(?:and|on|at|by|for)$""")
   private val endsInFiller = rx("""\s(?:and|on|at|by|for)[\s,;:.!-]*$""")
-  private val fillerBeforeTime = rx("""\s(?:on|at|by|for)\s*$TIME_GAP\s*$""")
+  private val fillerBeforeTime = rx("""\s(?:on|at|by|for)\s*$TIME_GAP[\s$DAY_GAP]*$""")
 
   /** The end of a sentence, left alone once the day or time before it was taken out: "Call the bank .", "Dentist . Bring". */
   private val looseStop = rx("""\s+[.!?]+$""")
@@ -370,6 +437,9 @@ object QuickCapture {
     var anchorDay: Int? = null
     var evening: Boolean? = null
     var isAfternoon = false
+
+    // At night, 1 to 3 is after midnight.
+    var isNight = false
     work.take(weekdayOfMonth)?.let { m ->
       throw Hint(if (m.groupValues[1].isNotEmpty() || m.groupValues[2].isNotEmpty()) CaptureWords.REPEAT_HINT else CaptureWords.DATE_HINT)
     }
@@ -399,11 +469,15 @@ object QuickCapture {
             else -> null
           }
         isAfternoon = word == "afternoon"
+        isNight = word == "night" || word == "nightly"
       }
 
     var date: LocalDate? = null
     var clock: Clock? = null
     var deadline = false
+    var wraps = false
+    var visits = false
+    var isTonight = false
 
     // The weekday named, when it's one that "next week" beside it can move, and whether "on" came before it.
     var named: DayOfWeek? = null
@@ -413,10 +487,54 @@ object QuickCapture {
     fun lasts(before: String) =
       endsInRange.containsMatchIn(before) || (lastsFor.containsMatchIn(before) && !setFor.containsMatchIn(before))
 
+    // "due nov 14-15" could be due either day.
+    fun askWhichIsDue() {
+      if (deadline) throw Hint(CaptureWords.DATE_HINT)
+    }
+
     fun lead(m: MatchResult) {
+      val beforeDay = work.text.substringBeforeLast(DAY_GAP)
+      if (m.groupValues[1].equals("by", true) && visitsNext.containsMatchIn(beforeDay) && !stopItself.containsMatchIn(beforeDay)) {
+        visits = true
+        work.keepBeforeDay("by")
+        return
+      }
+      if (!asksToRemind && m.groupValues[1].equals("due", true)) work.take(isBeforeDay) { _, before, _ -> !asksWhat.containsMatchIn(before) }
       if (m.groupValues[1].isNotEmpty()) deadline = true
       // "remind me rent is due friday" is a reminder that rent is due.
       if (asksToRemind && m.groupValues[1].equals("due", true)) work.keepBeforeDay("due")
+    }
+
+    // Takes the end of "nov 14-15", which no item holds.
+    fun takeDaysTo(year: Int?) {
+      val start = date!!
+      val taken =
+        work.takeDay(daysTo) { m, _, after ->
+          fun group(number: Int) = m.groupValues[number]
+          val month =
+            when {
+              group(2).isNotEmpty() -> monthOf(group(2))
+              group(4).isNotEmpty() -> group(4).toInt()
+              group(7).isNotEmpty() -> monthOf(group(7))
+              else -> start.month.number
+            }
+          val isPlain = group(8).isNotEmpty()
+          val day = listOf(3, 5, 6, 8).map(::group).first { it.isNotEmpty() }.toInt()
+          val isRange = month in 1..12 && day in 1..YearMonth(start.year, month).lengthOfMonth() && (month != start.month.number || day > start.day)
+
+          // "nov 14-12" is no range, but in "dec 12 - 20 people" and "nov 14 to 3 people" the number is something else.
+          val isTight = m.groups[1]?.value?.isEmpty() == true
+          if (!isRange && isPlain && isTight) throw Hint(CaptureWords.DATE_HINT)
+          isRange && (!isPlain || isTight || rangeCanEnd.containsMatchIn(after))
+        } ?: return
+      if (year == null && taken.groupValues[9].isNotEmpty()) date = makeDate(taken.groupValues[9].toInt(), start.month.number, start.day, today)
+      askWhichIsDue()
+    }
+
+    // "morning", "afternoon", "evening" or "night" when the line says it beside the day or the time.
+    fun namedPart(): String? {
+      evening?.let { return if (isAfternoon) "afternoon" else if (it) "evening" else "morning" }
+      return listOf(partAfterDay, period, thisPart).firstNotNullOfOrNull { it.find(work.text) }?.let { it.groupValues[1].lowercase().ifEmpty { "night" } }
     }
 
     // "friday in two weeks" and "in two weeks on friday": the weekday is taken first, leaving the weeks to count.
@@ -450,11 +568,22 @@ object QuickCapture {
           !lasts(before) && (!m.groupValues[1].equals("the", true) || m.groupValues[2].equals("day", true))
         }
 
-      work.takeDay(dayAfterTomorrow)?.let { lead(it); date = today.plusDays(2) }
+      work.takeDay(holiday, ::isHoliday)?.let { m ->
+        lead(m)
+        val coming = comingHoliday(m.groupValues[2], today)
+        val weekdayToo = m.groupValues[3].ifEmpty { work.take(weekdayBefore)?.groupValues?.get(1) }
+        if (weekdayToo != null && coming.dayOfWeek != weekdayOf(weekdayToo)) throw Hint(CaptureWords.DATE_HINT)
+        date = coming
+      }
+        ?: work.takeDay(dayAfterTomorrow)?.let { lead(it); date = today.plusDays(2) }
         ?: work.takeDay(todayWord)?.let { m ->
           lead(m)
           date = today
-          if (m.groupValues[2].equals("tonight", true)) evening = true
+          if (m.groupValues[2].equals("tonight", true)) {
+            evening = true
+            isNight = true
+            isTonight = true
+          }
         }
         ?: work.takeDay(tomorrowWord)?.let { m ->
           lead(m)
@@ -464,25 +593,43 @@ object QuickCapture {
         ?: work.takeDay(iso)?.let { m ->
           lead(m)
           date = makeDate(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), today)
+          if (work.takeDay(isoTo) != null) askWhichIsDue()
         }
         ?: work.takeDay(slashed, ::isSlashedDay)?.let { m ->
           lead(m)
           val year = m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
           date = makeDate(year, m.groupValues[2].toInt(), m.groupValues[3].toInt(), today)
+          takeDaysTo(year)
         }
         ?: work.takeDay(monthDay)?.let { m ->
           lead(m)
-          date = makeDate(m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt(), monthOf(m.groupValues[2]), m.groupValues[3].toInt(), today)
+          val year = m.groupValues[4].toIntOrNull()
+          date = makeDate(year, monthOf(m.groupValues[2]), m.groupValues[3].toInt(), today)
+          takeDaysTo(year)
         }
         ?: work.takeDay(dayMonth)?.let { m ->
           lead(m)
-          date = makeDate(m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt(), monthOf(m.groupValues[3]), m.groupValues[2].toInt(), today)
+          val year = m.groupValues[4].toIntOrNull()
+          val month = monthOf(m.groupValues[3])
+          val day = m.groupValues[2].toInt()
+          date = makeDate(year, month, day, today)
+          val from =
+            work.takeDay(daysFrom) { d, before, _ ->
+              d.groupValues[2].toInt() in 1..<day && before.last() !in "/.:-" && !numbersLabel.containsMatchIn(before) && !numberLabel.containsMatchIn(before)
+            }
+          if (from == null) {
+            takeDaysTo(year)
+          } else {
+            date = makeDate(year, month, from.groupValues[2].toInt(), today)
+            if (from.groupValues[1].isNotEmpty()) deadline = true
+            askWhichIsDue()
+          }
         }
         ?: work.takeDay(weekdayNth)?.let { m ->
           lead(m)
           date = comingDay(m.groupValues[3].toInt(), weekdayOf(m.groupValues[2]), today)
         }
-        ?: (work.takeDay(weekday) ?: work.takeDay(shortWeekdayLed, ::isLedShortDay))?.let { m ->
+        ?: (work.takeDay(weekday) { _, before, _ -> !namedFriday.containsMatchIn(before) } ?: work.takeDay(shortWeekdayLed, ::isLedShortDay))?.let { m ->
           lead(m)
           val isNext = m.groupValues[2].equals("next", true)
           val day = weekdayOf(m.groupValues[3])
@@ -512,8 +659,20 @@ object QuickCapture {
     }
 
     if (clock == null) {
+      val part = namedPart()
+      val hasDay = date != null || recurrence != null
+      var starts: Clock? = null
       clock =
-        work.takeTime(timeRange) { m, before, _ -> rangeStart(m, before) != null }?.let { rangeStart(it, "") }
+        work
+          .takeTime(timeRange) { m, before, after ->
+            starts = rangeStart(m, before) ?: bareRangeStart(m, before, after, hasDay, part)
+            starts != null
+          }
+          ?.let { m ->
+            // "from 7 to 3" could be a day's work or a night's.
+            val end = m.groupValues[9].toIntOrNull()
+            starts?.also { wraps = !it.exact && m.groupValues[1].isNotEmpty() && m.groupValues[10].isEmpty() && end != null && end % 12 <= it.hour % 12 }
+          }
           ?: work.takeTime(timeWord)?.let { m ->
             when (m.groupValues[1].lowercase()) {
               "midnight" -> Clock(0, 0, true)
@@ -541,6 +700,10 @@ object QuickCapture {
       (if (clock == null) null else work.take(period))?.let { m ->
         evening = m.groupValues[1].lowercase() != "morning"
         isAfternoon = m.groupValues[1].equals("afternoon", true)
+        isNight = m.groupValues[2].isNotEmpty()
+
+        // "friday at 1 at night" may be the night before or the night after.
+        if (isNight && (date != null || anchorWeekday != null) && !isTonight && clock?.hour in 1..4) throw Hint(CaptureWords.HALF_HINT)
       }
 
       // "saturday night at 9" and "this evening at 8". With no time, or one that doesn't fit, the word stays.
@@ -552,6 +715,7 @@ object QuickCapture {
         part?.let { m ->
           evening = m.groupValues[1].lowercase() != "morning"
           isAfternoon = m.groupValues[1].equals("afternoon", true)
+          isNight = m.groupValues[1].equals("night", true)
         }
         if (isAfternoon && read.hour == 12) clock = read.copy(exact = true)
       }
@@ -564,9 +728,37 @@ object QuickCapture {
     if (date == null && recurrence == null) {
       todaysThing.find(work.text)?.let { m ->
         date = today
-        if (evening == null && m.groupValues[1].equals("tonight", true)) evening = true
+        if (evening == null && m.groupValues[1].equals("tonight", true)) {
+          evening = true
+          isNight = true
+          isTonight = true
+        }
       }
     }
+
+    // "move dentist from 2 to 3pm" is about something already there, so it isn't added for 3 today.
+    if ((date != null || clock != null) && movesIt.containsMatchIn(work.text) && movesTo.containsMatchIn(work.text)) throw Hint(CaptureWords.MOVE_HINT)
+
+    // "morning run sunday at 7" and "night shift friday at 10": the thing says which half of the day it's in.
+    clock
+      ?.takeIf { !it.exact && evening == null }
+      ?.let { bare ->
+        thingsPart(work.text)?.let { part ->
+          if (bare.hour < (if (part == "evening") 4 else 5) || (part != "morning" && bare.hour == 12)) throw Hint(CaptureWords.HALF_HINT)
+          evening = part != "morning"
+        }
+      }
+    if (wraps) clock?.let { if (it.hour < 5 || (evening == null && it.hour <= 7)) throw Hint(CaptureWords.HALF_HINT) }
+
+    // "tonight at 1" is after midnight, and 4 could be either. No evening is at 1.
+    clock
+      ?.takeIf { evening == true && !isAfternoon && !it.exact && it.hour in 1..4 && (isNight || it.hour < 4) }
+      ?.let { small -> clock = if (isNight && small.hour < 4) small.copy(exact = true) else throw Hint(CaptureWords.HALF_HINT) }
+
+    // "6am tonight" is a morning, and which one isn't said.
+    if (isTonight) clock?.let { if (it.exact && it.hour in 5..11) throw Hint(CaptureWords.DATE_HINT) }
+
+    fun isPastMidnight(at: LocalTime) = evening == true && (at.hour == 0 || (isNight && at.hour < 5))
 
     named?.let { day ->
       work
@@ -583,13 +775,13 @@ object QuickCapture {
     }
     if (date == null && recurrence == null && clock != null && namesUnreadDay(work.text)) throw Hint(CaptureWords.DATE_HINT)
 
-    if (date != null && !asksToRemind && work.take(dueWord) != null) deadline = true
+    if (date != null && !asksToRemind && (work.take(isDue) { _, before, _ -> !asksWhat.containsMatchIn(before) } ?: work.take(dueWord)) != null) deadline = true
 
     // "remind me tomorrow morning to call jo" is to call jo, not "morning to call jo".
     if (clock == null) work.take(partFirst) { _, _, after -> isTomorrow || toNext.containsMatchIn(after) }
 
     // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
-    val keepsLast = endsInFiller.containsMatchIn(head) || (work.isTimeLed && fillerBeforeTime.containsMatchIn(work.text))
+    val keepsLast = visits || endsInFiller.containsMatchIn(head) || (work.isTimeLed && fillerBeforeTime.containsMatchIn(work.text))
     val title = tidy(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " "), wantsReminder, keepsLast).ifEmpty { head.trim() }.let(::capitalize)
     val exam = examItself.containsMatchIn(title) && !notAnExam.containsMatchIn(title)
 
@@ -601,7 +793,7 @@ object QuickCapture {
       // "daily at 8" is 8 in the morning every day, even once today's has gone.
       time = firstClock?.let { sensible(it, evening) }
       // "every friday night at 12" is the midnight that ends Friday.
-      if (evening == true && time == MIDNIGHT) anchorWeekday = anchorWeekday?.let { DayOfWeek(it.isoDayNumber % 7 + 1) }
+      if (time?.let(::isPastMidnight) == true) anchorWeekday = anchorWeekday?.let { DayOfWeek(it.isoDayNumber % 7 + 1) }
       // A monthly repeat keeps the day it starts from, so the 31st stays the 31st after a short month.
       val repeat =
         if (firstRecurrence.unit == RecurrenceUnit.Month && anchorDay == null) {
@@ -616,8 +808,9 @@ object QuickCapture {
       if (given != null) {
         val at = resolveOn(firstClock, evening, given, now) ?: sensible(firstClock, evening)
         time = at
-        // Midnight at night is the one that ends that day: "at 12 tonight" is the start of tomorrow.
-        if (evening == true && at == MIDNIGHT) date = given.plusDays(1)
+        // Midnight at night is the one that ends that day: "at 12 tonight" is the start of tomorrow. So is 1 tonight,
+        // unless it's past midnight already and 1 is still to come.
+        if (isPastMidnight(at) && !(isTonight && now.hour < 5 && LocalDateTime(given, at).isAfter(now))) date = given.plusDays(1)
       } else {
         // A time with no day is the next time it comes round: today, or tomorrow once it has passed.
         val todayAt = resolveOn(firstClock, evening, today, now)
@@ -644,7 +837,34 @@ object QuickCapture {
     return Capture(kind, title, null, date, time, recurrence, repeatMinutes)
   }
 
-  private val MIDNIGHT = LocalTime(0, 0)
+  /** Whether a holiday's name is the day meant. A plain "christmas" may be the season, so it takes a time or "on" to be the day. */
+  private fun isHoliday(match: MatchResult, before: String, after: String): Boolean {
+    val isLed = leadsToDay.containsMatchIn(match.value) || match.groupValues[1].isNotEmpty()
+    val isDay = match.groupValues[2].lowercase().let { it.endsWith("eve") || it.endsWith("day") }
+    if (match.value.startsWith("for", true)) return false
+    if (!isLed && listOf(notOnHoliday, weekAsTopic, doesThing).any { it.containsMatchIn(before) }) return false
+    val hasAnother = anotherDay.containsMatchIn(before + after)
+    return if (dayCanEnd.containsMatchIn(after)) {
+      isLed || isDay || (hasTime(before + after) && !goesOn.containsMatchIn(after) && !hasAnother)
+    } else {
+      isDay && holidayEvent.containsMatchIn(after) && !hasAnother
+    }
+  }
+
+  /** The next time a holiday comes round, which is today on the day itself. */
+  private fun comingHoliday(name: String, today: LocalDate): LocalDate {
+    val isEve = name.endsWith("eve", true)
+    fun on(year: Int): LocalDate =
+      when (name.first().lowercaseChar()) {
+        'c', 'x' -> LocalDate(year, 12, if (isEve) 24 else 25)
+        'n' -> if (isEve) LocalDate(year, 12, 31) else LocalDate(year, 1, 1)
+        'h' -> LocalDate(year, 10, 31)
+        'v' -> LocalDate(year, 2, 14)
+        // Thanksgiving is the fourth Thursday of November.
+        else -> nextWeekday(DayOfWeek.THURSDAY, false, LocalDate(year, 11, 22))
+      }
+    return on(today.year).takeUnless { it.isBefore(today) } ?: on(today.year + 1)
+  }
 
   /**
    * Whether "weekly" is a repeat, not part of the thing's name. "Cancel monthly subscription" and "submit weekly report
@@ -661,7 +881,11 @@ object QuickCapture {
   private fun namesUnreadDay(text: String): Boolean {
     fun any(regex: Regex, accept: (match: MatchResult, before: String, after: String) -> Boolean) =
       regex.findAll(text).any { accept(it, text.substring(0, it.range.first), text.substring(it.range.last + 1)) }
-    return any(daysThing) { _, before, _ -> !doesThing.containsMatchIn(before) } ||
+    // "dinner for christmas eve at 6" may be the day itself, but "shop for christmas at 3" is before it.
+    fun isForHoliday(before: String) =
+      if (endsInHolidayFor.containsMatchIn(before)) !errand.containsMatchIn(before) else !weekAsTopic.containsMatchIn(before) && !doesThing.containsMatchIn(before)
+    return any(unreadHoliday) { _, before, after -> (dayCanEnd.containsMatchIn(after) || holidayEvent.containsMatchIn(after)) && isForHoliday(before) } ||
+      any(daysThing) { _, before, _ -> !doesThing.containsMatchIn(before) } ||
       any(unreadNth) { m, _, after ->
       if (m.groupValues[1].isNotEmpty()) !nthOfThings.containsMatchIn(after) else dayCanEnd.containsMatchIn(after)
     } ||
@@ -770,6 +994,48 @@ object QuickCapture {
     }
     return Clock(hour, minute, isExact)
   }
+
+  /**
+   * When a range of two bare numbers starts: "from 2 to 3 tomorrow", where the line has a day, or "7-9 tonight", where it
+   * names a [part] of the day that holds the hour. Null when they may be anything else.
+   */
+  private fun bareRangeStart(match: MatchResult, before: String, after: String, hasDay: Boolean, part: String?): Clock? {
+    fun group(number: Int) = match.groupValues[number]
+    if (group(3).isEmpty() || group(9).isEmpty() || listOf(5, 6, 11, 12).any { group(it).isNotEmpty() }) return null
+    val last = before.lastOrNull()
+    if (last != null && (last in '0'..'9' || last in "$#/.:-\u2013\u2014")) return null
+    if (!rangeCanEnd.containsMatchIn(after) || listOf(numbersLabel, numberLabel, takesNumbers).any { it.containsMatchIn(before) }) return null
+
+    val hour = group(3).toInt()
+    if (hour !in 1..12 || group(9).toInt() !in 1..12) return null
+    val isAnd = group(7).trim().equals("and", true)
+    if (group(1).isNotEmpty()) {
+      val isDay = hasDay || shortDayNext.find(before)?.let { !notADayAfter.containsMatchIn(before.substring(0, it.range.first)) } == true
+      return if (group(1).equals("between", true) == isAnd && isDay && !changesAmount.containsMatchIn(before)) Clock(hour, 0, false) else null
+    }
+    val fits =
+      when (part) {
+        null -> false
+        "afternoon" -> hour == 12 || hour <= 5
+        else -> hour in 5..11
+      }
+    return if (fits && !isAnd && !movesTime.containsMatchIn(before)) Clock(hour, 0, false) else null
+  }
+
+  /** The part of the day the line's thing is in: "morning run", "night shift", "movie night". Null when the thing is only mentioned. */
+  private fun thingsPart(text: String): String? =
+    listOf(partFirstThing, partOfThing, thingNight).firstNotNullOfOrNull { regex ->
+      regex
+        .findAll(text)
+        .firstOrNull { m ->
+          // The part is the first or last word of what matched.
+          val before = text.substring(0, m.range.first + m.value.indexOf(m.groupValues[1]))
+          !aboutThing.containsMatchIn(before) || goesFor.containsMatchIn(before)
+        }
+        ?.groupValues
+        ?.get(1)
+        ?.lowercase()
+    }
 
   /** Minutes into the day, with midnight as the end of it, or null with no am, pm or word, or when there's no such time. */
   private fun exactMinutes(word: String, hourText: String, minuteText: String, half: String): Int? {

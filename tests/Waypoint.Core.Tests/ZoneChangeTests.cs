@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
@@ -26,7 +25,7 @@ public sealed class ZoneChangeTests : IDisposable
 
     public void Dispose()
     {
-        TimeZoneInfo.ClearCachedData();
+        TestCulture.SetZone();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Directory.Delete(_folder, recursive: true);
     }
@@ -36,8 +35,7 @@ public sealed class ZoneChangeTests : IDisposable
     {
         var there = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneInfo.Local.BaseUtcOffset == TimeSpan.FromHours(9) ? "UTC" : "Tokyo Standard Time");
         TimeZoneInfo.ClearCachedData();
-        var cached = typeof(TimeZoneInfo).GetField("s_cachedData", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-        cached.GetType().GetField("_localTimeZone", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(cached, there);
+        TestCulture.UseZone(there);
         Assert.Same(there, TimeZoneInfo.Local);
         return there;
     }

@@ -39,6 +39,15 @@ public static partial class Doses
     /// </summary>
     public static readonly TimeSpan LateTakeWindow = TimeSpan.FromHours(6);
 
+    /// <summary>
+    /// How long before a dose due tomorrow a Took it with no day given already counts for it, such as a 12:30 AM dose
+    /// taken at 11:50 PM. The same length as <see cref="LateTakeWindow"/>.
+    /// </summary>
+    public static readonly TimeSpan EarlyTakeWindow = LateTakeWindow;
+
+    /// <summary>Said after a mark kept for another dose, when today's own has none.</summary>
+    public const string TodayNotMarked = "Today's isn't marked.";
+
     public const string NoneYet = "No reminders are marked as doses yet, so there are no times to go by.";
 
     private static readonly HashSet<string> Generic = new(StringComparer.OrdinalIgnoreCase)
@@ -118,15 +127,21 @@ public static partial class Doses
     /// "Yes, at 8:12 AM today." or "Not marked today. Last marked yesterday at 8:05 AM." Only what was marked.
     /// <para>
     /// A mark is kept for the day of the dose it answered, which isn't always the day it was made: last night's dose
-    /// can be marked after midnight, and a card can be answered the next day. So:
+    /// can be marked after midnight, one due just after midnight can be taken before it, and a card can be answered
+    /// the next day. So:
     /// </para>
     /// <list type="bullet">
     /// <item>Just after midnight (<see cref="AskedNight"/>) the question is still about last night's dose, and a mark for it is a Yes.</item>
+    /// <item>Late in the evening before a dose due just after midnight (<see cref="NightAhead"/>) a mark for that one is
+    /// a Yes. Without one, a mark for today's isn't answered Yes, since the question may be about the one coming:
+    /// "Marked at 12:35 AM today. Tomorrow's 12:30 AM dose isn't marked."</item>
     /// <item>A mark made on another day than its dose says which dose it was for: "Yes, at 12:20 AM today, for yesterday's dose."</item>
     /// <item>A mark made today is never answered with "Not marked today". When it was for an earlier dose and the
     /// question is about today's, it comes first: "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked."</item>
+    /// <item>A dose that isn't due today (<see cref="DueToday"/>), such as one taken every other day or once a week, is
+    /// never called not marked: "Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM."</item>
     /// </list>
-    /// The phone's Doses.answer says the same, and tests/vectors/dose-questions.json holds both to it.
+    /// The phone's Doses.answer says the same, and tests/vectors/dose-questions.json and dose-marks.json hold both to it.
     /// </summary>
     public static string Answer(DoseRecord dose, bool asksWhen, DateTime now)
     {
@@ -139,22 +154,62 @@ public static partial class Doses
         }
 
         var time = dose.Item.DueAt is { } due ? TimeOnly.FromDateTime(due.DateTime) : (TimeOnly?)null;
-        var asked = dose.Taken.FirstOrDefault(taken => taken.DueOn == today)
-            ?? (AskedNight(time, now) is { } night ? dose.Taken.FirstOrDefault(taken => taken.DueOn == night) : null);
+        var todays = dose.Taken.FirstOrDefault(taken => taken.DueOn == today);
+        if (NightAhead(time, now) is { } tomorrow)
+        {
+            if (dose.Taken.FirstOrDefault(taken => taken.DueOn == tomorrow) is { } early)
+            {
+                return Yes(early, now);
+            }
+
+            if (todays is not null && NextDay(dose.Item, today) == tomorrow)
+            {
+                return $"Marked at {Time(todays.TakenAt)} {When(todays.TakenAt, now)}{ForDose(todays, now)}. {NextNotMarked(time!.Value)}";
+            }
+        }
+
+        var asked = todays ?? (AskedNight(time, now) is { } night ? dose.Taken.FirstOrDefault(taken => taken.DueOn == night) : null);
         if (asked is not null)
         {
-            return $"Yes, at {Time(asked.TakenAt)} {When(asked.TakenAt, now)}{ForDose(asked, now)}.";
+            return Yes(asked, now);
         }
 
+        // One that isn't due today has nothing unmarked: it says so, and when the next one is.
+        var next = DueToday(dose.Item, today) ? null : NextDue(dose.Item, now);
         if (latest is null)
         {
-            return $"Not marked today. {none}";
+            return next is null ? $"Not marked today. {none}" : $"Not due today. {none} {next}";
         }
 
-        return DateOnly.FromDateTime(latest.TakenAt) == today
-            ? $"Marked at {Time(latest.TakenAt)} today{ForDose(latest, now)}. Today's isn't marked."
-            : $"Not marked today. Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}{ForDose(latest, now)}.";
+        if (DateOnly.FromDateTime(latest.TakenAt) == today)
+        {
+            return $"Marked at {Time(latest.TakenAt)} today{ForDose(latest, now)}. {next ?? TodayNotMarked}";
+        }
+
+        var last = $"Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}{ForDose(latest, now)}.";
+        return next is null ? $"Not marked today. {last}" : $"Not due today. {last} {next}";
     }
+
+    /// <summary>
+    /// Whether the dose has one today: it's still waiting on today's or an earlier one, or today is one of its days and
+    /// it has already moved on (taken, skipped). Every other day and weekly doses have days with none.
+    /// </summary>
+    public static bool DueToday(StoredItem item, DateOnly today) =>
+        item is not { DueDate: { } due, Recurs: { } recurs } || due <= today || recurs.Falls(due, today);
+
+    /// <summary>"Next is due tomorrow at 9:00 AM." or "Next is due on Dec 12." for a dose waiting on a later day.</summary>
+    private static string? NextDue(StoredItem item, DateTime now)
+    {
+        if (item.DueDate is not { } due)
+        {
+            return null;
+        }
+
+        var day = due.DayNumber - DateOnly.FromDateTime(now).DayNumber == 1 ? "tomorrow" : "on " + due.ToString("MMM d", CultureInfo.InvariantCulture);
+        return item.DueAt is { } at ? $"Next is due {day} at {Time(at.DateTime)}." : $"Next is due {day}.";
+    }
+
+    private static string Yes(DoseTaken taken, DateTime now) => $"Yes, at {Time(taken.TakenAt)} {When(taken.TakenAt, now)}{ForDose(taken, now)}.";
 
     /// <summary>
     /// Yesterday, while a question asked just after midnight is still about last night's dose: its time of day went by
@@ -179,6 +234,29 @@ public static partial class Doses
         return now - yesterday.ToDateTime(time) < LateTakeWindow ? yesterday : null;
     }
 
+    /// <summary>
+    /// Tomorrow, while a dose due just after midnight is less than <see cref="EarlyTakeWindow"/> ahead: at 11:50 PM a
+    /// 12:30 AM dose is the one in 40 minutes, not the one from 23 hours ago. Null otherwise, and for a dose with no
+    /// time of day. Whether tomorrow has a dose at all is for the caller to check (<see cref="NextDay"/>).
+    /// </summary>
+    public static DateOnly? NightAhead(TimeOnly? doseTime, DateTime now)
+    {
+        if (doseTime is not { } time)
+        {
+            return null;
+        }
+
+        var tomorrow = DateOnly.FromDateTime(now).AddDays(1);
+        return tomorrow.ToDateTime(time) - now < EarlyTakeWindow ? tomorrow : null;
+    }
+
+    /// <summary>
+    /// The day of the dose's next one after <paramref name="today"/>: its own day while that is still ahead, else the
+    /// one that follows by its schedule, counted from <paramref name="usual"/> when it was moved for once.
+    /// </summary>
+    public static DateOnly? NextDay(StoredItem item, DateOnly today, DateOnly? usual = null) =>
+        item is not { DueDate: { } due, Recurs: { } recurs } ? null : due > today ? due : recurs.Next(usual ?? due, today);
+
     /// <summary>", for yesterday's dose" after the time of a mark made on another day than the dose it answered. Empty otherwise.</summary>
     private static string ForDose(DoseTaken taken, DateTime now)
     {
@@ -189,6 +267,7 @@ public static partial class Doses
 
         var day = (DateOnly.FromDateTime(now).DayNumber - taken.DueOn.DayNumber) switch
         {
+            -1 => "tomorrow's",
             0 => "today's",
             1 => "yesterday's",
             > 1 and < 7 => taken.DueOn.ToString("dddd", CultureInfo.InvariantCulture) + "'s",
@@ -197,13 +276,31 @@ public static partial class Doses
         return $", for {day} dose";
     }
 
-    public static string Marked(string title, DateTime at) => $"{title}: marked taken at {Time(at)}.";
+    /// <summary>
+    /// "Vitamin D: marked taken at 8:12 AM." When it's kept for another day's dose than the day it's pressed on, it
+    /// says which: "..., for tomorrow's dose." or "..., for yesterday's dose."
+    /// </summary>
+    public static string Marked(string title, DateTime at, DateOnly? dueOn = null) =>
+        $"{title}: marked taken at {Time(at)}{(dueOn is { } day ? ForDose(new DoseTaken(day, at), at) : "")}.";
 
-    /// <summary>"Already marked taken at 8:12 AM." Said instead of keeping the same day twice.</summary>
-    public static string AlreadyTaken(DateTime at, DateTime now)
+    /// <summary>
+    /// A card for today's dose answered late in the evening, with one due just after midnight still open: which was
+    /// marked, and that the one coming isn't.
+    /// </summary>
+    public static string MarkedBeforeNext(string title, DateTime at, TimeOnly doseTime) =>
+        $"{title}: marked taken at {Time(at)}, for today's dose. {NextNotMarked(doseTime)}";
+
+    /// <summary>"Tomorrow's 12:30 AM dose isn't marked."</summary>
+    public static string NextNotMarked(TimeOnly doseTime) => $"Tomorrow's {doseTime.ToString("h:mm tt", CultureInfo.InvariantCulture)} dose isn't marked.";
+
+    /// <summary>
+    /// "Already marked taken at 8:12 AM." Said instead of keeping the same day twice. A mark made on another day than
+    /// its dose says which dose it was for: "Already marked taken at 11:50 PM, for tomorrow's dose."
+    /// </summary>
+    public static string AlreadyTaken(DoseTaken taken, DateTime now)
     {
-        var day = When(at, now);
-        return day == "today" ? $"Already marked taken at {Time(at)}." : $"Already marked taken {day} at {Time(at)}.";
+        var day = When(taken.TakenAt, now);
+        return $"Already marked taken {(day == "today" ? "" : day + " ")}at {Time(taken.TakenAt)}{ForDose(taken, now)}.";
     }
 
     /// <summary>"today", "yesterday", "on Monday" within a week, or "on Nov 9".</summary>
@@ -218,12 +315,12 @@ public static partial class Doses
 
     public static string Time(DateTime at) => at.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^(?:(?<when>when)\s+(?:did|have)\s+i\s+(?:last\s+)?|(?:did|have|had)\s+i\s+(?:already\s+|actually\s+)?)(?:take|taken|took)\s+(?<what>.+?)(?:\s+last)?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?<when>when)\s+(?:did|have)\s+i\s+(?:last\s+)?|(?:did|have|had)\s+i\s+(?:already\s+|actually\s+)?)(?:take|taken|took)\s+(?<what>.+?)(?:\s+last)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Question();
 
-    [GeneratedRegex(@"\s+(?:today|yet|already|this morning|this afternoon|this evening|tonight)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s+(?:today|yet|already|this morning|this afternoon|this evening|tonight)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Trailing();
 
-    [GeneratedRegex(@"^(?:all of my|all my|my|the|a|an)\s+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:all of my|all my|my|the|a|an)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Leading();
 }

@@ -186,8 +186,11 @@ public sealed class SyncViewTests : IDisposable
         var sync = Sync(ui, listens: false);
         var view = new SettingsView { SyncFirewall = new FixedFirewall(FirewallFinding.Fine) };
         PairPhoneWindow? shown = null;
+        object? keyboard = null;
         view.ShowPairWindow = window =>
         {
+            // Where it is as the window opens is where it goes back to when the window closes.
+            keyboard = System.Windows.Input.Keyboard.FocusedElement;
             shown = window;
             window.Show();
         };
@@ -198,9 +201,11 @@ public sealed class SyncViewTests : IDisposable
         ui.Pump();
 
         UiTest.Named<TextBox>(view, "SyncName").Text = "  Made up desk ";
+        ui.Focus(UiTest.Named<Button>(view, "SyncPair"));
         UiTest.Call(view, "OnPairPhoneClicked", view, new RoutedEventArgs());
         Until(ui, () => shown is not null);
 
+        Assert.Same(UiTest.Named<Button>(view, "SyncPair"), keyboard);
         Assert.True(sync.IsOn);
         Assert.Equal("Made up desk", sync.Name);
         Assert.Equal(SyncWords.NoPhone, UiTest.Named<TextBlock>(view, "SyncState").Text.Split('\n')[0]);

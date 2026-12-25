@@ -106,7 +106,7 @@ public static partial class CsvImport
     /// <summary>Wording for a payment sent back, such as one returned unpaid or reversed.</summary>
     private static bool IsReversal(string text) => Reversal().IsMatch(text);
 
-    [GeneratedRegex(@"\b(?:RETURN(?:ED)?|REVERS(?:AL|ED|E))\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:RETURN(?:ED)?|REVERS(?:AL|ED|E))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Reversal();
 
     /// <summary>The purchase date column's possible names, lower case: the card profiles' own, then the usual ones.</summary>

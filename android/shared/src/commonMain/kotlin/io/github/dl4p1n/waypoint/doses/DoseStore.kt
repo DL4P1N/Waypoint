@@ -12,6 +12,7 @@ import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.editedMoment
 import io.github.dl4p1n.waypoint.data.extras.DoseTakenEntity
@@ -180,23 +181,41 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
 
   private suspend fun prune(now: LocalDateTime) = doses.prune(StoredForms.storeMoment(Doses.keptSince(now))!!)
 
-  /** Took it, kept once for [dueOn]. Null when the item isn't a dose, so the caller finishes it as usual. */
-  private suspend fun takeIn(item: ItemEntity, dueOn: LocalDate?, now: LocalDateTime): DoseReply? {
-    val current = item.dueOn
+  /**
+   * Took it, kept once for [dueOn], the day the card was for. Null when the item isn't a dose, so the caller finishes
+   * it as usual. Without a day it's the dose whose time is nearest when midnight lies between, and otherwise today's,
+   * as the PC's TakeDose (tests/vectors/dose-marks.json holds both to it):
+   * - Tomorrow's, less than six hours before one due just after midnight ([Doses.earlyDay]). A 12:30 AM dose taken at
+   *   11:50 PM is the one coming, so its reminder doesn't follow 40 minutes later. Today's, if it was never marked,
+   *   goes by as Past and the reply says it isn't marked.
+   * - Yesterday's, less than six hours after it went by with today's still ahead ([Doses.lateDay]). One already kept
+   *   for last night stays as it is, so a second tap (or one after taking it on time) can't use up tonight's and stop
+   *   its reminder. One that went past untaken (Past in History) is taken now.
+   * - Otherwise the dose's own day, or today once it has moved past today.
+   */
+  private suspend fun takeIn(given: ItemEntity, dueOn: LocalDate?, now: LocalDateTime): DoseReply? {
+    var item = given
+    var current = item.dueOn
     if (!Doses.isDose(item) || item.done || current == null) return null
     val today = now.date
-    // Just after midnight, with today's still ahead, a Took it with no day of its own is about last night's dose. One
-    // already kept for last night stays as it is, so a second tap (or one after taking it on time) can't use up
-    // tonight's and stop its reminder. One that went past untaken (Past in History) is taken now.
-    val late = if (dueOn == null) Doses.lateDay(item, now) else null
-    late?.let { doses.on(item.id, it.toString()) }?.let { return DoseReply(Doses.alreadyTaken(it.toTaken().takenAt, now), false) }
-    val day = dueOn ?: late?.takeIf { history.latestPast(item.id, it.toString()) != null } ?: if (!current.isAfter(today)) current else today
-    if (dueOn == null && current.isAfter(today)) {
+    val early = if (dueOn == null) Doses.earlyDay(item, now) else null
+    val late = if (dueOn == null && early == null) Doses.lateDay(item, now) else null
+    late?.let { doses.on(item.id, it.toString()) }?.let { return DoseReply(Doses.alreadyTaken(it.toTaken(), now), false) }
+    val day = dueOn ?: early ?: late?.takeIf { history.latestPast(item.id, it.toString()) != null } ?: if (!current.isAfter(today)) current else today
+    if (dueOn == null && early == null && current.isAfter(today)) {
       val latest = doses.forItem(item.id).firstOrNull()?.toTaken()
       // Already taken today, and the reminder has moved on to the next one.
-      if (latest != null && latest.takenAt.date == today) return DoseReply(Doses.alreadyTaken(latest.takenAt, now), false)
+      if (latest != null && latest.takenAt.date == today) return DoseReply(Doses.alreadyTaken(latest, now), false)
     }
-    doses.on(item.id, day.toString())?.let { return DoseReply(Doses.alreadyTaken(it.toTaken().takenAt, now), false) }
+    doses.on(item.id, day.toString())?.let { return DoseReply(Doses.alreadyTaken(it.toTaken(), now), false) }
+    // Taken early for tomorrow's: a day still waiting goes by unanswered first, as it would at midnight, so it's Past
+    // in History and never reads as taken. One another device already marked just moves on.
+    while (early != null && current != null && current.isBefore(day)) {
+      if (doses.on(item.id, current.toString()) != null) todo.moveOnQuietly(item, now, keepToday = true)
+      else todo.finishIn(item, now, HistoryAction.PAST, keepToday = true)
+      item = items.find(item.id) ?: return null
+      current = item.dueOn
+    }
     doses.insert(DoseTakenEntity(itemId = item.id, dueOn = day.toString(), takenAt = StoredForms.storeMoment(now)!!))
     if (current == day) {
       // The same as Done on a repeating reminder: on to the next one, and Done in History.
@@ -207,7 +226,29 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
       dropLateNotNow(item.id)
     }
     prune(now)
-    return DoseReply(Doses.marked(item.title, now), true)
+    return DoseReply(markedReply(item, day, early != null, now), true)
+  }
+
+  /**
+   * What a kept Took it says. It names the dose when that isn't the day it was pressed on, and around a dose due just
+   * after midnight it also says which one is left unmarked, so neither a missed one nor the one coming is hidden: taken
+   * early with today's never marked, "..., for tomorrow's dose. Today's isn't marked."; a card for today's answered
+   * that late, "..., for today's dose. Tomorrow's 12:30 AM dose isn't marked."
+   */
+  private suspend fun markedReply(item: ItemEntity, day: LocalDate, early: Boolean, now: LocalDateTime): String {
+    val today = now.date
+    if (early) {
+      val missed = doses.on(item.id, today.toString()) == null && history.latestPast(item.id, today.toString()) != null
+      return Doses.marked(item.title, now, day) + if (missed) " " + Doses.TODAY_NOT_MARKED else ""
+    }
+    val time = item.dueAt
+    val tomorrow = Doses.nightAhead(time, now)
+    val next = items.find(item.id)?.let { Doses.nextDay(it, today) }
+    return if (day == today && time != null && tomorrow != null && next == tomorrow && doses.on(item.id, tomorrow.toString()) == null) {
+      Doses.markedBeforeNext(item.title, now, time)
+    } else {
+      Doses.marked(item.title, now, day)
+    }
   }
 
   private suspend fun answerIn(item: ItemEntity, dueOn: LocalDate, answer: DoseAnswer, now: LocalDateTime, followUp: Boolean): String {
@@ -217,7 +258,7 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
       if (!item.done && item.dueOn == dueOn) todo.finishIn(item, now, HistoryAction.DONE)
       return "Done: ${item.title}"
     }
-    doses.on(item.id, dueOn.toString())?.let { return Doses.alreadyTaken(it.toTaken().takenAt, now) }
+    doses.on(item.id, dueOn.toString())?.let { return Doses.alreadyTaken(it.toTaken(), now) }
     // Answered some other way already, such as Skip on the PC, or a late card after midnight moved the dose on: that
     // night is over, and tonight's stays as it is.
     if (item.done || item.dueOn != dueOn) {

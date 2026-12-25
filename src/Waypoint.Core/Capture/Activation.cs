@@ -95,17 +95,17 @@ public static partial class Activation
     private static readonly string[] StartWords = ["help me begin", "help me start", "help me get started", "start with me"];
 
     /// <summary>"I can't start", or "can't start" opening a sentence. "My car can't start" is about the car.</summary>
-    [GeneratedRegex(@"(?:\bi(?:'m)?(?:\s+(?:just|still|really|honestly|literally|also|simply|even|so))*|(?:^|[,;.!?\n]|\b(?:and|but|so|ugh))(?:\s*(?:just|still|really|honestly|literally))*)\s*\b(?:can't start|cant start|can not start|cannot start|can't get started|cant get started|can not get started|cannot get started)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:\bi(?:'m)?(?:\s+(?:just|still|really|honestly|literally|also|simply|even|so))*|(?:^|[,;.!?\n]|\b(?:and|but|so|ugh))(?:\s*(?:just|still|really|honestly|literally))*)\s*\b(?:can't start|cant start|can not start|cannot start|can't get started|cant get started|can not get started|cannot get started)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CannotStart();
 
     /// <summary>Where the part of a note that asks to start ends and something else begins.</summary>
-    [GeneratedRegex(@"[,;\n]|[.!?](?=\s)|\s(?:and|but|then|also)\s", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[,;\n]|[.!?](?=\s)|\s(?:and|but|then|also)\s", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ClauseEnd();
 
-    [GeneratedRegex(@"^(?:and |but |then |also |so |oh |can you |could you |please )*(?:remind|add|buy|call|email|text|message|get|grab|pick up|pay|cancel|move|set|put|note|write down|don't let|dont let|i need|i have to|i've got to|i got|i spent|i bought|spent|bought|done|finished|mark)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:and |but |then |also |so |oh |can you |could you |please )*(?:remind|add|buy|call|email|text|message|get|grab|pick up|pay|cancel|move|set|put|note|write down|don't let|dont let|i need|i have to|i've got to|i got|i spent|i bought|spent|bought|done|finished|mark)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AsksForMore();
 
-    [GeneratedRegex(@"^(?:and |but |so |then )*(?:i'm|im|i am|i feel|i keep|i don't|i dont|i just|it's|its|it is|it feels|because|cause|since|please|thanks|thank you|ugh|idk|due|which)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:and |but |so |then )*(?:i'm|im|i am|i feel|i keep|i don't|i dont|i just|it's|its|it is|it feels|because|cause|since|please|thanks|thank you|ugh|idk|due|which)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OnlySaysWhy();
 
     /// <summary>Only whole replies count, so "done with the paper" still goes to the sorter.</summary>

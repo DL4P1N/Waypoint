@@ -305,13 +305,7 @@ public sealed class SortStatusTests
         static TextBlock Words(Button button) => UiTest.Descendants<TextBlock>(button).First();
     });
 
-    /// <summary>What Windows would set with the mouse over it. The tests never move the real one.</summary>
-    private static void PointAt(Button button)
-    {
-        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-        button.SetValue(key, true);
-        button.UpdateLayout();
-    }
+    private static void PointAt(Button button) => UiTest.PointAt(button);
 
     /// <summary>A link's color set on the button or the words inside it can't turn as it's pointed at, so it's only ever a style's.</summary>
     [Fact]

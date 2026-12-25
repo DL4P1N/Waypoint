@@ -261,7 +261,9 @@ public partial class ListsView : UserControl
         Follow(lists);
         var search = _search.Trim();
         var list = lists.FirstOrDefault(found => found.Name == _selected);
-        var entries = (list?.Entries ?? []).Where(entry => search.Length == 0 || entry.Text.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        // In Turkish a capital I isn't an i, so each entry is looked at both ways.
+        var entries = (list?.Entries ?? []).Where(entry => search.Length == 0 || entry.Text.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || entry.Text.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
         // Shopping drops what's checked, so only the other lists can be run again.
         StartOver.Visibility = _selected != WaypointDatabase.ShoppingList && (list?.Entries ?? []).Any(entry => entry.Done) ? Visibility.Visible : Visibility.Collapsed;
         var signature = string.Join('\n', entries.Select(entry => $"{entry.Id}\t{entry.Text}\t{entry.Done}").Prepend(search).Prepend($"{_selected}\t{_gone}"));

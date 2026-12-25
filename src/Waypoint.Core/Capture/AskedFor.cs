@@ -21,17 +21,17 @@ public static partial class AskedFor
         "not", "you", "your", "are", "was", "has", "have", "get", "got", "need", "want", "please", "list", "item", "also", "new", "now",
     };
 
-    [GeneratedRegex(@"\b(cancel\w*|called? (it |that |this )?off|call\w* .{0,30}\boff|never ?mind|scrap|drop(ped|ping)?|delet\w+|remov\w+|clear\w*|wipe|erase|ditch\w*|toss|skip\w*|forget|scratch|cross\w*|rid of|take .{0,40}\boff|no longer|any ?more|not (going|doing|happening|needed)|isn't happening|(don't|do not|dont) (need|want|have to)|(won't|wont|will not) (need|be|go|do|make)|fell through|stop\w*|quit\w*)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(cancel\w*|called? (it |that |this )?off|call\w* .{0,30}\boff|never ?mind|scrap|drop(ped|ping)?|delet\w+|remov\w+|clear\w*|wipe|erase|ditch\w*|toss|skip\w*|forget|scratch|cross\w*|rid of|take .{0,40}\boff|no longer|any ?more|not (going|doing|happening|needed)|isn't happening|(don't|do not|dont) (need|want|have to)|(won't|wont|will not) (need|be|go|do|make)|fell through|stop\w*|quit\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TakesAwayWords();
 
-    [GeneratedRegex(@"\b(all|everything|every|both|whole|rest|them|those|these)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(all|everything|every|both|whole|rest|them|those|these)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ManyWords();
 
     /// <summary>"Got everything except eggs" says the rest of a list is done with, though it names none of it.</summary>
-    [GeneratedRegex(@"\b(got|gotten|bought|grabbed|packed|picked up|found|have(?!\s+to\b)|done with|finished)\b.{0,20}\b(all|everything|every|both|rest|whole)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(got|gotten|bought|grabbed|packed|picked up|found|have(?!\s+to\b)|done with|finished)\b.{0,20}\b(all|everything|every|both|rest|whole)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GotManyWords();
 
-    [GeneratedRegex(@"\d|\b(zero|nothing|empty|broke|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\d|\b(zero|nothing|empty|broke|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NumberWords();
 
     /// <summary>Whether the note has an amount in it, in figures or words.</summary>
@@ -192,7 +192,7 @@ public static partial class AskedFor
 
     private static IEnumerable<string> Clauses(string note) => ClauseBreak().Split(Plain(note)).Where(clause => clause.Length > 0);
 
-    [GeneratedRegex(@"(?:\b(?:except(?:\s+for)?|besides|apart\s+from|aside\s+from|other\s+than|but\s+(?:not|no|forgot|still\s+need|didn't\s+(?:get|find)|couldn't\s+(?:get|find)))|(?<=\b(?:all|everything|every|both|rest|whole|it|them|list)\b[^,.;!?\n]{0,20})\bbut)\b(?<kept>[^.;!?\n]*)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:\b(?:except(?:\s+for)?|besides|apart\s+from|aside\s+from|other\s+than|but\s+(?:not|no|forgot|still\s+need|didn't\s+(?:get|find)|couldn't\s+(?:get|find)))|(?<=\b(?:all|everything|every|both|rest|whole|it|them|list)\b[^,.;!?\n]{0,20})\bbut)\b(?<kept>[^.;!?\n]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeepWords();
 
     /// <summary>"Don't clear", "never delete" and "I'm not removing", but not "why don't you clear" or "can't you clear", which ask for it.</summary>
@@ -215,32 +215,32 @@ public static partial class AskedFor
     /// What a note says not to take away, or not to have yet, up to where it goes on to something else: "don't take the
     /// socks or the hat off" of "don't take the socks or the hat off, I got the milk".
     /// </summary>
-    [GeneratedRegex(@"(?:" + NotTaking + "|" + NotGotten + "|" + Keeping + "|" + JustNo + @")[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cross|check|drop|empty|erase|add)\b)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:" + NotTaking + "|" + NotGotten + "|" + Keeping + "|" + JustNo + @")[^.;!?\n]*?(?=[.;!?\n]|$|\bbut\b|(?:,|\b(?:and|then|so)\b)\s*(?:and|then|so|also|just|only|please|now|instead|i|i've|i'm|we|we've|got|bought|grabbed|packed|picked|found|take|clear|delete|remove|cross|check|drop|empty|erase|add)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RefusedWords();
 
-    [GeneratedRegex(@"\bhave\b[^.,;!?\n]{0,20}\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?needs?\b|\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?need(?:ed|s)?\s+(?:for|to)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bhave\b[^.,;!?\n]{0,20}\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?needs?\b|\beverything\s+(?:that\s+)?(?:i|we|you|they|he|she)\s+(?:\w+\s+)?need(?:ed|s)?\s+(?:for|to)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EverythingNeeded();
 
-    [GeneratedRegex(@"[,.;!?\n]+|\b(?:and|then|but|so)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[,.;!?\n]+|\b(?:and|then|but|so)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ClauseBreak();
 
     /// <summary>Words for all there is, which "all the socks" and "both of them" aren't.</summary>
-    [GeneratedRegex(@"\b(everything|every\s+(?:thing|item|one)|the\s+(?:rest|others?|whole|entire)|all\s+(?:of\s+(?:it|them|those|these)|(?:the\s+)?(?:items|things|stuff)|that's\s+(?:left|on))|it\s+all|them\s+all)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(everything|every\s+(?:thing|item|one)|the\s+(?:rest|others?|whole|entire)|all\s+(?:of\s+(?:it|them|those|these)|(?:the\s+)?(?:items|things|stuff)|that's\s+(?:left|on))|it\s+all|them\s+all)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WholeWords();
 
-    [GeneratedRegex(@"\b(empty|empties|emptied|trash|bin|done\s+with|finished|start\s+over)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(empty|empties|emptied|trash|bin|done\s+with|finished|start\s+over)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Empties();
 
-    [GeneratedRegex(@"\b(?:haven't|hasn't|didn't|don't|not|never|couldn't)\s+(?:\w+\s+)?(?:got|gotten|get|bought|grabbed|packed|picked|found|have)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:haven't|hasn't|didn't|don't|not|never|couldn't)\s+(?:\w+\s+)?(?:got|gotten|get|bought|grabbed|packed|picked|found|have)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotGot();
 
-    [GeneratedRegex(@"\blist\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\blist\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ListWord();
 
-    [GeneratedRegex(@"\b(?:it|that|this|them|those|these)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:it|that|this|them|those|these)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ItWord();
 
-    [GeneratedRegex(@"\b(?:add|put|show|read|open|see|start|what's|what|which|need)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:add|put|show|read|open|see|start|what's|what|which|need)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UsesList();
 
     /// <summary>

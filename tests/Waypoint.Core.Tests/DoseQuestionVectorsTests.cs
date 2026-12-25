@@ -43,7 +43,7 @@ public sealed class DoseQuestionVectorsTests
         Assert.Equal(new DoseQuestion(item.GetProperty("subject").GetString()!, item.GetProperty("asks_when").GetBoolean()), question);
         var list = item.TryGetProperty("doses", out var own) ? own : root.GetProperty("doses");
         var doses = list.EnumerateArray().Select((dose, i) => new DoseRecord(
-            new StoredItem(i + 1, ItemKind.Reminder, dose.GetProperty("title").GetString()!, DateOnly.FromDateTime(now).AddDays(1), null, false, DueAt: DueAt(dose, now), Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true),
+            new StoredItem(i + 1, ItemKind.Reminder, dose.GetProperty("title").GetString()!, Due(dose, now), null, false, DueAt: DueAt(dose, now), Recurs: Every(dose), Dose: true),
             dose.GetProperty("taken").EnumerateArray().Select(taken => new DoseTaken(
                 DateOnly.Parse(taken.GetProperty("due_on").GetString()!, CultureInfo.InvariantCulture),
                 DateTime.Parse(taken.GetProperty("taken_at").GetString()!, CultureInfo.InvariantCulture))).ToList())).ToList();
@@ -62,9 +62,26 @@ public sealed class DoseQuestionVectorsTests
         Assert.True(late.Count() >= 3);
     }
 
-    /// <summary>The dose's next time, tomorrow at its "time", as a stored reminder has it. Null when it has no time of day.</summary>
+    /// <summary>The day the dose is waiting on: its "due", or tomorrow when the case doesn't say.</summary>
+    private static DateOnly Due(JsonElement dose, DateTime now) =>
+        dose.TryGetProperty("due", out var due) ? DateOnly.Parse(due.GetString()!, CultureInfo.InvariantCulture) : DateOnly.FromDateTime(now).AddDays(1);
+
+    /// <summary>How the dose repeats: its "every", or every day when the case doesn't say.</summary>
+    private static Recurrence Every(JsonElement dose) =>
+        dose.TryGetProperty("every", out var every) ? Recurrence.Parse(every.GetString()!) : new Recurrence(RecurrenceUnit.Day);
+
+    /// <summary>The dose's next time, on its day at its "time", as a stored reminder has it. Null when it has no time of day.</summary>
     private static DateTimeOffset? DueAt(JsonElement dose, DateTime now) =>
         dose.TryGetProperty("time", out var time)
-            ? new DateTimeOffset(DateOnly.FromDateTime(now).AddDays(1).ToDateTime(TimeOnly.Parse(time.GetString()!, CultureInfo.InvariantCulture)))
+            ? new DateTimeOffset(Due(dose, now).ToDateTime(TimeOnly.Parse(time.GetString()!, CultureInfo.InvariantCulture)))
             : null;
+
+    [Fact]
+    public void Some_cases_are_about_a_dose_that_is_not_due_every_day()
+    {
+        // Without these the file can't tell "not due today" from "not marked today".
+        var spaced = Vectors.Value.RootElement.GetProperty("cases").EnumerateArray()
+            .Where(item => item.TryGetProperty("doses", out var doses) && doses.EnumerateArray().Any(dose => dose.TryGetProperty("every", out var every) && every.GetString() != "Day/1/"));
+        Assert.True(spaced.Count() >= 8);
+    }
 }

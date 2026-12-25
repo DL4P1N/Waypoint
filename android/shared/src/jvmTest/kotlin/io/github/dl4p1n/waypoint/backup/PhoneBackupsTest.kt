@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.backup
 
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
@@ -47,7 +49,13 @@ class PhoneBackupsTest {
   private fun database(name: String): WaypointDatabase =
     waypointDatabaseBuilder(DatabasePlace(File(home, name).apply { mkdirs() }.path)).build().also { opened += it }
 
-  private fun backups(db: WaypointDatabase, madeBy: String = "ios", syncOn: Boolean = false) =
+  private fun backups(
+    db: WaypointDatabase,
+    madeBy: String = "ios",
+    syncOn: Boolean = false,
+    oldest: Int = PhoneBackups.OLDEST,
+    migrations: List<Migration> = SharedMigrations.ALL.toList(),
+  ) =
     PhoneBackups(
       db = db,
       folder = File(home, "copies").path,
@@ -59,8 +67,25 @@ class PhoneBackupsTest {
       appVersion = "0.1",
       now = { clock },
       zone = { TimeZone.UTC },
+      oldest = oldest,
+      migrations = migrations,
       syncSchema = { if (syncOn) VectorSchema.schema else null },
     )
+
+  /** The step up from the made older file: the titles get today's column name back. */
+  private val olderToOurs =
+    object : Migration(WaypointDatabase.VERSION - 1, WaypointDatabase.VERSION) {
+      override fun migrate(connection: SQLiteConnection) = connection.execSQL("ALTER TABLE items RENAME COLUMN name TO title")
+    }
+
+  /** Makes a backup file the one an app an update back would have written: items' titles under an older column name. */
+  private fun makeOlder(file: String) {
+    driver.open(file).let { c ->
+      c.execSQL("ALTER TABLE items RENAME COLUMN title TO name")
+      c.execSQL("PRAGMA user_version = ${WaypointDatabase.VERSION - 1}")
+      c.close()
+    }
+  }
 
   private suspend fun WaypointDatabase.seed() {
     exec("INSERT INTO items (kind, title, done, canceled, uid, changed_at) VALUES ('Task', 'Made up errand', 0, 0, '7b000000-0000-4000-8000-000000000001', '2026-12-01T10:00:00Z')")
@@ -155,6 +180,69 @@ class PhoneBackupsTest {
   }
 
   @Test
+  fun a_backup_from_an_older_app_is_brought_up_to_date_before_it_is_restored() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val expected = db.dump().filterNot { "pref:teller_setup" in it }
+    val file = backups(db).backUp()
+    makeOlder(file)
+    val picked = File(file).readBytes()
+
+    // Things change after the backup, and the app is updated.
+    db.exec("DELETE FROM items")
+    db.exec("INSERT INTO items (kind, title, done, canceled) VALUES ('Task', 'Made up later', 0, 0)")
+    clock += 60.seconds
+    val backups = backups(db, oldest = WaypointDatabase.VERSION - 1, migrations = listOf(olderToOurs))
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals(expected, db.dump())
+    assertTrue(File(file).readBytes().contentEquals(picked), "The person's own file is never changed: only the copy of it is brought up to date")
+    assertEquals(listOf((WaypointDatabase.VERSION - 1).toString()), fileRows(file, "PRAGMA user_version"))
+  }
+
+  @Test
+  fun an_older_backup_that_cant_be_brought_up_to_date_changes_nothing() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val file = backups(db).backUp()
+    makeOlder(file)
+    db.exec("INSERT INTO items (kind, title, done, canceled) VALUES ('Task', 'Made up later', 0, 0)")
+    val before = db.dump()
+    clock += 60.seconds
+
+    // The step fails partway: nothing is replaced, and no copy "before the restore" is left behind.
+    val broken =
+      object : Migration(WaypointDatabase.VERSION - 1, WaypointDatabase.VERSION) {
+        override fun migrate(connection: SQLiteConnection) {
+          connection.execSQL("ALTER TABLE items RENAME COLUMN name TO title")
+          connection.execSQL("ALTER TABLE no_such_table ADD COLUMN made_up TEXT")
+        }
+      }
+    val failing = backups(db, oldest = WaypointDatabase.VERSION - 1, migrations = listOf(broken))
+    val choice = failing.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_FAILED, failing.restore(choice.chosen))
+    assertEquals(before, db.dump())
+    assertEquals(emptyList(), failing.copies.value)
+
+    // No step for its version at all: it's turned down as older when it's picked, before any question.
+    assertEquals(BackupChoice.Problem(BackupWords.OLDER), backups(db, oldest = WaypointDatabase.VERSION - 1, migrations = emptyList()).prepare(file))
+    assertEquals(before, db.dump())
+  }
+
+  @Test
+  fun the_steps_to_todays_version_are_found_in_order_or_not_at_all() {
+    fun step(from: Int, to: Int) = object : Migration(from, to) { override fun migrate(connection: SQLiteConnection) = Unit }
+    val all = listOf(step(3, 4), step(1, 2), step(2, 3), step(2, 4), step(4, 6))
+    assertEquals(listOf(1 to 2, 2 to 4), BackupSql.steps(1, all, to = 4)?.map { it.startVersion to it.endVersion })
+    assertEquals(listOf(2 to 3), BackupSql.steps(2, all, to = 3)?.map { it.startVersion to it.endVersion })
+    assertEquals(emptyList(), BackupSql.steps(4, all, to = 4))
+    assertNull(BackupSql.steps(4, all, to = 5), "A step that goes past today's version is no use")
+    assertNull(BackupSql.steps(0, all, to = 4))
+  }
+
+  @Test
   fun a_file_from_a_newer_app_is_turned_down() = runBlocking<Unit> {
     val db = database("phone")
     db.seed()
@@ -171,23 +259,26 @@ class PhoneBackupsTest {
 
   @Test
   fun every_backup_an_iphone_could_have_made_is_still_taken() {
-    // Nothing to check while the version is the one the iPhone started with. After the first shared migration this
-    // fails until restore runs the migrations on an older file and PhoneBackups.OLDEST goes down to match.
+    // Every version an iPhone has had is taken, and has its steps up to today's among the shared migrations.
     val ours = setOf("room_master_table", "items", "item_history")
+    assertEquals(SharedMigrations.FIRST_SHARED_VERSION, PhoneBackups.OLDEST)
     for (version in SharedMigrations.FIRST_SHARED_VERSION..WaypointDatabase.VERSION) {
       assertEquals(
         BackupVerdict.Ok(version, null),
         BackupFormat.checkTables(ours, emptyMap(), version, oldest = PhoneBackups.OLDEST),
         "An iPhone's own daily copy from version $version would be turned down as older after this update",
       )
+      assertTrue(BackupSql.steps(version, SharedMigrations.ALL.toList()) != null, "No shared migrations lead from version $version to today's")
     }
   }
 
   @Test
-  fun an_older_file_is_turned_down_on_the_iphone_which_has_no_migrations() {
+  fun a_file_from_before_the_iphone_had_the_database_is_turned_down_there() {
+    // Only Android ever made one, and only Android has the migrations from back then.
     val ours = setOf("room_master_table", "items", "item_history")
-    assertEquals(BackupVerdict.Problem(BackupWords.OLDER), BackupFormat.checkTables(ours, emptyMap(), WaypointDatabase.VERSION - 1, oldest = WaypointDatabase.VERSION))
-    assertEquals(BackupVerdict.Ok(WaypointDatabase.VERSION - 1, null), BackupFormat.checkTables(ours, emptyMap(), WaypointDatabase.VERSION - 1), "Android migrates it")
+    val before = SharedMigrations.FIRST_SHARED_VERSION - 1
+    assertEquals(BackupVerdict.Problem(BackupWords.OLDER), BackupFormat.checkTables(ours, emptyMap(), before, oldest = PhoneBackups.OLDEST))
+    assertEquals(BackupVerdict.Ok(before, null), BackupFormat.checkTables(ours, emptyMap(), before), "Android migrates it")
   }
 
   @Test

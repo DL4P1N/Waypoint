@@ -147,7 +147,7 @@ public sealed class DoseTests : IDisposable
         var again = _database.TakeDose(Reload(dose), At(Today, 0, 41));
 
         Assert.False(again.Recorded);
-        Assert.Equal("Already marked taken at 12:40 AM.", again.Text);
+        Assert.Equal("Already marked taken at 12:40 AM, for yesterday's dose.", again.Text);
         Assert.Equal(new DoseTaken(yesterday, At(Today, 0, 40)), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
         Assert.Equal(Today, Reload(dose).DueDate);
         Assert.Contains(_database.GetDueReminders(At(Today, 22, 0)), due => due.Item.Id == dose.Id);
@@ -197,6 +197,67 @@ public sealed class DoseTests : IDisposable
 
         Assert.Equal(new DoseTaken(Today, morning), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
         Assert.Equal(Today.AddDays(1), Reload(dose).DueDate);
+    }
+
+    [Fact]
+    public void Took_it_late_in_the_evening_counts_for_the_dose_due_just_after_midnight()
+    {
+        // 12:30 AM every day. Today's was marked on time, so the dose is waiting on tomorrow's.
+        var dose = StoreDose("Made up night pill", Today, new TimeOnly(0, 30));
+        Assert.True(_database.TakeDose(dose, At(Today, 0, 35)).Recorded);
+        var tomorrow = Today.AddDays(1);
+
+        var early = _database.TakeDose(Reload(dose), At(Today, 23, 50));
+
+        Assert.True(early.Recorded);
+        Assert.Equal("Made up night pill: marked taken at 11:50 PM, for tomorrow's dose.", early.Text);
+        Assert.Equal(new[] { tomorrow, Today }, Assert.Single(_database.GetDoses()).Taken.Select(taken => taken.DueOn));
+        // Tomorrow's 12:30 AM reminder doesn't come 40 minutes later: the dose is on the day after.
+        Assert.Equal(tomorrow.AddDays(1), Reload(dose).DueDate);
+        Assert.DoesNotContain(_database.GetDueReminders(At(tomorrow, 0, 30)), due => due.Item.Id == dose.Id);
+
+        // Pressed again, before midnight or after, it keeps nothing more and leaves the day after alone.
+        Assert.Equal("Already marked taken at 11:50 PM, for tomorrow's dose.", _database.TakeDose(Reload(dose), At(Today, 23, 51)).Text);
+        Assert.Equal("Already marked taken yesterday at 11:50 PM, for today's dose.", _database.TakeDose(Reload(dose), At(tomorrow, 0, 10)).Text);
+        Assert.Equal(tomorrow.AddDays(1), Reload(dose).DueDate);
+        Assert.Equal(2, Assert.Single(_database.GetDoses()).Taken.Count);
+    }
+
+    [Fact]
+    public void An_early_Took_it_never_marks_todays_missed_dose_as_taken()
+    {
+        // Today's 12:30 AM dose was never answered, and the pill is taken at 11:50 PM.
+        var dose = StoreDose("Made up night pill", Today, new TimeOnly(0, 30));
+        var tomorrow = Today.AddDays(1);
+
+        var early = _database.TakeDose(dose, At(Today, 23, 50));
+
+        Assert.Equal("Made up night pill: marked taken at 11:50 PM, for tomorrow's dose. Today's isn't marked.", early.Text);
+        Assert.Equal(new DoseTaken(tomorrow, At(Today, 23, 50)), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
+        Assert.Contains(_database.GetHistory(), entry => entry.ItemId == dose.Id && entry.Action == HistoryAction.Past && entry.DueDate == Today);
+        Assert.Contains(_database.GetHistory(), entry => entry.ItemId == dose.Id && entry.Action == HistoryAction.Done && entry.DueDate == tomorrow);
+        Assert.Equal(tomorrow.AddDays(1), Reload(dose).DueDate);
+        Assert.DoesNotContain(_database.GetDueReminders(At(tomorrow, 0, 30)), due => due.Item.Id == dose.Id);
+
+        // Put back from History, tomorrow's dose and its reminder return, and today's stays unmarked.
+        _database.SetDone(Reload(dose), false);
+        Assert.Empty(Assert.Single(_database.GetDoses()).Taken);
+        Assert.Equal(tomorrow, Reload(dose).DueDate);
+        Assert.Contains(_database.GetDueReminders(At(tomorrow, 0, 30)), due => due.Item.Id == dose.Id);
+    }
+
+    [Fact]
+    public void An_early_Took_it_works_before_the_days_that_went_by_have_moved_on()
+    {
+        // The PC was off for two days, and Took it is pressed before anything has moved the dose on.
+        var dose = StoreDose("Made up night pill", Today.AddDays(-2), new TimeOnly(0, 30));
+        var tomorrow = Today.AddDays(1);
+
+        Assert.True(_database.TakeDose(dose, At(Today, 23, 50)).Recorded);
+
+        Assert.Equal(new DoseTaken(tomorrow, At(Today, 23, 50)), Assert.Single(Assert.Single(_database.GetDoses()).Taken));
+        Assert.Equal(tomorrow.AddDays(1), Reload(dose).DueDate);
+        Assert.DoesNotContain(_database.GetHistory(), entry => entry.ItemId == dose.Id && entry.Action == HistoryAction.Done && entry.DueDate != tomorrow);
     }
 
     [Fact]
@@ -382,6 +443,49 @@ public sealed class DoseTests : IDisposable
             Doses.Answer(new DoseRecord(item, [new DoseTaken(Today.AddDays(-1), At(Today.AddDays(-1), 8, 5))]), false, now));
         Assert.Equal("Not marked today. Nothing marked in the last 30 days.", Doses.Answer(new DoseRecord(item, []), false, now));
         Assert.Equal("Last marked yesterday at 8:05 AM.", Doses.Answer(new DoseRecord(item, [new DoseTaken(Today.AddDays(-1), At(Today.AddDays(-1), 8, 5))]), true, now));
+    }
+
+    [Fact]
+    public void A_schedule_knows_which_days_it_comes_on()
+    {
+        var wednesday = new DateOnly(2026, 12, 9);
+        var everyOther = new Recurrence(RecurrenceUnit.Day, 2);
+        Assert.True(everyOther.Falls(wednesday, wednesday.AddDays(-2)));
+        Assert.False(everyOther.Falls(wednesday, wednesday.AddDays(-1)));
+        Assert.True(everyOther.Falls(wednesday, wednesday.AddDays(4)));
+        Assert.True(new Recurrence(RecurrenceUnit.Day).Falls(wednesday, wednesday.AddDays(-1)));
+
+        var weekly = new Recurrence(RecurrenceUnit.Week);
+        Assert.True(weekly.Falls(wednesday, wednesday.AddDays(-7)));
+        Assert.False(weekly.Falls(wednesday, wednesday.AddDays(-3)));
+        Assert.False(new Recurrence(RecurrenceUnit.Week, 2).Falls(wednesday, wednesday.AddDays(-7)));
+        Assert.True(new Recurrence(RecurrenceUnit.Week, 2).Falls(wednesday, wednesday.AddDays(-14)));
+
+        // The 31st of each month comes on the last day of a shorter one.
+        var monthEnd = new Recurrence(RecurrenceUnit.Month, 1, 31);
+        Assert.True(monthEnd.Falls(new DateOnly(2027, 1, 31), new DateOnly(2026, 11, 30)));
+        Assert.False(monthEnd.Falls(new DateOnly(2027, 1, 31), new DateOnly(2026, 11, 29)));
+        Assert.True(monthEnd.Falls(new DateOnly(2027, 1, 31), new DateOnly(2026, 12, 31)));
+        var quarterly = new Recurrence(RecurrenceUnit.Month, 3, 15);
+        Assert.True(quarterly.Falls(new DateOnly(2027, 1, 15), new DateOnly(2026, 10, 15)));
+        Assert.False(quarterly.Falls(new DateOnly(2027, 1, 15), new DateOnly(2026, 12, 15)));
+    }
+
+    [Fact]
+    public async Task A_dose_that_is_not_due_today_is_not_called_not_marked()
+    {
+        // Every other day at 9: taken today, so tomorrow has none and the next is the day after.
+        _database.CompleteCapture(_database.AddCapture("x"), [new SortedItem(ItemKind.Reminder, "Made up shot", Today, null, new TimeOnly(9, 0), Recurs: new Recurrence(RecurrenceUnit.Day, 2), Dose: true)]);
+        var shot = _database.GetOpenItems().Single();
+        Assert.True(_database.TakeDose(shot, At(Today, 9, 10)).Recorded);
+        var tomorrow = Today.AddDays(1);
+        _database.MoveOnPastDoses(At(tomorrow, 0, 1));
+
+        Assert.Equal("Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM.", (await Ask("did I take my shot?", At(tomorrow, 15, 0))).Answer);
+        Assert.Equal("Last marked yesterday at 9:10 AM.", (await Ask("when did I last take my shot?", At(tomorrow, 15, 0))).Answer);
+        // On its own day, still waiting, it is the one that isn't marked.
+        _database.MoveOnPastDoses(At(tomorrow.AddDays(1), 0, 1));
+        Assert.StartsWith("Not marked today. Last marked", (await Ask("did I take my shot?", At(tomorrow.AddDays(1), 15, 0))).Answer, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -116,7 +116,7 @@ public static partial class NoteListing
     [GeneratedRegex(@"`([^`]+)`")]
     private static partial Regex Code();
 
-    [GeneratedRegex(@"</?u>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"</?u>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Underline();
 
     /// <summary>A pair that opens and closes at a word's edge, so "2**3**4" and "__init__.py" keep their marks.</summary>

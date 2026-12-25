@@ -60,7 +60,7 @@ public static partial class VoiceNotes
     public static string CleanText(string whisperText) =>
         Spaces().Replace(NonSpeech().Replace(whisperText, " "), " ").Trim();
 
-    [GeneratedRegex(@"\[[A-Z_ ]+\]|\((?:silence|music|inaudible)\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\[[A-Z_ ]+\]|\((?:silence|music|inaudible)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NonSpeech();
 
     [GeneratedRegex(@"\s+")]

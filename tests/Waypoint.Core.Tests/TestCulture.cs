@@ -26,6 +26,13 @@ internal static class TestCulture
         CultureInfo.CurrentCulture = culture;
         CultureInfo.CurrentUICulture = culture;
 
+        SetZone();
+    }
+
+    /// <summary>Puts this run's zone in place, and again after a test that changed it.</summary>
+    internal static void SetZone()
+    {
+        TimeZoneInfo.ClearCachedData();
         if (Environment.GetEnvironmentVariable("WAYPOINT_TEST_ZONE") is { Length: > 0 } zone)
         {
             UseZone(TimeZoneInfo.FindSystemTimeZoneById(zone));
@@ -34,15 +41,24 @@ internal static class TestCulture
 
     /// <summary>
     /// .NET has no way to set the local zone of a process on Windows, so this puts it where TimeZoneInfo.Local keeps
-    /// it. It stops with a plain message if a later .NET keeps it somewhere else, rather than running in the PC's zone
-    /// and passing for the wrong reason.
+    /// it, and where DateTime.Now does on Windows, which has a copy of its own for the year. It stops with a plain
+    /// message if a later .NET keeps it somewhere else, rather than running in the PC's zone and passing for the wrong
+    /// reason.
     /// </summary>
-    private static void UseZone(TimeZoneInfo zone)
+    internal static void UseZone(TimeZoneInfo zone)
     {
         const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
         var cache = typeof(TimeZoneInfo).GetField("s_cachedData", Hidden)?.GetValue(null);
         cache?.GetType().GetField("_localTimeZone", Hidden)?.SetValue(cache, zone);
-        if (TimeZoneInfo.Local.Id != zone.Id || new DateTimeOffset(new DateTime(2026, 1, 15, 12, 0, 0)).Offset != zone.GetUtcOffset(new DateTime(2026, 1, 15, 12, 0, 0)))
+        if (cache?.GetType().GetField("_oneYearLocalFromUtc", Hidden) is { } forNow)
+        {
+            var year = DateTime.UtcNow.Year;
+            var rule = zone.GetAdjustmentRules().FirstOrDefault(rule => rule.DateStart.Year <= year && year <= rule.DateEnd.Year);
+            forNow.SetValue(cache, Activator.CreateInstance(forNow.FieldType, Hidden | BindingFlags.Public, null, [year, zone.BaseUtcOffset, rule], null));
+        }
+
+        var nowIsThere = (DateTime.Now - TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone)).Duration() < TimeSpan.FromMinutes(1);
+        if (!nowIsThere || TimeZoneInfo.Local.Id != zone.Id || new DateTimeOffset(new DateTime(2026, 1, 15, 12, 0, 0)).Offset != zone.GetUtcOffset(new DateTime(2026, 1, 15, 12, 0, 0)))
         {
             throw new InvalidOperationException($"WAYPOINT_TEST_ZONE couldn't make {zone.Id} this run's time zone. This .NET keeps the local zone somewhere TestCulture doesn't know.");
         }

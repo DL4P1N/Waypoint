@@ -76,7 +76,7 @@ class DoseRepositoryTest {
     val again = doses.take(item.id)!!
 
     assertFalse(again.recorded)
-    assertEquals("Already marked taken at 12:40 AM.", again.text)
+    assertEquals("Already marked taken at 12:40 AM, for yesterday's dose.", again.text)
     assertEquals(today, todo.find(item.id)!!.dueDate)
     assertEquals(listOf(today.atTime(22, 0)), todo.remindersFor(item.id).map { it.at })
   }

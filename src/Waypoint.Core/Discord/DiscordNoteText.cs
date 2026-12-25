@@ -77,6 +77,6 @@ public static partial class DiscordNoteText
     [GeneratedRegex(@"^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$")]
     private static partial Regex TaskItem();
 
-    [GeneratedRegex(@"<u>(.*?)</u>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<u>(.*?)</u>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Underline();
 }

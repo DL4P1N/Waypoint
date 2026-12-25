@@ -206,6 +206,12 @@ public partial class SettingsView
     {
         _entryFirst = null;
         _entryLast = null;
+        if (EntryClearDays.IsKeyboardFocused)
+        {
+            // Moved before the button goes, so the keyboard is never left nowhere.
+            EntryFirstButton.Focus();
+        }
+
         ShowEntryDays();
     }
 
