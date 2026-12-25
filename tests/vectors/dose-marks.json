@@ -1,0 +1,174 @@
+{
+  "about": [
+    "Shared cases for which day's dose a Took it is kept for, and what \"did I take it?\" says afterwards. The PC (WaypointDatabase.TakeDose and AnswerDose) and the phones (the shared DoseStore) both run every case on a real database and must agree. A change on either side adds or changes a case here first.",
+    "Each case has one 'dose': a repeating reminder marked as a dose, first due on 'first' at 'time' (none when it has no time of day), repeating by 'every' in the stored form (Day/1/ is every day, Day/2/ every other day). Its 'steps' happen in order, each 'at' a local wall clock time. Before every step the days that went by unanswered move on, as midnight does on the PC and both phones.",
+    "A step's 'do' is: 'took' (Took it from To do, with no day of its own), 'card' (an answer on the card for 'day': 'answer' is took, skip or not_now), or 'ask' (the question in 'text', typed in the box). 'reply' is what is said, and 'recorded' whether a Took it kept a new time.",
+    "After a step, any of these are checked when given: 'due' is the day the dose is waiting on, 'taken' every kept time as dose day to when it was pressed, 'history' each day that is Done or Past in History, and 'reminders' every time the dose will still remind at. 'why' is for people and is not checked. All names are made up. Dec 14, 2026 is a Monday.",
+    "The rules these hold: a Took it with no day is for the dose whose time is nearest when midnight lies between. Less than six hours before a dose due tomorrow it is for tomorrow's (taken early), so tomorrow's reminder doesn't come and today's stays as it was: unmarked if it was never marked. Less than six hours after last night's dose, with tonight's still ahead, it is for last night's. Otherwise it is for today's. A card always answers for the day it names. A day is kept once, a second Took it never uses up another dose, and every reply says which dose a mark was for when that isn't the day it was pressed."
+  ],
+  "cases": [
+    {
+      "name": "Taken early, before midnight, when today's was marked: kept for tomorrow's",
+      "why": "A 12:30 AM dose taken at 11:50 PM is the one due in 40 minutes, not the one marked 23 hours ago. It used to be turned down with Already marked, so the 12:30 AM reminder still came for a pill just taken.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T00:35:00", "do": "took", "reply": "Made up night pill: marked taken at 12:35 AM.", "recorded": true, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T00:35:00" } },
+        { "at": "2026-12-14T15:00:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 12:35 AM today." },
+        { "at": "2026-12-14T23:45:00", "do": "ask", "text": "did I take my night pill?", "reply": "Marked at 12:35 AM today. Tomorrow's 12:30 AM dose isn't marked.", "why": "45 minutes before the next one, a plain Yes could be read as that one. It says what was marked, and that the one coming isn't." },
+        { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for tomorrow's dose.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T00:35:00", "2026-12-15": "2026-12-14T23:50:00" }, "history": { "2026-12-14": "Done", "2026-12-15": "Done" }, "reminders": ["2026-12-16T00:30:00"] },
+        { "at": "2026-12-14T23:51:00", "do": "took", "reply": "Already marked taken at 11:50 PM, for tomorrow's dose.", "recorded": false, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T00:35:00", "2026-12-15": "2026-12-14T23:50:00" }, "why": "A second press a minute later keeps nothing and doesn't use up Wednesday's." },
+        { "at": "2026-12-14T23:55:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 11:50 PM today, for tomorrow's dose." },
+        { "at": "2026-12-14T23:55:00", "do": "ask", "text": "when did I last take my night pill?", "reply": "Last marked today at 11:50 PM, for tomorrow's dose." },
+        { "at": "2026-12-15T00:10:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 11:50 PM yesterday, for today's dose." },
+        { "at": "2026-12-15T00:10:00", "do": "took", "reply": "Already marked taken yesterday at 11:50 PM, for today's dose.", "recorded": false, "due": "2026-12-16", "why": "After midnight and before the dose's own time: it is already marked, and Wednesday's is left alone." },
+        { "at": "2026-12-15T00:30:00", "do": "card", "day": "2026-12-15", "answer": "took", "reply": "Already marked taken yesterday at 11:50 PM, for today's dose.", "due": "2026-12-16", "why": "A card for that dose, if one is still up, says the same." },
+        { "at": "2026-12-15T12:00:00", "do": "took", "reply": "Already marked taken yesterday at 11:50 PM, for today's dose.", "recorded": false, "due": "2026-12-16", "reminders": ["2026-12-16T00:30:00"] },
+        { "at": "2026-12-15T15:00:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 11:50 PM yesterday, for today's dose." },
+        { "at": "2026-12-15T23:45:00", "do": "ask", "text": "did I take my night pill?", "reply": "Marked at 11:50 PM yesterday, for today's dose. Tomorrow's 12:30 AM dose isn't marked." },
+        { "at": "2026-12-15T23:50:00", "do": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for tomorrow's dose.", "recorded": true, "due": "2026-12-17", "taken": { "2026-12-14": "2026-12-14T00:35:00", "2026-12-15": "2026-12-14T23:50:00", "2026-12-16": "2026-12-15T23:50:00" }, "why": "The next night, the same way." },
+        { "at": "2026-12-16T15:00:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 11:50 PM yesterday, for today's dose." }
+      ]
+    },
+    {
+      "name": "Taken early when today's was never answered: kept for tomorrow's, and today's stays unmarked",
+      "why": "It used to be kept for Monday, 23 hours late, and Tuesday's 12:30 AM reminder came 40 minutes after the pill. Monday's goes to History as Past, so the missed one isn't hidden, and the reply says so.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T23:45:00", "do": "ask", "text": "did I take my night pill?", "reply": "Not marked today. Nothing marked in the last 30 days." },
+        { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for tomorrow's dose. Today's isn't marked.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-15": "2026-12-14T23:50:00" }, "history": { "2026-12-14": "Past", "2026-12-15": "Done" }, "reminders": ["2026-12-16T00:30:00"] },
+        { "at": "2026-12-14T23:51:00", "do": "took", "reply": "Already marked taken at 11:50 PM, for tomorrow's dose.", "recorded": false, "due": "2026-12-16", "taken": { "2026-12-15": "2026-12-14T23:50:00" } },
+        { "at": "2026-12-14T23:55:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 11:50 PM today, for tomorrow's dose." },
+        { "at": "2026-12-15T09:00:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 11:50 PM yesterday, for today's dose." },
+        { "at": "2026-12-16T09:00:00", "do": "ask", "text": "did I take my night pill?", "reply": "Not marked today. Last marked on Monday at 11:50 PM, for yesterday's dose.", "due": "2026-12-16", "why": "Wednesday's was never marked: the last mark is named by when it was pressed and the dose it was for." }
+      ]
+    },
+    {
+      "name": "Taken early when today's was skipped: tomorrow's, and the skipped one stays skipped",
+      "why": "It used to be kept for Monday, turning the skipped day into a taken one, with Tuesday's reminder still coming.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T00:31:00", "do": "card", "day": "2026-12-14", "answer": "skip", "reply": "Skipped: Made up night pill", "due": "2026-12-15", "history": { "2026-12-14": "Past" } },
+        { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for tomorrow's dose. Today's isn't marked.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-15": "2026-12-14T23:50:00" }, "history": { "2026-12-14": "Past", "2026-12-15": "Done" }, "reminders": ["2026-12-16T00:30:00"] }
+      ]
+    },
+    {
+      "name": "Six hours before the next dose is not yet early, when today's was marked",
+      "why": "The edge of the window: at 6:30 PM the 12:30 AM dose is six hours away, so a press is a second one for today. A minute later it is tomorrow's.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T00:35:00", "do": "took", "reply": "Made up night pill: marked taken at 12:35 AM.", "recorded": true, "due": "2026-12-15" },
+        { "at": "2026-12-14T18:30:00", "do": "took", "reply": "Already marked taken at 12:35 AM.", "recorded": false, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T00:35:00" }, "reminders": ["2026-12-15T00:30:00"] },
+        { "at": "2026-12-14T18:30:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 12:35 AM today." },
+        { "at": "2026-12-14T18:31:00", "do": "took", "reply": "Made up night pill: marked taken at 6:31 PM, for tomorrow's dose.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T00:35:00", "2026-12-15": "2026-12-14T18:31:00" }, "reminders": ["2026-12-16T00:30:00"] }
+      ]
+    },
+    {
+      "name": "Six hours before the next dose, with today's never answered, is still today's",
+      "why": "Outside the window nothing changes: it is kept for today, and tomorrow's reminder still comes. Asked late that evening, the answer says what was marked and that the one coming isn't.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T18:30:00", "do": "took", "reply": "Made up night pill: marked taken at 6:30 PM.", "recorded": true, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T18:30:00" }, "history": { "2026-12-14": "Done" }, "reminders": ["2026-12-15T00:30:00"] },
+        { "at": "2026-12-14T23:55:00", "do": "ask", "text": "did I take my night pill?", "reply": "Marked at 6:30 PM today. Tomorrow's 12:30 AM dose isn't marked." },
+        { "at": "2026-12-15T00:10:00", "do": "ask", "text": "did I take my night pill?", "reply": "Not marked today. Last marked yesterday at 6:30 PM." }
+      ]
+    },
+    {
+      "name": "After midnight, on the dose's own day, it is that day's",
+      "why": "Nothing new: twenty minutes before its time or ten minutes after, on its own day, it is today's. Monday's went by unanswered and is Past.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-15T00:10:00", "do": "took", "reply": "Made up night pill: marked taken at 12:10 AM.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-15": "2026-12-15T00:10:00" }, "history": { "2026-12-14": "Past", "2026-12-15": "Done" }, "reminders": ["2026-12-16T00:30:00"] },
+        { "at": "2026-12-15T00:40:00", "do": "took", "reply": "Already marked taken at 12:10 AM.", "recorded": false, "due": "2026-12-16" },
+        { "at": "2026-12-15T00:40:00", "do": "ask", "text": "did I take my night pill?", "reply": "Yes, at 12:10 AM today." }
+      ]
+    },
+    {
+      "name": "A card answers for the day it names, even late in the evening, and says the next one isn't marked",
+      "why": "Monday's card, left up all day and answered at 11:50 PM, names Monday's dose, so that is the one kept. Which dose the pill was for can't be known from a card that old, so the reply says plainly which was marked and that the one 40 minutes away isn't, and its reminder still comes.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T23:50:00", "do": "card", "day": "2026-12-14", "answer": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for today's dose. Tomorrow's 12:30 AM dose isn't marked.", "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T23:50:00" }, "history": { "2026-12-14": "Done" }, "reminders": ["2026-12-15T00:30:00"] },
+        { "at": "2026-12-14T23:55:00", "do": "ask", "text": "did I take my night pill?", "reply": "Marked at 11:50 PM today. Tomorrow's 12:30 AM dose isn't marked." },
+        { "at": "2026-12-15T00:31:00", "do": "ask", "text": "did I take my night pill?", "reply": "Not marked today. Last marked yesterday at 11:50 PM." },
+        { "at": "2026-12-15T00:32:00", "do": "card", "day": "2026-12-15", "answer": "took", "reply": "Made up night pill: marked taken at 12:32 AM.", "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T23:50:00", "2026-12-15": "2026-12-15T00:32:00" } }
+      ]
+    },
+    {
+      "name": "A card in the morning says nothing about tomorrow's",
+      "why": "The extra words are only for the hours before a dose due just after midnight.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T09:00:00", "do": "card", "day": "2026-12-14", "answer": "took", "reply": "Made up night pill: marked taken at 9:00 AM.", "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T09:00:00" } }
+      ]
+    },
+    {
+      "name": "Just after midnight, last night's missed dose: kept for last night's, and tonight's still comes",
+      "why": "The rule from before, unchanged, now naming the dose in its replies. A 10 PM dose marked at 12:20 AM is the one from two hours ago.",
+      "dose": { "title": "Made up evening pill", "time": "22:00", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-15T00:20:00", "do": "took", "reply": "Made up evening pill: marked taken at 12:20 AM, for yesterday's dose.", "recorded": true, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-15T00:20:00" }, "history": { "2026-12-14": "Done" }, "reminders": ["2026-12-15T22:00:00"] },
+        { "at": "2026-12-15T00:21:00", "do": "took", "reply": "Already marked taken at 12:20 AM, for yesterday's dose.", "recorded": false, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-15T00:20:00" }, "reminders": ["2026-12-15T22:00:00"] },
+        { "at": "2026-12-15T00:30:00", "do": "ask", "text": "did I take my evening pill?", "reply": "Yes, at 12:20 AM today, for yesterday's dose." },
+        { "at": "2026-12-15T15:00:00", "do": "ask", "text": "did I take my evening pill?", "reply": "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked." },
+        { "at": "2026-12-15T22:05:00", "do": "took", "reply": "Made up evening pill: marked taken at 10:05 PM.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-15T00:20:00", "2026-12-15": "2026-12-15T22:05:00" } }
+      ]
+    },
+    {
+      "name": "Taken on time, pressed again just after midnight: nothing kept, tonight's still comes",
+      "why": "Unchanged: last night's is already marked, so the press can't use up tonight's.",
+      "dose": { "title": "Made up evening pill", "time": "22:00", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T22:03:00", "do": "took", "reply": "Made up evening pill: marked taken at 10:03 PM.", "recorded": true, "due": "2026-12-15" },
+        { "at": "2026-12-15T00:30:00", "do": "took", "reply": "Already marked taken yesterday at 10:03 PM.", "recorded": false, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T22:03:00" }, "reminders": ["2026-12-15T22:00:00"] }
+      ]
+    },
+    {
+      "name": "Six hours after last night's missed dose it is today's",
+      "why": "Unchanged: 3:59 AM is still last night's 10 PM dose, and 4:00 AM is today's.",
+      "dose": { "title": "Made up evening pill", "time": "22:00", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-15T03:59:00", "do": "took", "reply": "Made up evening pill: marked taken at 3:59 AM, for yesterday's dose.", "recorded": true, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-15T03:59:00" } },
+        { "at": "2026-12-16T04:00:00", "do": "took", "reply": "Made up evening pill: marked taken at 4:00 AM.", "recorded": true, "due": "2026-12-17", "taken": { "2026-12-14": "2026-12-15T03:59:00", "2026-12-16": "2026-12-16T04:00:00" }, "history": { "2026-12-14": "Done", "2026-12-15": "Past", "2026-12-16": "Done" } }
+      ]
+    },
+    {
+      "name": "Every other day: early only when the next dose really is tomorrow",
+      "why": "On Monday night the next one is Wednesday's, more than a day away, so a second press is turned down. On Tuesday night it is 40 minutes away.",
+      "dose": { "title": "Made up night pill", "time": "00:30", "every": "Day/2/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T00:35:00", "do": "took", "reply": "Made up night pill: marked taken at 12:35 AM.", "recorded": true, "due": "2026-12-16" },
+        { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Already marked taken at 12:35 AM.", "recorded": false, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T00:35:00" }, "reminders": ["2026-12-16T00:30:00"] },
+        { "at": "2026-12-15T23:50:00", "do": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for tomorrow's dose.", "recorded": true, "due": "2026-12-18", "taken": { "2026-12-14": "2026-12-14T00:35:00", "2026-12-16": "2026-12-15T23:50:00" }, "reminders": ["2026-12-18T00:30:00"] }
+      ]
+    },
+    {
+      "name": "A morning dose is never early the night before",
+      "why": "8 AM is more than six hours after 11:50 PM, so a second press that night is turned down and the morning reminder still comes.",
+      "dose": { "title": "Made up morning pill", "time": "08:00", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T08:05:00", "do": "took", "reply": "Made up morning pill: marked taken at 8:05 AM.", "recorded": true, "due": "2026-12-15" },
+        { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Already marked taken at 8:05 AM.", "recorded": false, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T08:05:00" }, "reminders": ["2026-12-15T08:00:00"] }
+      ]
+    },
+    {
+      "name": "A 5 AM dose: early from six hours before",
+      "why": "At 11:00 PM it is exactly six hours away, and not early. At 11:01 PM it is.",
+      "dose": { "title": "Made up early pill", "time": "05:00", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T05:02:00", "do": "took", "reply": "Made up early pill: marked taken at 5:02 AM.", "recorded": true, "due": "2026-12-15" },
+        { "at": "2026-12-14T23:00:00", "do": "took", "reply": "Already marked taken at 5:02 AM.", "recorded": false, "due": "2026-12-15" },
+        { "at": "2026-12-14T23:01:00", "do": "took", "reply": "Made up early pill: marked taken at 11:01 PM, for tomorrow's dose.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T05:02:00", "2026-12-15": "2026-12-14T23:01:00" }, "reminders": ["2026-12-16T05:00:00"] }
+      ]
+    },
+    {
+      "name": "A dose with no time of day has no early or late",
+      "why": "With no time to go by, a press is for the day it is made on, once.",
+      "dose": { "title": "Made up drops", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T09:00:00", "do": "took", "reply": "Made up drops: marked taken at 9:00 AM.", "recorded": true, "due": "2026-12-15" },
+        { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Already marked taken at 9:00 AM.", "recorded": false, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T09:00:00" } },
+        { "at": "2026-12-15T00:10:00", "do": "took", "reply": "Made up drops: marked taken at 12:10 AM.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T09:00:00", "2026-12-15": "2026-12-15T00:10:00" } }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@
     "Shared cases for \"did I take my meds?\" typed in the capture box, read with no sorter. The phones (the shared doses/Doses.kt) and the PC (Capture/Doses.cs) both run every case and must agree. A change on either side adds or changes a case here first.",
     "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first. A dose's 'time' is the time of day its reminder is set for, when it has one. A case with its own 'now' is asked then instead of at the file's, which is how the hours around midnight are covered.",
     "A case expects 'question': null when it isn't a did-I-take-it question at all. Otherwise 'subject' and 'asks_when' are what was asked, and 'reply' is the answer, or null when it's left to be read like anything else typed. 'why' is for people and is not checked. All names are made up.",
-    "In a kept time, 'due_on' is the day of the dose it answered and 'taken_at' is when Took it was pressed. They differ when last night's dose is marked after midnight, or a card is answered the next day. Then the answer says which dose the mark was for, and it never says \"Not marked today\" about a mark made today."
+    "In a kept time, 'due_on' is the day of the dose it answered and 'taken_at' is when Took it was pressed. They differ when last night's dose is marked after midnight, when a dose due just after midnight is taken before it, or a card is answered the next day. Then the answer says which dose the mark was for, and it never says \"Not marked today\" about a mark made today."
   ],
   "now": "2026-12-09T15:00:00",
   "doses": [
@@ -634,6 +634,242 @@
       "asks_when": false,
       "reply": "Not marked today. Last marked yesterday at 11:00 PM.",
       "why": "A dose with no time of day has no night to go by, so the question is about today's. The time it was marked is still said."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-09T23:55:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Yes, at 11:50 PM today, for tomorrow's dose.",
+      "why": "A 12:30 AM dose taken early, at 11:50 PM, and asked about five minutes later. Late in the evening the question is about the one due just after midnight, and that one is marked."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-10T00:10:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Yes, at 11:50 PM yesterday, for today's dose.",
+      "why": "The same marks asked after midnight, before the dose's own time: today's is the one taken early."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-10T15:00:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Yes, at 11:50 PM yesterday, for today's dose.",
+      "why": "And the next afternoon."
+    },
+    {
+      "in": "when did I last take my night pill?",
+      "now": "2026-12-09T23:55:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            },
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": true,
+      "reply": "Last marked today at 11:50 PM, for tomorrow's dose.",
+      "why": "The time it was marked, and the dose it was for, when that one is still ahead."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-09T23:55:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Marked at 12:35 AM today. Tomorrow's 12:30 AM dose isn't marked.",
+      "why": "Only today's is marked, 23 hours ago, and the next is 35 minutes away. A plain Yes could be read as the one coming, so it says what was marked and that the one coming isn't."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-09T18:30:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Yes, at 12:35 AM today.",
+      "why": "Six hours before the next one the question is still about today's."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-09T18:31:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T00:35:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Marked at 12:35 AM today. Tomorrow's 12:30 AM dose isn't marked.",
+      "why": "Less than six hours before it, the one coming is named too."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-09T23:55:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T00:40:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked yesterday at 12:40 AM.",
+      "why": "Nothing marked for today's or for the one coming."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-09T23:55:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Yes, at 11:50 PM today, for tomorrow's dose.",
+      "why": "Taken early with today's never marked: the one coming is marked, and the mark is never counted for today's."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-11T09:00:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked on Wednesday at 11:50 PM, for yesterday's dose.",
+      "why": "Two days on, with Friday's never marked: the last mark is named by the day it was pressed and the dose it was for."
+    },
+    {
+      "in": "did I take my night pill?",
+      "now": "2026-12-10T23:55:00",
+      "doses": [
+        {
+          "title": "Made up night pill",
+          "time": "00:30",
+          "taken": [
+            {
+              "due_on": "2026-12-10",
+              "taken_at": "2026-12-09T23:50:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night pill",
+      "asks_when": false,
+      "reply": "Marked at 11:50 PM yesterday, for today's dose. Tomorrow's 12:30 AM dose isn't marked.",
+      "why": "The next evening, before the following dose: today's was the one taken early last night, and the one coming isn't marked."
     }
   ]
 }

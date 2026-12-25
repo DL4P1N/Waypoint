@@ -124,9 +124,16 @@ public sealed partial class WaypointDatabase
 
     /// <summary>Took it, kept once for <paramref name="dueOn"/>. Null when the item isn't a dose, so the caller finishes it as usual.</summary>
     /// <param name="dueOn">
-    /// The day the card was for. Without one it's the dose's own day, or today once it has moved past today. Just after
-    /// midnight it's yesterday's, when that one was a little while ago and today's is still ahead, so a second Took it
-    /// never uses up tonight's.
+    /// The day the card was for. Without one it's the dose whose time is nearest when midnight lies between, and
+    /// otherwise today's (tests/vectors/dose-marks.json, which the phones' DoseStore runs too):
+    /// <list type="bullet">
+    /// <item>Tomorrow's, less than six hours before one due just after midnight (<see cref="EarlyDay"/>). A 12:30 AM
+    /// dose taken at 11:50 PM is the one coming, so its reminder doesn't follow 40 minutes later. Today's, if it was
+    /// never marked, goes by as Past and the reply says it isn't marked.</item>
+    /// <item>Yesterday's, less than six hours after it went by with today's still ahead (<see cref="LateNight"/>), so a
+    /// second Took it just after midnight never uses up tonight's.</item>
+    /// <item>Otherwise the dose's own day, or today once it has moved past today.</item>
+    /// </list>
     /// </param>
     private static DoseReply? TakeDose(SqliteConnection connection, StoredItem given, DateOnly? dueOn, DateTime now)
     {
@@ -136,16 +143,27 @@ public sealed partial class WaypointDatabase
         }
 
         var today = DateOnly.FromDateTime(now);
-        var day = dueOn ?? LateNight(connection, item, today, now) ?? (current <= today ? current : today);
-        if (dueOn is null && current > today && ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
+        var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
+        var early = dueOn is null ? EarlyDay(connection, item, time, today, now) : null;
+        var day = dueOn ?? early ?? LateNight(connection, item, today, now) ?? (current <= today ? current : today);
+        if (dueOn is null && early is null && current > today && ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
         {
             // Already taken today, and the reminder has moved on to the next one.
-            return new DoseReply(Doses.AlreadyTaken(latest.TakenAt, now), false);
+            return new DoseReply(Doses.AlreadyTaken(latest, now), false);
         }
 
         if (TakenOn(connection, item.Id, day) is { } at)
         {
-            return new DoseReply(Doses.AlreadyTaken(at, now), false);
+            return new DoseReply(Doses.AlreadyTaken(new DoseTaken(day, at), now), false);
+        }
+
+        // Taken early for tomorrow's: a day still waiting goes by unanswered first, as it would at midnight, so it's
+        // Past in History and never reads as taken.
+        while (early is not null && current < day)
+        {
+            Finish(connection, item, now, HistoryAction.Past, keepToday: true);
+            item = FindItem(connection, ItemSource.Capture, item.Id)!;
+            current = item.DueDate!.Value;
         }
 
         using (var command = connection.CreateCommand())
@@ -178,7 +196,27 @@ public sealed partial class WaypointDatabase
         }
 
         PruneDoses(connection, now);
-        return new DoseReply(Doses.Marked(item.Title, now), true);
+        return new DoseReply(MarkedReply(connection, item, day, early is not null, time, today, now), true);
+    }
+
+    /// <summary>
+    /// What a kept Took it says. It names the dose when that isn't the day it was pressed on, and around a dose due
+    /// just after midnight it also says which one is left unmarked, so neither a missed one nor the one coming is hidden:
+    /// taken early with today's never marked, "..., for tomorrow's dose. Today's isn't marked."; a card for today's
+    /// answered that late, "..., for today's dose. Tomorrow's 12:30 AM dose isn't marked."
+    /// </summary>
+    private static string MarkedReply(SqliteConnection connection, StoredItem item, DateOnly day, bool early, TimeOnly? time, DateOnly today, DateTime now)
+    {
+        if (early)
+        {
+            var missed = TakenOn(connection, item.Id, today) is null && WentPast(connection, item.Id, today);
+            return Doses.Marked(item.Title, now, day) + (missed ? " " + Doses.TodayNotMarked : "");
+        }
+
+        return day == today && Doses.NightAhead(time, now) is { } tomorrow && TakenOn(connection, item.Id, tomorrow) is null
+            && FindItem(connection, ItemSource.Capture, item.Id) is { } after && Doses.NextDay(after, today) == tomorrow
+            ? Doses.MarkedBeforeNext(item.Title, now, time!.Value)
+            : Doses.Marked(item.Title, now, day);
     }
 
     /// <summary>The one Not now was bringing back for a day that's over goes once that day is answered. The next dose's stay.</summary>
@@ -197,6 +235,14 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
+    /// Tomorrow, when its dose is the next one and less than <see cref="Doses.EarlyTakeWindow"/> ahead, so a Took it
+    /// late in the evening is about the dose due just after midnight rather than the one from that morning's small
+    /// hours. Otherwise null.
+    /// </summary>
+    private static DateOnly? EarlyDay(SqliteConnection connection, StoredItem item, TimeOnly? time, DateOnly today, DateTime now) =>
+        Doses.NightAhead(time, now) is { } tomorrow && Doses.NextDay(item, today, ReadUsualDate(connection, item.Id)) == tomorrow ? tomorrow : null;
+
+    /// <summary>
     /// Yesterday, when its dose's time was within <see cref="Doses.LateTakeWindow"/>, today's is still to come, and
     /// yesterday's either moved on untaken or is already kept as taken. So a Took it just after midnight is about the dose
     /// it answers rather than tonight's, and a second one is turned down as already taken. Otherwise null.
@@ -210,16 +256,17 @@ public sealed partial class WaypointDatabase
             return null;
         }
 
-        if (TakenOn(connection, item.Id, yesterday) is not null)
-        {
-            return yesterday;
-        }
+        return TakenOn(connection, item.Id, yesterday) is not null || WentPast(connection, item.Id, yesterday) ? yesterday : null;
+    }
 
+    /// <summary>Whether <paramref name="day"/>'s dose went by with no Took it: left unanswered, or skipped.</summary>
+    private static bool WentPast(SqliteConnection connection, long itemId, DateOnly day)
+    {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT 1 FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $day LIMIT 1";
-        command.Parameters.AddWithValue("$item", item.Id);
-        command.Parameters.AddWithValue("$day", yesterday.ToString("O", CultureInfo.InvariantCulture));
-        return command.ExecuteScalar() is not null ? yesterday : null;
+        command.Parameters.AddWithValue("$item", itemId);
+        command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() is not null;
     }
 
     private static string AnswerDose(SqliteConnection connection, StoredItem item, DateOnly dueOn, DoseAnswer answer, DateTime now, DueReminder? reminder)
@@ -242,7 +289,7 @@ public sealed partial class WaypointDatabase
 
         if (TakenOn(connection, item.Id, dueOn) is { } at)
         {
-            return Doses.AlreadyTaken(at, now);
+            return Doses.AlreadyTaken(new DoseTaken(dueOn, at), now);
         }
 
         // Answered some other way already, such as Skip on another card.
