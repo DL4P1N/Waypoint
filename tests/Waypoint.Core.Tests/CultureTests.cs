@@ -169,6 +169,71 @@ public sealed class CultureTests : IDisposable
         Assert.Equal(before, Keys());
     }
 
+    /// <summary>An older Waypoint wrote a key's amount with the PC's own minus sign, which is another one in these.</summary>
+    [Theory]
+    [InlineData("sv-SE")]
+    [InlineData("fi-FI")]
+    [InlineData("ar-SA")]
+    public void A_bank_file_first_imported_by_an_older_waypoint_with_another_minus_sign_adds_nothing(string region)
+    {
+        var day = new DateOnly(2026, 11, 2);
+        CheckingRow[] checking =
+        [
+            new(day, "MADE UP SHOP", -1250, CheckingKind.Spending), new(day, "MADE UP SHOP", -1250, CheckingKind.Spending),
+            new(day, "MADE UP CAFE \u22125 OFF", -700, CheckingKind.Spending), new(day, "MADE UP TRANSFER", -4000, CheckingKind.Other),
+        ];
+        ImportedTransaction[] payments = [new(day, "PAYMENT SENT BACK", -15000)];
+        ImportedTransaction[] card = [new(day, "MADE UP REFUND", -900), new(day, "MADE UP BOOKS", 2100)];
+        void Import()
+        {
+            _database.ImportChecking(checking);
+            _database.AddCardPayments("Contoso Card", payments);
+            _database.ImportTransactions("Contoso Card", card);
+        }
+
+        // One of them was a purchase typed before, and is still kept out of the budget by its key.
+        _database.AddExpense("Made up shop", 1250, null, day, day.ToDateTime(new TimeOnly(12, 0)));
+        Import();
+        var before = Keys();
+        var spent = _database.GetSpending(day, day).Sum(row => row.AmountCents);
+        var minus = CultureInfo.GetCultureInfo(region).NumberFormat.NegativeSign;
+        Assert.NotEqual("-", minus);
+        Execute(string.Join(';', new[] { "checking_activity", "card_payments", "items", "import_matches" }
+            .Select(table => $"UPDATE {table} SET import_key = replace(import_key, '|-', '|{minus}') WHERE import_key IS NOT NULL")));
+        Assert.NotEqual(before, Keys());
+
+        _ = new WaypointDatabase(_path);
+        Assert.Equal(before, Keys());
+        Import();
+
+        Assert.Equal(before, Keys());
+        Assert.Equal(spent, _database.GetSpending(day, day).Sum(row => row.AmountCents));
+    }
+
+    [Fact]
+    public void A_bank_row_already_there_under_both_minus_signs_is_left_alone()
+    {
+        _database.ImportChecking([new(new DateOnly(2026, 11, 2), "MADE UP SHOP", -1250, CheckingKind.Spending)]);
+        Execute("UPDATE checking_activity SET import_key = replace(import_key, '|-', '|\u2212'); UPDATE items SET import_key = replace(import_key, '|-', '|\u2212')");
+        var older = Keys();
+        _database.ImportChecking([new(new DateOnly(2026, 11, 2), "MADE UP SHOP", -1250, CheckingKind.Spending)]);
+        var both = Keys();
+        Assert.Equal(older.Count * 2, both.Count);
+
+        _ = new WaypointDatabase(_path);
+
+        Assert.Equal(both, Keys());
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
     private List<string> Keys()
     {
         using var connection = new SqliteConnection($"Data Source={_path}");

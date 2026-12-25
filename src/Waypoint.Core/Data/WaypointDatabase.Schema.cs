@@ -260,6 +260,7 @@ public sealed partial class WaypointDatabase
         SeparateBudgetPeriods();
         // After the other one-time moves, so a failure in one of them leaves this one to the next start too.
         UpgradeOldRepayments(DateTime.Now);
+        NormalizeOldBankKeys();
         BackfillImportMatches();
         CreateChangeStamps();
         CreateAppChanges();
