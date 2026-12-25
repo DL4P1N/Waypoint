@@ -341,7 +341,7 @@ How it relates to today's code:
 
 Matching:
 
-- **Typed item and calendar event.** After each read, every open typed Task, Deadline, Exam, Event or Reminder from 30 days ago onward is compared with new or changed events. They match when all of these hold:
+- **Typed item and calendar event.** After each read, every open typed Task, Deadline, Exam, Event or Reminder from 30 days ago onward is compared with the events not yet matched, also when the read found the calendar as it was, since an item may have been typed since. (The phones also match whenever the items change.) They match when all of these hold:
   1. Same local date. For an event with a moved date, the moved date.
   2. The titles match after normalizing (lowercase, course suffix and punctuation removed): one contains the other, or the word overlap is at least 0.6. Words are compared after dropping "the", "a", "my", "due" and "for".
   3. Both untimed, or the start times within 60 minutes.
@@ -350,10 +350,15 @@ Matching:
   - The event's `matched_item_id` points at the typed item.
   - To do and Week show **one row: the typed item**, since the user wrote it and it carries their reminders and steps. Its detail line gets "Also on {calendar}".
   - If the calendar moves its date and the user never moved the typed item, the typed item follows, with an undo bar: "Moved Paper 2 to Friday, as {calendar} says."
-  - Done on either marks both.
-  - Nothing is ever deleted.
+  - Done on either marks both. Deleting the one row takes it off To do without the calendar's copy coming up in its place, and Undo brings the row back.
+  - Nothing is ever deleted, and a later read never changes what the user typed: the item's title, time, steps and reminders stay when the calendar renames the event, moves its time on the same day, or drops it.
 - **Not the same.** A row menu entry on matched rows splits them and stores `match_source = 'refused'`, so they are never matched again.
-- **Regular schedule and a calendar.** When a calendar series and a regular entry fall on the same weekday, start within 10 minutes of each other, and share a course code or a normalized title, Week shows only the calendar's occurrence on those dates. The regular entry fills in only where the calendar has nothing. Settings shows "CS 220 is also in {calendar}" with **Remove from regular schedule**.
+- **Regular schedule and a calendar.** A regular entry and a calendar event are the same thing on a day when the event starts that day, their times overlap or they start within 10 minutes of each other, and they share a course code, a normalized title, or a place (a place only counts for two classes, a class and an exam, two shifts or two appointments; two plain events can be in one place). Any timed event but a deadline can be the one, from a calendar still in use and a series that isn't hidden.
+  - **The calendar's event is what counts that day**, once, everywhere: Home, To do, Week, the next class, bedtime, Time to leave, busy time and the morning summary. It has that day's real title, time and place. It keeps what only the entry knows: its minutes to get there and Time to leave (one alert, using the longer of the entry's way there and the calendar's), and Plan my night (on when the entry has it on, or the event is a class, shift, appointment or exam). It counts as an exam when the calendar says exam, and otherwise as the entry's own type. With no place or end in the calendar, the entry's place and length are used. An event stands in for one entry; of several events, the one starting closest to the entry's start.
+  - **Canceled or moved.** The regular entry fills in only where the calendar doesn't speak for it. On a day with no such event, the entry still gives way when the calendar has it on that weekday in an earlier week and in a later one, up to 5 weeks off: the calendar leaving the day out (EXDATE, a canceled override, or an override moved to another time) is how it says canceled or moved, and a moved class shows once, at its new time, as the calendar's event. Before a calendar's series starts, after it ends, and on weekdays the calendar never lists, the entry shows as typed. Hiding the series or removing the calendar brings the entry back.
+  - Two different things at the same time (a dentist's appointment during a class) are both kept, and Week puts them side by side.
+  - Both apps follow these rules and run `shared/calendar/tests/schedule-vectors.json` (the PC's `SameCommitment.cs`, the phones' `Commitments.kt`).
+  - Not built: Settings showing "CS 220 is also in {calendar}" with **Remove from regular schedule**, and "Also on {calendar}" on a matched typed row's detail line (the row's menu has Not the same, which is how it shows).
 
 ### 2.6 How events look on To do and Week
 

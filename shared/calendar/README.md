@@ -9,6 +9,7 @@ runtime/windows-zones.json  Windows zone names (Outlook's TZID) to IANA names, f
 tests/guess-vectors.json    made-up events with the type, guess, confidence and source each must get
 tests/ics/*.ics             made-up calendar files (CRLF, kept byte for byte by .gitattributes)
 tests/ics-vectors.json      every occurrence a parser must read from each .ics file
+tests/schedule-vectors.json regular schedule entries and calendar events that are the same thing, and what counts each day
 ```
 
 Everything here is made up: no real courses, schools, employers, people or places.
@@ -116,6 +117,24 @@ confidence follows. A user rule's guess is its type.
     DESCRIPTION. Both are trimmed, and an empty one is null.
   - `repeats`: true for every occurrence of a series (RRULE, RDATE or RECURRENCE-ID).
   - `note` (optional): why, by hand.
+
+## schedule-vectors.json
+
+A regular schedule entry that a calendar also has counts once, as the calendar has it that day (plan 2.5). The PC's
+`SameCommitment.cs` and the phones' `Commitments.kt` both run every case.
+
+- `timeZone`: the device's zone. Every time in the file is local wall clock in it.
+- `cases[]`: `id`, `note`, `entries[]`, `events[]` and `days[]`.
+- `entries[]`, the regular schedule: `id`, `name`, `type`, `days` (weekday names), `start`, `end`, `place`,
+  `travelMinutes`, `leaveAlerts` (Time to leave) and `planNight` (Plan my night around it).
+- `events[]`, timed calendar events of any type but Deadline, none hidden: `id`, `title`, `group`, `place`, `type`,
+  `start`, `end` (equal to `start` with no length), and its calendar's `calendarTravelMinutes` and
+  `calendarLeaveAlerts`.
+- `days[]`: a `date` and `expect[]`, what the regular schedule gives that day in start order: each entry as typed
+  (`event` null), or as the event standing in for it (`event` is its id). An entry the calendar canceled or moved that
+  day isn't listed, and neither are calendar events that stand in for nothing.
+  - `entry`, `event`, `title`, `start`, `end`, `place`, `type`, `planNight`.
+  - `leaveMinutes`: how long before the start Time to leave says to go, 0 with no alert. A work shift never gets one.
 
 ### Choices both parsers make
 

@@ -185,7 +185,7 @@ Right-click a row, or press the menu key, to mark it done, start, reschedule, re
 
 ### Week view
 
-**Week view** on To do shows the week as time blocks: your regular schedule, work shifts, calendar events, and timed items, with free time shaded. **List view** goes back.
+**Week view** on To do shows the week as time blocks: your regular schedule, work shifts, calendar events, and timed items, with free time shaded. Two things at the same time are side by side, and in a small window their day gets wider so both can be read. **List view** goes back.
 
 ### Briefings
 
@@ -271,7 +271,7 @@ Add anything that happens every week (a class, practice, or shift) under **Regul
 
 Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted.
 
-Events show on To do and in Week view, an all-day event of several days through its last one. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
+Events show on To do and in Week view, an all-day event of several days through its last one. A class that is on your regular schedule and in a calendar shows and counts once, as the calendar has it that day: its title, time and place, with your minutes to get there. When the calendar cancels or moves it, it's gone or moved that day. Something you typed that a calendar also has (a paper, an appointment) is one row, yours; **Not the same** on its menu splits them. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
 
 ### Work hours
 
