@@ -8,9 +8,10 @@ namespace Waypoint.Core.Schedule;
 /// there, and not a hidden series. <paramref name="Start"/> and <paramref name="End"/> are local; an event with no
 /// length has them equal. <paramref name="Gone"/> is true once the user marked it done or canceled it.
 /// <paramref name="TravelMinutes"/> is its calendar's way there, none for a shift, which is worked from home.
-/// <paramref name="Series"/> is the same for every occurrence of one repeating event.
+/// <paramref name="Series"/> is the same for every occurrence of one repeating event. <paramref name="LeaveMinutes"/>
+/// is the calendar's way there when the calendar has Time to leave on, else 0.
 /// </summary>
-public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null)
+public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null, int LeaveMinutes = 0)
 {
     /// <summary>Whether it's something to be at, which takes up its time: a class, a shift, an appointment or an exam that's still on.</summary>
     public bool IsCommitment => !Gone && Type is EventType.Class or EventType.Shift or EventType.Appointment or EventType.Exam;
@@ -109,7 +110,8 @@ public static class SameCommitment
     /// The entry's occurrence on a day a calendar event stands in for it: the event's title, time and place (the
     /// entry's place when the event has none, and the entry's length when the event has none), as an Exam when the
     /// event is one and otherwise as the entry's own type. The entry's minutes to get there and Time to leave are kept,
-    /// and it plans the night when the entry does or the event is a class, shift, appointment or exam.
+    /// and it plans the night when the entry does or the event is a class, shift, appointment or exam. An appointment
+    /// whose calendar has Time to leave on with a longer way there uses that: the schedule's alert is its only one.
     /// </summary>
     public static ClassOccurrence AsOccurrence(ClassMeeting entry, DateOnly date, CalendarSlot slot)
     {
@@ -124,6 +126,7 @@ public static class SameCommitment
             Start = TimeOnly.FromDateTime(slot.Start),
             End = DateOnly.FromDateTime(endsAt) == date ? TimeOnly.FromDateTime(endsAt) : TimeOnly.MaxValue,
             Type = slot.Type == EventType.Exam ? EventType.Exam : entry.Type,
+            TravelMinutes = slot.Type == EventType.Appointment && entry.GetsLeaveAlerts ? Math.Max(entry.TravelMinutes, slot.LeaveMinutes) : entry.TravelMinutes,
             PlanNight = entry.PlanNight || slot.Type is EventType.Class or EventType.Shift or EventType.Appointment or EventType.Exam,
             StartsOn = date,
             EndsOn = date,

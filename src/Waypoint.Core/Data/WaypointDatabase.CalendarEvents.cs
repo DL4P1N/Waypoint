@@ -198,11 +198,21 @@ public sealed partial class WaypointDatabase
     /// Plans the fixed reminders of exams and appointments from calendars that are coming up (plan 2.7): an exam 1 day
     /// and 45 minutes before, an appointment the evening before and then before it starts. Deadlines are planned by
     /// AssignmentNudges, and classes, shifts and events get none here. Each event is planned once; a moved date plans
-    /// it again. Returns how many events were planned.
+    /// it again. With <paramref name="schedule"/>, an appointment that stands in for a regular entry with Time to
+    /// leave on keeps only the evening before. Returns how many events were planned.
     /// </summary>
-    public int PlanCalendarReminders(DateTime now)
+    public int PlanCalendarReminders(DateTime now, Schedule.ClassSchedule? schedule = null)
     {
         var today = DateOnly.FromDateTime(now);
+
+        // An appointment that stands in for a regular entry with Time to leave gets its heads-up and Time to leave
+        // from the schedule (plan 2.5), so the calendar's reminder before it starts would be a second one.
+        var leaveFromSchedule = schedule is null ? []
+            : Enumerable.Range(0, ReminderDaysAhead + 1)
+                .SelectMany(offset => schedule.GetClasses(today.AddDays(offset)))
+                .Where(occurrence => occurrence is { CalendarEvent: not null, Regular.GetsLeaveAlerts: true })
+                .Select(occurrence => occurrence.CalendarEvent!.Value)
+                .ToHashSet();
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
 
@@ -231,7 +241,7 @@ public sealed partial class WaypointDatabase
                 }
 
                 var start = DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture).LocalDateTime;
-                var reminders = ReminderPlan.ForCalendarEvent(type, reader.GetString(1), start, reader.GetInt32(4), reader.GetInt64(5) != 0, now);
+                var reminders = ReminderPlan.ForCalendarEvent(type, reader.GetString(1), start, reader.GetInt32(4), reader.GetInt64(5) != 0, now, leaveFromSchedule.Contains(reader.GetInt64(0)));
                 plans.Add(new EventNudges(reader.GetInt64(0), reminders));
             }
         }
@@ -239,6 +249,22 @@ public sealed partial class WaypointDatabase
         SaveNudges(connection, plans);
         transaction.Commit();
         return asked.Count + plans.Count;
+    }
+
+    /// <summary>
+    /// After the regular schedule changes: the fixed reminders of the calendars' coming appointments are planned again,
+    /// since which of them a typed entry stands for may have changed. Ones the user moved keep theirs.
+    /// </summary>
+    public void RegularScheduleChanged()
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        RunSql(connection, $"""
+            DELETE FROM calendar_reminders WHERE follow_up = 0 AND event_id IN (
+                SELECT id FROM calendar_events WHERE nudges = '{NudgesPlanned}' AND due_override IS NULL AND type = 'Appointment');
+            UPDATE calendar_events SET nudges = NULL WHERE nudges = '{NudgesPlanned}' AND due_override IS NULL AND type = 'Appointment';
+            """);
+        transaction.Commit();
     }
 
     /// <summary>
@@ -904,7 +930,8 @@ public sealed partial class WaypointDatabase
         command.CommandText = $"""
             SELECT e.id, e.title, e.course, e.location, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)},
                 CASE WHEN e.due_override IS NULL THEN e.ends_at END, e.done, e.canceled,
-                CASE WHEN e.type <> 'Shift' THEN c.travel_minutes ELSE 0 END, e.calendar_id || ':' || e.event_uid
+                CASE WHEN e.type <> 'Shift' THEN c.travel_minutes ELSE 0 END, e.calendar_id || ':' || e.event_uid,
+                CASE WHEN e.type <> 'Shift' AND c.leave_alerts <> 0 THEN c.travel_minutes ELSE 0 END
             FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
             WHERE e.hidden = 0 AND e.type <> 'Deadline' AND {day} >= $first AND {day} <= $last
             ORDER BY c.position, c.id, e.id
@@ -932,7 +959,8 @@ public sealed partial class WaypointDatabase
                 type,
                 Gone: reader.GetInt64(7) != 0 || reader.GetInt64(8) != 0,
                 TravelMinutes: reader.GetInt32(9),
-                Series: reader.IsDBNull(10) ? null : reader.GetString(10)));
+                Series: reader.IsDBNull(10) ? null : reader.GetString(10),
+                LeaveMinutes: reader.GetInt32(11)));
         }
 
         return slots;

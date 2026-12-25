@@ -52,6 +52,12 @@ class CalendarRemindersTest {
     // With Time to leave on and minutes to get there, the leave alerts take the second one.
     assertEquals(listOf(at(day.minusDays(1), 19)), times(dentist, calendar.copy(travelMinutes = 20, leaveAlerts = true)))
     assertEquals(2, times(dentist, calendar.copy(travelMinutes = 0, leaveAlerts = true)).size)
+    // Typed in the regular schedule too, with Time to leave: that says when to go, so only the evening before is left.
+    assertEquals(listOf(at(day.minusDays(1), 19)), CalendarReminders.plan(dentist, calendar, zone, threshold, leaveFromSchedule = true).map { it.at })
+    assertEquals(listOf(at(day.minusDays(1), 19)), CalendarReminders.planAll(listOf(dentist), mapOf(1L to calendar), zone, threshold, scheduleLeaves = setOf(dentist.id)).map { it.at })
+    assertEquals(2, CalendarReminders.planAll(listOf(dentist), mapOf(1L to calendar), zone, threshold, scheduleLeaves = setOf(dentist.id + 1)).size)
+    // The user's own Remind me before is never dropped.
+    assertEquals(listOf(at(day, 13, 0)), CalendarReminders.plan(dentist.copy(remindBefore = 60), calendar, zone, threshold, leaveFromSchedule = true).map { it.at })
   }
 
   @Test

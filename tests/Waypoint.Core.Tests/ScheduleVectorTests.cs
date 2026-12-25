@@ -49,7 +49,8 @@ public class ScheduleVectorTests
             entry.LeaveAlerts,
             entry.PlanNight,
             Id: entry.Id)).ToArray();
-        var slots = item.Events.Select(found => new CalendarSlot(found.Id, At(found.Start), At(found.End), found.Title, found.Group, found.Place, found.Type, Series: found.Series)).ToList();
+        var slots = item.Events.Select(found => new CalendarSlot(found.Id, At(found.Start), At(found.End), found.Title, found.Group, found.Place, found.Type, Series: found.Series,
+            LeaveMinutes: found.CalendarLeaveAlerts && found.Type != EventType.Shift ? found.CalendarTravelMinutes : 0)).ToList();
         var schedule = new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, entries, [])
         {
             Calendar = (first, last) => slots.Where(slot => DateOnly.FromDateTime(slot.Start) >= first && DateOnly.FromDateTime(slot.Start) <= last).ToList(),

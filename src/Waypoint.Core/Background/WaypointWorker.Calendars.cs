@@ -107,7 +107,7 @@ public sealed partial class WaypointWorker
             _host.Changed();
             _ = Tracked(() =>
             {
-                _database.PlanCalendarReminders(_clock());
+                _database.PlanCalendarReminders(_clock(), Schedule);
                 return nudges.PlanAsync(_clock(), _workStop.Token);
             });
         };

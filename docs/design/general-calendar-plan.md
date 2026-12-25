@@ -389,7 +389,7 @@ Calendar events never get reminders when their calendar's **Reminders** is off, 
 |---|---|---|
 | Deadline | 7 PM the evening before (`ForDeadline`, today's `ForAssignment` fallback). On the PC with AI set up, up to 3 planned nudges instead (today's `AssignmentNudges`), with the evening before standing in until they're planned. | Done, Start, 10 more minutes, **Skip these** |
 | Exam | 1 day before and 45 minutes before (`ExamLeadTimes`). Study windows and practice questions as today. | **Got it** |
-| Appointment | 7 PM the evening before ("Tomorrow: Dentist at 10:00 AM"). Then Time to leave when there are minutes to get there, else 30 minutes before. | Got it |
+| Appointment | 7 PM the evening before ("Tomorrow: Dentist at 10:00 AM"). Then Time to leave when there are minutes to get there, else 30 minutes before. One that is also a regular schedule entry with Time to leave keeps the evening before, and the entry's heads-up and Time to leave are its only alerts for getting there (the longer of the two ways there). Remind me before on its series is always kept. | Got it |
 | Class | Only Time to leave, when the calendar or the entry has it on. | Got it |
 | Work shift | Only Time to leave, when the calendar's minutes to get there (default: Work commute) is above 0. A work-from-home shift gets none. | Got it |
 | Event | None. "Remind me before ▸ 15 minutes / 1 hour / The evening before" on the row sets it for the whole series. | Got it |

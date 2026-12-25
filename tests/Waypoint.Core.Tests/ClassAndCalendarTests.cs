@@ -105,6 +105,22 @@ public sealed class ClassAndCalendarTests : IDisposable
             .ToList();
     }
 
+    private List<DateTime> RemindersFor(long eventId)
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT remind_at FROM calendar_reminders WHERE event_id = {eventId} ORDER BY remind_at";
+        using var reader = command.ExecuteReader();
+        var found = new List<DateTime>();
+        while (reader.Read())
+        {
+            found.Add(DateTimeOffset.Parse(reader.GetString(0), CultureInfo.InvariantCulture).LocalDateTime);
+        }
+
+        return found;
+    }
+
     private BedtimePlan Night(DateTime morning) =>
         new BedtimeSchedule(new BedtimeSettings(), _schedule, null, _database.GetFirstCalendarCommitment).GetPlan(morning.AddHours(-4));
 
@@ -190,6 +206,62 @@ public sealed class ClassAndCalendarTests : IDisposable
         tracker.Acknowledge(alert.Class);
         Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(46)));
         Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(59)));
+    }
+
+    [Fact]
+    public async Task A_typed_appointment_a_calendar_also_has_alerts_once_for_getting_there_and_once_for_time_to_leave()
+    {
+        var at = _monday.AddHours(15);
+        var evening = _monday.AddDays(-1).AddHours(19);
+        await Read(Once("physio", "Made up physio", at, at.AddMinutes(45)));
+        var physio = EventId("physio", _monday);
+        _database.CorrectSeries(physio, EventType.Appointment, hide: false, DateTime.Now);
+
+        // Only in the calendar: the evening before, and 30 minutes before it starts.
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.Equal([evening, at.AddMinutes(-30)], RemindersFor(physio));
+
+        // Typed too, 20 minutes away with Time to leave: the schedule says when to get going, so the calendar keeps only the evening before.
+        _database.AddRegularEntry(new ClassMeeting("Made up physio", "Made up clinic", [DayOfWeek.Monday], new TimeOnly(15, 0), new TimeOnly(15, 45), 20, EventType.Appointment), DateTime.Now);
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+        _database.RegularScheduleChanged();
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.Equal([evening], RemindersFor(physio));
+
+        var tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        Assert.Null(tracker.Check(at.AddMinutes(-36)));
+        var warning = tracker.Check(at.AddMinutes(-35))!;
+        Assert.Equal((ClassAlertStage.Warning, at.AddMinutes(-20)), (warning.Stage, warning.LeaveAt));
+        Assert.Null(tracker.Check(at.AddMinutes(-30)));
+        var leave = tracker.Check(at.AddMinutes(-20))!;
+        Assert.Equal((ClassAlertStage.LeaveNow, "Made up physio"), (leave.Stage, leave.Class.Meeting.Course));
+
+        // The calendar has its own, longer way there with Time to leave: still one alert, for the longer way.
+        _database.SetCalendarOptions(_calendar, EventType.Class, 30, reminders: true, leaveAlerts: true);
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.Equal([evening], RemindersFor(physio));
+        tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        leave = tracker.Check(at.AddMinutes(-30))!;
+        Assert.Equal((ClassAlertStage.LeaveNow, at.AddMinutes(-30)), (leave.Stage, leave.LeaveAt));
+
+        // With Time to leave off for the typed one, the calendar's own comes back.
+        var typed = _database.GetRegularSchedule().Single(entry => entry.Course == "Made up physio");
+        _database.UpdateRegularEntry(typed with { LeaveAlerts = false });
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+        _database.RegularScheduleChanged();
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.Equal([evening, at.AddMinutes(-30)], RemindersFor(physio));
+        _database.UpdateRegularEntry(typed);
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+        _database.RegularScheduleChanged();
+
+        // Remind me before on the series is the user's own, and is never dropped.
+        _database.SetRemindBefore(physio, 60, DateTime.Now);
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.Equal([at.AddMinutes(-60)], RemindersFor(physio));
+        _database.RegularScheduleChanged();
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.Equal([at.AddMinutes(-60)], RemindersFor(physio));
     }
 
     [Fact]
