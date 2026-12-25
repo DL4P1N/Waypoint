@@ -57,13 +57,30 @@ public static class CornerCards
         };
     }
 
+    /// <summary>Puts the cards already up back in the corner, in the order they came, after their size changed.</summary>
+    public static void PlaceAgain()
+    {
+        var up = Placed.ToList();
+        Placed.Clear();
+        foreach (var card in up)
+        {
+            card.UpdateLayout();
+            Put(card);
+        }
+    }
+
     private static void Place(Window card)
+    {
+        Put(card);
+        Changed?.Invoke();
+    }
+
+    private static void Put(Window card)
     {
         var area = SystemParameters.WorkArea;
         card.Left = area.Right - card.ActualWidth - ScreenMargin;
         card.Top = TopFor(card.ActualHeight, area.Top + ScreenMargin, area.Bottom - ScreenMargin, Placed.Select(open => (open.Top, open.Top + open.ActualHeight)));
         Placed.Add(card);
-        Changed?.Invoke();
     }
 
     /// <summary>

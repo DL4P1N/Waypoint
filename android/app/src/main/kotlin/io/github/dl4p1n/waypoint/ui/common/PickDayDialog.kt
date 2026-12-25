@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.github.dl4p1n.waypoint.core.PickDate
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 import java.time.LocalDate

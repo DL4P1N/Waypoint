@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.ui.settings
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.look.Backgrounds
 import io.github.dl4p1n.waypoint.look.SyncedPrefs
+import io.github.dl4p1n.waypoint.look.TextSize
 import io.github.dl4p1n.waypoint.ui.theme.AccentTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -84,6 +85,25 @@ class LookStoreTest {
     scope.runCurrent()
     assertEquals(AccentTheme.Blue, look.accent.value)
     assertEquals("blue", local.getString("theme"))
+    scope.cancel()
+  }
+
+  @Test
+  fun the_text_size_is_remembered_here_and_never_synced() {
+    val local = MemoryKeyValues()
+    val synced = Synced("text_size" to "small")
+    val look = LookStore(local, synced, scope)
+    scope.runCurrent()
+    assertEquals(TextSize.Normal, look.textSize.value)
+
+    look.setTextSize(TextSize.ExtraLarge)
+    scope.runCurrent()
+    assertEquals(TextSize.ExtraLarge, look.textSize.value)
+    assertEquals(TextSize.ExtraLarge, LookStore(local).textSize.value)
+    assertEquals(mapOf("text_size" to "small"), synced.values.value)
+
+    local.putString("text_size", "enormous")
+    assertEquals(TextSize.Normal, LookStore(local).textSize.value)
     scope.cancel()
   }
 

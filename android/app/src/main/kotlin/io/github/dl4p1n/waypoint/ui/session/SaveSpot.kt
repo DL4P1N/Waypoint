@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import io.github.dl4p1n.waypoint.ui.common.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.core.cards.CardLabels

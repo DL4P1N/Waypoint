@@ -6,6 +6,7 @@ import io.github.dl4p1n.waypoint.look.Background
 import io.github.dl4p1n.waypoint.look.Backgrounds
 import io.github.dl4p1n.waypoint.look.LookSync
 import io.github.dl4p1n.waypoint.look.SyncedPrefs
+import io.github.dl4p1n.waypoint.look.TextSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,16 @@ class LookChoice(private val prefs: KeyValues, shown: Background? = null, synced
   fun setAccent(accent: Accent) {
     pick(LookSync.ACCENT, accent.key)
     chosen.value = accent
+  }
+
+  private val size = MutableStateFlow(TextSize.saved(prefs))
+
+  /** How big text is on this phone, beside the iPhone's own text size. Never synced. */
+  val textSize: StateFlow<TextSize> = size.asStateFlow()
+
+  fun setTextSize(picked: TextSize) {
+    TextSize.save(prefs, picked)
+    size.value = picked
   }
 
   private fun pick(key: String, value: String) {

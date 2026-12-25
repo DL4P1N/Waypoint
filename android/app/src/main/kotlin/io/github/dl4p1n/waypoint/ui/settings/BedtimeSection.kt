@@ -169,7 +169,8 @@ fun BedtimeSectionContent(settings: BedtimeSettings, saved: BedtimeChoices, toni
     CheckRow(BedtimeWords.REMINDERS, checked = settings.reminders, onCheckedChange = { on -> scope.launch { setReminders(on) } }, modifier = Modifier.testTag(BedtimeTags.REMINDERS))
     Note(BedtimeWords.REMINDERS_NOTE)
     Note(BedtimeWords.GENTLE, Modifier.padding(bottom = 4.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Bottom-aligned, so the boxes line up when a label takes two lines.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
       Column(Modifier.weight(1f)) {
         FieldLabel("Hours of sleep")
         WaypointField(sleep, { sleep = it }, "8", Modifier.fillMaxWidth().testTag(BedtimeTags.SLEEP), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))

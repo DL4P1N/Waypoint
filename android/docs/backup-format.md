@@ -107,7 +107,7 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
    this phone pairs later, anything changed or deleted since the backup stays that way.
 7. The alarms (Android) or notifications (iPhone) are set again for the restored reminders.
 
-Settings, such as the accent theme, are kept in Android's preferences and aren't in the file yet.
+Settings, such as the accent theme and the text size, are kept in Android's preferences and aren't in the file yet.
 
 ## Reading it on the PC later
 

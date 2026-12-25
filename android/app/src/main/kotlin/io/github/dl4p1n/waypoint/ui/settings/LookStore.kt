@@ -7,6 +7,7 @@ import io.github.dl4p1n.waypoint.look.Background
 import io.github.dl4p1n.waypoint.look.Backgrounds
 import io.github.dl4p1n.waypoint.look.LookSync
 import io.github.dl4p1n.waypoint.look.SyncedPrefs
+import io.github.dl4p1n.waypoint.look.TextSize
 import io.github.dl4p1n.waypoint.ui.theme.AccentTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,16 @@ class LookStore(private val local: KeyValues, synced: SyncedPrefs? = null, priva
   private fun pick(key: String, value: String) {
     local.putString(LookSync.localKey(key), value)
     if (sync != null) scope?.launch { runCatching { sync.send(key, value) } }
+  }
+
+  private val size = MutableStateFlow(TextSize.saved(local))
+
+  /** How big text is on this phone, beside the phone's own text size. Never synced. */
+  val textSize: StateFlow<TextSize> = size.asStateFlow()
+
+  fun setTextSize(picked: TextSize) {
+    TextSize.save(local, picked)
+    size.value = picked
   }
 
   private val sound = MutableStateFlow(local.getString(SOUND_KEY) != "no")

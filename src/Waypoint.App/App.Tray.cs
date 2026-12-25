@@ -117,6 +117,13 @@ public partial class App
     /// <summary>Said once when Ctrl+Alt+Space can't be had.</summary>
     public const string AskKeysTaken = "Another app already uses " + AskKeys + ", so Ask Waypoint opens from the tray menu instead.";
 
+    /// <summary>The tray menu is Windows Forms, so it follows the text size with a font of its own.</summary>
+    private static void SizeTrayMenu(Forms.ContextMenuStrip menu)
+    {
+        var usual = Forms.SystemInformation.MenuFont;
+        menu.Font = TextScaling.Scale == 1 ? null! : new Font(usual.FontFamily, (float)(usual.SizeInPoints * TextScaling.Scale), usual.Style);
+    }
+
     private Forms.NotifyIcon CreateTray()
     {
         var startWithWindows = new Forms.ToolStripMenuItem("Start with Windows") { Checked = StartupSetting.IsEnabled, CheckOnClick = true };
@@ -124,6 +131,8 @@ public partial class App
 
         var menu = new Forms.ContextMenuStrip();
         PaintTrayMenu(menu, _palette ?? Themes.Default);
+        SizeTrayMenu(menu);
+        TextScaling.Changed += () => SizeTrayMenu(menu);
         menu.HandleCreated += (_, _) => WindowStyling.Apply(menu.Handle);
         _askItem = new Forms.ToolStripMenuItem("Ask Waypoint...", null, (_, _) => _captureWindow.ShowForCapture());
         menu.Items.Add(_askItem);

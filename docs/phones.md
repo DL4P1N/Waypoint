@@ -82,7 +82,7 @@ The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **Mo
 
 **Home** opens first: a greeting, what's left today and anything overdue, the next class, shift, or timed item (with "leave by" when it has one), Up next for the coming week, Money, Tonight on nights before an early start, Shopping, and the latest note.
 
-**Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone.
+**Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone. **Text size** is there too (Small, Normal, Large, or Extra large): it multiplies the phone's own text size, and each device keeps its own.
 
 Both apps work with TalkBack or VoiceOver and larger text. Both also follow the system's reduced-motion setting.
 

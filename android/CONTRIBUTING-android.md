@@ -126,6 +126,9 @@ Every Material shape is square. Material's buttons and icon buttons are still ro
 components below instead. The only rounding is `PressShape` (4 dp), for the ⋯ press fill and a selected row.
 Headings are sentence case, never capitals. Use SemiBold only for something picked.
 
+Settings, Look, Text size multiplies every sp. A dialog, menu or picker is its own window and would miss it, so import
+`Dialog`, `AlertDialog`, `DatePickerDialog` and `DropdownMenu` from `ui.common`, not from Compose (`WindowsTest` checks).
+
 ## Shared components (`ui/common`)
 
 | Component | What it is |

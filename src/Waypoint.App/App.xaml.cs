@@ -126,6 +126,9 @@ public partial class App : System.Windows.Application
         }
 
         _database = database;
+
+        // Before any window is made, as each works out its size from it.
+        TextScaling.Apply(_database.GetTextSize());
         // A slip in the hand-edited file starts Waypoint without it, and Ask says where once the window is made.
         var settings = WaypointSettings.Load(Path.Combine(dataDirectory, "settings.json"), out var settingsProblem);
 

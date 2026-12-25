@@ -21,16 +21,18 @@ import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
 import io.github.dl4p1n.waypoint.look.Accent
 import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.look.TextSize
 
 /**
  * Settings, Look, as on Android: the backgrounds (Black, Graphite, Midnight, Light, Sepia), each with its page colour
- * as the swatch, then the PC's accents, each with its swatch in the picked background's shade. A pick recolours the
- * whole app at once and is saved straight away.
+ * as the swatch, then the PC's accents, each with its swatch in the picked background's shade, then the text size on
+ * this phone. A pick changes the whole app at once and is saved straight away.
  */
 @Composable
 internal fun LookSection(look: LookChoice) {
   val background by look.background.collectAsState()
   val accent by look.accent.collectAsState()
+  val textSize by look.textSize.collectAsState()
   val colors = WaypointTheme.colors
   val rowModifier = Modifier.padding(start = PageMargins.Start, end = PageMargins.End)
   GroupHeading("Look")
@@ -62,5 +64,13 @@ internal fun LookSection(look: LookChoice) {
         leading = { Box(Modifier.size(18.dp).background(Color(background.accent(choice))).border(1.dp, colors.rule)) },
       )
     }
+  }
+  FieldLabel(TextSize.LABEL, rowModifier)
+  FlowRow(
+    rowModifier.selectableGroup(),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    for (size in TextSize.entries) ChoiceChip(text = size.label, selected = size == textSize, onClick = { look.setTextSize(size) })
   }
 }

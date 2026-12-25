@@ -33,7 +33,9 @@ public static class WindowStyling
     private const uint KeepPlaceAndRedrawFrame = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020 | 0x0200;
     private const uint KeepOrderAndFocus = 0x0004 | 0x0010;
 
-    public static void Apply(Window window) =>
+    public static void Apply(Window window)
+    {
+        TextScaling.Follow(window);
         window.SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(window).Handle;
@@ -44,6 +46,7 @@ public static class WindowStyling
                 ResizeWithoutFrame(window, handle);
             }
         };
+    }
 
     public static void Apply(IntPtr handle)
     {

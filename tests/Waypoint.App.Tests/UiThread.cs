@@ -174,14 +174,20 @@ internal static class Ui
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetThreadDesktop(nint desktop);
 
-    /// <summary>App.xaml's resources, read from the file itself, plus two test-only overrides so nothing pops up on screen.</summary>
-    private static ResourceDictionary AppResources()
+    /// <summary>App.xaml's resources just as they are in the file, for a test of a menu as it's really drawn.</summary>
+    public static ResourceDictionary ReadAppXaml()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "AppResources", "App.xaml");
         var xaml = File.ReadAllText(path);
         var inner = Regex.Match(xaml, @"<Application\.Resources>(?<body>.*)</Application\.Resources>", RegexOptions.Singleline).Groups["body"].Value;
         var wrapped = "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:local=\"clr-namespace:Waypoint.App;assembly=Waypoint\">" + inner + "</ResourceDictionary>";
-        var resources = (ResourceDictionary)XamlReader.Parse(wrapped);
+        return (ResourceDictionary)XamlReader.Parse(wrapped);
+    }
+
+    /// <summary>App.xaml's resources, read from the file itself, plus two test-only overrides so nothing pops up on screen.</summary>
+    private static ResourceDictionary AppResources()
+    {
+        var resources = ReadAppXaml();
 
         // Menus still open and fill their items, but draw nothing, so no popup appears over the user's screen.
         var emptyTemplate = new ControlTemplate(typeof(ContextMenu)) { VisualTree = new FrameworkElementFactory(typeof(Border)) };

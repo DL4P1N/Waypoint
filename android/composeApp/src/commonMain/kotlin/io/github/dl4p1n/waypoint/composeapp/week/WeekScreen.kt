@@ -434,7 +434,8 @@ private fun DayHeaders(view: WeekView, today: LocalDate) {
         WaypointTheme.type.labelMedium.copy(fontSize = 12.sp, fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal),
         Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 4.dp).semantics { heading() },
         color = if (isToday) colors.text else colors.secondaryText,
-        maxLines = 1,
+        // Two at a big text size, so the date is never cut off.
+        maxLines = 2,
       )
     }
   }
@@ -491,7 +492,7 @@ private fun Grid(view: WeekView, now: LocalDateTime, onPick: (Pick) -> Unit, onM
   Row(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 4.dp, bottom = 8.dp)) {
     Column(Modifier.width(TIME_COLUMN)) {
       for (hour in plan.firstHour until plan.lastHour) {
-        Words(WeekLayout.clock(LocalTime(hour % 24, 0)), small(), Modifier.height(HOUR_HEIGHT).padding(start = 4.dp), color = colors.secondaryText, maxLines = 1)
+        Words(WeekLayout.clock(LocalTime(hour % 24, 0)), small(), Modifier.height(HOUR_HEIGHT).padding(start = 4.dp), color = colors.secondaryText, maxLines = 2)
       }
     }
     plan.days.forEach { day ->

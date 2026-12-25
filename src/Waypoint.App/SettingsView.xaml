@@ -207,6 +207,12 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Text size on this PC" />
+                        <ListBox x:Name="TextSizeChoices"
+                                 Style="{StaticResource ChoiceList}"
+                                 ItemTemplate="{StaticResource ChoiceTemplate}"
+                                 AutomationProperties.Name="Text size on this PC"
+                                 SelectionChanged="OnTextSizePicked" />
                         <CheckBox x:Name="CardSoundOn" Margin="0,12,0,0" Checked="OnCardSoundChanged" Unchecked="OnCardSoundChanged">
                             <TextBlock Margin="10,0,0,0" FontSize="13" TextWrapping="Wrap" Text="Play a sound with reminder cards" Foreground="{DynamicResource PrimaryText}" />
                         </CheckBox>
