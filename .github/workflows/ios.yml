@@ -42,10 +42,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
+      # The Java 17 that comes with the runner image. setup-java doesn't find it there and downloads one instead, which
+      # fails whenever its download service is down.
+      - name: Use the installed Java 17
+        run: |
+          test -x "$JAVA_HOME_17_arm64/bin/java" || { echo "::error::This runner image has no Java 17"; exit 1; }
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_arm64/bin" >> "$GITHUB_PATH"
 
       # Gradle's downloads, and Kotlin/Native's compiler and Apple libraries (~/.konan, about 1 GB).
       - uses: actions/cache@v6
