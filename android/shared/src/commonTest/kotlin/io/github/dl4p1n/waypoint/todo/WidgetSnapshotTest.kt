@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.look.Accent
@@ -135,5 +136,32 @@ class WidgetSnapshotTest {
     assertNull(row.pastDue)
     val json = WidgetSnapshot.of(listOf(item(1, "Made-up essay", ItemKind.Deadline, due = "2026-12-09")), today, Look()).toJson()
     for (name in listOf("\"dueDay\":{\"day\":\"Today\",\"mark\":\"today\"", "\"pastDue\":{\"day\":\"Overdue\"", "\"tomorrow\":null")) assertTrue(json.contains(name), "$name in $json")
+  }
+
+  @Test
+  fun aCalendarEventLeavesAfterItsLastDayAndADeadlineTurnsOverdue() {
+    fun event(id: Long, title: String, kind: ItemKind, type: String, date: LocalDate, lastDay: LocalDate = date) =
+      CalendarTodoRow(id, kind, title, date, null, null, done = false, typeName = type, calendarId = 1, course = null, lastDay = lastDay)
+    val events =
+      listOf(
+        event(1, "Made-up fair", ItemKind.Event, "Event", today, LocalDate(2026, 12, 10)),
+        event(2, "Dentist", ItemKind.Event, "Appointment", LocalDate(2026, 12, 9)),
+        event(3, "Paper 2", ItemKind.Deadline, "Deadline", today, LocalDate(2026, 12, 9)),
+        event(4, "Handed in", ItemKind.Deadline, "Deadline", today).copy(done = true),
+      )
+    val rows = WidgetSnapshot.of(listOf(item(5, "Laundry", due = "2026-12-08")), today, Look(), events).rows.associateBy { it.title }
+    assertEquals(setOf("Made-up fair", "Dentist", "Paper 2", "Laundry"), rows.keys)
+
+    // Today until Thursday, then gone.
+    val fair = rows.getValue("Made-up fair")
+    assertEquals(listOf<Any?>("Today", "2026-12-10", true, null), listOf(fair.day, fair.lastDay, fair.leaves, fair.pastDue))
+    val dentist = rows.getValue("Dentist")
+    assertEquals(listOf<Any?>("Tomorrow", null, true, null), listOf(dentist.day, dentist.lastDay, dentist.leaves, dentist.pastDue))
+    assertEquals(WidgetRowLater("Today", null, "Dentist, Today"), dentist.dueDay)
+    // A deadline stays until it's done, overdue once its last day is over.
+    val paper = rows.getValue("Paper 2")
+    assertEquals(listOf<Any?>("2026-12-09", false), listOf(paper.lastDay, paper.leaves))
+    assertEquals(WidgetRowLater("Overdue", WidgetSnapshot.MARK_OVERDUE, "Paper 2, Overdue"), paper.pastDue)
+    assertFalse(rows.getValue("Laundry").leaves)
   }
 }

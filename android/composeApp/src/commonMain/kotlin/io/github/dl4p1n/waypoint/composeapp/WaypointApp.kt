@@ -105,6 +105,7 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingOnScreen
 import io.github.dl4p1n.waypoint.find.FoundTarget
 import io.github.dl4p1n.waypoint.find.FoundThing
+import io.github.dl4p1n.waypoint.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -274,7 +275,8 @@ fun WaypointApp(
     val money = remember(budgetState) { MoneyGlance.of(budgetState) }
     val openFound: (FoundThing) -> Unit = { thing ->
       when (val target = thing.target) {
-        is FoundTarget.TodoItem -> todo.openEdit(target.itemId)
+        // A calendar event has nothing to edit here, so it opens To do, which has its row.
+        is FoundTarget.TodoItem -> if (CalendarTodo.isCalendarRow(target.itemId)) go(Page.Todo) else todo.openEdit(target.itemId)
         is FoundTarget.ListEntry -> links.openList(target.listId)
         is FoundTarget.Note -> links.openNote(target.noteId)
         is FoundTarget.HistoryEntry -> {
@@ -513,7 +515,7 @@ private fun PageContent(
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
     Page.Bedtime -> if (bedtime != null) BedtimeScreen(bedtime, topBar, saveSpot(bedtime::say)) else BedtimePage(topBar)
     Page.Lists -> ListsScreen(lists, topBar, openId = openListId, onOpen = onOpenList, openFirst = listAskedFor)
-    Page.Notes -> NotesScreen(notes, topBar)
+    Page.Notes -> NotesScreen(notes, topBar, spots = spots?.let { it::observeRows })
     Page.History -> HistoryScreen(history, topBar)
     Page.Find -> FindScreen(find, topBar, openFound, todo = todo, backTo = findFrom.label, onBack = { openPage(findFrom) })
     Page.Settings -> SettingsScreen(settings, topBar, openPage)

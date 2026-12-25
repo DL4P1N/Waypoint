@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.dueAt
@@ -141,6 +142,22 @@ object TodoRows {
         kind?.name?.takeIf { kind != ItemKind.Task && kind != ItemKind.Deadline },
         item.dueAt?.let { start -> item.endsAt?.let { "${TodoWords.time(start)} to ${TodoWords.time(it)}" } ?: TodoWords.time(start) },
         TodoWords.repeatLabel(item.recurrence),
+      )
+      .joinToString("  ·  ")
+  }
+
+  /**
+   * The line under a row's title on the iPhone, whose time is at the row's end: its kind (but a task's or deadline's),
+   * or a calendar [event]'s own type name, when it ends, and how often it comes back. [withCourse] adds the event's
+   * course, as Home has it. "Appointment  ·  until 3:00 PM".
+   */
+  fun underTitle(item: ItemEntity, event: CalendarTodoRow? = null, withCourse: Boolean = false): String {
+    val kind = item.itemKind
+    return listOfNotNull(
+        event?.typeName ?: kind?.name?.takeIf { kind != ItemKind.Task && kind != ItemKind.Deadline },
+        item.endsAt?.takeIf { item.dueAt != null }?.let { "until ${TodoWords.time(it)}" },
+        TodoWords.repeatLabel(item.recurrence),
+        event?.course?.takeIf { withCourse },
       )
       .joinToString("  ·  ")
   }

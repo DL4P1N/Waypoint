@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
+import io.github.dl4p1n.waypoint.spots.SavedSpotRow
 import io.github.dl4p1n.waypoint.ui.common.calmItem
 import io.github.dl4p1n.waypoint.ui.common.calmColor
 import io.github.dl4p1n.waypoint.ui.common.settleIn
@@ -238,7 +239,7 @@ internal fun NotesPlaces(viewModel: NotesViewModel) {
         }
       }
       item(key = "spots") { SectionHeading("Save my spot", calmItem()) }
-      item(key = "saved") { PlaceRow("Saved spots", null, first = true, onClick = { nav?.open(SavedSpotsList) }, subtitle = "From Save my spot", tag = NotesTags.SAVED_SPOTS, modifier = calmItem()) }
+      item(key = "saved") { PlaceRow(SavedSpotRow.TITLE, null, first = true, onClick = { nav?.open(SavedSpotsList) }, subtitle = SavedSpotRow.SUBTITLE, tag = NotesTags.SAVED_SPOTS, modifier = calmItem()) }
     }
   }
   FolderDialogsHost(dialogs, viewModel, ui)
@@ -588,17 +589,17 @@ internal fun SavedSpotsScreen(spots: SavedSpots) {
   val read by remember(spots) { spots.observe() }.collectAsStateWithLifecycle(null)
   Scaffold(
     topBar = {
-      PageTopBar(title = "Saved spots", navigationIcon = { BackButton("Back to Notes", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp)) })
+      PageTopBar(title = SavedSpotRow.TITLE, navigationIcon = { BackButton("Back to Notes", Modifier.padding(start = PageMargins.Start - 4.dp, end = 4.dp)) })
     },
     containerColor = colors.background,
     contentColor = colors.text,
   ) { padding ->
     val rows = read ?: return@Scaffold
     if (rows.isEmpty()) {
-      EmptyPage(padding, "No saved spots yet. Save my spot keeps one.")
+      EmptyPage(padding, SavedSpotRow.EMPTY)
     } else {
       LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-        item(key = "heading") { SectionHeading("Newest first", calmItem()) }
+        item(key = "heading") { SectionHeading(SavedSpotRow.NEWEST_FIRST, calmItem()) }
         itemsIndexed(rows, key = { _, spot -> spot.id }) { at, spot ->
           Row(calmItem().fillMaxWidth().panelRow(at == 0).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             RowWords(spot.project, detail = spot.line)

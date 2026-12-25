@@ -11,6 +11,8 @@ import io.github.dl4p1n.waypoint.core.time.minusMinutes
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.session.SavedSpotEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDateTime
 
 /**
@@ -54,6 +56,9 @@ class SpotStore(private val db: WaypointDatabase, private val clock: () -> Local
       }
     }
   }
+
+  /** Every saved spot, newest first, for Notes' Saved spots. */
+  fun observeRows(): Flow<List<SavedSpotRow>> = spots.observeAll().map { rows -> rows.map(SavedSpotRow::of) }
 
   suspend fun lastSaved(): LocalDateTime? = StoredForms.readMoment(spots.lastSaved())
 

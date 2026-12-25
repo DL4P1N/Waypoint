@@ -37,7 +37,9 @@ import kotlinx.datetime.plus
  * [courseCode] is the shared rules' course code pattern (shared/calendar/runtime/rules.json), which tells a regular
  * class and the same class in a calendar apart. [clock] is the phone's local time and [zone] its time zone, passed in
  * so nothing here reads the clock on its own. [itemDone] marks a typed item done or open again, for Done on a calendar
- * event that shows as one (plan 2.5); by default it's To do's own finish and reopen, as on Android.
+ * event that shows as one (plan 2.5); by default it's To do's own finish and reopen, as on Android. [sendDone] hears of
+ * Done on a calendar event first, with when it was done: the iPhone's events are the PC's, so it goes back to the PC
+ * ([io.github.dl4p1n.waypoint.calendar.SyncedEvents]).
  */
 class WeekStore(
   private val db: WaypointDatabase,
@@ -45,13 +47,15 @@ class WeekStore(
   private val clock: () -> LocalDateTime,
   private val zone: () -> TimeZone,
   private val itemDone: suspend (itemId: Long, done: Boolean) -> Unit = todoDone(TodoStore(db, clock)),
+  private val sendDone: suspend (occurrenceId: Long, done: Boolean, at: String?) -> Unit = { _, _, _ -> },
 ) {
   constructor(
     db: WaypointDatabase,
     rules: GuessRules,
     clock: () -> LocalDateTime,
     zone: () -> TimeZone,
-  ) : this(db, Regex(rules.courseCode.pattern), clock, zone)
+    sendDone: suspend (occurrenceId: Long, done: Boolean, at: String?) -> Unit = { _, _, _ -> },
+  ) : this(db, Regex(rules.courseCode.pattern), clock, zone, sendDone = sendDone)
 
   /** The phone's local time, as this store sees it. */
   fun now(): LocalDateTime = clock()
@@ -117,7 +121,9 @@ class WeekStore(
 
   /** Done, or open again, for a calendar deadline, exam, appointment or event. Done on either side of a match marks both. */
   suspend fun setDone(occurrenceId: Long, done: Boolean) {
-    db.calendars().setDone(occurrenceId, done, if (done) StoredForms.storeMoment(now()) else null)
+    val at = if (done) StoredForms.storeMoment(now()) else null
+    sendDone(occurrenceId, done, at)
+    db.calendars().setDone(occurrenceId, done, at)
     db.calendars().occurrence(occurrenceId)?.takeIf { it.matchSource == OccurrenceEntity.MATCH_AUTO }?.matchedItemId?.let { itemDone(it, done) }
   }
 

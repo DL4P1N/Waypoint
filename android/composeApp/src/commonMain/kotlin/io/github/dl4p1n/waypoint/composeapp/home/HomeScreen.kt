@@ -35,7 +35,7 @@ import io.github.dl4p1n.waypoint.composeapp.budget.MoneyGlance
 import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.ui.Figure
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
-import io.github.dl4p1n.waypoint.composeapp.todo.detailLine
+import io.github.dl4p1n.waypoint.composeapp.todo.TodoUndoBar
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.todo.markColor
 import io.github.dl4p1n.waypoint.composeapp.ui.Appearing
@@ -51,10 +51,10 @@ import io.github.dl4p1n.waypoint.composeapp.ui.PanelRow
 import io.github.dl4p1n.waypoint.composeapp.ui.RowEnd
 import io.github.dl4p1n.waypoint.composeapp.ui.SubLine
 import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
-import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.calmItem
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -152,7 +152,7 @@ fun HomeScreen(
         item(key = "up-next-empty") { EmptyLine("Nothing coming up. Add something on To do.", calmItem()) }
       }
       itemsIndexed(upNext, key = { _, item -> "item-${item.id}" }) { at, item ->
-        UpNextRow(item, today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
+        UpNextRow(item, state.events[item.id], today, last = at == upNext.lastIndex, onToggle = { todo.toggleDone(item) }, onOpen = links.toDo, modifier = calmItem())
       }
 
       moneyRows(money, links.budget)
@@ -183,7 +183,7 @@ fun HomeScreen(
         }
       }
     }
-    Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = todo::undo, onClose = todo::closeBar) }
+    Appearing(state.bar) { bar -> TodoUndoBar(bar, todo) }
   }
 }
 
@@ -258,9 +258,10 @@ private fun RowScope.HeadingLink(page: String, onClick: () -> Unit) {
 
 /** An Up next row, as To do draws it: the mark, the done box (a dose's is its Took it), the title and detail line, and when. A tap opens To do. */
 @Composable
-private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+private fun UpNextRow(item: ItemEntity, event: CalendarTodoRow?, today: LocalDate?, last: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
   val colors = WaypointTheme.colors
   val mark = markColor(item, today, colors)
+  val detail = TodoRows.underTitle(item, event, withCourse = true)
   PanelRow(last = last, modifier = modifier.animateContentSize(Motion.calm(Motion.MEDIUM)), mark = mark, onClick = onOpen, onClickLabel = "Open To do", padding = PaddingValues(start = 4.dp, end = 14.dp)) {
     Box(
       Modifier.size(44.dp)
@@ -268,7 +269,7 @@ private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onTogg
         .toggleable(value = item.done, role = Role.Checkbox, onValueChange = { onToggle() })
         .semantics {
           // The whole row, and what its bar means ("Overdue", "Due today"), since the bar is only seen.
-          contentDescription = TodoRows.spokenName(item.title, detailLine(item), whenText(item, today), today?.let { TodoRows.mark(item, it) })
+          contentDescription = TodoRows.spokenName(item.title, detail, whenText(item, today), today?.let { TodoRows.mark(item, it) })
           stateDescription = if (item.done) "Done" else "Not done"
         },
       contentAlignment = Alignment.Center,
@@ -277,7 +278,7 @@ private fun UpNextRow(item: ItemEntity, today: LocalDate?, last: Boolean, onTogg
     }
     TitleAndDetail(
       item.title,
-      detailLine(item),
+      detail,
       Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
       titleStyle = WaypointTheme.type.bodyLarge.copy(fontWeight = if (mark != null) FontWeight.SemiBold else FontWeight.Normal),
     )

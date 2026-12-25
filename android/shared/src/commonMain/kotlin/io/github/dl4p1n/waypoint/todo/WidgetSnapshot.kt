@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
+import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
@@ -49,13 +51,18 @@ data class WidgetSnapshot(
 
     fun fromJson(text: String): WidgetSnapshot = Json { ignoreUnknownKeys = true }.decodeFromString(serializer(), text)
 
-    /** The snapshot for [items] on [today], in the picked [look]'s colours. */
-    fun of(items: List<ItemEntity>, today: LocalDate, look: Look): WidgetSnapshot {
-      val open = TodoRows.byDay(TodoRows.visible(items, today, hideDone = true), today).flatMap { group -> group.rows.map { group.label to it } }
+    /** The snapshot for [items] and the calendar [events] on To do on [today], in the picked [look]'s colours. */
+    fun of(items: List<ItemEntity>, today: LocalDate, look: Look, events: List<CalendarTodoRow> = emptyList()): WidgetSnapshot {
+      val byId = events.associateBy { it.id }
+      val open = TodoRows.byDay(TodoRows.visible(items + events.map { it.toItem() }, today, hideDone = true), today).flatMap { group -> group.rows.map { group.label to it } }
       val rows =
         open.take(MAX_ROWS).map { (_, item) ->
           val now = later(item, today)
           val due = item.dueOn
+          // A calendar event may cover several days, and only a deadline stays once the last one is over.
+          val event = byId[item.id]
+          val last = event?.lastDay ?: due
+          val leaves = event != null && event.kind != ItemKind.Deadline
           WidgetSnapshotRow(
             title = item.title,
             day = now.day,
@@ -66,7 +73,9 @@ data class WidgetSnapshot(
             // Only the days still to come: a row that's overdue already stays as it is.
             tomorrow = due?.minus(1, DateTimeUnit.DAY)?.takeIf { it > today }?.let { later(item, it) },
             dueDay = due?.takeIf { it > today }?.let { later(item, it) },
-            pastDue = due?.plus(1, DateTimeUnit.DAY)?.takeIf { it > today }?.let { later(item, it) },
+            pastDue = last?.plus(1, DateTimeUnit.DAY)?.takeIf { it > today && !leaves }?.let { later(item, it) },
+            lastDay = event?.lastDay?.takeIf { it != due }?.toString(),
+            leaves = leaves,
           )
         }
       return WidgetSnapshot(today = today.toString(), colors = WidgetColors.of(look), rows = rows, more = open.size - rows.size)
@@ -116,6 +125,10 @@ data class WidgetSnapshotRow(
   val tomorrow: WidgetRowLater? = null,
   val dueDay: WidgetRowLater? = null,
   val pastDue: WidgetRowLater? = null,
+  /** A calendar event's last day when it covers several: it reads as today until then, and [pastDue] is after it. */
+  val lastDay: String? = null,
+  /** Set for a calendar event that leaves To do once its last day is over, rather than being overdue. */
+  val leaves: Boolean = false,
 )
 
 /** A row as it reads on a later day: "Tomorrow", "Today" or "Overdue", its bar, and what VoiceOver says. */

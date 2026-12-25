@@ -7,7 +7,6 @@ import kotlin.time.toKotlinInstant
 import kotlinx.datetime.toKotlinTimeZone
 import kotlinx.datetime.toKotlinLocalDateTime
 import kotlinx.datetime.toJavaLocalTime
-import kotlinx.datetime.toKotlinLocalTime
 import androidx.room.withTransaction
 import io.github.dl4p1n.waypoint.core.Formats
 import io.github.dl4p1n.waypoint.core.calendar.CalendarFetcher
@@ -25,7 +24,6 @@ import io.github.dl4p1n.waypoint.core.calendar.HiddenSeries
 import io.github.dl4p1n.waypoint.core.calendar.TypeRuleScope
 import io.github.dl4p1n.waypoint.core.calendar.UnsureRow
 import io.github.dl4p1n.waypoint.core.calendar.UnsureSeries
-import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTyping
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.FetchOutcome
@@ -40,8 +38,7 @@ import io.github.dl4p1n.waypoint.calendar.CalendarInfo
 import io.github.dl4p1n.waypoint.calendar.CalendarMatching
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.CorrectionReply
-import io.github.dl4p1n.waypoint.calendar.MatchEvent
-import io.github.dl4p1n.waypoint.calendar.MatchItem
+import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.calendar.toEntry
@@ -109,9 +106,8 @@ class ScheduleRepository(
   private val rules by lazy(rules)
   private val parser by lazy { IcsParser(this.rules, zones()) }
   private val guesser by lazy { EventGuesser(this.rules) }
-  private val matching by lazy { CalendarMatching(guesser) }
+  private val matches by lazy { EventMatches(db, CalendarMatching(guesser), { nowLocal().toKotlinLocalDateTime() }, { zone().toKotlinTimeZone() }) }
   private val reading = Mutex()
-  private val matchingLock = Mutex()
 
   private val followed = MutableSharedFlow<List<FollowedItem>>(extraBufferCapacity = 16)
 
@@ -596,47 +592,14 @@ class ScheduleRepository(
   // Typed items and calendar events that are the same (plan 2.5).
 
   /** The typed items that stand in for a calendar event, for Not the same in their menu. */
-  fun observeMatchedItems(): Flow<Set<Long>> = db.calendars().observeMatchedItems().map { it.toSet() }
+  fun observeMatchedItems(): Flow<Set<Long>> = matches.observeMatchedItems()
 
-  /**
-   * Matches open typed items to calendar events they're the same as, so To do and Week show one row: the typed one.
-   * A match whose item went (deleted or canceled) is let go, and Done on the typed item marks the event too. Run
-   * after each read and whenever the items change.
-   */
-  suspend fun matchTypedItems() {
-    matchingLock.withLock {
-      val dao = db.calendars()
-      val matched = dao.matched()
-      if (matched.isNotEmpty()) {
-        val states = matched.mapNotNull { it.matchedItemId }.distinct().chunked(500).flatMap { dao.itemStates(it) }.associateBy { it.id }
-        for (o in matched) {
-          val state = o.matchedItemId?.let { states[it] }
-          if (state == null || state.canceled) dao.clearMatch(o.id)
-          else if (state.done != o.done) dao.setDone(o.id, state.done, if (state.done) moment() else null)
-        }
-      }
-      val today = LocalDateTime.ofInstant(clock(), zone()).toLocalDate()
-      val from = today.minusDays(CalendarMatching.MATCH_DAYS_BACK.toLong()).toString()
-      val items =
-        dao.openItems(from).mapNotNull { row ->
-          val kind = ItemKind.entries.firstOrNull { it.name == row.kind } ?: return@mapNotNull null
-          MatchItem(row.id, kind, row.title, LocalDate.parse(row.dueDate).toKotlinLocalDate(), Formats.readTime(row.dueTime)?.toKotlinLocalTime())
-        }
-      if (items.isEmpty()) return@withLock
-      val zone = zone()
-      val events =
-        dao.matchable(from).mapNotNull { o ->
-          val type = EventType.entries.firstOrNull { it.name == o.type } ?: return@mapNotNull null
-          val start = o.startAt?.let { Instant.parse(it).atZone(zone) }
-          MatchEvent(o.id, type, o.title, (start?.toLocalDate() ?: LocalDate.parse(o.date)).toKotlinLocalDate(), start?.toLocalTime()?.toKotlinLocalTime())
-        }
-      for ((eventId, itemId) in matching.match(items, events)) dao.setMatch(eventId, itemId)
-    }
-  }
+  /** Matches open typed items to calendar events they're the same as ([EventMatches]). Run after each read and whenever the items change. */
+  suspend fun matchTypedItems() = matches.matchTypedItems()
 
   /** Not the same: the typed item and the calendar event show on their own, for good. Null when they weren't matched. */
   suspend fun notTheSame(itemId: Long, title: String): ScheduleReply? {
-    if (db.calendars().refuseMatch(itemId) == 0) return null
+    if (!matches.notTheSame(itemId)) return null
     afterChange()
     return ScheduleReply(CalendarCorrections.notTheSame(title))
   }

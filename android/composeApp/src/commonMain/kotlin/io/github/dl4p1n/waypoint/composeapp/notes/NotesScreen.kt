@@ -59,6 +59,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.core.notes.NoteDoc
+import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.notes.NoteEditorModel
 import io.github.dl4p1n.waypoint.notes.NoteRow
 import io.github.dl4p1n.waypoint.notes.NoteRows
@@ -69,20 +70,25 @@ import io.github.dl4p1n.waypoint.notes.NotesModel
 import io.github.dl4p1n.waypoint.notes.NotesState
 import io.github.dl4p1n.waypoint.notes.Place
 import io.github.dl4p1n.waypoint.notes.ShownFolder
+import io.github.dl4p1n.waypoint.spots.SavedSpotRow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Notes on the iPhone, laid out as the Android app's Notes pages: the folders page (the search box, then All notes,
  * the folders as a tree and Unfiled in one panel), a place's notes newest first with a search over them, and a note
  * open to edit with the formatting toolbar above the keyboard. The
  * logic and which page shows are the shared NotesModel; the editor is the shared NoteDoc. The folder list has the
- * page's name at the top, and the pages over it a back button; each slides in over the one before.
+ * page's name at the top, and the pages over it a back button; each slides in over the one before. Under the folders
+ * is Saved spots, the list of what Save my spot kept ([spots]), only to look back at, as on Android.
  */
 @Composable
-fun NotesScreen(model: NotesModel, topBar: PageBar) {
+fun NotesScreen(model: NotesModel, topBar: PageBar, spots: (() -> Flow<List<SavedSpotRow>>)? = null) {
   val ui by model.state.collectAsState()
   val place by model.place.collectAsState()
   val editor by model.editor.collectAsState()
   val bar by model.bar.collectAsState()
+  val spotsOpen by model.spotsOpen.collectAsState()
   var sheet by remember { mutableStateOf<NotesSheet?>(null) }
   // Each form has its own, so a late answer to the one before (a second tap on Add) never shows on the next.
   var problem by remember(sheet) { mutableStateOf<String?>(null) }
@@ -98,6 +104,7 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
       when {
         open != null -> NotesView.Editing(open, shownPlace)
         shownPlace != null -> NotesView.InPlace(shownPlace)
+        spotsOpen -> NotesView.Spots
         else -> NotesView.Places
       }
     // A deeper page slides in from the right, and back slides it away; the same depth (one note for another) fades.
@@ -117,7 +124,8 @@ fun NotesScreen(model: NotesModel, topBar: PageBar) {
         when (shown) {
           is NotesView.Editing -> NoteEditorPage(shown.editor, model, ui, shown.place, bar)
           is NotesView.InPlace -> NoteListPage(model, ui, shown.place, bar, onSheet = { sheet = it })
-          NotesView.Places -> PlacesPage(model, ui, bar, topBar, onSheet = { sheet = it })
+          NotesView.Spots -> SavedSpotsPage(model, spots)
+          NotesView.Places -> PlacesPage(model, ui, bar, topBar, hasSpots = spots != null, onSheet = { sheet = it })
         }
       }
     }
@@ -259,6 +267,10 @@ private sealed interface NotesView {
     override val depth = 1
   }
 
+  data object Spots : NotesView {
+    override val depth = 1
+  }
+
   data class Editing(val editor: NoteEditorModel, val place: Place?) : NotesView {
     override val depth = 2
   }
@@ -312,7 +324,7 @@ private fun notesSummary(ui: NotesState): String {
  * count. + adds a note or a folder; a folder's own page has its ⋯.
  */
 @Composable
-private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar: PageBar, onSheet: (NotesSheet) -> Unit) {
+private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar: PageBar, hasSpots: Boolean, onSheet: (NotesSheet) -> Unit) {
   val matches by model.matches.collectAsState()
   val search by model.search.collectAsState()
   Column(Modifier.fillMaxSize()) {
@@ -345,6 +357,15 @@ private fun PlacesPage(model: NotesModel, ui: NotesState, bar: NotesBar?, topBar
           )
         }
         item(key = "unfiled") { PlaceRow(NoteWords.UNFILED, ui.counts[null] ?: 0, last = true, quiet = true, onClick = { model.openPlace(Place.Unfiled) }, modifier = calmItem()) }
+        if (hasSpots) {
+          item(key = "spots-heading") { Box(calmItem()) { GroupHeading(SavedSpots.TITLE) } }
+          item(key = "spots") {
+            PanelRow(last = true, modifier = calmItem(), onClick = model::openSpots, onClickLabel = "Open") {
+              TitleAndDetail(SavedSpotRow.TITLE, SavedSpotRow.SUBTITLE, maxLines = 1)
+              RowEnd(null, opens = true)
+            }
+          }
+        }
       }
     }
     Appearing(bar) { NotesUndoBar(it, model) }
@@ -358,6 +379,30 @@ private fun PlaceRow(name: String, count: Int, last: Boolean, onClick: () -> Uni
   PanelRow(last = last, modifier = modifier, onClick = onClick, padding = PaddingValues(start = 14.dp + (depth * 20).dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
     TitleAndDetail(name, null, titleColor = if (quiet) colors.quiet else colors.text, maxLines = 1)
     RowEnd(count.toString(), opens = true)
+  }
+}
+
+// Saved spots
+
+/** The spots Save my spot kept, newest first, each its project over the day and where it stopped. */
+@Composable
+private fun SavedSpotsPage(model: NotesModel, spots: (() -> Flow<List<SavedSpotRow>>)?) {
+  // Null until the first read, so "No saved spots yet" never shows for a moment before the spots come.
+  val read by remember(spots) { spots?.invoke() ?: flowOf(emptyList()) }.collectAsState(null)
+  Column(Modifier.fillMaxSize()) {
+    BackTopBar(NoteWords.NOTES, model::back, description = "Back to Notes")
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+      item(key = "title") { PageTitle(SavedSpotRow.TITLE) }
+      val rows = read ?: return@LazyColumn
+      if (rows.isEmpty()) {
+        item(key = "empty") { EmptyLine(SavedSpotRow.EMPTY, calmItem()) }
+      } else {
+        item(key = "heading") { Box(calmItem()) { GroupHeading(SavedSpotRow.NEWEST_FIRST) } }
+        itemsIndexed(rows, key = { _, spot -> spot.id }) { at, spot ->
+          PanelRow(last = at == rows.lastIndex, modifier = calmItem()) { TitleAndDetail(spot.project, spot.line, Modifier.padding(vertical = 2.dp)) }
+        }
+      }
+    }
   }
 }
 

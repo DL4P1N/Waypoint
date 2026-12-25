@@ -46,7 +46,7 @@ Phase 3 is budget.
 | `items` | `items` | Yes | 1 | Kinds Task, Deadline, Reminder, Event, Exam show on the phone. Note, Shopping and Expense are held on the phone (1.2) until its pages take them. |
 | `reminders` | `reminders` | Inside its item | 1 | The item's `schedule` group carries the full list. See 1.3. |
 | `item_history` | `item_history` | Yes | 1 | Rows. Two closes of one occurrence become one (2.7). |
-| `calendar_events` | new `calendar_events` | Yes | 2 | One row per occurrence a PC read from its calendar links, with a uid of its own (rows from the old single feed keep the feed's UID). Each device reads its own links. |
+| `calendar_events` | new `calendar_events` | Yes | 2 | One row per occurrence a PC read from its calendar links, with a uid of its own (rows from the old single feed keep the feed's UID). Each device reads its own links, but the iPhone reads none and shows these ([iphone.md](iphone.md#calendar-events)). |
 | `calendar_reminders` | inside its event | Inside its event | 2 | Same as reminders. |
 | `lists`, `list_entries` | lists branch | Yes | 2 | A list name is unique, so two lists made with one name join (2.7). Shopping is `items` kind Shopping on the PC. |
 | `note_folders` | notes branch | Yes | 2 | |

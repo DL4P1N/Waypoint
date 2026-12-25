@@ -46,6 +46,23 @@ struct SnapshotRow: Codable, Equatable, Hashable {
     var tomorrow: SnapshotLater?
     var dueDay: SnapshotLater?
     var pastDue: SnapshotLater?
+    /// A calendar event's last day when it covers several: it reads as today until then, and [pastDue] is after it.
+    var lastDay: String?
+    /// True for a calendar event that leaves To do once its last day is over, rather than being overdue.
+    var leaves: Bool?
+
+    /// Whether the row is still on To do on [date].
+    func shows(on date: Date) -> Bool {
+        guard leaves == true, let last = (lastDay ?? due).flatMap(SnapshotDays.parse) else { return true }
+        return Calendar.current.startOfDay(for: date) <= last
+    }
+}
+
+extension UpNextSnapshot {
+    /// The rows still on To do on [date]: a calendar event that's over is gone, without the app writing again.
+    func rows(on date: Date) -> [SnapshotRow] {
+        rows.filter { $0.shows(on: date) }
+    }
 }
 
 /// A row as it reads on a later day: "Tomorrow", "Today" or "Overdue", its bar and what VoiceOver says.
@@ -92,7 +109,11 @@ struct ShownRow: Hashable {
            let written = SnapshotDays.parse(snapshot.today) {
             let shownDay = Calendar.current.startOfDay(for: date)
             if shownDay != written {
-                let days = Calendar.current.dateComponents([.day], from: shownDay, to: due).day ?? 0
+                var days = Calendar.current.dateComponents([.day], from: shownDay, to: due).day ?? 0
+                // In the middle of an event that covers several days, it's today's.
+                if days < 0, let last = row.lastDay.flatMap(SnapshotDays.parse) {
+                    days = min(0, Calendar.current.dateComponents([.day], from: shownDay, to: last).day ?? 0)
+                }
                 let later: SnapshotLater? = days < 0 ? row.pastDue : days == 0 ? row.dueDay : days == 1 ? row.tomorrow : nil
                 if let later = later {
                     day = later.day

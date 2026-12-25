@@ -65,9 +65,15 @@ The list is set again when the app opens or comes back, after any change to the 
 
 The protocol itself is in [sync-design.md](sync-design.md).
 
+## Calendar events
+
+The iPhone reads no calendar links. The PC's events come through sync, which keeps each record whole in `sync_held` since Android has no table for them. The shared `SyncedEvents` puts them in `calendar_occurrences`, the table Week, To do, the reminders, Time to leave and the summaries read, after each sync and when a correction changes. Done on one is written back into the kept record as a change made on this phone, so it reaches the PC. `EventMatches` then pairs typed items with events that are the same, as on Android, so each shows once. A phone that never paired is left alone.
+
+`TodoCalendar` picks the events To do shows; Home, the widget and Find take theirs from it too.
+
 ## The Up next widget
 
-The app works out the rows with the shared `WidgetSnapshot` (at most five, titles and times only, never notes) whenever the items or the look change and after every refill. `WidgetBridge.kt` writes them as `up-next.json` in the app group's shared folder and calls into Swift to ask WidgetKit to redraw (`WidgetCenter.reloadAllTimelines`; WidgetKit has no Kotlin API). The widget (`android/iosApp/WaypointWidget/`, SwiftUI) reads the file, looks again every hour and just after midnight, and moves a row on when the day changes (to Tomorrow, Today or Overdue) with the bar and VoiceOver words the app wrote for that day in the row (`tomorrow`, `dueDay`, `pastDue`), so it never guesses a mark To do wouldn't show.
+The app works out the rows with the shared `WidgetSnapshot` (at most five, titles and times only, never notes) whenever the items, the calendars' events or the look change and after every refill. `WidgetBridge.kt` writes them as `up-next.json` in the app group's shared folder and calls into Swift to ask WidgetKit to redraw (`WidgetCenter.reloadAllTimelines`; WidgetKit has no Kotlin API). The widget (`android/iosApp/WaypointWidget/`, SwiftUI) reads the file, looks again every hour and just after midnight, and moves a row on when the day changes (to Tomorrow, Today or Overdue) with the bar and VoiceOver words the app wrote for that day in the row (`tomorrow`, `dueDay`, `pastDue`), so it never guesses a mark To do wouldn't show. A calendar event that covers several days (`lastDay`) stays today's until the last one, and one that isn't a deadline (`leaves`) is gone after it.
 
 - **App group**: both targets ask for `group.io.github.dl4p1n.waypoint`. SideStore signs with `group.io.github.dl4p1n.waypoint.<TEAMID>`, so the app and widget read the group really granted from the profile in each bundle (`Shared/AppGroup.swift`), then try `group.<bundle id>` and the plain group. CI signs the `.ipa` ad hoc with the two `.entitlements` files so SideStore can read them.
 - **No group** (extensions removed, or a signer that drops it): the app writes nothing, and the widget shows "Open Waypoint" with a line saying this install can't share Up next.

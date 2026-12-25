@@ -28,24 +28,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointColors
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.ui.ActionMenu
 import io.github.dl4p1n.waypoint.composeapp.ui.BottomSheet
 import io.github.dl4p1n.waypoint.composeapp.ui.CenterDialog
 import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
@@ -58,6 +63,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.FlatButton
 import io.github.dl4p1n.waypoint.composeapp.ui.GroupHeading
 import io.github.dl4p1n.waypoint.composeapp.ui.Input
 import io.github.dl4p1n.waypoint.composeapp.ui.MenuLine
+import io.github.dl4p1n.waypoint.composeapp.ui.MenuOption
 import io.github.dl4p1n.waypoint.composeapp.ui.OutlinedButton
 import io.github.dl4p1n.waypoint.composeapp.ui.PageBar
 import io.github.dl4p1n.waypoint.composeapp.ui.PageMargins
@@ -85,14 +91,14 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.rememberCopyFollowUp
 import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.data.ItemEntity
-import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
-import io.github.dl4p1n.waypoint.data.endsAt
-import io.github.dl4p1n.waypoint.data.itemKind
 import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.history.HistoryRules
 import io.github.dl4p1n.waypoint.todo.EditWords
+import io.github.dl4p1n.waypoint.todo.TodoBar
 import io.github.dl4p1n.waypoint.todo.TodoGroup
 import io.github.dl4p1n.waypoint.todo.TodoMark
 import io.github.dl4p1n.waypoint.todo.TodoModel
@@ -100,6 +106,7 @@ import io.github.dl4p1n.waypoint.todo.TodoRows
 import io.github.dl4p1n.waypoint.todo.TodoState
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -117,6 +124,9 @@ import kotlinx.datetime.LocalTime
  * for one that's waiting, Copy follow-up draft, Still waiting and Not waiting anymore; a waiting row says who it's
  * waiting on and until when, and one not due back yet stays off the list until its day, as on Android.
  *
+ * The calendars' events are rows here too, with the ⋯ of their own Android has ([EventMenu]): their name and date come
+ * from the calendar, so they aren't renamed, edited or deleted here.
+ *
  * [onSaveSpot] opens Save my spot, whose button sits under the figures as it does under Android's suggestion.
  */
 @Composable
@@ -125,6 +135,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
   val waitState = waiting?.state?.collectAsState()?.value
   val waits = waitState?.byItem.orEmpty()
   var menuFor by remember { mutableStateOf<ItemEntity?>(null) }
+  var eventFor by remember { mutableStateOf<EventPick?>(null) }
   var renaming by remember { mutableStateOf<ItemEntity?>(null) }
   var waitFormFor by remember { mutableStateOf<ItemEntity?>(null) }
   var stillFor by remember { mutableStateOf<Waiting?>(null) }
@@ -159,17 +170,19 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
         if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->
           val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null
-          groupItems(group, state.today, toggle, waits, onToggle = model::toggleDone, onMenu = { menuFor = it })
+          groupItems(group, state, toggle, waits, onToggle = model::toggleDone, onMenu = { if (it.id in state.events) eventFor = EventPick(it) else menuFor = it })
         }
       }
       // Waiting on's own bar, after a change from the ⋯.
       Appearing(waitState?.bar?.takeIf { state.bar == null }) { bar -> UndoBar(bar.text, showUndo = false, onUndo = {}, onClose = { waiting?.closeBar() }) }
-      Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = bar.undo != null, onUndo = model::undo, onClose = model::closeBar) }
+      Appearing(state.bar) { bar -> TodoUndoBar(bar, model) }
       CaptureBar(TodoWords.CAPTURE_HINT, onAdd = model::add, description = "Add to To do", multiLine = true)
     }
 
+    EventMenu(eventFor, model, onSub = { eventFor = it }, onClose = { eventFor = null })
     RowMenu(
       menuFor,
+      matched = menuFor?.let { it.id in all.matched } ?: false,
       waits =
         if (waiting != null) {
           { item, close ->
@@ -215,6 +228,10 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
         menuFor = null
         model.delete(item)
       },
+      onNotTheSame = { item ->
+        menuFor = null
+        model.notTheSame(item)
+      },
       onClose = { menuFor = null },
     )
     RenameSheet(
@@ -230,6 +247,12 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
       StillWaitingMenu(stillFor, waiting, onClose = { stillFor = null })
     }
   }
+}
+
+/** To do's bar: what happened, Undo, and a correction's "Also for 2 like it" when other series share the title. */
+@Composable
+internal fun TodoUndoBar(bar: TodoBar, model: TodoModel) {
+  UndoBar(bar.text, if (bar.undo != null) "Undo" else null, onAction = model::undo, onClose = model::closeBar, second = bar.also?.label, onSecond = model::runAlso)
 }
 
 /**
@@ -265,7 +288,7 @@ private fun HideDone(state: TodoState, onHideDone: (Boolean) -> Unit) {
 /** A day: its heading, then "Scheduled" and its panel, then "To do" and its panel, each sub-heading only when it helps. */
 private fun LazyListScope.groupItems(
   group: TodoGroup,
-  today: LocalDate?,
+  state: TodoState,
   trailing: (@Composable RowScope.() -> Unit)?,
   waits: Map<Long, Waiting>,
   onToggle: (ItemEntity) -> Unit,
@@ -275,10 +298,10 @@ private fun LazyListScope.groupItems(
   item(key = "group-${group.label}") { Box(calmItem()) { GroupHeading(group.label, trailing) } }
   if (group.showsScheduledHeading) item(key = "scheduled-${group.label}") { Box(calmItem()) { SubHeading(TodoWords.SCHEDULED) } }
   group.scheduled.forEachIndexed { at, row ->
-    item(key = row.id) { ItemRow(row, today, overdue, last = at == group.scheduled.lastIndex, waits[row.id], onToggle, onMenu, calmItem()) }
+    item(key = row.id) { ItemRow(row, state.events[row.id], state.today, overdue, last = at == group.scheduled.lastIndex, waits[row.id], onToggle, onMenu, calmItem()) }
   }
   if (group.showsTodoHeading) item(key = "todo-${group.label}") { Box(calmItem()) { SubHeading(TodoWords.TO_DO) } }
-  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, today, overdue, last = at == group.todo.lastIndex, waits[row.id], onToggle, onMenu, calmItem()) } }
+  group.todo.forEachIndexed { at, row -> item(key = row.id) { ItemRow(row, state.events[row.id], state.today, overdue, last = at == group.todo.lastIndex, waits[row.id], onToggle, onMenu, calmItem()) } }
 }
 
 /** The bar a row gets: red when it's due today (as Android's Urgent) or overdue, white for an exam soon, else none. */
@@ -292,17 +315,6 @@ internal fun markColor(item: ItemEntity, today: LocalDate?, colors: WaypointColo
   }
 }
 
-/** The line under a row's title: its kind (but a task's or deadline's), when it ends, and how often it comes back. */
-internal fun detailLine(item: ItemEntity): String {
-  val kind = item.itemKind
-  return listOfNotNull(
-      kind?.name?.takeIf { kind != ItemKind.Task && kind != ItemKind.Deadline },
-      item.endsAt?.takeIf { item.dueAt != null }?.let { "until ${TodoWords.time(it)}" },
-      TodoWords.repeatLabel(item.recurrence),
-    )
-    .joinToString("  ·  ")
-}
-
 /** When, on the row's right: its time, or for an overdue row the day it was due. */
 private fun whenText(item: ItemEntity, overdue: Boolean): String? =
   if (overdue) item.dueOn?.let(TodoWords::day) else item.dueAt?.let(TodoWords::time)
@@ -314,6 +326,7 @@ private fun whenText(item: ItemEntity, overdue: Boolean): String? =
 @Composable
 private fun ItemRow(
   item: ItemEntity,
+  event: CalendarTodoRow?,
   today: LocalDate?,
   overdue: Boolean,
   last: Boolean,
@@ -325,7 +338,7 @@ private fun ItemRow(
   val colors = WaypointTheme.colors
   val mark = markColor(item, today, colors)
   // As on Android, the wait comes after the rest: "Waiting on Prof. Quill until Thu, Nov 12".
-  val detail = listOfNotNull(detailLine(item).ifEmpty { null }, WaitingOn.detail(wait)).joinToString("  ·  ")
+  val detail = listOfNotNull(TodoRows.underTitle(item, event).ifEmpty { null }, WaitingOn.detail(wait)).joinToString("  ·  ")
   // The box says the whole row, the bar's meaning too ("Overdue", "Due today"), since the bar is only seen.
   val spoken = TodoRows.spokenName(item.title, detail, whenText(item, overdue), today?.let { TodoRows.mark(item, it) })
   PanelRow(last = last, modifier = modifier, mark = mark, padding = PaddingValues(start = 4.dp, end = 0.dp)) {
@@ -357,17 +370,20 @@ private fun ItemRow(
 /**
  * The row's ⋯ for [item], while it isn't null: a sheet sliding up from the bottom with what can be done to it here,
  * in Android's order: Took it for a dose, Rename, Edit, Mark as a dose (or Not a dose) for one that repeats, then
- * [waits] (Waiting on's lines, when there are any), then Delete set apart.
+ * [waits] (Waiting on's lines, when there are any), then Delete set apart. One that shows for a calendar event too
+ * ([matched]) ends with Not the same.
  */
 @Composable
 private fun BoxScope.RowMenu(
   item: ItemEntity?,
+  matched: Boolean,
   waits: (@Composable (item: ItemEntity, close: () -> Unit) -> Unit)? = null,
   onTookIt: (ItemEntity) -> Unit,
   onRename: (ItemEntity) -> Unit,
   onEdit: (ItemEntity) -> Unit,
   onDose: (ItemEntity) -> Unit,
   onDelete: (ItemEntity) -> Unit,
+  onNotTheSame: (ItemEntity) -> Unit,
   onClose: () -> Unit,
 ) {
   BottomSheet(item, onClose, heading = { it.title }) { shown ->
@@ -379,9 +395,61 @@ private fun BoxScope.RowMenu(
     waits?.invoke(shown, onClose)
     Rule(Modifier.padding(vertical = 4.dp))
     MenuLine("Delete") { onDelete(shown) }
+    if (matched) {
+      Rule(Modifier.padding(vertical = 4.dp))
+      MenuLine(CalendarCorrections.NOT_THE_SAME) { onNotTheSame(shown) }
+    }
     MenuLine("Cancel", onClose)
     Spacer(Modifier.height(8.dp))
   }
+}
+
+/** A calendar event whose ⋯ is open, and which of its lists shows. */
+private data class EventPick(val item: ItemEntity, val sub: EventSub = EventSub.None)
+
+private sealed interface EventSub {
+  data object None : EventSub
+
+  data object Types : EventSub
+
+  /** Remind me before's choices. [current] is the series' own, null when it has none, for No reminder. */
+  data class Remind(val current: Int?) : EventSub
+}
+
+/**
+ * A calendar event's ⋯, in Android's order: Mark done (or Reopen), What is this? (its type, or Hide this series),
+ * Remind me before and Copy title. The two with choices swap the menu for them, as on Week.
+ */
+@Composable
+private fun BoxScope.EventMenu(pick: EventPick?, model: TodoModel, onSub: (EventPick) -> Unit, onClose: () -> Unit) {
+  @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
+  val scope = rememberCoroutineScope()
+  ActionMenu(
+    pick,
+    onClose,
+    heading = { it.item.title },
+    options = { shown ->
+      val item = shown.item
+      when (val sub = shown.sub) {
+        EventSub.None ->
+          listOf(
+            MenuOption(if (item.done) "Reopen" else "Mark done", { model.toggleDone(item) }),
+            MenuOption("${CalendarCorrections.WHAT_IS_THIS} ›", { onSub(EventPick(item, EventSub.Types)) }, startsGroup = true),
+            MenuOption("${CalendarCorrections.REMIND_BEFORE} ›", { scope.launch { onSub(EventPick(item, EventSub.Remind(model.seriesRemindBefore(item)))) } }),
+            MenuOption(HistoryRules.COPY_TITLE, {
+              clipboard.setText(AnnotatedString(item.title))
+              model.say(TodoWords.copied(item.title))
+            }),
+          )
+        EventSub.Types ->
+          CalendarCorrections.TYPES.map { type -> MenuOption(CalendarCorrections.name(type), { model.correct(item, type) }) } +
+            MenuOption(CalendarCorrections.HIDE_SERIES, { model.correct(item, null) }, startsGroup = true)
+        is EventSub.Remind ->
+          CalendarCorrections.REMIND_CHOICES.map { minutes -> MenuOption(CalendarCorrections.remindChoice(minutes), { model.remindBefore(item, minutes) }) } +
+            listOfNotNull(MenuOption(CalendarCorrections.NO_REMINDER, { model.remindBefore(item, null) }, startsGroup = true).takeIf { sub.current != null })
+      }
+    },
+  )
 }
 
 /** Rename [item], while it isn't null: the title in a box with the keyboard up, Save and Cancel, as Android's rename. */

@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.notes
 
+import io.github.dl4p1n.waypoint.spots.SavedSpotRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,11 @@ class NotesModel(private val store: NoteStore, private val scope: CoroutineScope
   /** The note open to edit, over whatever list it was opened from. */
   val editor: StateFlow<NoteEditorModel?> = shownEditor.asStateFlow()
 
+  private val shownSpots = MutableStateFlow(false)
+
+  /** Whether Saved spots shows, the list of what Save my spot kept. */
+  val spotsOpen: StateFlow<Boolean> = shownSpots.asStateFlow()
+
   val bar: StateFlow<NotesBar?> = shownBar.asStateFlow()
 
   // Pages
@@ -55,7 +61,15 @@ class NotesModel(private val store: NoteStore, private val scope: CoroutineScope
   /** Shows a place's notes, with a fresh search. */
   fun openPlace(place: Place) {
     words.value = ""
+    shownSpots.value = false
     shownPlace.value = place
+  }
+
+  /** Shows Saved spots. */
+  fun openSpots() {
+    words.value = ""
+    shownPlace.value = null
+    shownSpots.value = true
   }
 
   /** Opens a note to edit, or with id 0 a new one that's made in [folderId] on its first save. */
@@ -77,8 +91,9 @@ class NotesModel(private val store: NoteStore, private val scope: CoroutineScope
       shownEditor.value = null
       return true
     }
-    if (shownPlace.value != null) {
+    if (shownPlace.value != null || shownSpots.value) {
       shownPlace.value = null
+      shownSpots.value = false
       words.value = ""
       return true
     }
@@ -183,8 +198,12 @@ class NotesModel(private val store: NoteStore, private val scope: CoroutineScope
 
   // Test launches
 
-  /** Opens a list by name for a test launch: "All", "Unfiled", or a folder's name. False when there's no such place. */
+  /** Opens a list by name for a test launch: "All", "Unfiled", "Saved spots", or a folder's name. False when there's no such place. */
   suspend fun openPlaceNamed(name: String): Boolean {
+    if (name.equals(SavedSpotRow.TITLE, ignoreCase = true)) {
+      openSpots()
+      return true
+    }
     val place =
       when {
         name.equals(NoteWords.ALL, ignoreCase = true) || name.equals(NoteWords.ALL_NOTES, ignoreCase = true) -> Place.All
