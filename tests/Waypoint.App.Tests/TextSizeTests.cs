@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Shell;
 using Waypoint.App;
+using Waypoint.Core.Background;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Schedule;
@@ -244,6 +245,43 @@ public sealed class TextSizeTests
 
         second.Close();
         first.Close();
+    }));
+
+    [Fact]
+    public void A_late_night_card_keeps_its_foot_on_the_corner_as_the_size_and_its_buttons_change() => Ui.Run(ui => Sized(ui, () =>
+    {
+        var prompt = new LateNightPrompt(Today, false, "It's 11:30 PM", "Tomorrow: work at 8:00 AM", ["Evening step", "Wind-down step"]);
+        var card = new LateNightWindow(prompt, new LateNightActions(_ => null, () => { }, () => LateCheckIns.StopAtChoices(new DateTime(2026, 11, 10, 23, 32, 0)), _ => { }, () => { }, () => true));
+        card.Show();
+        ui.Pump();
+        var area = SystemParameters.WorkArea;
+        void Press(string label)
+        {
+            var button = UiTest.Descendants<Button>(card).Single(button => (button.Content as string) == label);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+            ui.Pump();
+        }
+
+        void InTheCorner(TextSize size)
+        {
+            Assert.Equal(440 * size.Scale, card.ActualWidth, 1.0);
+            Assert.Equal(area.Right - CornerCards.ScreenMargin, card.Left + card.ActualWidth, 1.0);
+            Assert.Equal(area.Bottom - CornerCards.ScreenMargin, card.Top + card.ActualHeight, 1.5);
+            Assert.Equal(0, UiTest.Descendants<DialogScroll>(card).Single().ScrollableHeight, 0.5);
+        }
+
+        foreach (var size in new[] { TextSizes.ExtraLarge, TextSizes.Small, TextSizes.Normal })
+        {
+            TextScaling.Apply(size);
+            ui.Pump();
+            InTheCorner(size);
+            Press(LateCheckIns.StopAtLabel);
+            InTheCorner(size);
+            Press(LateNightWindow.Back);
+            InTheCorner(size);
+        }
+
+        card.Close();
     }));
 
     [Fact]

@@ -248,7 +248,7 @@ private fun CardLink(text: String, onClick: () -> Unit, modifier: Modifier = Mod
 @Composable
 private fun AnsweredRow(money: PaymentAppRepayment, actions: BudgetActions, first: Boolean = true) {
   Row(Modifier.fillMaxWidth().panelRow(first).padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(PaymentAppAnswers.answered(money), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    Text(PaymentAppAnswers.answered(money), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
     if (PaymentAppAnswers.canChange(money)) {
       LinkButton(
         "Change",

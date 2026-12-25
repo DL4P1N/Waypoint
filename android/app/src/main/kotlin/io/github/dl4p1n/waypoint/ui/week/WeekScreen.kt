@@ -323,7 +323,8 @@ private fun DayHeaders(view: WeekView, today: LocalDate) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
         color = if (isToday) colors.accent else colors.secondaryText,
-        maxLines = 1,
+        // Two at a big text size, so the date is never cut off.
+        maxLines = 2,
         modifier = Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 4.dp).testTag(WeekTags.day(day.date)),
       )
     }
@@ -389,7 +390,7 @@ private fun Grid(view: WeekView, now: LocalDateTime, actions: WeekActions) {
   Row(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 4.dp).testTag(WeekTags.GRID)) {
     Column(Modifier.width(TIME_COLUMN)) {
       for (hour in plan.firstHour until plan.lastHour) {
-        Text(WeekLayout.clock(kotlinx.datetime.LocalTime(hour % 24, 0)), style = small(), color = colors.secondaryText, maxLines = 1, modifier = Modifier.height(HOUR_HEIGHT).padding(start = 4.dp))
+        Text(WeekLayout.clock(kotlinx.datetime.LocalTime(hour % 24, 0)), style = small(), color = colors.secondaryText, maxLines = 2, modifier = Modifier.height(HOUR_HEIGHT).padding(start = 4.dp))
       }
     }
     plan.days.forEach { day ->
