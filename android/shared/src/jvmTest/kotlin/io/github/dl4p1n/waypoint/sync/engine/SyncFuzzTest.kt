@@ -1121,7 +1121,9 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
    * when the row was made.
    */
   private fun same(shapes: List<Map<String, String>?>): Boolean {
-    if (shapes.any { it == null }) return shapes.all { it == null }
+    // A phone that put a backup in place no longer knows of what was made and deleted after it. The others keep it as
+    // deleted, which shows the same: nothing.
+    if (shapes.any { it == null }) return shapes.all { it == null || "gone" in it }
     val all = shapes.filterNotNull()
     for (name in all.flatMap { it.keys }.toSet()) {
       val held = all.mapNotNull { it[name] }.toSet()

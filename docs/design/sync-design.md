@@ -797,7 +797,8 @@ for example `1765201509120-0000-3f2a9c1b`. Fixed widths make string order equal 
     each sync and merge (the phones' `ClockFix`; on the PC `RestampAhead`, when a phone logs in and in each merge):
     the clock row goes back to now, every stamp of its own (or the merge's) still past now is stamped again in the
     same order, and each record that changed gets a new `seq` with no `via`, so it's sent again. Other devices'
-    stamps are left alone. The phone shows the note on its sync status; the PC shows it under that phone's row
+    stamps are left alone. On a phone, a stamp more than a day ahead counts as its own whatever device it names: a
+    merge refuses those, so the phone made it under the id it had before it was removed and paired again. The phone shows the note on its sync status; the PC shows it under that phone's row
     until the next sync with it.
 - Stamps are only for ordering. Values the user sees (`done_at`, `happened_at`, reminder times) stay local wall time,
   as today.

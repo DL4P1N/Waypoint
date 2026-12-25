@@ -18,10 +18,12 @@ object ClockFix {
     val clock = RoomSyncStore.clock(sql) ?: return false
     if (!Hlc.ownClockAhead(HlcClock(clock.wall, clock.counter), nowMs)) return false
 
-    // This phone's stamps (and the merge's, made from them) that are still past now.
+    // This phone's stamps (and the merge's, made from them) that are still past now. One more than a day ahead is this
+    // phone's too, whatever id it carries: a merge refuses those, so it was made here, under the id this phone had
+    // before it was removed and paired again.
     fun stale(stamp: String?): Boolean {
       val s = Stamp.parse(stamp) ?: return false
-      return s.wall > nowMs && (s.device == clock.device || s.device == Stamp.MERGE_DEVICE)
+      return s.wall > nowMs && (s.device == clock.device || s.device == Stamp.MERGE_DEVICE || Hlc.ahead(stamp!!, nowMs))
     }
 
     val rows = sql.rows("SELECT table_name, uid, born, hlc, gone FROM sync_rows")

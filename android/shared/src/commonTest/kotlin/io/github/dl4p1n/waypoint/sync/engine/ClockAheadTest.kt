@@ -73,6 +73,33 @@ class ClockAheadTest {
     assertTrue(records.flatMap(::stamps).all { it < newest })
   }
 
+  /**
+   * The phone's clock ran ahead while the PC had removed it, and it paired again since, which gives it a new device
+   * id. What it stamped ahead carries the old id, and is still this phone's to stamp again: nothing a merge brought
+   * can be more than a day ahead, since a merge refuses that.
+   */
+  @Test
+  fun changes_stamped_ahead_before_pairing_again_are_stamped_again_too() = SyncDbTesting.withDatabase { db ->
+    val real = Clock.System.now()
+    RoomSyncStore(db, VectorSchema.schema, MemorySyncIdentity(phone), zone = { TimeZone.UTC }).turnOn(real)
+    db.exec("UPDATE sync_clock SET wall = ?, counter = 0", real.toEpochMilliseconds() + 3 * day)
+    db.item("7a000000-0000-4000-8000-000000000051", "Made up while ahead and removed")
+    // A record the PC stamped a few minutes ahead of this phone, as a merge takes it.
+    val pcStamp = "${real.toEpochMilliseconds() + 5 * 60_000}-0000-3f2a9c1b"
+    db.exec("INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES ('items', 'made-up-pc-row', ?, ?, NULL, 1, ?)", pcStamp, pcStamp, pc)
+
+    val again = RoomSyncStore(db, VectorSchema.schema, MemorySyncIdentity("88e1f2bb3c4d5e6f8a70819203b4c5d6"), zone = { TimeZone.UTC })
+    again.turnOn(real)
+    assertEquals("88e1f2bb", again.clockDevice())
+    val now = Clock.System.now()
+    assertTrue(again.fixClockAhead(now))
+    val records = again.readFeed(pc, SyncCursor(again.epoch(), 0), 100, 1_000_000).records
+    assertEquals(listOf("Made up while ahead and removed"), records.map(::title))
+    assertTrue(records.flatMap(::stamps).none { Hlc.ahead(it, now.toEpochMilliseconds()) }, "Nothing the PC would refuse is left: ${records.flatMap(::stamps)}")
+    assertEquals(pcStamp, db.one("SELECT hlc FROM sync_rows WHERE uid = 'made-up-pc-row'"), "The PC's stamps aren't touched")
+    assertTrue(db.one("SELECT wall FROM sync_clock")!!.toLong() - now.toEpochMilliseconds() < 10 * 60_000, "The clock row is back near now")
+  }
+
   @Test
   fun a_pc_whose_feed_started_over_gets_back_what_it_had_sent() = SyncDbTesting.withDatabase { db ->
     val network = FakeNetwork()
