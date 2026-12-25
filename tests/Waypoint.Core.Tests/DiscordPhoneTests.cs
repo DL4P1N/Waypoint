@@ -552,7 +552,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
         await Redrawn(worker);
 
         // Polling still reads the capture and alerts channels, but nothing is sent, edited, or pinned.
-        Assert.Empty(_discord.All.Where(request => request.Method != HttpMethod.Get));
+        Assert.DoesNotContain(_discord.All, request => request.Method != HttpMethod.Get);
     }
 
     [Fact]

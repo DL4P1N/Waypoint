@@ -95,7 +95,7 @@ public sealed class SettingsKeyboardTests
     {
         var settings = new MemorySettings();
         settings.Entries.Add(new ClassMeeting("Swim practice", "", [DayOfWeek.Monday], new(17, 0), new(18, 0)) { Id = 1 });
-        settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
+        _ = settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
         var view = Open(ui, settings, "classes", refreshes: true);
 
         ui.Focus(Called<Button>(view, "Delete Swim practice"));
@@ -113,7 +113,7 @@ public sealed class SettingsKeyboardTests
     public void A_calendars_options_keep_the_keyboard_as_they_open_save_and_close() => Ui.Run(ui =>
     {
         var settings = new MemorySettings();
-        settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
+        _ = settings.AddCalendarLinkAsync("https://example.test/made-up.ics");
         var view = Open(ui, settings, "classes", refreshes: true);
 
         ui.Focus(Called<Button>(view, "Options for Calendar"));

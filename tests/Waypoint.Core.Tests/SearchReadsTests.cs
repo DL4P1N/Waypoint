@@ -160,11 +160,11 @@ public sealed class SearchReadsTests : IDisposable
             return notes.Where(note => $"{note.Title}\n{note.Body}\n{note.About}\n{sources[note.Id]}".Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
-        var byDoc = notes.ToDictionary(
+        var byDoc = notes.ToDictionary<NoteDetail, SearchDoc, NoteDetail>(
             note => new SearchDoc(SearchIndex.Note, "Note", note.Title, note.At, note.About, sources[note.Id].Length > 0 ? $"{note.Body}\n{sources[note.Id]}" : note.Body),
             note => note,
             ReferenceEqualityComparer.Instance);
-        return SearchIndex.Find(byDoc.Keys.Cast<SearchDoc>(), new SearchQuery(clean)).Select(doc => byDoc[doc]).ToList();
+        return SearchIndex.Find(byDoc.Keys, new SearchQuery(clean)).Select(doc => byDoc[doc]).ToList();
     }
 
     private static List<long> Ids(IEnumerable<NoteDetail> notes) => notes.Select(note => note.Id).ToList();

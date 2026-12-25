@@ -441,10 +441,10 @@ public sealed class LifeFeaturesTests : IDisposable
                     ? _database.ApplyAlertAction(new AlertAction(message, AlertActionKind.Snooze), now, 15)
                     : _database.ApplyTransitionAction(more, AlertActionKind.MoreTime, now);
             })).ToArray();
-            await Task.WhenAll(replies);
+            var said = await Task.WhenAll(replies);
 
-            Assert.Single(replies, reply => reply.Result?.StartsWith("Back in 15") == true);
-            Assert.Single(replies, reply => reply.Result?.StartsWith("Back once") == true);
+            Assert.Single(said, reply => reply?.StartsWith("Back in 15") == true);
+            Assert.Single(said, reply => reply?.StartsWith("Back once") == true);
         }
     }
 

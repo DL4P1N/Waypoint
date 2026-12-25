@@ -417,7 +417,7 @@ public sealed class SyncBudgetTests : IDisposable
         }
 
         Assert.NotEmpty(names);
-        Assert.Empty(names.Where(name => secret.IsMatch(name)));
+        Assert.DoesNotContain(names, name => secret.IsMatch(name));
     }
 
     [Fact]

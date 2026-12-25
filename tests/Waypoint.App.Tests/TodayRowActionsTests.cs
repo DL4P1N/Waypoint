@@ -97,7 +97,7 @@ public sealed class TodayRowActionsTests
 
     private static List<string> Titles(TodayView view) =>
         UiTest.Descendants<CheckBox>(UiTest.Named<ScrollViewer>(view, "ItemsScroll"))
-            .Where(box => box.DataContext is { } row && row.GetType().Name == "ItemRow").Select(box => UiTest.Prop<string>(box.DataContext, "Title")).ToList();
+            .Where(box => box.DataContext is { } row && row.GetType().Name == "ItemRow").Select(box => UiTest.Prop<string>(box.DataContext, "Title")!).ToList();
 
     [Fact]
     public void Checking_a_box_says_so_with_undo_even_when_done_rows_are_hidden() => Ui.Run(ui =>

@@ -616,6 +616,7 @@ public sealed class DoseTests : IDisposable
         }, every: 50);
 
         Assert.NotNull(card.Id);
+        Assert.NotNull(card.Body);
         var took = card.Body.IndexOf("\"Took it\"", StringComparison.Ordinal);
         var notNow = card.Body.IndexOf("\"Not now\"", StringComparison.Ordinal);
         var skip = card.Body.IndexOf("\"Skip\"", StringComparison.Ordinal);
