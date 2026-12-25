@@ -325,8 +325,10 @@ again later merges cleanly.
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
   savings; only the PC writes it, and the phone's transfer check, savings and cushion read it), and `theme` and
   `theme_background` (the accent and background picked in Settings, Look on any device), and `pay_calendar_notice`
-  (the last pay date the pay calendar running out was said for, so one device says it and the others don't). Each key
-  is a whole value, newest wins.
+  (the last pay date the pay calendar running out was said for, so one device says it and the others don't), and
+  `bank_linked_accounts` (the budget account names the PC's linked banks count as, a JSON list of names and nothing
+  else about the bank; only the PC writes it, and a phone reads it to say why such an account can't be taken off the
+  budget). Each key is a whole value, newest wins.
 - **Only those keys, both ways.** They are `only_keys` in `sync/schema.json`, which both apps read. A `preferences`
   record whose uid isn't exactly `pref:<key>` for one of them is refused: by the merge on either side, when either
   reads its feed to send, when a phone stages what came in, and when a phone restores a backup. That covers a delete
@@ -334,7 +336,9 @@ again later merges cleanly.
   as where its AI requests go. The record is dropped before its stamps are read: the rest of the merge lands, the
   clock doesn't move, nothing is sent back, and the cursor moves past it, so it isn't sent again either. A device on
   an older version that still sends one syncs as before, without that record. The cases are in
-  `vectors/merge/refused-preferences.json`.
+  `vectors/merge/refused-preferences.json`. The same holds for a key an older version doesn't know yet: it's refused
+  there, and since the cursor moved past it, that device gets it after an update only once the key is stamped again.
+  So the PC stamps `bank_linked_accounts` again after each bank sync, changed or not.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
   key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email

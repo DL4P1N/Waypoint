@@ -463,14 +463,18 @@ class BudgetOps(
    * Takes an account off the budget, from Set a balance's Remove an account (RemoveAccount): one typed by mistake, a
    * closed card, or one bank sync made under another name. Only the balance goes. Its purchases, payments and bills
    * stay, and a bill charged to a card that's gone counts against checking. A savings, cushion or invested account
-   * leaves a running savings goal's progress where it was. Undo puts it back. The phone doesn't know which accounts
-   * a bank is linked to, so one the PC's bank sync still counts comes back with the PC's next sync.
+   * leaves a running savings goal's progress where it was. One the PC's bank sync still counts isn't removed, since
+   * its next sync would add it again: [LinkedAccounts] are the names it sent. A PC on an older version sends none, and
+   * there such an account goes and comes back. Undo puts it back.
    */
   fun removeAccount(name: String?): OpResult {
     if (name.isNullOrBlank()) return OpResult("Which account?", true)
     val account = findAccount(name) ?: run {
       val several = accountsNamed(name)
       return OpResult(if (several.size > 1) "Which account: ${several.joinToString(", ") { it.name }}?" else "There's no account called ${name.trim()}.", true)
+    }
+    if (LinkedAccounts.parse(data.preferences[LinkedAccounts.PREFERENCE_KEY]).any { same(it, account.name) }) {
+      return OpResult(LinkedAccounts.cantRemove(account.name), true)
     }
     // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.
     val held = book.currentAccounts(today).firstOrNull { it.name == account.name }?.balanceCents ?: account.balanceCents

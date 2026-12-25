@@ -5,6 +5,7 @@ using Waypoint.Core.Budget;
 using Waypoint.Core.Budget.Teller;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
+using Waypoint.Core.Sync;
 
 namespace Waypoint.Core.Tests;
 
@@ -759,6 +760,64 @@ public sealed class TellerSyncTests : IDisposable
         Assert.DoesNotContain(_database.GetBudgetAccounts(), account => account.Name == made);
         Assert.Contains("linked through bank sync", _database.RemoveAccount("Contoso Card", Today).Reply.Text);
         Assert.Contains(_database.GetBudgetAccounts(), account => account.Name == "Contoso Card");
+    }
+
+    private string? LinkedNamesSent() =>
+        _database.ReadSyncFeed("2f7ae4ac000000000000000000000000", new SyncCursor("none", 0), 10_000, int.MaxValue).Records
+            .Where(record => record.Table == "preferences" && record.Uid == "pref:bank_linked_accounts")
+            .Select(record => SyncJson.ToJson(record).ToJsonString())
+            .SingleOrDefault();
+
+    [Fact]
+    public async Task The_phones_are_sent_the_names_a_linked_bank_counts_as_and_nothing_else_about_it()
+    {
+        _database.TurnSyncOn("a1a1a1a1000000000000000000000000", DateTimeOffset.UtcNow);
+        SetUp();
+        Assert.Null(_database.GetPreference("bank_linked_accounts"));
+        Assert.Null(LinkedNamesSent());
+
+        await Link();
+        Assert.Equal($"[\"{Card}\",\"{Bank} Everyday Checking\",\"{Bank} Rainy Day Savings\"]", _database.GetPreference("bank_linked_accounts"));
+        var sent = LinkedNamesSent()!;
+        Assert.Contains(Card, sent, StringComparison.Ordinal);
+        foreach (var kept in new[] { "acc_", "enr_", Token, "app_", "9876", "Rewards Visa" })
+        {
+            Assert.DoesNotContain(kept, sent, StringComparison.Ordinal);
+        }
+
+        // It follows Change at once, and says none are linked once the bank is taken off.
+        _sync.SetBudgetName("acc_card", "Contoso Card");
+        Assert.StartsWith("[\"Contoso Card\",", _database.GetPreference("bank_linked_accounts"), StringComparison.Ordinal);
+        await _sync.RemoveLinkAsync("enr_1");
+        Assert.Equal("[]", _database.GetPreference("bank_linked_accounts"));
+    }
+
+    [Fact]
+    public async Task A_sync_sends_the_linked_names_again_for_a_phone_that_was_too_old_to_take_them()
+    {
+        _database.TurnSyncOn("a1a1a1a1000000000000000000000000", DateTimeOffset.UtcNow);
+        SetUp();
+        await Link();
+        var first = LinkedNamesSent();
+
+        await _sync.SyncAsync();
+
+        // The same names under a new stamp, so they're past where that phone's last sync stopped.
+        Assert.NotNull(first);
+        Assert.NotEqual(first, LinkedNamesSent());
+    }
+
+    [Fact]
+    public async Task A_bank_linked_before_the_phones_were_told_is_sent_on_the_next_sync_even_offline()
+    {
+        SetUp();
+        await Link();
+        _database.DeletePreference("bank_linked_accounts");
+        _teller.Routes["/accounts"] = _ => throw new HttpRequestException("offline");
+
+        await _sync.SyncAsync();
+
+        Assert.Contains(Card, _database.GetPreference("bank_linked_accounts") ?? "", StringComparison.Ordinal);
     }
 
     [Fact]

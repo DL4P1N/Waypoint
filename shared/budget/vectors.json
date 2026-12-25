@@ -12700,6 +12700,441 @@
    }
   },
   {
+   "name": "an_account_bank_sync_counts_cant_be_taken_off",
+   "about": "Bank sync on the PC counts a made-up Contoso bank account as Contoso Card. The PC reads that from its own setup, which never leaves it, and the phones from the account names it sends in bank_linked_accounts. Taking Contoso Card off says why it can't be and changes nothing. Lucerne savings isn't linked, so it goes.",
+   "today": "2026-12-08",
+   "month": "2026-12-01",
+   "tables": {
+    "budget_categories": [
+     {
+      "name": "Groceries",
+      "monthly_cents": 30000,
+      "period": "Month",
+      "position": 1
+     }
+    ],
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 90000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-12-07",
+      "limit_cents": 100000,
+      "close_day": 10,
+      "autopay_day": 18,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     },
+     {
+      "name": "Fabrikam cushion",
+      "kind": "Cushion",
+      "balance_cents": 80000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 3
+     },
+     {
+      "name": "Lucerne savings",
+      "kind": "Savings",
+      "balance_cents": 20000,
+      "updated_on": "2026-12-07",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 4
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "22",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-11-01"
+     },
+     {
+      "id": 2,
+      "label": "Phone plan",
+      "amount_cents": -4500,
+      "days": "12",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": "Contoso Card",
+      "added_on": "2026-11-01"
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "monthly_budget_cents": "100000",
+     "savings_goal_cents": "150000",
+     "savings_goal_by": "",
+     "savings_goal_set_on": "2026-11-01",
+     "savings_goal_start_cents": "90000",
+     "teller_setup": "{\"ApplicationId\":\"app_madeup42\",\"Links\":[{\"EnrollmentId\":\"enr_madeup_1\",\"Institution\":\"Contoso\",\"LinkedOn\":\"2026-11-01\",\"Accounts\":[{\"Id\":\"acc_madeup_1\",\"Label\":\"Card\",\"Kind\":\"Card\",\"BudgetName\":\"Contoso Card\"}]}]}",
+     "bank_linked_accounts": "[\"Contoso Card\"]"
+    }
+   },
+   "steps": [
+    {
+     "do": "remove_account",
+     "name": "contoso card"
+    },
+    {
+     "do": "remove_account",
+     "name": "Lucerne savings"
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": 4166,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $300.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 30000,
+    "categories": [
+     [
+      "Groceries",
+      30000,
+      "Month"
+     ]
+    ],
+    "month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Groceries",
+      "cap": 30000,
+      "month_cents": 0,
+      "week_cap": null,
+      "week_cents": 0,
+      "period": "Month",
+      "rows": []
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": [
+       [
+        "Groceries",
+        "$0.00 of $300.00, $300.00 left",
+        false,
+        "Groceries is -$300.00 over this month's $300.00 budget."
+       ]
+      ]
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 7)",
+        "$300.00 of $1,000.00, 30%",
+        true,
+        "Contoso Card is at 30%."
+       ],
+       [
+        "  Closes Dec 10, in 2 days",
+        "",
+        false,
+        null
+       ],
+       [
+        "  Pay $200.00 to get down to 10%",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 7)",
+        "$900.00",
+        false,
+        "Northwind Bank checking is at $900.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Dec 18",
+        "$600.00",
+        false,
+        "Checking dips to $600.00 on Dec 18, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Jan 12",
+        "$1,450.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 18",
+        "$600.00",
+        false,
+        null
+       ],
+       [
+        "Contoso Card autopay, Dec 18",
+        "-$300.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Fabrikam cushion (as of Dec 7)",
+        "$800.00",
+        false,
+        "Cushion is -$300.00 short of $500.00."
+       ],
+       [
+        "$500.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $600.00, ready to invest",
+        "$200.00",
+        true,
+        "Cushion has $200.00 more than $600.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,700.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$300.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,400.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Phone plan on Contoso Card, Dec 12",
+        "-$45.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Dec 22",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Contoso Card is at 30%.",
+     "Cushion has $200.00 more than $600.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Tue, Dec 22.\n\nPaid on the 22nd of each month.",
+    "pay_form": {
+     "pattern": "monthly",
+     "days": [
+      22
+     ],
+     "next": "2026-12-22",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      90000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      30000
+     ],
+     [
+      "Fabrikam cushion",
+      "Cushion",
+      80000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$300.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": {
+     "saved_cents": 10000,
+     "set_aside_cents": 0,
+     "per_paycheck_cents": null,
+     "per_month_cents": null,
+     "next_payday": null,
+     "has_savings_account": true
+    },
+    "goal_line": "Savings goal: $100.00 of $1,500.00, counting from Nov 1. $1,400.00 to go.",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan"
+    ],
+    "bills_line": "Phone plan: $45.00 on the 12th of each month on Contoso Card, next Dec 12",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Contoso Card is linked through bank sync, so the next sync would add it again. On the PC, under Settings, Budget, Change makes that bank account count as another one, and Remove takes the bank off.",
+     "Removed Lucerne savings. Its purchases stay."
+    ]
+   }
+  },
+  {
    "name": "a_card_with_no_limit_shows_what_is_owed",
    "about": "No card here has a limit, so each shows only what's owed, with no share of a limit. Contoso Card says when it closes, and Fabrikam Card is over the amount it was set to be heard about.",
    "today": "2026-12-08",

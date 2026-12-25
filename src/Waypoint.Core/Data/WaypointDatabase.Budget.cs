@@ -1131,7 +1131,7 @@ public sealed partial class WaypointDatabase
 
         if (Waypoint.Core.Budget.Teller.TellerSync.LinkedNames(GetPreference(Waypoint.Core.Budget.Teller.TellerSync.StateKey)).Contains(account.Name, StringComparer.OrdinalIgnoreCase))
         {
-            return (new OpReply($"{account.Name} is linked through bank sync, so the next sync would add it again. In Settings, Change makes that bank account count as another one, and Remove takes the bank off.", true), null);
+            return (new OpReply(LinkedAccounts.CantRemove(account.Name), true), null);
         }
 
         // What it holds today, the way the goal counts it, so taking it away leaves what's been saved as it was.

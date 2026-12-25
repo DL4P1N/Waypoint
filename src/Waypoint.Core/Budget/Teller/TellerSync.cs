@@ -138,10 +138,26 @@ public sealed class TellerSync
         lock (_stateGate)
         {
             var state = change(State);
-            _database.SetPreference(StateKey, JsonSerializer.Serialize(state, Options));
+            _database.SetPreferences([(StateKey, JsonSerializer.Serialize(state, Options)), .. ForPhones(state)]);
             return state;
         }
     }
+
+    /// <summary>
+    /// The account names the phones are sent, to save with the state: nothing until a bank has been linked, and an
+    /// empty list once the last one is taken off.
+    /// </summary>
+    private (string Key, string Value)[] ForPhones(TellerState state)
+    {
+        var names = LinkedAccounts.Write(state.Links.SelectMany(link => link.Accounts).Select(account => account.BudgetName));
+        return names == LinkedAccounts.None && _database.GetPreference(LinkedAccounts.PreferenceKey) is null ? [] : [(LinkedAccounts.PreferenceKey, names)];
+    }
+
+    /// <summary>
+    /// Sends the phones the linked names again after a sync, though they're the same. A phone on a version from before
+    /// them refuses the record and its sync moves past it, so once it's updated it would otherwise wait for a change.
+    /// </summary>
+    private void SendLinkedNamesAgain() => _database.SendPreferenceAgain(LinkedAccounts.PreferenceKey);
 
     private void Raise()
     {
@@ -365,6 +381,9 @@ public sealed class TellerSync
             return "";
         }
 
+        // A bank linked before the phones were told of it, or a list a restored backup put back, is right from here on.
+        Update(state => state);
+
         // Teller still has it all next time, so nothing is missed by waiting.
         if (BankProfiles.Current.Problem is not null)
         {
@@ -421,6 +440,7 @@ public sealed class TellerSync
 
             LastProblem = null;
             Update(state => state with { CertificateTurnedDown = false });
+            SendLinkedNamesAgain();
             foreach (var confirmed in _database.TakeTransferAlerts(DateOnly.FromDateTime(_clock().LocalDateTime)))
             {
                 TransferConfirmed?.Invoke(confirmed);
