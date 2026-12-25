@@ -106,6 +106,7 @@ data class StoredOccurrence(
       series = series,
       occurrence = occurrence,
       done = done,
+      shownAsItem = shownAsItem,
     )
   }
 

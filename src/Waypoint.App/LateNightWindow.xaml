@@ -1,0 +1,30 @@
+<Window x:Class="Waypoint.App.LateNightWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Waypoint.App"
+        Style="{StaticResource AppWindow}"
+        Title="Waypoint late-night check-in"
+        Width="440"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        Background="{DynamicResource WindowBackground}"
+        BorderBrush="{DynamicResource Accent}"
+        BorderThickness="1">
+    <StackPanel Margin="20,16">
+        <TextBlock x:Name="Kind" FontSize="12" Text="Late-night check-in" Foreground="{DynamicResource SecondaryText}" />
+        <TextBlock x:Name="Headline"
+                   Margin="0,6,0,2"
+                   FontSize="18"
+                   FontWeight="Light"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource PrimaryText}" />
+        <TextBlock x:Name="Lines" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" />
+        <!-- Filled in by the code: the wind-down steps left, then the ways to stop. Stop at... swaps them for its times. -->
+        <WrapPanel x:Name="Buttons" Margin="0,12,0,0" />
+        <local:FeedbackPrompt x:Name="FeedbackLine" />
+    </StackPanel>
+</Window>

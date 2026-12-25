@@ -182,6 +182,54 @@ public partial class App
             LogError);
     }
 
+    private LateNightWindow? _lateNightCard;
+
+    /// <summary>A late-night check-in. The next one takes the place of one still up, so they never pile up.</summary>
+    private void ShowLateNightCard(LateNightPrompt prompt)
+    {
+        if (_restoring)
+        {
+            return;
+        }
+
+        _lateNightCard?.Close();
+        if (CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference)))
+        {
+            SystemSounds.Asterisk.Play();
+        }
+
+        var morning = prompt.Morning;
+        void Say(string text) => ShowToast("Late-night check-ins", text);
+        LateNightWindow? card = null;
+        card = new LateNightWindow(prompt, new LateNightActions(
+            step => _worker.LateNightStepDone(morning, step),
+            () =>
+            {
+                var said = _worker.StopLateNight(morning);
+                if (!SaveSpotFromCard(card!))
+                {
+                    Say(said);
+                }
+            },
+            _worker.LateNightStopChoices,
+            at => Say(_worker.StopLateNightAt(morning, at)),
+            () => Say(_worker.StopLateNight(morning)),
+            () => !_restoring && _worker.LateNightIsCurrent(morning)))
+        {
+            FeedbackKept = () => _database.AddFeedback(Feedback.LateNight, null, null, DateTime.Now),
+            FeedbackNoted = (id, note) => _database.NoteFeedback(id, note),
+        };
+        card.Closed += (_, _) =>
+        {
+            if (_lateNightCard == card)
+            {
+                _lateNightCard = null;
+            }
+        };
+        _lateNightCard = card;
+        card.Show();
+    }
+
     private GlobalHotkey? _cardKey;
 
     /// <summary>

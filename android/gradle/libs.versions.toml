@@ -24,7 +24,9 @@ ksp = "2.3.15"
 work = "2.11.0"
 # The home-screen widget. Glance is Jetpack's Compose-style way to build app widgets.
 glance = "1.2.0"
-codeScanner = "16.1.0"
+# Pairing's camera and QR reader. CameraX 1.7's camera-compose would raise Compose past the BOM above, so 1.6 for now.
+camerax = "1.6.2"
+zxing = "3.6.0"
 # The iPhone app: Compose Multiplatform draws the shared UI. 1.12.2 is built with Kotlin 2.3.20, the same Kotlin as above.
 composeMultiplatform = "1.12.2"
 
@@ -64,7 +66,10 @@ androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.r
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidxTest" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
-play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 # Compose Multiplatform, for the shared module (iPhone and, later, Android).
 cmp-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }

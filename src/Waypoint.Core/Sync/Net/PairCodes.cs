@@ -176,7 +176,7 @@ public sealed record PairInviteRead(PairInvite? Invite, string? Error)
 }
 
 /// <summary>
-/// The typed pairing code for phones without the code scanner (qr.json typed): 10 random bytes as 16 Crockford base32
+/// The typed pairing code for phones that can't scan (qr.json typed): 10 random bytes as 16 Crockford base32
 /// characters, shown as four groups of four.
 /// </summary>
 public static class TypedCode

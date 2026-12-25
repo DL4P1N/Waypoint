@@ -6,6 +6,7 @@ import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
 import io.github.dl4p1n.waypoint.calendar.toStored
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -18,8 +19,8 @@ import kotlinx.datetime.toLocalDateTime
  * [EveningCalendar] from the shared database, so bedtime and the briefing follow the schedule on a phone that uses the
  * shared code (the iPhone): the regular schedule and the calendars' stored occurrences (which reach the iPhone from the
  * PC through sync), joined by [Commitments] as the Android app's ScheduleRepository joins them for its
- * EveningRepository. The first commitment that plans the night sets the morning, and the regular schedule's classes
- * and the rest of what it has that day go in the briefing. Typed items aren't commitments here, as on Android.
+ * EveningRepository. The first commitment that plans the night sets the morning, and the day's classes and
+ * the rest of what the regular schedule has go in the briefing ([briefingOn]). Typed items aren't commitments here, as on Android.
  *
  * [courseCode] tells a regular class and the same class in a calendar apart: the shared rules' pattern
  * (shared/calendar/runtime/rules.json, checked against it in StoredEveningCalendarTest), so the phone needn't read the
@@ -56,17 +57,18 @@ class StoredEveningCalendar(private val db: WaypointDatabase, private val course
 }
 
 /**
- * A day for the briefing: what the regular schedule has that day, a class for the Class line and anything else (a
- * shift, a weekly appointment) for Also on your schedule. Only the regular schedule, as the PC's briefing: a class
- * that only a calendar has isn't on the Class line, and a calendar's appointments and exams are listed with the open
- * items ([BriefingItems]). An entry a calendar also has is listed as the calendar has it that day, and not at all on a
- * day the calendar canceled or moved it.
+ * A day for the briefing, as the PC's: what the regular schedule has that day, a class for the Class line and anything
+ * else (a shift, a weekly appointment) for Also on your schedule, and the classes only a calendar has, for the Class
+ * line too. One that shows as a typed item is listed with the open items ([BriefingItems]), as a calendar's appointments and exams are. An entry a calendar also has is listed as the calendar
+ * has it that day, and not at all on a day the calendar canceled or moved it.
  */
 fun Commitments.briefingOn(day: LocalDate, zone: TimeZone): List<BriefingClass> =
-  on(day).filter { it.source == CommitmentSource.Regular || it.entryId != null }.map {
-    val occurrence = if (it.entryId != null) it.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull() else null
-    BriefingClass(it.title, it.start.toLocalDateTime(zone).time, it.type, occurrence)
-  }
+  on(day)
+    .filter { it.source == CommitmentSource.Regular || it.entryId != null || (it.type == EventType.Class && !it.shownAsItem) }
+    .map {
+      val occurrence = if (it.entryId != null) it.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull() else null
+      BriefingClass(it.title, it.start.toLocalDateTime(zone).time, it.type, occurrence)
+    }
 
 /** A day's commitments as the time they take, with the way there and back. */
 fun Commitments.busyOn(day: LocalDate, zone: TimeZone): List<BusyTime> =

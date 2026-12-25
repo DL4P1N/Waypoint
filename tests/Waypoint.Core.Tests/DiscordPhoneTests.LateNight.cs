@@ -6,7 +6,7 @@ using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Tests;
 
-/// <summary>Late-night check-ins go to Discord with their three buttons, and only while the PC is in use.</summary>
+/// <summary>Late-night check-ins go to Discord with their three buttons, or to a card on the PC without it, and only while the PC is in use.</summary>
 public sealed partial class DiscordPhoneTests
 {
     // Work Wednesday at 8, leaving at 7:45, so bedtime Tuesday night is 11:00 PM.
@@ -209,6 +209,10 @@ public sealed partial class DiscordPhoneTests
     {
         public List<string> Notices { get; } = [];
 
+        public List<LateNightPrompt> LateNights { get; } = [];
+
+        public void ShowLateNight(LateNightPrompt prompt) => LateNights.Add(prompt);
+
         public void ShowNotice(string title, string text) => Notices.Add(title);
 
         public void ShowReminder(DueReminder reminder, Action closed)
@@ -226,23 +230,109 @@ public sealed partial class DiscordPhoneTests
         public void Post(Action action) => action();
     }
 
-    [Fact]
-    public void Without_Discord_no_check_in_shows_on_the_PC()
+    private (WaypointWorker Worker, CountingHost Host) LateWorkerWithoutDiscord(SetIdle idle, bool on = true)
     {
         _database.SetWeeklyHours(["Wednesday"], "08:00-12:00");
         var host = new CountingHost();
-        var worker = new WaypointWorker(_database, new WaypointSettings(), _folder, host, exception => throw exception, new WorkerParts(
+        var worker = new WaypointWorker(_database, new WaypointSettings(Bedtime: new BedtimeSettings(LateCheckIns: on)), _folder, host, exception => throw exception, new WorkerParts(
             _ => new NoTokens(),
             Clock: () => _now,
             CaptureSorter: new NullSorter(),
             ConnectGateway: false,
-            Idle: new SetIdle()));
+            Idle: idle));
+        return (worker, host);
+    }
 
+    [Fact]
+    public void Without_Discord_check_ins_show_as_cards_on_the_PC_every_half_hour_while_its_in_use()
+    {
+        var idle = new SetIdle();
+        var (worker, host) = LateWorkerWithoutDiscord(idle);
+        var morning = DateOnly.FromDateTime(LateBedtime.AddDays(1));
+
+        _now = LateBedtime;
+        worker.CheckAlerts();
+        Assert.Empty(host.LateNights);
+
+        _now = LateBedtime.AddMinutes(30);
+        worker.CheckAlerts();
+        _now = LateBedtime.AddMinutes(45);
+        worker.CheckAlerts();
+        var first = Assert.Single(host.LateNights);
+        Assert.Equal((morning, false, "It's 11:30 PM"), (first.Morning, first.StopTime, first.Headline));
+        Assert.Contains("work at 8:00 AM", first.Text);
+        Assert.Contains("7 hours 30 minutes", first.Text);
+        Assert.Equal(["Evening step", "Wind-down step"], first.Unmarked);
+
+        _now = LateBedtime.AddMinutes(60);
+        worker.CheckAlerts();
+        Assert.Equal(2, host.LateNights.Count);
+
+        idle.Idle = TimeSpan.FromMinutes(16);
+        _now = LateBedtime.AddMinutes(90);
+        worker.CheckAlerts();
+        idle.Idle = TimeSpan.FromMinutes(1);
+        _now = LateBedtime.AddMinutes(120);
+        worker.CheckAlerts();
+        Assert.Equal(2, host.LateNights.Count);
+
+        // It's a card, never a toast as well.
+        Assert.DoesNotContain(host.Notices, title => title.StartsWith("It's", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Without_Discord_nothing_shows_while_check_ins_are_off()
+    {
+        var (worker, host) = LateWorkerWithoutDiscord(new SetIdle(), on: false);
         _now = LateBedtime.AddMinutes(30);
         worker.CheckAlerts();
         _now = LateBedtime.AddMinutes(61);
         worker.CheckAlerts();
 
-        Assert.DoesNotContain(host.Notices, title => title.StartsWith("It's", StringComparison.Ordinal));
+        Assert.Empty(host.LateNights);
+    }
+
+    [Fact]
+    public void The_PC_cards_buttons_do_what_Discords_do()
+    {
+        var (worker, host) = LateWorkerWithoutDiscord(new SetIdle());
+        var morning = DateOnly.FromDateTime(LateBedtime.AddDays(1));
+        _now = LateBedtime.AddMinutes(32);
+        worker.CheckAlerts();
+
+        var after = worker.LateNightStepDone(morning, "Evening step")!;
+        Assert.Equal(["Wind-down step"], after.Unmarked);
+        Assert.Contains("Evening step", _database.GetRoutineMarks(morning));
+
+        var midnight = worker.LateNightStopChoices()[1];
+        Assert.Contains("12:00 AM", worker.StopLateNightAt(morning, midnight));
+        _now = LateBedtime.AddMinutes(60);
+        worker.CheckAlerts();
+        Assert.True(host.LateNights[^1].StopTime);
+        Assert.Equal(2, host.LateNights.Count);
+        _now = LateBedtime.AddMinutes(95);
+        worker.CheckAlerts();
+        Assert.Equal(2, host.LateNights.Count);
+
+        // A card left up until morning does nothing to the next night.
+        Assert.True(worker.LateNightIsCurrent(morning));
+        _now = LateBedtime.AddDays(7).AddMinutes(30);
+        Assert.False(worker.LateNightIsCurrent(morning));
+        Assert.Null(worker.LateNightStepDone(morning, "Wind-down step"));
+        Assert.Equal(LateCheckIns.RunOut, worker.StopLateNight(morning));
+        Assert.False(_database.WasSent(DateOnly.FromDateTime(LateBedtime.AddDays(8)), BedtimeTask.LateCheckIns));
+    }
+
+    [Fact]
+    public void Not_tonight_on_the_PC_card_ends_the_check_ins()
+    {
+        var (worker, host) = LateWorkerWithoutDiscord(new SetIdle());
+        _now = LateBedtime.AddMinutes(30);
+        worker.CheckAlerts();
+        Assert.Equal("No more check-ins tonight.", worker.StopLateNight(DateOnly.FromDateTime(LateBedtime.AddDays(1))));
+
+        _now = LateBedtime.AddMinutes(70);
+        worker.CheckAlerts();
+        Assert.Single(host.LateNights);
     }
 }

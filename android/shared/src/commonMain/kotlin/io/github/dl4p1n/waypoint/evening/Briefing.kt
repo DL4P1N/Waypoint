@@ -20,8 +20,9 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 
 /**
- * Something on today's schedule, for the briefing: a class for its Class line, and anything else the regular schedule
- * has (a shift, a weekly appointment) for Also on your schedule, as the PC's. [occurrenceId] is the calendar event that
+ * Something on today's schedule, for the briefing: a class for its Class line, the regular schedule's or one only a
+ * calendar has, and anything else the regular schedule has (a shift, a weekly appointment) for Also on your schedule,
+ * as the PC's. [occurrenceId] is the calendar event that
  * stands in for it today, when one does: that event isn't named again with the items.
  */
 data class BriefingClass(val title: String, val start: LocalTime, val type: EventType = EventType.Class, val occurrenceId: Long? = null)
@@ -62,7 +63,8 @@ object Briefing {
     fun at(entry: BriefingClass) = "${entry.title} at ${EveningClock.clock(entry.start)}"
     val lines =
       listOf(
-        line("Class", lessons.map(::at)),
+        // The same class in two calendars is said once.
+        line("Class", lessons.map(::at).distinct()),
         line("Also on your schedule", others.map(::at)),
         line("Scheduled today", scheduled(listed, today)),
         line("Due today", titles(listed, today)),
