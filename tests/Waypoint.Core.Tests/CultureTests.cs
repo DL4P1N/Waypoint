@@ -211,6 +211,23 @@ public sealed class CultureTests : IDisposable
     }
 
     [Fact]
+    public void A_paired_phone_hears_of_the_keys_that_were_put_right()
+    {
+        var day = new DateOnly(2026, 11, 2);
+        _database.TurnSyncOn("a1a1a1a1000000000000000000000000", DateTimeOffset.UtcNow);
+        _database.AddExpense("Made up shop", 1250, null, day, day.ToDateTime(new TimeOnly(12, 0)));
+        _database.ImportChecking([new(day, "MADE UP SHOP", -1250, CheckingKind.Spending)]);
+        _database.AddCardPayments("Contoso Card", [new(day, "PAYMENT SENT BACK", -15000)]);
+        string[] tables = ["card_payments", "checking_activity", "import_matches", "items"];
+        Execute(string.Join(';', tables.Select(table => $"UPDATE {table} SET import_key = replace(import_key, '|-', '|\u2212') WHERE import_key IS NOT NULL")));
+        var last = Column("SELECT MAX(seq) FROM sync_rows").Single();
+
+        _ = new WaypointDatabase(_path);
+
+        Assert.Equal(tables, Column($"SELECT DISTINCT table_name FROM sync_rows WHERE seq > {last} ORDER BY 1"));
+    }
+
+    [Fact]
     public void A_bank_row_already_there_under_both_minus_signs_is_left_alone()
     {
         _database.ImportChecking([new(new DateOnly(2026, 11, 2), "MADE UP SHOP", -1250, CheckingKind.Spending)]);
@@ -234,12 +251,15 @@ public sealed class CultureTests : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private List<string> Keys()
+    private List<string> Keys() =>
+        Column("SELECT import_key FROM checking_activity UNION ALL SELECT import_key FROM card_payments UNION ALL SELECT import_key FROM items WHERE import_key IS NOT NULL ORDER BY 1");
+
+    private List<string> Column(string sql)
     {
         using var connection = new SqliteConnection($"Data Source={_path}");
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT import_key FROM checking_activity UNION ALL SELECT import_key FROM card_payments UNION ALL SELECT import_key FROM items WHERE import_key IS NOT NULL ORDER BY 1";
+        command.CommandText = sql;
         using var reader = command.ExecuteReader();
         var keys = new List<string>();
         while (reader.Read())

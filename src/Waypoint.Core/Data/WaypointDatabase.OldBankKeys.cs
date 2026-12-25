@@ -41,20 +41,21 @@ public sealed partial class WaypointDatabase
 
         foreach (var (from, to) in old)
         {
-            Rename(connection, "UPDATE OR IGNORE checking_activity SET import_key = $to WHERE import_key = $from", from, to);
-            Rename(connection, "UPDATE OR IGNORE card_payments SET import_key = $to WHERE import_key = $from", from, to);
-            if (Rename(connection, "UPDATE items SET import_key = $to WHERE import_key = $from AND NOT EXISTS (SELECT 1 FROM items WHERE import_key = $to)", from, to) > 0)
+            Rename(connection, "checking_activity", from, to);
+            Rename(connection, "card_payments", from, to);
+            if (Rename(connection, "items", from, to) > 0)
             {
-                Rename(connection, "UPDATE OR IGNORE import_matches SET import_key = $to WHERE import_key = $from", from, to);
+                Rename(connection, "import_matches", from, to);
             }
         }
 
         transaction.Commit();
 
-        static int Rename(SqliteConnection connection, string sql, string from, string to)
+        // No OR IGNORE, since that would also apply inside the sync triggers the change sets off.
+        static int Rename(SqliteConnection connection, string table, string from, string to)
         {
             using var command = connection.CreateCommand();
-            command.CommandText = sql;
+            command.CommandText = $"UPDATE {table} SET import_key = $to WHERE import_key = $from AND NOT EXISTS (SELECT 1 FROM {table} WHERE import_key = $to)";
             command.Parameters.AddWithValue("$from", from);
             command.Parameters.AddWithValue("$to", to);
             return command.ExecuteNonQuery();
