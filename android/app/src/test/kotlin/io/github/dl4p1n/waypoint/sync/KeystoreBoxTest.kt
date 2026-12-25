@@ -51,6 +51,20 @@ class KeystoreBoxTest {
     assertNull("Damaged", box.open(ByteArray(5)))
   }
 
+  /** Stop syncing, or the PC removing this phone, forgets the key. Pairing again seals a new one, which must open. */
+  @Test
+  fun after_forgetting_a_new_key_seals_and_opens() {
+    val before = box.seal(plain)
+    box.forget()
+    val again = ByteArray(32) { (it + 7).toByte() }
+    val sealed = box.seal(again)
+    assertArrayEquals(again, box.open(sealed))
+    assertNull("What the forgotten key sealed stays shut", box.open(before))
+    // And again, as a phone removed and paired twice.
+    box.forget()
+    assertArrayEquals(plain, box.open(box.seal(plain)))
+  }
+
   @Test
   fun a_keystore_that_cant_be_read_now_is_not_a_missing_key() {
     val sealed = box.seal(plain)
