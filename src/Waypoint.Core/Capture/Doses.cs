@@ -315,12 +315,12 @@ public static partial class Doses
 
     public static string Time(DateTime at) => at.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^(?:(?<when>when)\s+(?:did|have)\s+i\s+(?:last\s+)?|(?:did|have|had)\s+i\s+(?:already\s+|actually\s+)?)(?:take|taken|took)\s+(?<what>.+?)(?:\s+last)?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?<when>when)\s+(?:did|have)\s+i\s+(?:last\s+)?|(?:did|have|had)\s+i\s+(?:already\s+|actually\s+)?)(?:take|taken|took)\s+(?<what>.+?)(?:\s+last)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Question();
 
-    [GeneratedRegex(@"\s+(?:today|yet|already|this morning|this afternoon|this evening|tonight)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s+(?:today|yet|already|this morning|this afternoon|this evening|tonight)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Trailing();
 
-    [GeneratedRegex(@"^(?:all of my|all my|my|the|a|an)\s+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:all of my|all my|my|the|a|an)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Leading();
 }

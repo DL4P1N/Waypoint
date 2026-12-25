@@ -56,14 +56,13 @@ public sealed class CultureTests : IDisposable
 
     /// <summary>
     /// Patterns made as the app is built take the letters of the PC it's built on, and the installer builds it on the
-    /// user's own. Doses is left out while other work is changing it.
+    /// user's own.
     /// </summary>
     [Fact]
     public void Patterns_that_ignore_case_match_the_same_letters_on_every_PC()
     {
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         var loose = typeof(WaypointDatabase).Assembly.GetTypes()
-            .Where(type => type != typeof(Doses))
             .SelectMany(type => type.GetMembers(all))
             .Where(member => member.GetCustomAttribute<GeneratedRegexAttribute>() is { } pattern
                 && pattern.Options.HasFlag(RegexOptions.IgnoreCase) && !pattern.Options.HasFlag(RegexOptions.CultureInvariant))
