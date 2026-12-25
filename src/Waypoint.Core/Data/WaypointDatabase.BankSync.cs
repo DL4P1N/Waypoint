@@ -103,37 +103,14 @@ public sealed partial class WaypointDatabase
             posted.Add(row);
         }
 
-        foreach (var row in posted)
+        // The name has to fit as well for a deleted one, since a wrong match would hide a purchase rather than keep one.
+        foreach (var (row, partner) in Pair(posted, vanished, sameName: false).Concat(Pair(posted, deleted, sameName: true)))
         {
-            var key = BankKey(row.Id, pending: false);
-            var partner = vanished
-                .Where(stored => stored.Cents == row.Row.AmountCents && Math.Abs(stored.Date.DayNumber - row.Row.Date.DayNumber) <= PendingMatchDays)
-                .OrderBy(stored => Math.Abs(stored.Date.DayNumber - row.Row.Date.DayNumber))
-                .FirstOrDefault();
-            if (partner is not null)
-            {
-                Rekey(connection, partner.Key, key, row.Row.AmountCents);
-                vanished.Remove(partner);
-                skipped++;
-                continue;
-            }
-
-            // The name has to fit as well here, since a wrong match would hide a purchase rather than keep one.
-            var gone = deleted
-                .Where(stored => stored.Cents == row.Row.AmountCents && Math.Abs(stored.Date.DayNumber - row.Row.Date.DayNumber) <= PendingMatchDays
-                    && MerchantName.Same(stored.Title, row.Row.Description))
-                .OrderBy(stored => Math.Abs(stored.Date.DayNumber - row.Row.Date.DayNumber))
-                .FirstOrDefault();
-            if (gone is not null)
-            {
-                Rekey(connection, gone.Key, key, row.Row.AmountCents);
-                deleted.Remove(gone);
-                skipped++;
-                continue;
-            }
-
-            fresh.Add(row.Row with { Key = key });
+            Rekey(connection, partner.Key, BankKey(row.Id, pending: false), row.Row.AmountCents);
+            skipped++;
         }
+
+        fresh.AddRange(posted.Select(row => row.Row with { Key = BankKey(row.Id, pending: false) }));
 
         // An empty answer drops nothing, so a bank that lists nothing for a moment can't take pending charges away.
         // Nor is one dropped while another account's pending charges aren't known, since it may be one of those.
@@ -145,6 +122,35 @@ public sealed partial class WaypointDatabase
         var result = ImportTransactions(connection, account, fresh, waiting);
         transaction.Commit();
         return result with { Skipped = result.Skipped + skipped };
+    }
+
+    /// <summary>
+    /// Matches posted rows to missing pending ones at the same amount within a few days, and takes the matched ones out
+    /// of both lists. The best fit goes first, whatever order the bank lists them in: the same merchant, then the nearest
+    /// day, then the one that posted after rather than before.
+    /// </summary>
+    private static List<(BankRow Row, PendingRow Partner)> Pair(List<BankRow> posted, List<PendingRow> pending, bool sameName)
+    {
+        var fits = from row in posted
+                   from stored in pending
+                   let days = row.Row.Date.DayNumber - stored.Date.DayNumber
+                   where stored.Cents == row.Row.AmountCents && Math.Abs(days) <= PendingMatchDays
+                   let isSame = MerchantName.Same(stored.Title, row.Row.Description)
+                   where isSame || !sameName
+                   orderby isSame descending, Math.Abs(days), days < 0
+                   select (Row: row, Partner: stored);
+        var pairs = new List<(BankRow Row, PendingRow Partner)>();
+        foreach (var (row, partner) in fits.ToList())
+        {
+            if (posted.Contains(row) && pending.Contains(partner))
+            {
+                posted.Remove(row);
+                pending.Remove(partner);
+                pairs.Add((row, partner));
+            }
+        }
+
+        return pairs;
     }
 
     private sealed record PendingRow(long Id, string Key, DateOnly Date, long Cents, string Title);
