@@ -129,7 +129,7 @@ The values shown are the defaults, except `latestBedtime`, which is unset unless
 
 ## Bank profiles
 
-The CSV importers and bank sync know one bank for each of five parts: checking, a card whose exports have no type column, a card whose exports have one, a brokerage, and a payment app. Built in, these are made-up examples: Northwind Bank, Contoso Card, Lucerne Card, Fabrikam, and Tailspin Pay.
+The CSV importers and bank sync know one bank for each of five parts: checking, a card whose exports have no type column, a card whose exports have one, a brokerage, and a payment app. Built in, these are made-up examples: Northwind Bank, Contoso Card, Lucerne Card, and Tailspin Pay, with the brokerage called "your brokerage" until you name it.
 
 To map them to your own banks, copy [`bank-profiles.example.json`](../bank-profiles.example.json) to `bank-profiles.json` next to `settings.json` and set each one's account name, CSV headers, and statement wording. The example file explains every key. The main ones:
 

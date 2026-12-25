@@ -312,7 +312,14 @@ public sealed class RewardsCardProfile : CardProfile
 /// <summary>Where savings transfers and investing go.</summary>
 public sealed class BrokerageProfile
 {
-    public string Name { get; init; } = "Fabrikam";
+    /// <summary>What it's called until bank-profiles.json names it. The other built-in names are made up, and this one is said on the page.</summary>
+    public const string NotNamed = "brokerage";
+
+    public string Name { get; init; } = NotNamed;
+
+    /// <summary>Its name where a sentence needs one, or "your brokerage".</summary>
+    [JsonIgnore]
+    public string Said => Name == NotNamed ? $"your {NotNamed}" : Name;
 
     /// <summary>How money moved to it appears in a checking export.</summary>
     public IReadOnlyList<string> CheckingDescriptors { get; init; } = ["FABRIKAM INV"];

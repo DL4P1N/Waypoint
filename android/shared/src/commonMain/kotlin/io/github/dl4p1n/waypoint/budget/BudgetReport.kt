@@ -281,9 +281,11 @@ object BudgetReport {
       "${card.name} is at ${money(card.balanceCents)}, above the ${money(card.alertCents)} you set to hear about."
     } else {
       // Exactly at 30% there's nothing to pay to get there, and with no alert set there's none to name.
-      "${card.name} is at $percent%."
+      if (limit > 0) "${card.name} is at $percent%." else null
     }
-    rows += ReportRow(label, "${money(card.balanceCents)} of ${money(limit)}, ${BudgetText.percent(used)}", overThirty || (card.alertCents != null && card.balanceCents > card.alertCents), note)
+    // With no limit set there's no share of it to show, only what's owed.
+    val value = if (limit > 0) "${money(card.balanceCents)} of ${money(limit)}, ${BudgetText.percent(used)}" else "${money(card.balanceCents)} owed"
+    rows += ReportRow(label, value, overThirty || (card.alertCents != null && card.balanceCents > card.alertCents), note)
 
     card.closeDay?.let { closeDay ->
       val close = BudgetMath.nextMonthDay(today, closeDay)

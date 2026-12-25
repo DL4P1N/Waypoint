@@ -40,6 +40,26 @@ public sealed partial class WaypointDatabase : IPreferences
         transaction.Commit();
     }
 
+    /// <summary>
+    /// Stamps a synced preference as if just set, though its value is the same, so the next sync sends it again.
+    /// Nothing happens while sync is off, or for a key that isn't kept or doesn't sync.
+    /// </summary>
+    internal void SendPreferenceAgain(string key)
+    {
+        using var lease = Connect(out var connection);
+        if (!SyncIsOnIn(connection) || Sync.Table("preferences") is not { } spec || !spec.OnlyKeys.Contains(key))
+        {
+            return;
+        }
+
+        using var transaction = Begin(connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO sync_touch (t, u, g) SELECT 'preferences', 'pref:' || key, 'value' FROM preferences WHERE key = $key";
+        command.Parameters.AddWithValue("$key", key);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
     private static string? ReadPreference(SqliteConnection connection, string key)
     {
         using var command = connection.CreateCommand();

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Remote;
 
@@ -75,7 +76,7 @@ public partial class BudgetFormWindow : Window
         return example > 0 ? hint[..example] : hint;
     }
 
-    /// <summary>A money box. Blank reads as nothing, and anything that isn't an amount stops the save.</summary>
+    /// <summary>A money box. Blank reads as nothing, and anything that isn't an amount, or could be two, stops the save.</summary>
     public void AddMoney(string key, string hint, long? cents = null, Func<bool>? visibleWhen = null)
     {
         AddText(key, hint, cents is { } value ? (value / 100m).ToString("0.00", CultureInfo.InvariantCulture) : "", visibleWhen);
@@ -172,20 +173,12 @@ public partial class BudgetFormWindow : Window
 
     public string Text(string key) => _typed is { } typed ? typed[key].Text : _fields[key].Input is TextBox box ? box.Text.Trim() : "";
 
-    public long? Cents(string key) => ParseCents(Text(key));
+    /// <summary>The box's amount, or null when it isn't one or could be two ("1,250"); see <see cref="TypedMoney"/>.</summary>
+    public long? Cents(string key) => TypedMoney.ToCents(Text(key));
 
     public object? Choice(string key) => _typed is { } typed ? typed[key].Choice : _fields[key].Input is ListBox { SelectedItem: FormChoice choice } ? choice.Value : null;
 
     public DateOnly Date(string key) => _typed is { } typed ? typed[key].Date ?? _today : _fields[key].Input is Button { Tag: DateOnly date } ? date : _today;
-
-    /// <summary>Reads "$1,250.50", "12", or "12.5" as cents. Anything else, or nothing, is null.</summary>
-    public static long? ParseCents(string text)
-    {
-        var clean = text.Trim().Replace("$", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal);
-        return decimal.TryParse(clean, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var dollars) && dollars >= 0
-            ? Waypoint.Core.Budget.Cents.Of(dollars, MidpointRounding.AwayFromZero)
-            : null;
-    }
 
     private void Add(string key, FrameworkElement shown, FrameworkElement input, Func<bool>? visibleWhen)
     {
@@ -214,12 +207,14 @@ public partial class BudgetFormWindow : Window
 
     private void OnDoneClicked(object sender, RoutedEventArgs e)
     {
-        var badMoney = _fields
-            .Where(field => field.Value.Shown.Visibility == Visibility.Visible && field.Value.Input is TextBox box && IsMoney(box) && box.Text.Trim().Length > 0)
-            .Any(field => Cents(field.Key) is null);
-        if (badMoney)
+        var badMoney = _fields.Values
+            .Where(field => field.Shown.Visibility == Visibility.Visible)
+            .Select(field => field.Input)
+            .OfType<TextBox>()
+            .FirstOrDefault(box => IsMoney(box) && box.Text.Trim().Length > 0 && TypedMoney.ToCents(box.Text) is null);
+        if (badMoney is not null)
         {
-            Show("Try an amount like 12.50.");
+            Show(TypedMoney.Problem(badMoney.Text));
             return;
         }
 

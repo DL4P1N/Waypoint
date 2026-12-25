@@ -452,6 +452,28 @@ class BudgetOpsTest {
     assertEquals(OpResult("Which account: Made-up Checking, Made-up Card, Made-up Cushion?", true), ops(data).removeAccount("made-up"))
   }
 
+  @Test
+  fun an_account_the_pcs_bank_sync_counts_cant_be_taken_off_and_a_list_that_cant_be_read_stops_nothing() {
+    val card = AccountRow("Made-up Card", "Card", 12000, "2026-11-01", id = 2)
+    fun removed(linked: String?) =
+      ops(BudgetData(accounts = listOf(card), preferences = linked?.let { mapOf("bank_linked_accounts" to it) }.orEmpty())).removeAccount("made-up card")
+
+    val refused = removed("[\"made-up CARD\",\"Made-up Checking\"]")
+    assertEquals(
+      OpResult(
+        "Made-up Card is linked through bank sync, so the next sync would add it again. " +
+          "On the PC, under Settings, Budget, Change makes that bank account count as another one, and Remove takes the bank off.",
+        true,
+      ),
+      refused,
+    )
+
+    // A PC on an older version sends no list, and one that's empty, not a list or holds something else names no account.
+    for (linked in listOf(null, "", "[]", "not a list", "{\"names\":[\"Made-up Card\"]}", "[1,null,{\"name\":\"Made-up Card\"}]", "[\"Made-up Checking\"]")) {
+      assertEquals("Removed Made-up Card. Its purchases stay.", removed(linked).reply.text, "$linked")
+    }
+  }
+
   // ---- Savings goal ----
 
   @Test

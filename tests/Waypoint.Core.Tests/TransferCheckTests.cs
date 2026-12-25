@@ -52,7 +52,7 @@ public sealed class TransferCheckTests : IDisposable
         var statuses = Check(Today, [new TransferSighting(new DateOnly(2026, 11, 11), 5000, "Fabrikam deposit", true)], null);
 
         var investing = statuses.Single(status => status.Label == Investing.Label);
-        Assert.Equal((TransferState.Confirmed, "Seen in an older Fabrikam deposit email Nov 11"), (investing.State, investing.Note));
+        Assert.Equal((TransferState.Confirmed, "Seen in an older brokerage deposit email Nov 11"), (investing.State, investing.Note));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class TransferCheckTests : IDisposable
 
         var section = TransferCheck.Section(statuses, null, false);
         Assert.Contains("Nothing to check these against yet", section.Rows[^2].Label);
-        Assert.Contains("Purchases inside Fabrikam aren't read", section.Rows[^1].Label);
+        Assert.Contains("Purchases inside your brokerage aren't read", section.Rows[^1].Label);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class TransferCheckTests : IDisposable
 
         var status = Assert.Single(_database.GetTransferStatuses(Today));
         Assert.Equal(TransferState.Confirmed, status.State);
-        Assert.Equal("Checked against older Fabrikam deposit emails.", _database.GetTransferSection(Today).Rows[^2].Label);
+        Assert.Equal("Checked against older brokerage deposit emails.", _database.GetTransferSection(Today).Rows[^2].Label);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public sealed class TransferCheckTests : IDisposable
 
         Assert.Equal("Checked against bank sync through Nov 20.", TransferCheck.Section(statuses, null, false, Today).Rows[^2].Label);
         Assert.Equal(
-            "Checked against checking exports through Nov 18, bank sync through Nov 20 and older Fabrikam deposit emails.",
+            "Checked against checking exports through Nov 18, bank sync through Nov 20 and older brokerage deposit emails.",
             TransferCheck.Section(statuses, new DateOnly(2026, 11, 18), true, Today).Rows[^2].Label);
         Assert.Equal(
             "Nothing to check these against yet. Import a checking CSV or link checking with bank sync.",

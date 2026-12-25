@@ -547,6 +547,64 @@
         }
       },
       "why": "The last pay date the pay calendar running out was said for. The PC and the phones keep it under the PC's own key, so only the first device to say it does."
+    },
+    {
+      "name": "the account names bank sync on the PC counts",
+      "records": [
+        {
+          "t": "preferences",
+          "u": "pref:bank_linked_accounts",
+          "born": "1796828460000-0000-77d0e1aa",
+          "gone": null,
+          "g": {
+            "value": {
+              "s": "1796828460000-0000-77d0e1aa",
+              "v": {
+                "value": "[\"Contoso Card\",\"Northwind Bank checking\"]"
+              }
+            }
+          }
+        }
+      ],
+      "pc": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "key": "bank_linked_accounts",
+              "value": "[\"Contoso Card\",\"Northwind Bank checking\"]"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:bank_linked_accounts": {
+            "born": "1796828460000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "android": {
+        "direction": "both",
+        "rows": {
+          "preferences": [
+            {
+              "id": 1,
+              "value": "[\"Contoso Card\",\"Northwind Bank checking\"]",
+              "uid": "pref:bank_linked_accounts",
+              "changed_at": "2026-12-09T15:01:00.000Z"
+            }
+          ]
+        },
+        "sync": {
+          "preferences/pref:bank_linked_accounts": {
+            "born": "1796828460000-0000-77d0e1aa",
+            "gone": null,
+            "fields": {}
+          }
+        }
+      },
+      "why": "Only the budget account names, which budget_accounts sends anyway: no bank, bank account ID, enrollment or token. Only the PC writes it, and a phone reads it to say why such an account can't be taken off."
     }
   ]
 }

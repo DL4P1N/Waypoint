@@ -107,7 +107,7 @@ public sealed class BankProfilesSyncTests : IDisposable
         Assert.NotNull(Copy());
         Assert.Null(_temp.Database.GetPreference(BankProfilesSync.PreferenceKey));
         Assert.Equal("Northwind Bank checking", _used[^1].Checking.Name);
-        Assert.Equal("Fabrikam", _used[^1].Brokerage.Name);
+        Assert.Equal("your brokerage", _used[^1].Brokerage.Said);
         Assert.Null(Copy());
     }
 

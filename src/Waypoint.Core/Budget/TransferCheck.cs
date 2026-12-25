@@ -228,7 +228,7 @@ public static partial class TransferCheck
             : "Nothing to check these against yet. Import a checking CSV or link checking with bank sync.", ""));
         if (statuses.Any(status => status.Investing))
         {
-            rows.Add(new ReportRow($"For investing, this shows the money moving. Purchases inside {BankProfiles.Current.Brokerage.Name} aren't read.", ""));
+            rows.Add(new ReportRow($"For investing, this shows the money moving. Purchases inside {BankProfiles.Current.Brokerage.Said} aren't read.", ""));
         }
 
         return new ReportSection("TRANSFERS", rows);

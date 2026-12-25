@@ -226,7 +226,7 @@ class BudgetPageTest {
 
   @Test
   fun bills_say_how_often_and_when_next() {
-    val data = BudgetData(schedule = listOf(ScheduleRow(2, "Internet", -5500, "8"), ScheduleRow(3, "Streaming", -1500, "", pattern = "Weekly", anchor = "2026-11-06", account = "Maple Card")))
+    val data = BudgetData(accounts = listOf(AccountRow("Maple Card", "Card", 0, "2026-11-01")), schedule = listOf(ScheduleRow(2, "Internet", -5500, "8"), ScheduleRow(3, "Streaming", -1500, "", pattern = "Weekly", anchor = "2026-11-06", account = "Maple Card")))
 
     val page = read(data)
     assertEquals(listOf("Internet", "Streaming"), page.bills)

@@ -1218,7 +1218,7 @@ public partial class BudgetView : UserControl
         if (BudgetCategories.Count > 0)
         {
             entries.Add(new RowMenuEntry(EveryLabel(purchase.Title), Children: BudgetCategories
-                .Select(category => new RowMenuEntry(category.Name, () => Fire(() => _database.CategorizeMerchant(purchase.Id, category.Name).Text)))
+                .Select(category => new RowMenuEntry(category.Name, () => CategorizeMerchant(purchase, category.Name)))
                 .ToList()));
         }
 
@@ -1242,6 +1242,23 @@ public partial class BudgetView : UserControl
 
     /// <summary>The menu entry that moves every purchase from a purchase's merchant, such as "Change category for every Uber".</summary>
     internal static string EveryLabel(string title) => $"Change category for every {MerchantName.Clean(title)}";
+
+    /// <summary>Moves every purchase from a merchant. It can reach months back, so the message offers to put them all back.</summary>
+    private async void CategorizeMerchant(SpendingRow purchase, string category)
+    {
+        OpReply? reply = null;
+        MerchantMove? moved = null;
+        if (!await Change(() =>
+        {
+            (reply, moved) = _database.CategorizeMerchant(purchase.Id, category);
+            return moved is null ? reply.Text : null;
+        }) || reply is null || moved is not { } done)
+        {
+            return;
+        }
+
+        Bar.Show(reply.Text, () => Fire(() => _database.UndoCategorizeMerchant(done).Text));
+    }
 
     /// <summary>
     /// Takes the purchase off the budget, and undo puts it back. An imported one stays known to the import, so the

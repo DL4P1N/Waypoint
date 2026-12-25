@@ -43,7 +43,7 @@ class BankProfilesTest {
     assertEquals("Contoso Card", profiles.shortNameOf("Contoso Card"))
     assertEquals("Lucerne Card", profiles.shortNameOf("Lucerne Card"))
     assertEquals(listOf("NORTHWIND SAVINGS"), profiles.savingsDescriptors)
-    assertEquals("Fabrikam", profiles.brokerageName)
+    assertEquals("your brokerage", profiles.brokerageSaid)
     assertEquals(listOf("FABRIKAM INV"), profiles.brokerageCheckingDescriptors)
     assertTrue(profiles.merchantNames.isEmpty())
   }
