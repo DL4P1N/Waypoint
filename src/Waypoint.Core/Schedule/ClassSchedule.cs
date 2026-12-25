@@ -151,7 +151,8 @@ public sealed record ClassSchedule
     /// <summary>
     /// A day's meetings in order, each as it really is that day: as typed, as the calendar event that stands in for
     /// it, or left out when the calendar canceled or moved it, or the user marked that event done or canceled.
-    /// An event stands in once: a second meeting it also covers is left out.
+    /// An event stands in once: a second meeting it also covers is left out. A meeting the calendar moved to this day
+    /// or this time is here as that event, with the meeting's own minutes to get there and Time to leave.
     /// </summary>
     private static IReadOnlyList<ClassOccurrence> OnDay(Values values, DateOnly date, SlotBook? slots)
     {
@@ -178,6 +179,20 @@ public sealed record ClassSchedule
             else if (!SameCommitment.SpeaksFor(meeting, date, slots.On))
             {
                 found.Add(new ClassOccurrence(meeting, date.ToDateTime(meeting.Start)));
+            }
+        }
+
+        // A meeting the calendar moved here, from another day or another time today, is still that meeting.
+        if (slots is not null)
+        {
+            bool HappensOn(ClassMeeting meeting, DateOnly day) =>
+                day >= values.TermStart && day <= values.TermEnd && !values.NoClassDates.Contains(day) && meeting.HappensOn(day);
+            foreach (var slot in slots.On(date).Where(slot => !slot.Gone && slot.Original is not null && !used.Contains(slot.EventId)).ToList())
+            {
+                if (SameCommitment.MovedFrom(slot, values.Meetings, HappensOn, slots.On) is { } meeting && used.Add(slot.EventId))
+                {
+                    found.Add(SameCommitment.AsOccurrence(meeting, date, slot));
+                }
             }
         }
 

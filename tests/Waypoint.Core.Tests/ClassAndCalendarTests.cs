@@ -323,7 +323,35 @@ public sealed class ClassAndCalendarTests : IDisposable
         var moved = Assert.Single(WeekBlocks(Day(1)));
         Assert.Equal(("CS 220 Lecture", new TimeOnly(8, 0), WeekBlockKind.Class), (moved.Title, moved.Start, moved.Kind));
         Assert.Equal(tuesday.AddHours(8), Night(tuesday).FirstClass!.Start);
-        Assert.Equal(tuesday.AddHours(8), Assert.Single(NextAction.Commitments(_monday.AddHours(12), _schedule, [], [], calendar: _database.GetCalendarWeek(Day(), Day(1)))).Starts);
+
+        // It is still the typed class: its 20 minutes to get there count, and Time to leave comes at its new time.
+        var busy = Assert.Single(NextAction.Commitments(_monday.AddHours(12), _schedule, [], [], calendar: _database.GetCalendarWeek(Day(), Day(1))));
+        Assert.Equal((tuesday.AddHours(7).AddMinutes(40), tuesday.AddHours(8).AddMinutes(50)), (busy.Starts, busy.Ends));
+        var only = Assert.Single(_schedule.GetClasses(Day(1)));
+        Assert.Equal(("CS 220 Lecture", tuesday.AddHours(8), "CS 220", EventId("cs220", tuesday)), (only.Meeting.Course, only.Start, only.Regular!.Course, only.CalendarEvent));
+        Assert.Equal(tuesday.AddHours(8), _schedule.GetNextClass(_monday.AddHours(7), meeting => meeting.GetsLeaveAlerts)!.Start);
+        var tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(45)));
+        Assert.Equal(ClassAlertStage.Warning, tracker.Check(tuesday.AddHours(7).AddMinutes(25))!.Stage);
+        var leave = tracker.Check(tuesday.AddHours(7).AddMinutes(40))!;
+        Assert.Equal((ClassAlertStage.LeaveNow, tuesday.AddHours(7).AddMinutes(40)), (leave.Stage, leave.LeaveAt));
+        Assert.Equal(tuesday.AddHours(7).AddMinutes(40), new BedtimeSchedule(new BedtimeSettings(), _schedule).LeaveAt(Night(tuesday)));
+        Assert.True(_schedule.IsInClass(tuesday.AddHours(8).AddMinutes(20)));
+
+        // The weeks around it are as before.
+        Assert.Equal(_monday.AddDays(7).AddHours(9).AddMinutes(5), Assert.Single(_schedule.GetClasses(Day(7))).Start);
+        Assert.Empty(_schedule.GetClasses(Day(8)));
+    }
+
+    [Fact]
+    public void An_events_key_says_when_its_series_first_had_it()
+    {
+        Assert.Equal(new DateTime(2026, 12, 7, 9, 0, 0), SameCommitment.OriginalStart("20261207T090000"));
+        Assert.Equal(new DateTime(2026, 12, 7, 15, 0, 0, DateTimeKind.Utc).ToLocalTime(), SameCommitment.OriginalStart("20261207T150000Z"));
+        Assert.Null(SameCommitment.OriginalStart(""));
+        Assert.Null(SameCommitment.OriginalStart(null));
+        Assert.Null(SameCommitment.OriginalStart("20261207"));
+        Assert.Null(SameCommitment.OriginalStart("made up"));
     }
 
     [Fact]

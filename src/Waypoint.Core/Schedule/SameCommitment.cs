@@ -9,9 +9,11 @@ namespace Waypoint.Core.Schedule;
 /// length has them equal. <paramref name="Gone"/> is true once the user marked it done or canceled it.
 /// <paramref name="TravelMinutes"/> is its calendar's way there, none for a shift, which is worked from home.
 /// <paramref name="Series"/> is the same for every occurrence of one repeating event. <paramref name="LeaveMinutes"/>
-/// is the calendar's way there when the calendar has Time to leave on, else 0.
+/// is the calendar's way there when the calendar has Time to leave on, else 0. <paramref name="Original"/> is when
+/// its series first had this occurrence, which differs from <paramref name="Start"/> once the calendar moved it; null
+/// for a one-off event.
 /// </summary>
-public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null, int LeaveMinutes = 0)
+public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, string Title, string? Group, string? Place, EventType Type, bool Gone = false, int TravelMinutes = 0, string? Series = null, int LeaveMinutes = 0, DateTime? Original = null)
 {
     /// <summary>Whether it's something to be at, which takes up its time: a class, a shift, an appointment or an exam that's still on.</summary>
     public bool IsCommitment => !Gone && Type is EventType.Class or EventType.Shift or EventType.Appointment or EventType.Exam;
@@ -33,6 +35,9 @@ public sealed record CalendarSlot(long EventId, DateTime Start, DateTime End, st
 /// with one title up to <see cref="LookWeeksApart"/> weeks off. The calendar then speaks for that weekday, and leaving
 /// the day out is how it says canceled or moved. Exams and other one-off events of the course say nothing about the
 /// weeks between them. Otherwise the entry fills in.
+/// </para>
+/// <para>
+/// An occurrence the calendar moved away from such a day is still the entry, at its new time (<see cref="MovedFrom"/>).
 /// </para>
 /// </summary>
 public static class SameCommitment
@@ -107,6 +112,41 @@ public static class SameCommitment
     }
 
     /// <summary>
+    /// When a repeating event's occurrence was first set for, local, from its key (<see cref="CalendarOccurrence.Occurrence"/>):
+    /// the series' own start that day, which a moved occurrence keeps. Null for a one-off or a whole-day event.
+    /// </summary>
+    public static DateTime? OriginalStart(string? occurrence)
+    {
+        if (string.IsNullOrEmpty(occurrence))
+        {
+            return null;
+        }
+
+        var utc = occurrence[^1] == 'Z';
+        return DateTime.TryParseExact(utc ? occurrence[..^1] : occurrence, "yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var read)
+            ? utc ? DateTime.SpecifyKind(read, DateTimeKind.Utc).ToLocalTime() : read
+            : null;
+    }
+
+    /// <summary>
+    /// The entry that <paramref name="slot"/> is, moved: the calendar first had this occurrence at the entry's time on a
+    /// day the entry happens (<paramref name="happensOn"/>), nothing stands in for the entry there, and the calendar
+    /// speaks for that day, so the entry was left out of it. The moved occurrence is then the entry at its new time,
+    /// and keeps the entry's minutes to get there and Time to leave. Null when it's no entry's.
+    /// </summary>
+    public static ClassMeeting? MovedFrom(CalendarSlot slot, IEnumerable<ClassMeeting> entries, Func<ClassMeeting, DateOnly, bool> happensOn, Func<DateOnly, IEnumerable<CalendarSlot>> on)
+    {
+        if (slot.Original is not { } original || original == slot.Start)
+        {
+            return null;
+        }
+
+        var from = DateOnly.FromDateTime(original);
+        var was = slot with { Start = original, End = original + (slot.End - slot.Start) };
+        return entries.FirstOrDefault(entry => happensOn(entry, from) && IsSame(entry, from, was) && StandIn(entry, from, on(from)) is null && SpeaksFor(entry, from, on));
+    }
+
+    /// <summary>
     /// The entry's occurrence on a day a calendar event stands in for it: the event's title, time and place (the
     /// entry's place when the event has none, and the entry's length when the event has none), as an Exam when the
     /// event is one and otherwise as the entry's own type. The entry's minutes to get there and Time to leave are kept,
@@ -121,6 +161,7 @@ public static class SameCommitment
         var endsAt = slot.Start + length;
         var meeting = entry with
         {
+            Days = entry.Days.Contains(date.DayOfWeek) ? entry.Days : [date.DayOfWeek],
             Course = slot.Title,
             Room = string.IsNullOrWhiteSpace(slot.Place) ? entry.Room : slot.Place.Trim(),
             Start = TimeOnly.FromDateTime(slot.Start),

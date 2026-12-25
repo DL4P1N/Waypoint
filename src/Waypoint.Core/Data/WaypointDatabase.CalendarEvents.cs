@@ -931,7 +931,7 @@ public sealed partial class WaypointDatabase
             SELECT e.id, e.title, e.course, e.location, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)},
                 CASE WHEN e.due_override IS NULL THEN e.ends_at END, e.done, e.canceled,
                 CASE WHEN e.type <> 'Shift' THEN c.travel_minutes ELSE 0 END, e.calendar_id || ':' || e.event_uid,
-                CASE WHEN e.type <> 'Shift' AND c.leave_alerts <> 0 THEN c.travel_minutes ELSE 0 END
+                CASE WHEN e.type <> 'Shift' AND c.leave_alerts <> 0 THEN c.travel_minutes ELSE 0 END, e.occurrence
             FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL
             WHERE e.hidden = 0 AND e.type <> 'Deadline' AND {day} >= $first AND {day} <= $last
             ORDER BY c.position, c.id, e.id
@@ -960,7 +960,8 @@ public sealed partial class WaypointDatabase
                 Gone: reader.GetInt64(7) != 0 || reader.GetInt64(8) != 0,
                 TravelMinutes: reader.GetInt32(9),
                 Series: reader.IsDBNull(10) ? null : reader.GetString(10),
-                LeaveMinutes: reader.GetInt32(11)));
+                LeaveMinutes: reader.GetInt32(11),
+                Original: reader.IsDBNull(12) ? null : Schedule.SameCommitment.OriginalStart(reader.GetString(12))));
         }
 
         return slots;

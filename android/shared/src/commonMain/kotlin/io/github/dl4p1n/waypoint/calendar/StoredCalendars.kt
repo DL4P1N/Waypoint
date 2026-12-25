@@ -104,6 +104,7 @@ data class StoredOccurrence(
       leaveAlerts = leave,
       planNight = true,
       series = series,
+      occurrence = occurrence,
     )
   }
 
@@ -114,7 +115,7 @@ data class StoredOccurrence(
   fun toPlainEvent(): Commitment? {
     if (hidden || allDay || type != EventType.Event) return null
     val start = start ?: return null
-    return Commitment(start = start, end = end ?: start, title = title, type = type, source = CommitmentSource.Calendar, ref = "$REF_PREFIX$id", place = location, group = group, planNight = false, series = series)
+    return Commitment(start = start, end = end ?: start, title = title, type = type, source = CommitmentSource.Calendar, ref = "$REF_PREFIX$id", place = location, group = group, planNight = false, series = series, occurrence = occurrence)
   }
 
   companion object {
