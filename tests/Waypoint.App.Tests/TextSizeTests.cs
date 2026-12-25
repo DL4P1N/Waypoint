@@ -105,7 +105,10 @@ public sealed class TextSizeTests
         TextScaling.Apply(TextSizes.Normal);
         var window = Main(ui);
         Assert.Equal((1040d, 480d), (window.MinWidth, window.MinHeight));
-        Assert.Equal((1280d, 780d), (Math.Round(window.Width), Math.Round(window.Height)));
+
+        // Windows itself lets no window be bigger than a screen as small as GitHub's.
+        var (widest, tallest) = (Math.Min(1280, SystemParameters.MaximumWindowTrackWidth), Math.Min(780, SystemParameters.MaximumWindowTrackHeight));
+        Assert.Equal((Math.Round(widest), Math.Round(tallest)), (Math.Round(window.Width), Math.Round(window.Height)));
         Assert.Equal(64, WindowChrome.GetWindowChrome(window).CaptionHeight);
         window.Close();
     }));
