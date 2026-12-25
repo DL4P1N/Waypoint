@@ -1013,6 +1013,15 @@ public sealed partial class WaypointDatabase
         return new OpReply(CardDay.Describe(found.Name, cents, close, autopay));
     }
 
+    /// <summary>
+    /// Applies a typed budget update, with what <see cref="UndoCategorizeMerchant"/> puts back when it was "Target was
+    /// groceries", which can reach months back. Null for anything else.
+    /// </summary>
+    public (string Text, MerchantMove? Moved) ApplyTypedBudgetOp(BudgetOp op, DateOnly today) =>
+        op is { Kind: BudgetOpKind.Categorize, Category: { } name } && GetCategories().FirstOrDefault(category => Same(category.Name, name)) is { } target
+            ? Categorize(op.Name, target.Name)
+            : (ApplyBudgetOp(op, today), null);
+
     /// <summary>Applies a typed budget update and returns what to tell the user.</summary>
     public string ApplyBudgetOp(BudgetOp op, DateOnly today)
     {
@@ -1047,7 +1056,7 @@ public sealed partial class WaypointDatabase
                 return Reimburse(op.Name, cents, today);
 
             case BudgetOpKind.Categorize when op.Category is { } name && GetCategories().FirstOrDefault(category => Same(category.Name, name)) is { } target:
-                return Categorize(op.Name, target.Name);
+                return Categorize(op.Name, target.Name).Text;
 
             case BudgetOpKind.AddWait when op.AmountCents is { } cents:
                 var hours = op.Hours is > 0 ? op.Hours.Value : GetDefaultWaitHours();
@@ -1444,9 +1453,8 @@ public sealed partial class WaypointDatabase
         var (oldRule, covered) = Categorize(connection, match, target.Name, itemId);
         transaction.Commit();
 
-        var changed = covered.Where(purchase => purchase.Category != target.Name).Select(purchase => (purchase.Id, purchase.Category)).ToList();
-        return (new OpReply($"{clean} now counts as {target.Name} ({covered.Count(purchase => purchase.Counts)} moved)"),
-            new MerchantMove(clean, target.Name, match.ToLowerInvariant(), oldRule, changed));
+        var (text, moved) = MovedTo(clean, target.Name, match, oldRule, covered);
+        return (new OpReply(text), moved);
     }
 
     /// <summary>
@@ -1585,14 +1593,18 @@ public sealed partial class WaypointDatabase
         command.ExecuteNonQuery();
     }
 
-    private string Categorize(string merchant, string category)
+    private (string Text, MerchantMove Moved) Categorize(string merchant, string category)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        var moved = Categorize(connection, merchant, category).Covered.Count(purchase => purchase.Counts);
+        var (oldRule, covered) = Categorize(connection, merchant, category);
         transaction.Commit();
-        return $"{merchant} now counts as {category} ({moved} moved)";
+        return MovedTo(merchant, category, merchant, oldRule, covered);
     }
+
+    private static (string Text, MerchantMove Moved) MovedTo(string shown, string category, string match, string? oldRule, List<(long Id, string? Category, bool Counts)> covered) =>
+        ($"{shown} now counts as {category} ({covered.Count(purchase => purchase.Counts)} moved)",
+            new MerchantMove(shown, category, match.ToLowerInvariant(), oldRule, covered.Where(purchase => purchase.Category != category).Select(purchase => (purchase.Id, purchase.Category)).ToList()));
 
     /// <summary>
     /// Teaches a merchant its category and moves every purchase the rule covers, and <paramref name="also"/>. Returns

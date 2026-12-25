@@ -31,7 +31,7 @@ public partial class App
         }
 
         var made = outcome.CaptureId is { } capture ? _database.GetItemsFromCapture(capture) : [];
-        _itemsWindow.ShowReply(reply, made);
+        _itemsWindow.ShowReply(reply, made, outcome.Moved);
         if (_itemsWindow.IsVisible)
         {
             return;

@@ -704,6 +704,7 @@ public sealed partial class CaptureService(
         var total = budgetOps.Count + ops.Count;
         var budgetReplies = progress.BudgetReplies ?? [];
         var opReplies = progress.OpReplies ?? [];
+        var moves = new List<MerchantMove>();
         for (var step = progress.Next; step < total; step++)
         {
             var op = step < budgetOps.Count ? null : ops[step - budgetOps.Count];
@@ -717,21 +718,29 @@ public sealed partial class CaptureService(
                 try
                 {
                     var current = step;
-                    var (budgetReply, opReply) = database.InOneWrite(write =>
+                    var (budgetReply, moved, opReply) = database.InOneWrite(write =>
                     {
-                        var replies = op is null
-                            ? (write.ApplyBudgetOp(budgetOps[current], DateOnly.FromDateTime(Now)), (OpReply?)null)
-                            : ((string?)null, AssistantOps.Apply(op, write, capture.Id, Now, capture.Text, bedtime));
+                        (string? Budget, MerchantMove? Moved, OpReply? Op) replies = (null, null, null);
+                        if (op is null)
+                        {
+                            (replies.Budget, replies.Moved) = write.ApplyTypedBudgetOp(budgetOps[current], DateOnly.FromDateTime(Now));
+                        }
+                        else
+                        {
+                            replies.Op = AssistantOps.Apply(op, write, capture.Id, Now, capture.Text, bedtime);
+                        }
+
                         write.SetCaptureProgress(capture.Id, (progress with
                         {
                             Next = current + 1,
                             Started = false,
-                            BudgetReplies = [.. budgetReplies, .. replies.Item1 is null ? [] : new[] { replies.Item1 }],
-                            OpReplies = [.. opReplies, .. replies.Item2 is null ? [] : new[] { replies.Item2 }],
+                            BudgetReplies = [.. budgetReplies, .. replies.Budget is null ? [] : new[] { replies.Budget }],
+                            OpReplies = [.. opReplies, .. replies.Op is null ? [] : new[] { replies.Op }],
                         }).Save());
                         return replies;
                     });
                     AddReply(opReply, budgetReply!);
+                    moves.AddRange(moved is null ? [] : [moved]);
                     continue;
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
@@ -778,7 +787,8 @@ public sealed partial class CaptureService(
                 capture.Origin,
                 budgetReplies,
                 opReplies.Where(reply => !reply.IsAnswer).Select(reply => reply.Text).ToList(),
-                ops.Any(op => AssistantOps.IsActivation(op.Kind)) ? write.GetActiveSession(Now) : null);
+                ops.Any(op => AssistantOps.IsActivation(op.Kind)) ? write.GetActiveSession(Now) : null,
+                Moved: moves);
             Keep(write, capture, finished, focus);
             return finished;
         });
