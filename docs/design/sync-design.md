@@ -1036,7 +1036,7 @@ listener only runs while paired or pairing).
 | `NEARBY_WIFI_DEVICES` (flag `neverForLocation`) | Lets the phone reach the PC when Android 16's local network restriction is on. API 33 and later only. | When pairing starts, or when sync can't reach the PC (below) |
 | `POST_NOTIFICATIONS` | Already asked for reminders | Already asked |
 | `SCHEDULE_EXACT_ALARM` | Already used for reminders. The 5-minute check uses it too. | Already handled |
-| `CAMERA` | Only if the app reads the QR itself (open question 1). Google's code scanner needs none. | When scanning |
+| `CAMERA` (camera features not required) | Reads the pairing QR inside the app (decision 1). Frames are read on the phone and never saved or sent. | When **Scan the code** is tapped, never before |
 | Local network | On API 33 to 36, with the app targeting 36, `INTERNET` covers the home network and NSD with **no prompt**. Don't declare or ask for `ACCESS_LOCAL_NETWORK` while targeting 36. | None |
 
 - `NEARBY_WIFI_DEVICES` is declared with `neverForLocation`: nothing scans for Wi-Fi networks or reads the Wi-Fi name,
@@ -1050,6 +1050,8 @@ listener only runs while paired or pairing).
     with the code. To turn it on, open settings, then Permissions." with **Open settings** (the app's own page).
     Pairing by scanning or typing the code still works. The refusal is remembered, so the button goes straight to
     settings and doesn't ask again. Once it's granted, a paired phone syncs again at once.
+- `CAMERA` refused: pairing goes on with the typed code, under "Waypoint isn't allowed to use the camera, so type the
+  code instead." **Scan the code** asks again while Android allows it. Once it doesn't, the note has **Open settings**.
 - **Android 16** devices can test the coming restriction with `adb shell am compat enable RESTRICT_LOCAL_NETWORK
   io.github.dl4p1n.waypoint` and a reboot. Run the sync tests that way too.
   - Tried on the API 36 emulator (2026-12-09): the flag only bites after the reboot. Then a session to the host at
@@ -1094,6 +1096,8 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
 - Off: "Sync is off. Everything stays on this phone." Button: **Pair with your PC**.
 - Before scanning: "On your PC, open Waypoint, go to Settings, then Sync, and choose Pair a phone. Then scan the code
   it shows." Button: **Scan the code**.
+- Scanning (Android): "Point the camera at the code on your PC. It's in Settings, then Sync, under Pair a phone."
+  Button: **Cancel**. A code that can't be used says why, in the words under Problems, and the camera keeps looking.
 - Confirm: "Pair with Desk PC? Your phone and this PC will keep the same To do list, reminders and History. They talk
   only to each other, over your Wi-Fi, encrypted. Nothing goes to an account or anyone else's server." Buttons:
   **Cancel**, **Pair**.
@@ -1320,7 +1324,8 @@ The phone can ship pairing with only phase 1 tables in `schema.json`. Each later
 ## Decisions (2026-12-08)
 
 1. **Pairing on the phone:** Google's code scanner (Play services, no camera permission), plus a short typed code for phones without Google services. The PC draws the QR with a small encoder written in Waypoint.
-   *Noted 2026-12-24:* the scanner's library also puts ML Kit's usage logging inside the app, which reports diagnostics and usage to Google ([ML Kit's data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)). That wasn't known when this was decided. The guide now says so ([phones.md](../phones.md#sync-with-the-pc)); replacing the scanner with a reader that stays on the phone is still open.
+   *Noted 2026-12-24:* the scanner's library also puts ML Kit's usage logging inside the app, which reports diagnostics and usage to Google ([ML Kit's data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)). That wasn't known when this was decided.
+   *Changed 2026-12-25:* Google's scanner is gone. The app reads the QR itself, with CameraX for the camera and ZXing for the code, so scanning asks for the camera and needs no Google services. Nothing from Play services or ML Kit is left in the app. The typed code stays, for a phone with no camera or a refusal.
 2. **Server mode:** thin-client server mode will be retired once peer sync is proven, and the server becomes another sync partner (T9).
    *Changed 2026-12-09:* server mode is retired completely, with no server peer. The end goal is no server. T9 is done
    by removing it (section 4).

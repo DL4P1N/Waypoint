@@ -135,8 +135,9 @@ On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings
 - The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.
 - The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
+- **Scan the code** is the only thing that uses the camera, and the phone asks to allow it the first time you tap it. The code is read on the phone, by Waypoint itself on Android and by iOS on the iPhone, and no picture is saved or sent. If you said no, or the phone has no camera, type the code instead; on Android, **Open settings** appears if Android won't ask again.
 - On the iPhone, the first look for the PC brings up iOS's **Local Network** question. If the answer was no, turn it on in iPhone Settings under Waypoint; the app says so when it can't reach the PC.
-- Waypoint's own code on Android goes online only for sync with the PC you paired and the calendar links you give it. One part of the app isn't Waypoint's own: **Scan the QR code** uses Google's code scanner, and Google's scanner library, which is built into the app, sends Google diagnostics and usage data of its own: the phone's model and Android version, Waypoint's name and version, an identifier, and how the scan went (timing and error codes). Google says the picture is read on the phone and that it doesn't keep the picture or what the code said, and [its list of what the library collects](https://developers.google.com/ml-kit/android-data-disclosure) has nothing from your lists, notes, or money. Waypoint only starts the scanner when you tap to scan, and typing the code instead doesn't use it. The iPhone app reads the QR with the iPhone's own camera and has no part like this.
+- On Android, Waypoint goes online only for sync with the PC you paired and the calendar links you give it.
 
 How sync works is in [design/sync-design.md](design/sync-design.md).
 
