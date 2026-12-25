@@ -60,7 +60,9 @@ object WeekSources {
     val byId = occurrences.associateBy { it.id }
     val onDays = days.flatMap { commitments.on(it) }
     val commitmentEntries = WeekLayout.commitmentEntries(onDays, zone, byId).filter { it.occurrence?.let { o -> o.hidden || o.shownAsItem } != true }
-    val (calendarBlocks, calendarStrip) = WeekLayout.calendarEntries(shownOccurrences, zone)
+    // A plain event that stands in for a regular entry is drawn here, as long as the entry when it has no end of its own.
+    val standInEnds = onDays.mapNotNull { c -> c.entryId?.let { c.ref.removePrefix(StoredOccurrence.REF_PREFIX).toLongOrNull()?.let { id -> id to c.end } } }.toMap()
+    val (calendarBlocks, calendarStrip) = WeekLayout.calendarEntries(shownOccurrences, zone, standInEnds)
     val tops = items.filter { it.parentItemId == null && !it.canceled && it.itemKind != ItemKind.Shopping }
     val itemEntries = tops.mapNotNull { WeekLayout.itemEntry(it) }
     val itemStrip = tops.mapNotNull { WeekLayout.itemStrip(it) }

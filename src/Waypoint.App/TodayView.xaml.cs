@@ -694,14 +694,15 @@ public partial class TodayView : UserControl
         // Calendar classes, shifts, appointments, events and exams come for the whole week, repeats and all, rather
         // than only the days To do lists them on. With a filter picked, they follow it: a calendar shows its own and its groups', a group its own.
         // One that stands in for a typed class also shows wherever that class does, so the class is under its own filter every day it meets.
-        var standIns = WeekLayout.StandInClasses(_classes, start);
+        var standIns = WeekLayout.StandIns(_classes, start);
+        WeekEntry? FromCalendar(StoredItem item) => WeekLayout.CalendarEntry(item, standIns.GetValueOrDefault(item.Id));
         static bool FromCalendarWeek(StoredItem item) => item.Source == ItemSource.Calendar && item.EventType is not (null or Waypoint.Core.Calendar.EventType.Deadline);
         var calendarWeek = _database.GetCalendarWeek(start, last).Where(item => !item.Done).ToList();
         var shownCalendar = calendarWeek.Where(item => WeekLayout.ShowsCalendar(filter, item, Shows, standIns) && MatchesSearch(search, item.Title, item.Course)).ToList();
         var weekItems = items.Where(item => InWeek(item) && !FromCalendarWeek(item)).ToList();
-        var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
+        var shown = weekItems.Select(Timed).OfType<WeekEntry>().Concat(shownCalendar.Select(FromCalendar).OfType<WeekEntry>()).Concat(shownClasses).Concat(shownShifts).ToList();
         var busy = everything.Where(item => InWeek(item) && !FromCalendarWeek(item)).Select(Timed).OfType<WeekEntry>()
-            .Concat(calendarWeek.Select(WeekLayout.CalendarEntry).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
+            .Concat(calendarWeek.Select(FromCalendar).OfType<WeekEntry>()).Concat(classes).Concat(shifts);
         var strip = weekItems.Where(WeekLayout.IsAllDay).Concat(shownCalendar.Where(item => item.DueAt is null)).ToList();
         var plan = WeekLayout.Build(start, shown, strip, busy, now, new WeekOptions(MinimumBlockLength: WeekView.ShortestBlock));
 

@@ -86,8 +86,9 @@ public sealed class ClassAndCalendarTests : IDisposable
     private List<WeekEntry> WeekBlocks(DateOnly day)
     {
         var start = WeekLayout.StartOf(day);
+        var standIns = WeekLayout.StandIns(_schedule, start);
         return WeekLayout.ClassEntries(_schedule, start)
-            .Concat(_database.GetCalendarWeek(start, start.AddDays(6)).Select(WeekLayout.CalendarEntry).OfType<WeekEntry>())
+            .Concat(_database.GetCalendarWeek(start, start.AddDays(6)).Select(item => WeekLayout.CalendarEntry(item, standIns.GetValueOrDefault(item.Id))).OfType<WeekEntry>())
             .Where(entry => entry.Date == day)
             .ToList();
     }
@@ -96,11 +97,11 @@ public sealed class ClassAndCalendarTests : IDisposable
     private List<WeekEntry> WeekBlocks(DateOnly day, ToDoFilter filter)
     {
         var start = WeekLayout.StartOf(day);
-        var standIns = WeekLayout.StandInClasses(_schedule, start);
+        var standIns = WeekLayout.StandIns(_schedule, start);
         return WeekLayout.ClassEntries(_schedule, start).Where(entry => WeekLayout.ShowsClass(filter, entry.Title))
             .Concat(_database.GetCalendarWeek(start, start.AddDays(6))
                 .Where(item => WeekLayout.ShowsCalendar(filter, item, (picked, shown) => ToDoFilters.Matches(picked, shown, null, _ => _calendar), standIns))
-                .Select(WeekLayout.CalendarEntry).OfType<WeekEntry>())
+                .Select(item => WeekLayout.CalendarEntry(item, standIns.GetValueOrDefault(item.Id))).OfType<WeekEntry>())
             .Where(entry => entry.Date == day)
             .ToList();
     }
@@ -262,6 +263,36 @@ public sealed class ClassAndCalendarTests : IDisposable
         _database.RegularScheduleChanged();
         _database.PlanCalendarReminders(DateTime.Now, _schedule);
         Assert.Equal([at.AddMinutes(-60)], RemindersFor(physio));
+    }
+
+    [Fact]
+    public async Task Week_draws_a_calendar_class_with_no_end_as_long_as_the_typed_class_and_the_morning_names_it_once()
+    {
+        // The lecture has only a start, and the midterm a week later is in the lecture's slot, also with only a start.
+        var exam = _monday.AddDays(7).AddHours(9);
+        await Read($"BEGIN:VEVENT\r\nUID:cs220\r\nDTSTART:{Local(_monday.AddHours(9).AddMinutes(5))}\r\nSUMMARY:CS 220 Lecture\r\nEND:VEVENT\r\n"
+            + $"BEGIN:VEVENT\r\nUID:midterm\r\nDTSTART:{Local(exam)}\r\nSUMMARY:CS 220 Midterm\r\nEND:VEVENT\r\n"
+            + Once("physio", "Made up physio", exam.AddHours(6), exam.AddHours(6).AddMinutes(45)));
+        _database.CorrectSeries(EventId("midterm", exam), EventType.Exam, hide: false, DateTime.Now);
+        _database.CorrectSeries(EventId("physio", exam), EventType.Appointment, hide: false, DateTime.Now);
+        _database.AddRegularEntry(new ClassMeeting("Made up physio", "", [DayOfWeek.Monday], new TimeOnly(15, 0), new TimeOnly(15, 45), 0, EventType.Appointment), DateTime.Now);
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+
+        // Everywhere else the lecture lasts the typed class's 50 minutes, and Week draws it so too.
+        Assert.Equal(new TimeOnly(9, 55), Assert.Single(_schedule.GetClasses(Day()), found => found.CalendarEvent is not null).Meeting.End);
+        var lecture = Assert.Single(WeekBlocks(Day()), block => block.Title == "CS 220 Lecture");
+        Assert.Equal((new TimeOnly(9, 5), new TimeOnly(9, 55), WeekBlockKind.Class), (lecture.Start, lecture.End, lecture.Kind));
+        var midterm = Assert.Single(WeekBlocks(Day(7)), block => block.Title == "CS 220 Midterm");
+        Assert.Equal((new TimeOnly(9, 0), new TimeOnly(9, 50)), (midterm.Start, midterm.End));
+
+        // The morning summary names the midterm and the appointment once each, where the schedule has them.
+        Assert.Equal("Also on your schedule: CS 220 Midterm at 9:00 AM, Made up physio at 3:00 PM",
+            Briefing.Build(_monday.AddDays(7).AddHours(7), _database.GetOpenItems(Day(7)), _schedule, null));
+
+        // An event with no end that is nobody's class is still an hour.
+        await Read($"BEGIN:VEVENT\r\nUID:talk\r\nDTSTART:{Local(_monday.AddHours(13))}\r\nSUMMARY:Made up talk\r\nEND:VEVENT\r\n");
+        var talk = Assert.Single(WeekBlocks(Day()), block => block.Title == "Made up talk");
+        Assert.Equal(new TimeOnly(14, 0), talk.End);
     }
 
     [Fact]

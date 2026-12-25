@@ -40,7 +40,11 @@ public static class Briefing
 
     public static string Money(long cents) => (cents / 100m).ToString("$#,##0.00", CultureInfo.InvariantCulture);
 
-    /// <summary>The morning briefing. A stale balance, when there is one, is said on the safe to spend line rather than on its own.</summary>
+    /// <summary>
+    /// The morning briefing. A stale balance, when there is one, is said on the safe to spend line rather than on its own.
+    /// Each thing is named once: an exam or appointment from a calendar that is also a regular schedule entry today is
+    /// on the schedule's lines only.
+    /// </summary>
     public static string Build(DateTime now, IReadOnlyList<StoredItem> items, ClassSchedule? schedule, long? safeToSpendCents, string? staleBalances = null)
     {
         var today = DateOnly.FromDateTime(now);
@@ -48,6 +52,13 @@ public static class Briefing
         string At(ClassOccurrence occurrence) => $"{occurrence.Meeting.Course} at {occurrence.Start.ToString("h:mm tt", CultureInfo.InvariantCulture)}";
         var classes = regular.Where(occurrence => occurrence.Meeting.Type == Calendar.EventType.Class).Select(At);
         var others = regular.Where(occurrence => occurrence.Meeting.Type != Calendar.EventType.Class).Select(At);
+
+        // A calendar event that stands in for a regular entry today is named above, as that entry, and not again as an item.
+        var standsIn = regular.Select(occurrence => occurrence.CalendarEvent).OfType<long>().ToHashSet();
+        if (standsIn.Count > 0)
+        {
+            items = items.Where(item => item.Source != ItemSource.Calendar || !standsIn.Contains(item.Id)).ToList();
+        }
 
         var lines = new[]
         {

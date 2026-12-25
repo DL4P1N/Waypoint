@@ -133,6 +133,22 @@ class WeekSourcesTest {
   }
 
   @Test
+  fun aCalendarEventWithNoEndThatStandsInForATypedEntryIsAsLongAsTheEntry() {
+    // A typed class and a typed weekly club (a plain event); the calendar has both with only a start.
+    val lecture = ScheduleEntry("4", "CS 220", EventType.Class, setOf(DayOfWeek.TUESDAY), LocalTime(9, 0), LocalTime(9, 50))
+    val club = ScheduleEntry("5", "Made-up club", EventType.Event, setOf(DayOfWeek.TUESDAY), LocalTime(18, 0), LocalTime(19, 30))
+    val all = listOf(stored(20, "CS 220 Lecture", EventType.Class, "09:05", 0), stored(21, "Made-up club", EventType.Event, "18:00", 0), stored(22, "Made-up talk", EventType.Event, "13:00", 0))
+    val commitments = Commitments.of(listOf(lecture, club), all, mapOf(8L to calendar), zone, Regex(SharedFiles.rules.courseCode.pattern))
+    val blocks = WeekSources.build(sunday, emptyList(), commitments, all, now, zone).plan.days[2].blocks.map { it.entry }.associateBy { it.title }
+
+    assertEquals(setOf("CS 220 Lecture", "Made-up club", "Made-up talk"), blocks.keys)
+    assertEquals(LocalTime(9, 55), blocks.getValue("CS 220 Lecture").end)
+    assertEquals(LocalTime(19, 30), blocks.getValue("Made-up club").end)
+    // One that is nobody's entry is still an hour.
+    assertEquals(LocalTime(14, 0), blocks.getValue("Made-up talk").end)
+  }
+
+  @Test
   fun blocksAndStripEntriesReadAloudWithTheirTypeTimeAndPlace() {
     val view = week()
     val tuesdayBlocks = view.plan.days[2].blocks.map { it.entry }.associateBy { it.title }
