@@ -445,6 +445,49 @@ public sealed class DoseTests : IDisposable
         Assert.Equal("Last marked yesterday at 8:05 AM.", Doses.Answer(new DoseRecord(item, [new DoseTaken(Today.AddDays(-1), At(Today.AddDays(-1), 8, 5))]), true, now));
     }
 
+    [Fact]
+    public void A_schedule_knows_which_days_it_comes_on()
+    {
+        var wednesday = new DateOnly(2026, 12, 9);
+        var everyOther = new Recurrence(RecurrenceUnit.Day, 2);
+        Assert.True(everyOther.Falls(wednesday, wednesday.AddDays(-2)));
+        Assert.False(everyOther.Falls(wednesday, wednesday.AddDays(-1)));
+        Assert.True(everyOther.Falls(wednesday, wednesday.AddDays(4)));
+        Assert.True(new Recurrence(RecurrenceUnit.Day).Falls(wednesday, wednesday.AddDays(-1)));
+
+        var weekly = new Recurrence(RecurrenceUnit.Week);
+        Assert.True(weekly.Falls(wednesday, wednesday.AddDays(-7)));
+        Assert.False(weekly.Falls(wednesday, wednesday.AddDays(-3)));
+        Assert.False(new Recurrence(RecurrenceUnit.Week, 2).Falls(wednesday, wednesday.AddDays(-7)));
+        Assert.True(new Recurrence(RecurrenceUnit.Week, 2).Falls(wednesday, wednesday.AddDays(-14)));
+
+        // The 31st of each month comes on the last day of a shorter one.
+        var monthEnd = new Recurrence(RecurrenceUnit.Month, 1, 31);
+        Assert.True(monthEnd.Falls(new DateOnly(2027, 1, 31), new DateOnly(2026, 11, 30)));
+        Assert.False(monthEnd.Falls(new DateOnly(2027, 1, 31), new DateOnly(2026, 11, 29)));
+        Assert.True(monthEnd.Falls(new DateOnly(2027, 1, 31), new DateOnly(2026, 12, 31)));
+        var quarterly = new Recurrence(RecurrenceUnit.Month, 3, 15);
+        Assert.True(quarterly.Falls(new DateOnly(2027, 1, 15), new DateOnly(2026, 10, 15)));
+        Assert.False(quarterly.Falls(new DateOnly(2027, 1, 15), new DateOnly(2026, 12, 15)));
+    }
+
+    [Fact]
+    public async Task A_dose_that_is_not_due_today_is_not_called_not_marked()
+    {
+        // Every other day at 9: taken today, so tomorrow has none and the next is the day after.
+        _database.CompleteCapture(_database.AddCapture("x"), [new SortedItem(ItemKind.Reminder, "Made up shot", Today, null, new TimeOnly(9, 0), Recurs: new Recurrence(RecurrenceUnit.Day, 2), Dose: true)]);
+        var shot = _database.GetOpenItems().Single();
+        Assert.True(_database.TakeDose(shot, At(Today, 9, 10)).Recorded);
+        var tomorrow = Today.AddDays(1);
+        _database.MoveOnPastDoses(At(tomorrow, 0, 1));
+
+        Assert.Equal("Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM.", (await Ask("did I take my shot?", At(tomorrow, 15, 0))).Answer);
+        Assert.Equal("Last marked yesterday at 9:10 AM.", (await Ask("when did I last take my shot?", At(tomorrow, 15, 0))).Answer);
+        // On its own day, still waiting, it is the one that isn't marked.
+        _database.MoveOnPastDoses(At(tomorrow.AddDays(1), 0, 1));
+        Assert.StartsWith("Not marked today. Last marked", (await Ask("did I take my shot?", At(tomorrow.AddDays(1), 15, 0))).Answer, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("did I take my meds?", "meds", false)]
     [InlineData("Did I take vitamin D today?", "vitamin D", false)]

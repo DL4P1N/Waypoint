@@ -4,7 +4,9 @@ import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
 
 /** The repeat rules, shared by both phones, on the JVM and the iPhone simulator. */
@@ -72,5 +74,30 @@ class RecurrenceTest {
   fun starting_on_keeps_the_day_of_the_month_only_for_months() {
     assertEquals(Recurrence(RecurrenceUnit.Month, 1, 31), Recurrence.startingOn(RecurrenceUnit.Month, 1, LocalDate(2026, 12, 31)))
     assertEquals(Recurrence(RecurrenceUnit.Week, 1), Recurrence.startingOn(RecurrenceUnit.Week, 0, day))
+  }
+
+  @Test
+  fun a_schedule_knows_which_days_it_comes_on() {
+    val wednesday = LocalDate(2026, 12, 9)
+    val everyOther = Recurrence(RecurrenceUnit.Day, 2)
+    assertTrue(everyOther.falls(wednesday, wednesday.minusDays(2)))
+    assertFalse(everyOther.falls(wednesday, wednesday.minusDays(1)))
+    assertTrue(everyOther.falls(wednesday, wednesday.plusDays(4)))
+    assertTrue(Recurrence(RecurrenceUnit.Day).falls(wednesday, wednesday.minusDays(1)))
+
+    val weekly = Recurrence(RecurrenceUnit.Week)
+    assertTrue(weekly.falls(wednesday, wednesday.minusDays(7)))
+    assertFalse(weekly.falls(wednesday, wednesday.minusDays(3)))
+    assertFalse(Recurrence(RecurrenceUnit.Week, 2).falls(wednesday, wednesday.minusDays(7)))
+    assertTrue(Recurrence(RecurrenceUnit.Week, 2).falls(wednesday, wednesday.minusDays(14)))
+
+    // The 31st of each month comes on the last day of a shorter one.
+    val monthEnd = Recurrence(RecurrenceUnit.Month, 1, 31)
+    assertTrue(monthEnd.falls(LocalDate(2027, 1, 31), LocalDate(2026, 11, 30)))
+    assertFalse(monthEnd.falls(LocalDate(2027, 1, 31), LocalDate(2026, 11, 29)))
+    assertTrue(monthEnd.falls(LocalDate(2027, 1, 31), LocalDate(2026, 12, 31)))
+    val quarterly = Recurrence(RecurrenceUnit.Month, 3, 15)
+    assertTrue(quarterly.falls(LocalDate(2027, 1, 15), LocalDate(2026, 10, 15)))
+    assertFalse(quarterly.falls(LocalDate(2027, 1, 15), LocalDate(2026, 12, 15)))
   }
 }

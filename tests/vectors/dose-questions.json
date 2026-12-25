@@ -1,9 +1,10 @@
 {
   "about": [
     "Shared cases for \"did I take my meds?\" typed in the capture box, read with no sorter. The phones (the shared doses/Doses.kt) and the PC (Capture/Doses.cs) both run every case and must agree. A change on either side adds or changes a case here first.",
-    "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first. A dose's 'time' is the time of day its reminder is set for, when it has one. A case with its own 'now' is asked then instead of at the file's, which is how the hours around midnight are covered.",
+    "Each case reads 'in' at 'now', the local wall clock, against 'doses' (the file's, unless the case gives its own): each a repeating reminder marked as a dose, with the times Took it kept, newest first. A dose's 'time' is the time of day its reminder is set for, when it has one. 'every' is how it repeats in the stored form (Day/2/ is every other day, Week/1/ weekly, Month/1/15 the 15th of each month), every day when not given, and 'due' is the day it is waiting on, tomorrow when not given. A case with its own 'now' is asked then instead of at the file's, which is how the hours around midnight are covered.",
     "A case expects 'question': null when it isn't a did-I-take-it question at all. Otherwise 'subject' and 'asks_when' are what was asked, and 'reply' is the answer, or null when it's left to be read like anything else typed. 'why' is for people and is not checked. All names are made up.",
-    "In a kept time, 'due_on' is the day of the dose it answered and 'taken_at' is when Took it was pressed. They differ when last night's dose is marked after midnight, when a dose due just after midnight is taken before it, or a card is answered the next day. Then the answer says which dose the mark was for, and it never says \"Not marked today\" about a mark made today."
+    "In a kept time, 'due_on' is the day of the dose it answered and 'taken_at' is when Took it was pressed. They differ when last night's dose is marked after midnight, when a dose due just after midnight is taken before it, or a card is answered the next day. Then the answer says which dose the mark was for, and it never says \"Not marked today\" about a mark made today.",
+    "A dose that isn't due on the day it's asked about is never called not marked: the answer says it isn't due today, when the last was marked, and when the next is due."
   ],
   "now": "2026-12-09T15:00:00",
   "doses": [
@@ -870,6 +871,290 @@
       "asks_when": false,
       "reply": "Marked at 11:50 PM yesterday, for today's dose. Tomorrow's 12:30 AM dose isn't marked.",
       "why": "The next evening, before the following dose: today's was the one taken early last night, and the one coming isn't marked."
+    },
+    {
+      "in": "did I take my shot?",
+      "doses": [
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-10",
+          "taken": [
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T09:10:00"
+            }
+          ]
+        }
+      ],
+      "subject": "shot",
+      "asks_when": false,
+      "reply": "Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM.",
+      "why": "Every other day, asked on the day between. It used to say Not marked today, as if one had been missed."
+    },
+    {
+      "in": "did I take my shot?",
+      "doses": [
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-09",
+          "taken": [
+            {
+              "due_on": "2026-12-07",
+              "taken_at": "2026-12-07T09:05:00"
+            }
+          ]
+        }
+      ],
+      "subject": "shot",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked on Monday at 9:05 AM.",
+      "why": "Every other day, on a day it is due and still waiting: that one isn't marked."
+    },
+    {
+      "in": "did I take my shot?",
+      "doses": [
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-11",
+          "taken": [
+            {
+              "due_on": "2026-12-07",
+              "taken_at": "2026-12-07T09:05:00"
+            }
+          ]
+        }
+      ],
+      "subject": "shot",
+      "asks_when": false,
+      "reply": "Not marked today. Last marked on Monday at 9:05 AM.",
+      "why": "Every other day, with today's skipped: the dose has moved on to Friday, but today was one of its days."
+    },
+    {
+      "in": "did I take my shot?",
+      "doses": [
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-10",
+          "taken": [
+            {
+              "due_on": "2026-12-06",
+              "taken_at": "2026-12-09T09:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "shot",
+      "asks_when": false,
+      "reply": "Marked at 9:00 AM today, for Sunday's dose. Next is due tomorrow at 9:00 AM.",
+      "why": "A card for Sunday's answered today, a day with no dose of its own: the mark comes first, and nothing is said to be unmarked today."
+    },
+    {
+      "in": "did I take my shot?",
+      "doses": [
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-10",
+          "taken": []
+        }
+      ],
+      "subject": "shot",
+      "asks_when": false,
+      "reply": "Not due today. Nothing marked in the last 30 days. Next is due tomorrow at 9:00 AM.",
+      "why": "Never marked, and not due today."
+    },
+    {
+      "in": "when did I last take my shot?",
+      "doses": [
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-10",
+          "taken": [
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T09:10:00"
+            }
+          ]
+        }
+      ],
+      "subject": "shot",
+      "asks_when": true,
+      "reply": "Last marked yesterday at 9:10 AM.",
+      "why": "When it was last marked is answered as before."
+    },
+    {
+      "in": "did I take my weekly tablet?",
+      "doses": [
+        {
+          "title": "Made up weekly tablet",
+          "time": "08:00",
+          "every": "Week/1/",
+          "due": "2026-12-12",
+          "taken": [
+            {
+              "due_on": "2026-12-05",
+              "taken_at": "2026-12-05T08:20:00"
+            }
+          ]
+        }
+      ],
+      "subject": "weekly tablet",
+      "asks_when": false,
+      "reply": "Not due today. Last marked on Saturday at 8:20 AM. Next is due on Dec 12 at 8:00 AM.",
+      "why": "Once a week, asked midweek. The next one is named by its date, so it can't be read as the Saturday that passed."
+    },
+    {
+      "in": "did I take my patch?",
+      "doses": [
+        {
+          "title": "Made up patch",
+          "every": "Week/2/",
+          "due": "2026-12-18",
+          "taken": [
+            {
+              "due_on": "2026-12-04",
+              "taken_at": "2026-12-04T19:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "patch",
+      "asks_when": false,
+      "reply": "Not due today. Last marked on Friday at 7:00 PM. Next is due on Dec 18.",
+      "why": "Every two weeks, with no time of day."
+    },
+    {
+      "in": "did I take my monthly tablet?",
+      "doses": [
+        {
+          "title": "Made up monthly tablet",
+          "time": "09:00",
+          "every": "Month/1/15",
+          "due": "2026-12-15",
+          "taken": [
+            {
+              "due_on": "2026-11-15",
+              "taken_at": "2026-11-15T09:00:00"
+            }
+          ]
+        }
+      ],
+      "subject": "monthly tablet",
+      "asks_when": false,
+      "reply": "Not due today. Last marked on Nov 15 at 9:00 AM. Next is due on Dec 15 at 9:00 AM.",
+      "why": "Once a month, on the 15th."
+    },
+    {
+      "in": "did I take my night shot?",
+      "now": "2026-12-10T00:30:00",
+      "doses": [
+        {
+          "title": "Made up night shot",
+          "time": "22:00",
+          "every": "Day/2/",
+          "due": "2026-12-11",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T22:05:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night shot",
+      "asks_when": false,
+      "reply": "Yes, at 10:05 PM yesterday.",
+      "why": "Every other night, asked just after midnight: still about the one from two and a half hours ago."
+    },
+    {
+      "in": "did I take my night shot?",
+      "now": "2026-12-10T15:00:00",
+      "doses": [
+        {
+          "title": "Made up night shot",
+          "time": "22:00",
+          "every": "Day/2/",
+          "due": "2026-12-11",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T22:05:00"
+            }
+          ]
+        }
+      ],
+      "subject": "night shot",
+      "asks_when": false,
+      "reply": "Not due today. Last marked yesterday at 10:05 PM. Next is due tomorrow at 10:00 PM.",
+      "why": "The same mark the next afternoon, on the night between."
+    },
+    {
+      "in": "did I take my meds?",
+      "doses": [
+        {
+          "title": "Made up vitamin D",
+          "time": "08:00",
+          "every": "Day/1/",
+          "due": "2026-12-10",
+          "taken": [
+            {
+              "due_on": "2026-12-09",
+              "taken_at": "2026-12-09T08:12:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up shot",
+          "time": "09:00",
+          "every": "Day/2/",
+          "due": "2026-12-10",
+          "taken": [
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T09:10:00"
+            }
+          ]
+        },
+        {
+          "title": "Made up weekly tablet",
+          "time": "08:00",
+          "every": "Week/1/",
+          "due": "2026-12-12",
+          "taken": [
+            {
+              "due_on": "2026-12-05",
+              "taken_at": "2026-12-05T08:20:00"
+            }
+          ]
+        },
+        {
+          "title": "Allergy pill",
+          "time": "22:00",
+          "every": "Day/1/",
+          "due": "2026-12-09",
+          "taken": [
+            {
+              "due_on": "2026-12-08",
+              "taken_at": "2026-12-08T22:01:00"
+            }
+          ]
+        }
+      ],
+      "subject": "meds",
+      "asks_when": false,
+      "reply": "Made up vitamin D: Yes, at 8:12 AM today.\nMade up shot: Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM.\nMade up weekly tablet: Not due today. Last marked on Saturday at 8:20 AM. Next is due on Dec 12 at 8:00 AM.\nAllergy pill: Not marked today. Last marked yesterday at 10:01 PM.",
+      "why": "All of them at once: each line says whether its own dose is due today."
     }
   ]
 }

@@ -45,6 +45,22 @@ public sealed record Recurrence(RecurrenceUnit Unit, int Interval = 1, int? DayO
         return next;
     }
 
+    /// <summary>
+    /// Whether <paramref name="day"/> is one of the days this comes on, counted from <paramref name="on"/>, a day it
+    /// does come on. Every other day from a Wednesday falls on the Monday before, and not on the Tuesday.
+    /// </summary>
+    public bool Falls(DateOnly on, DateOnly day)
+    {
+        var interval = Math.Max(Interval, 1);
+        if (Unit != RecurrenceUnit.Month)
+        {
+            return (on.DayNumber - day.DayNumber) % (Unit == RecurrenceUnit.Week ? interval * 7 : interval) == 0;
+        }
+
+        var months = ((on.Year - day.Year) * 12) + on.Month - day.Month;
+        return months % interval == 0 && day.Day == Math.Min(DayOfMonth ?? on.Day, DateTime.DaysInMonth(day.Year, day.Month));
+    }
+
     /// <summary>Gives a recurring item what it needs to come back: a reminder, a date, and its day of the month.</summary>
     public static SortedItem Prepare(SortedItem item, DateOnly today)
     {

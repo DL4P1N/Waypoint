@@ -138,6 +138,8 @@ public static partial class Doses
     /// <item>A mark made on another day than its dose says which dose it was for: "Yes, at 12:20 AM today, for yesterday's dose."</item>
     /// <item>A mark made today is never answered with "Not marked today". When it was for an earlier dose and the
     /// question is about today's, it comes first: "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked."</item>
+    /// <item>A dose that isn't due today (<see cref="DueToday"/>), such as one taken every other day or once a week, is
+    /// never called not marked: "Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM."</item>
     /// </list>
     /// The phone's Doses.answer says the same, and tests/vectors/dose-questions.json and dose-marks.json hold both to it.
     /// </summary>
@@ -172,14 +174,39 @@ public static partial class Doses
             return Yes(asked, now);
         }
 
+        // One that isn't due today has nothing unmarked: it says so, and when the next one is.
+        var next = DueToday(dose.Item, today) ? null : NextDue(dose.Item, now);
         if (latest is null)
         {
-            return $"Not marked today. {none}";
+            return next is null ? $"Not marked today. {none}" : $"Not due today. {none} {next}";
         }
 
-        return DateOnly.FromDateTime(latest.TakenAt) == today
-            ? $"Marked at {Time(latest.TakenAt)} today{ForDose(latest, now)}. {TodayNotMarked}"
-            : $"Not marked today. Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}{ForDose(latest, now)}.";
+        if (DateOnly.FromDateTime(latest.TakenAt) == today)
+        {
+            return $"Marked at {Time(latest.TakenAt)} today{ForDose(latest, now)}. {next ?? TodayNotMarked}";
+        }
+
+        var last = $"Last marked {When(latest.TakenAt, now)} at {Time(latest.TakenAt)}{ForDose(latest, now)}.";
+        return next is null ? $"Not marked today. {last}" : $"Not due today. {last} {next}";
+    }
+
+    /// <summary>
+    /// Whether the dose has one today: it's still waiting on today's or an earlier one, or today is one of its days and
+    /// it has already moved on (taken, skipped). Every other day and weekly doses have days with none.
+    /// </summary>
+    public static bool DueToday(StoredItem item, DateOnly today) =>
+        item is not { DueDate: { } due, Recurs: { } recurs } || due <= today || recurs.Falls(due, today);
+
+    /// <summary>"Next is due tomorrow at 9:00 AM." or "Next is due on Dec 12." for a dose waiting on a later day.</summary>
+    private static string? NextDue(StoredItem item, DateTime now)
+    {
+        if (item.DueDate is not { } due)
+        {
+            return null;
+        }
+
+        var day = due.DayNumber - DateOnly.FromDateTime(now).DayNumber == 1 ? "tomorrow" : "on " + due.ToString("MMM d", CultureInfo.InvariantCulture);
+        return item.DueAt is { } at ? $"Next is due {day} at {Time(at.DateTime)}." : $"Next is due {day}.";
     }
 
     private static string Yes(DoseTaken taken, DateTime now) => $"Yes, at {Time(taken.TakenAt)} {When(taken.TakenAt, now)}{ForDose(taken, now)}.";

@@ -138,6 +138,7 @@
       "steps": [
         { "at": "2026-12-14T00:35:00", "do": "took", "reply": "Made up night pill: marked taken at 12:35 AM.", "recorded": true, "due": "2026-12-16" },
         { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Already marked taken at 12:35 AM.", "recorded": false, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T00:35:00" }, "reminders": ["2026-12-16T00:30:00"] },
+        { "at": "2026-12-15T15:00:00", "do": "ask", "text": "did I take my night pill?", "reply": "Not due today. Last marked yesterday at 12:35 AM. Next is due tomorrow at 12:30 AM.", "why": "Tuesday has no dose, so it isn't called not marked." },
         { "at": "2026-12-15T23:50:00", "do": "took", "reply": "Made up night pill: marked taken at 11:50 PM, for tomorrow's dose.", "recorded": true, "due": "2026-12-18", "taken": { "2026-12-14": "2026-12-14T00:35:00", "2026-12-16": "2026-12-15T23:50:00" }, "reminders": ["2026-12-18T00:30:00"] }
       ]
     },

@@ -139,6 +139,8 @@ object Doses {
    * - A mark made on another day than its dose says which dose it was for: "Yes, at 12:20 AM today, for yesterday's dose."
    * - A mark made today is never answered with "Not marked today". When it was for an earlier dose and the question is
    *   about today's, it comes first: "Marked at 12:20 AM today, for yesterday's dose. Today's isn't marked."
+   * - A dose that isn't due today ([dueToday]), such as one taken every other day or once a week, is never called not
+   *   marked: "Not due today. Last marked yesterday at 9:10 AM. Next is due tomorrow at 9:00 AM."
    */
   fun answer(dose: DoseRecord, asksWhen: Boolean, now: LocalDateTime): String {
     val today = now.date
@@ -155,9 +157,29 @@ object Doses {
     }
     val asked = todays ?: askedNight(doseTime, now)?.let { night -> dose.taken.firstOrNull { it.dueOn == night } }
     if (asked != null) return yes(asked, now)
-    if (latest == null) return "Not marked today. $none"
-    if (latest.takenAt.date == today) return "Marked at ${time(latest.takenAt)} today${forDose(latest, now)}. $TODAY_NOT_MARKED"
-    return "Not marked today. Last marked ${whenOf(latest.takenAt, now)} at ${time(latest.takenAt)}${forDose(latest, now)}."
+    // One that isn't due today has nothing unmarked: it says so, and when the next one is.
+    val next = if (dueToday(dose.item, today)) null else nextDue(dose.item, now)
+    if (latest == null) return if (next == null) "Not marked today. $none" else "Not due today. $none $next"
+    if (latest.takenAt.date == today) return "Marked at ${time(latest.takenAt)} today${forDose(latest, now)}. ${next ?: TODAY_NOT_MARKED}"
+    val last = "Last marked ${whenOf(latest.takenAt, now)} at ${time(latest.takenAt)}${forDose(latest, now)}."
+    return if (next == null) "Not marked today. $last" else "Not due today. $last $next"
+  }
+
+  /**
+   * Whether the dose has one today: it's still waiting on today's or an earlier one, or today is one of its days and it
+   * has already moved on (taken, skipped). Every other day and weekly doses have days with none.
+   */
+  fun dueToday(item: ItemEntity, today: LocalDate): Boolean {
+    val due = item.dueOn ?: return true
+    val recurrence = Recurrence.parse(item.recurrence) ?: return true
+    return !due.isAfter(today) || recurrence.falls(due, today)
+  }
+
+  /** "Next is due tomorrow at 9:00 AM." or "Next is due on Dec 12." for a dose waiting on a later day. */
+  private fun nextDue(item: ItemEntity, now: LocalDateTime): String? {
+    val due = item.dueOn ?: return null
+    val day = if (now.date.daysTo(due) == 1L) "tomorrow" else "on " + TodoWords.day(due).substringAfter(", ")
+    return item.dueAt?.let { "Next is due $day at ${TodoWords.time(it)}." } ?: "Next is due $day."
   }
 
   private fun yes(taken: DoseTaken, now: LocalDateTime) = "Yes, at ${time(taken.takenAt)} ${whenOf(taken.takenAt, now)}${forDose(taken, now)}."
