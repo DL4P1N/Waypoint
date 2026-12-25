@@ -261,7 +261,8 @@ class RoomSyncStoreTest {
     take(note.copy(groups = note.groups + ("close" to close("1796745980000-0000-3f2a9c1b", false))))
     assertEquals("Made up note|Made up words", db.one("SELECT title || '|' || body FROM notes"), "Undo on the PC brings it back")
 
-    // An older version of the app put a deleted note in the phone's notes: the next merge takes it out.
+    // An older version of the app put a deleted note in the phone's notes: the first merge after the update, which
+    // reads every record once, takes it out.
     db.write { sql ->
       sql.exec("UPDATE sync_clock SET applying = 1")
       PhoneCodec(VectorSchema.schema, TimeZone.UTC, SqlitePhoneDb(sql), "77d0e1aa").write(deleted, 9, pc, shown = true)
@@ -269,6 +270,11 @@ class RoomSyncStoreTest {
     }
     assertEquals("1", db.one("SELECT count(*) FROM notes"))
     take(null)
+    assertEquals("1", db.one("SELECT count(*) FROM notes"), "A later merge that brings nothing reads nothing")
+    val updated = store(db)
+    updated.stage(pc, emptyList())
+    assertNull(updated.mergeStaged(pc, SyncCursor("pc-epoch", ++seq), now).refused)
+    assertEquals(true, updated.lastRead.second)
     assertEquals("0", db.one("SELECT count(*) FROM notes"))
     assertEquals("1", db.one("SELECT count(*) FROM sync_rows WHERE uid = ? AND gone IS NULL", uid), "It isn't sent as deleted, so the PC's Undo still works")
   }

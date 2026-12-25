@@ -29,7 +29,8 @@ import kotlinx.serialization.json.long
  * Every merge vector, on the shared database through [RoomSyncStore]: the local records are written into an in-memory
  * database the way the phone keeps them, the incoming set is staged and merged, and what the phone then reads back
  * must be what the vector expects. A case that runs on the PC is checked for its records (the phone holds the tables
- * it has no page for); a phone case also for sync_held and what was written.
+ * it has no page for); a phone case also for sync_held and what was written. Each merge reads only the records it
+ * needs ([MergeNeeds]) and must decide what it would from all of them.
  */
 class SyncMergeDbTest {
   @Test
@@ -67,9 +68,13 @@ class SyncMergeDbTest {
       sql.exec("UPDATE sync_clock SET applying = 0")
     }
     val store = RoomSyncStore(db, schema, identity, zone = { TimeZone.UTC })
+    // Each case is decided twice: from the records the merge asks for, and from every record. The two must agree.
+    var differs: String? = null
+    store.comparedWithAll = { differs = it }
     store.stage(peer, case.getValue("incoming").jsonArray.map { phoneGroups(SyncJson.record(it.jsonObject)) })
     val result = store.mergeStaged(peer, SyncCursor("e", 1), Instant.fromEpochMilliseconds(case.getValue("now").jsonPrimitive.long))
     assertEquals(null, result.refused, "$name: refused")
+    assertEquals(null, differs, "$name: reading only what the merge needs")
 
     val expect = case.getValue("expect").jsonObject
     val (known, held) = db.write { sql -> PhoneCodec(schema, TimeZone.UTC, SqlitePhoneDb(sql), device.take(8)).readAll() }

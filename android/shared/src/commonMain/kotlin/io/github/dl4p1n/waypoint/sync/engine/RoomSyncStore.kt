@@ -4,7 +4,9 @@ import androidx.room.RoomDatabase
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.core.crypto.secureRandomBytes
+import io.github.dl4p1n.waypoint.data.sync.HeldRecord
 import io.github.dl4p1n.waypoint.data.sync.HlcClock
+import io.github.dl4p1n.waypoint.data.sync.KnownRecord
 import io.github.dl4p1n.waypoint.data.sync.MergeOutcome
 import io.github.dl4p1n.waypoint.data.sync.SyncAdopt
 import io.github.dl4p1n.waypoint.data.sync.SyncApp
@@ -49,6 +51,27 @@ class RoomSyncStore(
   private val device8: String get() = (identity.device ?: error("This phone isn't paired")).take(8)
 
   private val merger: SyncMerger get() = SyncMerger(schema, SyncApp.PHONE, identity::kindOf)
+
+  /**
+   * What this phone's records were last looked over as, all of them ([lookOverMark]), or null before this run of
+   * the app has asked. A merge reads only the records it needs ([MergeNeeds]), so it can't notice a held value or
+   * record that has a place now, or a row this version keeps whole instead. Those change only when an update
+   * brings other columns, tables or rules, or a restore brings a database from before one. So the first merge after
+   * either reads everything, as every merge once did, and the mark is kept beside the database, where no restore
+   * reaches it ([PrivateRows]).
+   */
+  private var lookedOver: String? = null
+  private var lookedOverRead = false
+
+  /**
+   * For tests: when set, every merge is also decided the long way, from every record the phone holds, and this hears
+   * how that differs from what was decided from the records [MergeNeeds] read (null when it doesn't).
+   */
+  var comparedWithAll: ((String?) -> Unit)? = null
+
+  /** How many of the phone's records the last merge read, and whether it read them all. For tests and measuring. */
+  var lastRead: Pair<Int, Boolean> = 0 to false
+    private set
 
   override suspend fun device(): String = identity.device ?: error("This phone isn't paired")
 
@@ -133,20 +156,50 @@ class RoomSyncStore(
     val incoming = stagedLock.locked { staged.remove(peer).orEmpty() }
     var summary: MergeSummary? = null
     var privateDb: PrivatePhoneDb? = null
+    var looked: String? = null
     val result = io { sql ->
       // A clock still days ahead would stamp what the merge decides days ahead too.
       ClockFix.restampAhead(sql, now.toEpochMilliseconds())
       val start = clock(sql) ?: error("Sync is off")
       val phoneDb = phoneDb(sql).also { privateDb = it }
       val codec = PhoneCodec(schema, zone(), phoneDb, device8)
-      // Values held from before this version had a place for them are taken in first (doses, waits, feedback).
-      sql.exec("UPDATE sync_clock SET applying = 1")
-      codec.adoptHeldFields()
-      sql.exec("UPDATE sync_clock SET applying = 0")
       val merger = merger
-      val (known, held) = codec.readAll().let { (k, h) -> SyncAdopt.wholeRecords(schema, merger, k, h) }
-      val outcome = merger.merge(peer, now.toEpochMilliseconds(), HlcClock(start.wall, start.counter), known, held, incoming)
+      val compare = comparedWithAll
+      if (!lookedOverRead) {
+        lookedOver = privateRows.read()[LOOKED_OVER]?.get(LOOKED_OVER_AS) as? String
+        lookedOverRead = true
+      }
+      val mark = lookOverMark(sql, start.epoch)
+      val first = lookedOver != mark
+      // Values held from before this version had a place for them are taken in first (doses, waits, feedback).
+      if (first) {
+        sql.exec("UPDATE sync_clock SET applying = 1")
+        codec.adoptHeldFields()
+        sql.exec("UPDATE sync_clock SET applying = 0")
+      }
+      val nowMs = now.toEpochMilliseconds()
+      val clock = HlcClock(start.wall, start.counter)
+      val decide = { known: Map<String, KnownRecord>, held: Map<String, HeldRecord> -> merger.merge(peer, nowMs, clock, known, held, incoming) }
+      val adopt = { known: Map<String, KnownRecord>, held: Map<String, HeldRecord> -> SyncAdopt.wholeRecords(schema, merger, known, held) }
+      val waiting = (sql.rows("SELECT COUNT(*) AS n FROM sync_held WHERE waiting_for IS NOT NULL").first()["n"] as Long).toInt()
+      val records = (sql.rows("SELECT COUNT(*) AS n FROM sync_rows").first()["n"] as Long).toInt()
+      // When most of what the phone holds came in again (a first sync, or the PC put a backup in place), reading
+      // record by record what the rules ask for costs more than reading everything once.
+      val all = compare == null && (first || (incoming.size + waiting) * ALL_WHEN_ONE_IN > records)
+      val decided =
+        if (all) codec.readAll().let { (k, h) -> adopt(k, h) }.let { (k, h) -> Decided(k, h, decide(k, h)) }
+        // A comparison covers a first merge too: what's held and could be shown now is read as well, as all would find it.
+        else MergeNeeds(schema, merger, codec, phoneDb, sql).let { needs -> needs.decide(incoming, if (first) heldWithATable(sql, merger) else emptyList(), adopt, decide) }
+      lastRead = decided.known.size to all
+      if (compare != null) {
+        val (allKnown, allHeld) = codec.readAll().let { (k, h) -> adopt(k, h) }
+        compare(MergeNeeds.difference(decided, allKnown, allHeld, decide(allKnown, allHeld)))
+      }
+      val known = decided.known
+      val held = decided.held
+      val outcome = decided.outcome
       if (outcome.refused != null) return@io SyncMergeResult(0, emptyList(), outcome.refused)
+      if (all || compare != null) looked = mark
       sql.exec("UPDATE sync_clock SET applying = 1")
       val closed = itemsClosed(phoneDb, outcome)
       // A record the database won't take waits in sync_held, and the rest of the merge still lands.
@@ -157,6 +210,10 @@ class RoomSyncStore(
       SyncMergeResult(incoming.size, written, null)
     }
     if (result.refused == null) {
+      looked?.takeIf { it != lookedOver }?.let {
+        lookedOver = it
+        privateRows.write(mapOf(LOOKED_OVER to mapOf(LOOKED_OVER_AS to it)))
+      }
       // The database's part has committed, so the rows kept apart from it follow.
       privateDb?.commit()
       identity.setCursor(peer, through, schema.settingKeys)
@@ -183,6 +240,30 @@ class RoomSyncStore(
     val uid = sql.text("SELECT uid FROM items WHERE id = ?", itemId)
     if (uid.isNullOrEmpty()) return@io null
     PhoneCodec(schema, zone(), phoneDb(sql), device8).read("items", uid)?.takeIf { !it.isGone }?.let { uid to it }
+  }
+
+  /**
+   * What tells one look over everything from the next: the feed's epoch (a restore starts another), the database's
+   * version (an update that adds a column or table moves it), sync/schema.json as this version packs it, and
+   * [LOOK_OVER_RULES] for what only the code decides.
+   */
+  private suspend fun lookOverMark(sql: SyncSql, epoch: String): String =
+    "$epoch|${sql.rows("PRAGMA user_version").firstOrNull()?.values?.firstOrNull()}|${schema.fingerprint}|$LOOK_OVER_RULES"
+
+  /**
+   * The records sync_held keeps whole that could be shown now, going by their own values, for [SyncAdopt] to let out
+   * any an update gave a table. A record held for its parent's sake is among them; the events of the PC's calendars,
+   * which the phone has no table for, never are.
+   */
+  private suspend fun heldWithATable(sql: SyncSql, merger: SyncMerger): List<String> {
+    val tables = schema.tables.filter { it.android != null }.map { it.name }
+    if (tables.isEmpty()) return emptyList()
+    val found = ArrayList<String>()
+    for (row in sql.rows("SELECT record FROM sync_held WHERE waiting_for IS NULL AND table_name IN (${tables.joinToString(", ") { "?" }})", *tables.toTypedArray())) {
+      val record = SyncJson.parse(row["record"] as String)
+      if (record.gone == null && merger.shows(record) { null }) found += SyncMerger.key(record)
+    }
+    return found
   }
 
   /** Runs [block] on the open writer connection, as one immediate transaction: whole, or not at all. */
@@ -225,6 +306,19 @@ class RoomSyncStore(
       sql.exec("UPDATE sync_clock SET wall = ?, counter = ?", next.wall, next.counter)
       return stamp
     }
+
+    /** A merge reads every record when more than one in this many came in. */
+    private const val ALL_WHEN_ONE_IN = 4
+
+    /** Where [PrivateRows] keeps what the records were last looked over as. No table has this name, so it's no row's. */
+    private const val LOOKED_OVER = "sync/looked_over"
+    private const val LOOKED_OVER_AS = "as"
+
+    /**
+     * Goes up when code changes which records the phone shows without sync/schema.json or the database changing
+     * ([SyncMerger.shows]), so the next merge after that update looks over everything once.
+     */
+    private const val LOOK_OVER_RULES = 1
 
     /** 16 random bytes, base64url without padding. */
     fun newEpoch(): String = B64.encode(secureRandomBytes(16))

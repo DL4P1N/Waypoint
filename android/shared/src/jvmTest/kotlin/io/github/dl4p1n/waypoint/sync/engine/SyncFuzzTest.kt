@@ -98,8 +98,18 @@ class SyncFuzzTest {
     var ran = 0
     if (replay != null) {
       val script = File(replay).readLines().filter { it.startsWith("{") }.map { Json.parseToJsonElement(it).jsonObject }
-      FuzzRun(path, script).run()?.let { failures += "script ${File(replay).name}: $it" }
+      val run = FuzzRun(path, script)
+      val failure = run.run()
+      failure?.let { failures += "script ${File(replay).name}: $it" }
+      out?.let { File(it, "script.txt").writeText((failure ?: "ok") + "\n\n" + run.log.joinToString("\n")) }
       ran++
+      // WAYPOINT_FUZZ_SHRINK=1 cuts a failing script down: lines go while it still fails the same way.
+      if (failure != null && out != null && System.getenv("WAYPOINT_FUZZ_SHRINK") == "1") {
+        val (short, tried) = shrink(path, script, kindOf(failure)) { System.currentTimeMillis() - started > budgetMs }
+        File(out, "short.jsonl").writeText(short.joinToString("\n") { it.toString() } + "\n")
+        val last = FuzzRun(path, short)
+        File(out, "short.txt").writeText("${short.size} of ${script.size} lines after $tried tries\n" + (last.run() ?: "ok") + "\n\n" + last.log.joinToString("\n"))
+      }
     } else {
       for (seed in seeds()) {
         if (System.currentTimeMillis() - started > budgetMs) break
@@ -107,7 +117,7 @@ class SyncFuzzTest {
         val run = FuzzRun(path, script)
         val failure = run.run()
         ran++
-        out?.let { File(it, "summary.txt").appendText("seed $seed steps $steps: ${failure?.lineSequence()?.first() ?: "ok"}\n") }
+        out?.let { File(it, "summary.txt").appendText("seed $seed steps $steps: ${failure?.lineSequence()?.first() ?: "ok"} (${run.compared} merges compared)\n") }
         if (failure != null) {
           failures += "seed $seed: $failure"
           out?.let {
@@ -119,6 +129,32 @@ class SyncFuzzTest {
     }
     out?.let { File(it, "summary.txt").appendText("ran $ran, failed ${failures.size}\n") }
     assertTrue(failures.isEmpty(), failures.joinToString("\n\n") { it.take(4000) })
+  }
+
+  /** What kind of failure this is: its first word, and for records that differ, their tables. */
+  private fun kindOf(failure: String): String =
+    failure.substringBefore(' ').substringBefore(':') + " " + failure.lineSequence().drop(1).filter { !it.startsWith(" ") && '/' in it }.map { it.substringBefore('/') }.toSortedSet()
+
+  /** The shortest script found that fails as [kind], by leaving out runs of lines, then single lines, until none can go. */
+  private fun shrink(path: String, script: List<JsonObject>, kind: String, outOfTime: () -> Boolean): Pair<List<JsonObject>, Int> {
+    var best = script
+    var tried = 0
+    var chunk = (best.size / 2).coerceAtLeast(1)
+    while (true) {
+      var cut = false
+      var at = 0
+      while (at < best.size) {
+        if (outOfTime()) return best to tried
+        val without = best.subList(0, at) + best.subList((at + chunk).coerceAtMost(best.size), best.size)
+        tried++
+        if (FuzzRun(path, without).run()?.let(::kindOf) == kind) {
+          best = without
+          cut = true
+        } else at += chunk
+      }
+      if (chunk == 1 && !cut) return best to tried
+      chunk = if (cut && chunk == 1) 1 else (chunk / 2).coerceAtLeast(1)
+    }
   }
 
   /**
@@ -527,6 +563,10 @@ private class FuzzPhone(val name: String, private val port: Int, private val fol
       afterRestore = { if (identity.exists) identity.resetCursors() },
     )
 
+  /** How each merge decided from the records it read differed from deciding from all of them. */
+  val differences = ArrayList<String>()
+  var merges = 0
+
   val deleted = HashMap<String, DeletedTodo>()
   val removedEntries = HashMap<String, RemovedListEntry>()
   val deletedNotes = HashMap<String, NoteEntity>()
@@ -542,6 +582,8 @@ private class FuzzPhone(val name: String, private val port: Int, private val fol
   /** The engine and store over this phone's identity file, made again when the identity is replaced. */
   fun wire() {
     store = RoomSyncStore(db, VectorSchema.schema, identity, zone = { TimeZone.UTC })
+    // Every merge is decided twice, from the records it asks for and from all of them (WAYPOINT_FUZZ_COMPARE=0 turns it off).
+    if (System.getenv("WAYPOINT_FUZZ_COMPARE") != "0") store.comparedWithAll = { merges++; it?.let { d -> differences += d } }
     val held = store
     engine =
       SyncEngine(
@@ -579,6 +621,17 @@ private class FuzzPhone(val name: String, private val port: Int, private val fol
     return page.records.associate { "${it.table}/${it.uid}" to Json.parseToJsonElement(SyncJson.text(it)).jsonObject }
   }
 
+  /** How this phone's sync tables hold a record its feed doesn't give, for a failure's report. */
+  suspend fun holds(key: String): String {
+    if (!store.isOn()) return "sync is off"
+    val (table, uid) = key.substringBefore('/') to key.substringAfter('/')
+    return store.transaction { sql ->
+      val row = sql.rows("SELECT born, gone, via, seq FROM sync_rows WHERE table_name = ? AND uid = ?", table, uid).firstOrNull()
+      val held = sql.rows("SELECT waiting_for, record FROM sync_held WHERE table_name = ? AND uid = ?", table, uid).firstOrNull()
+      "sync_rows ${row ?: "nothing"}, sync_held ${held?.let { "waiting_for=${it["waiting_for"]} ${it["record"].toString().take(300)}" } ?: "nothing"}"
+    }
+  }
+
   override fun close() = db.close()
 }
 
@@ -589,6 +642,10 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
   private val uids = HashMap<String, String>()
   private val made = LinkedHashMap<String, String>() // token to table
   private val gone = HashSet<String>() // tokens the person deleted, or a restore took away
+
+  /** How many merges on the phones were decided both ways and compared. */
+  var compared = 0
+    private set
   private val entryList = HashMap<String, String>()
   private val notes = ArrayList<String>()
 
@@ -623,9 +680,16 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
       val d = step.getValue("d").jsonPrimitive.content
       val result = if (d == "pc") pcStep(pc, step) else if (d == "all") allStep(step) else phoneStep(pc, phones.getValue(d), step)
       note("$index $step -> $result")
+      needsDiffer(phones)?.let { return it }
     }
-    return settleAndCheck(pc, phones)
+    val failure = settleAndCheck(pc, phones)
+    compared = phones.values.sumOf { it.merges }
+    return failure ?: needsDiffer(phones)
   }
+
+  /** A merge that read only what it needs and decided something else than it would have from every record. */
+  private fun needsDiffer(phones: Map<String, FuzzPhone>): String? =
+    phones.values.firstOrNull { it.differences.isNotEmpty() }?.let { "NEEDS: a merge on ${it.name} decided differently from the records it read than from all of them\n" + it.differences.first() }
 
   private fun allStep(step: JsonObject): String {
     if (step.s("op") == "time") sim = LocalDateTime(sim.date.plus(step.getValue("days").jsonPrimitive.int, DateTimeUnit.DAY), sim.time)
@@ -981,7 +1045,11 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
     val differences = ArrayList<String>()
     for (k in keys) {
       val shapes = all.mapValues { (_, records) -> records[k]?.let(::shape) }
-      if (!same(shapes.values.toList())) differences += "$k\n" + shapes.entries.joinToString("\n") { "    ${it.key}: ${it.value?.entries?.joinToString(" | ") { g -> g.key + g.value } ?: "(none)"}" }
+      if (!same(shapes.values.toList())) {
+        val lines = ArrayList<String>()
+        for ((device, s) in shapes) lines += "    $device: " + (s?.entries?.joinToString(" | ") { g -> g.key + g.value } ?: "(none${phones[device]?.let { p -> ": " + p.holds(k) }.orEmpty()})")
+        differences += "$k\n" + lines.joinToString("\n")
+      }
     }
     if (differences.isNotEmpty()) return "DIFFER ($whenText): ${differences.size} record(s) aren't the same on every device\n" + differences.take(8).joinToString("\n")
 

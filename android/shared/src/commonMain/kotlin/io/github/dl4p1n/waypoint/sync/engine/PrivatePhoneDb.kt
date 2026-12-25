@@ -136,6 +136,9 @@ class PrivatePhoneDb(private val inner: PhoneDb, schema: SyncSchema, private val
 
   override suspend fun columns(table: String): List<PhoneColumn> = inner.columns(table)
 
+  // The rows kept apart have no held values, references or join keys, so finding records by SQL never needs them.
+  override suspend fun query(sql: String, vararg args: Any?): List<Map<String, Any?>>? = inner.query(sql, *args)
+
   override suspend fun savepoint(block: suspend () -> Unit) {
     val before = LinkedHashMap(pending)
     try {
