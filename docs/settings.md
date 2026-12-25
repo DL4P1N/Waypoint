@@ -16,7 +16,7 @@ Settings on the PC has a search box and these sections:
 
 | Section | What's there |
 | --- | --- |
-| Look | Background, accent, and a sound with reminder cards |
+| Look | Background, accent, text size, and a sound with reminder cards |
 | Work hours | Regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay |
 | Regular schedule | Classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)) |
 | Calendar links | Your calendars, each with its options ([more](pc.md#calendar-links)) |
@@ -34,6 +34,8 @@ Ticks and switches save as soon as you click them; typed boxes keep their **Save
 ## Look
 
 Pick a **background** (Black, the default, Graphite, Midnight, Light, or Sepia) and an **accent** (gray, blue, amber, teal, or mono), under Look or by typing to Ask ("use the light theme", "amber"). A change shows at once in every window, menu, and corner card. Every surface is solid, so nothing behind it shows through. The phones have the same choices, and the pick syncs between devices. The colours and rules are in [design/look.md](design/look.md).
+
+**Text size** is Small, Normal (the default), Large, or Extra large: about 90%, 100%, 115%, and 130%. It changes at once in every window, menu, and corner card, and on the PC what's around the words grows and shrinks with them. Each device keeps its own size, so it doesn't sync. On the phones it multiplies the phone's own text size, and widgets and notifications stay the phone's size.
 
 ## AI
 

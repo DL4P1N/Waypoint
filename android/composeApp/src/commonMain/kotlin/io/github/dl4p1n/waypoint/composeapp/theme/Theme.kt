@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import io.github.dl4p1n.waypoint.look.Accent
 import io.github.dl4p1n.waypoint.look.Backgrounds
 import io.github.dl4p1n.waypoint.look.Look
+import io.github.dl4p1n.waypoint.look.TextSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.Font
 import io.github.dl4p1n.waypoint.composeapp.resources.Res
 import io.github.dl4p1n.waypoint.composeapp.resources.selawik_bold
@@ -163,7 +165,8 @@ private val LocalWaypointType = staticCompositionLocalOf { WaypointType() }
 
 /**
  * The look picked in Settings, Look ([look]'s background and accent), or the black page with gray when there's none.
- * Picking another fades every colour to the new look's. A press on anything tappable fades a faint fill of the words
+ * Picking another fades every colour to the new look's. [look]'s text size multiplies the iPhone's own; sheets and
+ * dialogs are drawn in the page, so they follow it too. A press on anything tappable fades a faint fill of the words
  * colour in and out ([CalmPress]).
  */
 @Composable
@@ -171,7 +174,11 @@ fun WaypointTheme(look: LookChoice? = null, content: @Composable () -> Unit) {
   val background by (look?.background ?: remember { MutableStateFlow(Backgrounds.Default) }).collectAsState()
   val accent by (look?.accent ?: remember { MutableStateFlow(Accent.Default) }).collectAsState()
   val colors = calm(remember(background, accent) { WaypointColors.of(Look(background, accent)) })
+  val textSize by (look?.textSize ?: remember { MutableStateFlow(TextSize.Normal) }).collectAsState()
+  val phone = LocalDensity.current
+  val density = remember(phone, textSize) { if (textSize == TextSize.Normal) phone else TextSizedDensity(phone, textSize.scale) }
   CompositionLocalProvider(
+    LocalDensity provides density,
     LocalWaypointColors provides colors,
     LocalWaypointType provides WaypointType().inFont(selawik()),
     LocalIndication provides CalmPress(colors.text.copy(alpha = PRESS_ALPHA)),

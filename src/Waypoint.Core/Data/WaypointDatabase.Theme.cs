@@ -11,6 +11,9 @@ public sealed partial class WaypointDatabase
     // The background, black unless picked.
     private const string BackgroundKey = "theme_background";
 
+    // How big text is. Not in sync/schema.json's only_keys, so it stays on this PC: a size that suits this screen needn't suit a phone.
+    private const string TextSizeKey = "text_size";
+
     /// <summary>
     /// The saved look: the saved accent on the saved background. Windows are always solid now, so an old
     /// "less_see_through" preference is left alone and changes nothing.
@@ -19,6 +22,10 @@ public sealed partial class WaypointDatabase
         Themes.For(GetBackground(), Themes.FindAccent(GetPreference(ThemeKey)) ?? Themes.Default.Name);
 
     public ThemeBackground GetBackground() => Themes.FindBackground(GetPreference(BackgroundKey)) ?? Themes.DefaultBackground;
+
+    public TextSize GetTextSize() => TextSizes.Find(GetPreference(TextSizeKey));
+
+    public void SetTextSize(TextSize size) => SetPreference(TextSizeKey, size.Name);
 
     /// <summary>Takes an accent or a background, so "amber", "the light theme" and "sepia" all work.</summary>
     public OpReply SetTheme(string? name)

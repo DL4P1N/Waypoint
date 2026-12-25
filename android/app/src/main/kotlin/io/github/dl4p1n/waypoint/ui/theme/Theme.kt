@@ -171,7 +171,8 @@ private class ColorBlend(start: WaypointColors) {
 }
 
 /**
- * The look saved in [look], kept live: picking another background or accent recolours this screen at once, and the
+ * The look saved in [look], kept live: picking another background or accent recolours this screen at once, another
+ * text size resizes its words, and the
  * activity's system bars and window follow the background (dark icons on Light and Sepia).
  */
 @Composable
@@ -180,7 +181,8 @@ fun WaypointTheme(look: LookStore, content: @Composable () -> Unit) {
   val background by look.background.collectAsStateWithLifecycle()
   val activity = LocalActivity.current as? ComponentActivity
   LaunchedEffect(activity, background) { activity?.applyBackground(background) }
-  WaypointTheme(accent, background, content)
+  val textSize by look.textSize.collectAsStateWithLifecycle()
+  WaypointTheme(accent, background) { TextSized(textSize, content) }
 }
 
 /**

@@ -48,6 +48,23 @@ public partial class WeekView : UserControl
     public WeekView()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => FitHeader();
+        WeekButtons.SizeChanged += (_, _) => FitHeader();
+        UndatedLine.SizeChanged += (_, _) => FitHeader();
+    }
+
+    /// <summary>The least the hours are left with, about three of them.</summary>
+    public const double HoursLeast = 130;
+
+    /// <summary>
+    /// What has no time sits under the day names. In a short window, or with big text, a day with a lot of it would
+    /// leave no room for the hours, so there it scrolls instead.
+    /// </summary>
+    private void FitHeader()
+    {
+        var others = WeekButtons.ActualHeight + WeekButtons.Margin.Top + WeekButtons.Margin.Bottom
+            + (UndatedLine.IsVisible ? UndatedLine.ActualHeight + UndatedLine.Margin.Top + UndatedLine.Margin.Bottom : 0);
+        HeaderScroll.MaxHeight = Math.Max(64, ActualHeight - others - HoursLeast);
     }
 
     /// <summary>The week moved, so the page should build it again.</summary>
@@ -566,7 +583,10 @@ public partial class WeekView : UserControl
     /// </summary>
     private void OnGridScrolled(object sender, ScrollChangedEventArgs e)
     {
-        var bar = GridScroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ? Math.Max(0, GridScroll.ActualWidth - GridScroll.ViewportWidth) : 0;
+        static double BarOf(ScrollViewer scroll) => scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ? Math.Max(0, scroll.ActualWidth - scroll.ViewportWidth) : 0;
+
+        // A bar beside the names themselves has already taken its room.
+        var bar = Math.Max(0, BarOf(GridScroll) - BarOf(HeaderScroll));
         if (Header.Margin.Right != 24 + bar)
         {
             Header.Margin = new Thickness(28, 0, 24 + bar, 0);

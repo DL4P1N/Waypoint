@@ -836,11 +836,13 @@ public static class Motion
 
         var dpi = VisualTreeHelper.GetDpi(root);
         var size = new Size(root.ActualWidth, root.ActualHeight);
+        // Drawn at the picked text size too, so the old look is as sharp as the new one under it.
+        var scale = TextScaling.Scale;
         var picture = new RenderTargetBitmap(
-            Math.Max(1, (int)Math.Ceiling(size.Width * dpi.DpiScaleX)),
-            Math.Max(1, (int)Math.Ceiling(size.Height * dpi.DpiScaleY)),
-            dpi.PixelsPerInchX,
-            dpi.PixelsPerInchY,
+            Math.Max(1, (int)Math.Ceiling(size.Width * dpi.DpiScaleX * scale)),
+            Math.Max(1, (int)Math.Ceiling(size.Height * dpi.DpiScaleY * scale)),
+            dpi.PixelsPerInchX * scale,
+            dpi.PixelsPerInchY * scale,
             PixelFormats.Pbgra32);
         var drawing = new DrawingVisual();
         using (var context = drawing.RenderOpen())

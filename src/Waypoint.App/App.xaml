@@ -32,6 +32,10 @@
              titles and labels, Regular for the rest. -->
         <FontFamily x:Key="AppFont">pack://application:,,,/Waypoint;component/Fonts/#Selawik</FontFamily>
 
+        <!-- Settings, Look, Text size: every window, menu and tip is drawn this many times its usual size. TextScaling
+             swaps it for the picked one, so use it as a DynamicResource. -->
+        <ScaleTransform x:Key="TextScale" ScaleX="1" ScaleY="1" />
+
         <!-- A 2 px outline just outside whatever has keyboard focus, in the background's focus color. -->
         <Style x:Key="FocusRing">
             <Setter Property="Control.Template">
@@ -48,6 +52,43 @@
             <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
             <!-- Each window's content fades up from a touch smaller as it opens (docs/design/look.md, Motion). -->
             <Setter Property="local:Motion.Opens" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Window">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <AdornerDecorator>
+                                <ContentPresenter LayoutTransform="{DynamicResource TextScale}" />
+                            </AdornerDecorator>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- A dialog or card is as tall as what's in it. One with more than the screen has room for scrolls. -->
+                <Trigger Property="ResizeMode" Value="NoResize">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Window">
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}">
+                                    <AdornerDecorator>
+                                        <local:DialogScroll x:Name="DialogScroll"
+                                                            LayoutTransform="{DynamicResource TextScale}"
+                                                            Focusable="False"
+                                                            HorizontalScrollBarVisibility="Disabled"
+                                                            VerticalScrollBarVisibility="Auto">
+                                            <ContentPresenter />
+                                        </local:DialogScroll>
+                                    </AdornerDecorator>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Line icons for the side list, the same drawings as the phones': 1.5 px strokes with square ends on a
@@ -673,6 +714,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
                         <Border MinWidth="190"
+                                LayoutTransform="{DynamicResource TextScale}"
                                 local:Motion.Opens="True"
                                 Padding="0,4"
                                 Background="{DynamicResource Surface}"
@@ -699,6 +741,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">
                         <Border local:Motion.Opens="True"
+                                LayoutTransform="{DynamicResource TextScale}"
                                 Padding="{TemplateBinding Padding}"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"

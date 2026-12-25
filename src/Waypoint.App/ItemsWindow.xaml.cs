@@ -63,16 +63,34 @@ public partial class ItemsWindow : Window
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
         FitAsk();
-        var top = TopBarHeightFor(ActualHeight);
-        if (TopBar.Height != top)
+        FitTopBar();
+    }
+
+    /// <summary>The top bar's height, and the strip the window is dragged by, which is as tall as the bar is on screen.</summary>
+    private void FitTopBar()
+    {
+        TopBar.Height = TopBarHeightFor(ActualHeight / TextScaling.Scale);
+        var caption = TopBar.Height * TextScaling.Scale;
+        if (WindowChrome.GetWindowChrome(this) is { } chrome && chrome.CaptionHeight != caption)
         {
-            TopBar.Height = top;
-            if (WindowChrome.GetWindowChrome(this) is { } chrome)
-            {
-                var resized = (WindowChrome)chrome.Clone();
-                resized.CaptionHeight = top;
-                WindowChrome.SetWindowChrome(this, resized);
-            }
+            var resized = (WindowChrome)chrome.Clone();
+            resized.CaptionHeight = caption;
+            WindowChrome.SetWindowChrome(this, resized);
+        }
+    }
+
+    /// <summary>
+    /// Follows a text size picked while the window is open. Its smallest size goes up and down with the text, so a
+    /// window too small for bigger text grows, and stays on its screen.
+    /// </summary>
+    internal void FitTextSize()
+    {
+        FitMinimum();
+        KeepOnScreen();
+        if (IsLoaded)
+        {
+            FitAsk();
+            FitTopBar();
         }
     }
 
@@ -98,13 +116,15 @@ public partial class ItemsWindow : Window
         // A small screen, or a big display scale, has no room for the usual size, and centering it would push the title
         // bar off the top.
         var screen = ScreenSizeOf(this);
-        Width = Math.Min(Width, screen.Width);
-        Height = Math.Min(Height, screen.Height);
+        // Bigger text starts with a bigger window where there's room, so as much fits in it.
+        var roomier = Math.Max(1, TextScaling.Scale);
+        Width = Math.Min(Width * roomier, screen.Width);
+        Height = Math.Min(Height * roomier, screen.Height);
 
         // Before the place, so a window left narrow with Ask to the side opens that narrow again. It also starts to the
         // side on a screen with no room for both, until it's opened there.
         FitMinimum();
-        if (_database.GetPreference(AskHiddenKey) is { } hidden ? hidden == "1" : screen.Width < AskOpenMinWidth)
+        if (_database.GetPreference(AskHiddenKey) is { } hidden ? hidden == "1" : screen.Width < AskOpenMinWidth * TextScaling.Scale)
         {
             ShowAsk(false, remember: false);
         }
@@ -478,7 +498,7 @@ public partial class ItemsWindow : Window
     /// <summary>The one rule for Ask's width, kept up as the window resizes, the page changes, or To do switches view.</summary>
     private void FitAsk() =>
         AskWidth.Width = new GridLength(AskShown
-            ? AskWidthFor(ActualWidth > 0 ? ActualWidth : Width, _page == Page.ToDo && TodayPage.WeekShown)
+            ? AskWidthFor((ActualWidth > 0 ? ActualWidth : Width) / TextScaling.Scale, _page == Page.ToDo && TodayPage.WeekShown)
             : HiddenAskWidth);
 
     private const string AskHiddenKey = "ask_hidden";
@@ -486,10 +506,10 @@ public partial class ItemsWindow : Window
     /// <summary>The strip Ask leaves when it's put to the side.</summary>
     public const double HiddenAskWidth = 44;
 
-    /// <summary>The window's narrowest with Ask open.</summary>
+    /// <summary>The window's narrowest with Ask open, at the normal text size.</summary>
     public const double AskOpenMinWidth = 1040;
 
-    /// <summary>The window's narrowest with Ask put to the side.</summary>
+    /// <summary>The window's narrowest with Ask put to the side, at the normal text size.</summary>
     public const double AskHiddenMinWidth = 780;
 
     private const double PageMinWidth = 560;
@@ -516,10 +536,12 @@ public partial class ItemsWindow : Window
     {
         var narrowest = AskShown ? AskOpenMinWidth : AskHiddenMinWidth;
         var screen = ScreenSizeOf(this);
-        MinWidth = Math.Min(narrowest, screen.Width);
-        MinHeight = Math.Min(UsualMinHeight, screen.Height);
+        // The window is measured on screen, and what's in it before the text size makes it bigger or smaller.
+        var scale = TextScaling.Scale;
+        MinWidth = Math.Min(narrowest * scale, screen.Width);
+        MinHeight = Math.Min(UsualMinHeight * scale, screen.Height);
         // With Ask open there, the page gives up the room rather than Ask's edge going past the window's.
-        PageWidth.MinWidth = Math.Max(0, Math.Min(PageMinWidth, MinWidth - MenuWidth - (AskShown ? AskWidthFor(MinWidth) : HiddenAskWidth) - 2));
+        PageWidth.MinWidth = Math.Max(0, Math.Min(PageMinWidth, (MinWidth / scale) - MenuWidth - (AskShown ? AskWidthFor(MinWidth / scale) : HiddenAskWidth) - 2));
     }
 
     /// <summary>Whether Ask is open, rather than put to the side.</summary>

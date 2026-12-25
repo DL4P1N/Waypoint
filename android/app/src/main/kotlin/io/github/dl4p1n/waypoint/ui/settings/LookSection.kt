@@ -41,6 +41,7 @@ import io.github.dl4p1n.waypoint.ui.common.SettingsSectionTitle
 import androidx.compose.ui.graphics.Color
 import io.github.dl4p1n.waypoint.look.Background
 import io.github.dl4p1n.waypoint.look.Backgrounds
+import io.github.dl4p1n.waypoint.look.TextSize
 import io.github.dl4p1n.waypoint.ui.setup.openNotificationSettings
 import io.github.dl4p1n.waypoint.ui.theme.AccentTheme
 import io.github.dl4p1n.waypoint.widget.UpNextWidget
@@ -50,12 +51,15 @@ import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
 object LookTags {
   const val THEMES = "look-themes"
   const val BACKGROUNDS = "look-backgrounds"
+  const val TEXT_SIZES = "look-text-sizes"
   const val SOUND = "look-card-sound"
   const val CHANNEL = "look-open-channel"
 
   fun theme(theme: AccentTheme) = "look-theme-${theme.key}"
 
   fun background(background: Background) = "look-background-${background.name}"
+
+  fun textSize(size: TextSize) = "look-text-size-${size.key}"
 }
 
 /** The PC's words under Look's title. */
@@ -72,7 +76,7 @@ object CardSoundWords {
 
 /**
  * Settings, Look: the backgrounds (Black, Graphite, Midnight, Light, Sepia), each with its page colour as the swatch,
- * then the PC's accent themes, each with its swatch in the picked background's shade, and Play a sound with reminder cards. Picking a theme
+ * then the PC's accent themes, each with its swatch in the picked background's shade, the text size on this phone, and Play a sound with reminder cards. Picking a theme
  * recolours the whole app at once, and both are saved straight away. Android fixes a notification channel's sound once
  * it's made, so the tick moves new cards between the Reminders channel and one without sound; which sound plays, and
  * whether Reminders may make one at all, is Android's own setting, which the link opens.
@@ -84,6 +88,7 @@ fun LookSection() {
   val look = app.look
   val accent by look.accent.collectAsStateWithLifecycle()
   val background by look.background.collectAsStateWithLifecycle()
+  val textSize by look.textSize.collectAsStateWithLifecycle()
   val sound by look.cardSound.collectAsStateWithLifecycle()
   var channelSound by remember { mutableStateOf(app.notifier.channelHasSound()) }
   // Coming back from Android's settings, the channel may have changed.
@@ -110,6 +115,8 @@ fun LookSection() {
       look.setBackground(it)
       redrawWidget()
     },
+    textSize = textSize,
+    onPickTextSize = look::setTextSize,
   )
 }
 
@@ -123,6 +130,8 @@ fun LookSection(
   openChannel: () -> Unit = {},
   background: Background = Backgrounds.Default,
   onPickBackground: (Background) -> Unit = {},
+  textSize: TextSize = TextSize.Normal,
+  onPickTextSize: (TextSize) -> Unit = {},
 ) {
   Column {
     SettingsSectionTitle("Look")
@@ -153,6 +162,15 @@ fun LookSection(
           modifier = Modifier.testTag(LookTags.theme(theme)),
           leading = { Box(Modifier.size(18.dp).background(theme.accentOn(background)).border(1.dp, WaypointTheme.colors.rule)) },
         )
+      }
+    }
+    FieldLabel(TextSize.LABEL)
+    FlowRow(
+      Modifier.selectableGroup().testTag(LookTags.TEXT_SIZES),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      for (size in TextSize.entries) {
+        ChoiceChip(text = size.label, selected = size == textSize, onClick = { onPickTextSize(size) }, modifier = Modifier.testTag(LookTags.textSize(size)))
       }
     }
     if (sound != null) {

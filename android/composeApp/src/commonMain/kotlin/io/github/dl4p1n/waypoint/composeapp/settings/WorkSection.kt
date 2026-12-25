@@ -234,8 +234,8 @@ private fun WorkRow(text: String, removeLabel: String, onRemove: () -> Unit) {
 
 /** A field's label over it, as the PC's FieldLabel. */
 @Composable
-private fun FieldLabel(text: String) {
-  Words(text, WaypointTheme.type.labelMedium, Modifier.padding(top = 14.dp, bottom = 6.dp), color = WaypointTheme.colors.secondaryText)
+internal fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+  Words(text, WaypointTheme.type.labelMedium, modifier.padding(top = 14.dp, bottom = 6.dp), color = WaypointTheme.colors.secondaryText)
 }
 
 /** How a save went, under the part it was made in. */

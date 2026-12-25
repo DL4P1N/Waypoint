@@ -45,7 +45,7 @@ All screenshots use made-up data, and are retaken whenever the UI changes ([how]
 - **AI, optional**: your Claude plan, an API key, or a model on your own PC, with a tick for each feature. [More](docs/settings.md#ai)
 - **AI apps**: Claude Desktop and other MCP apps can read and add to Waypoint, if you let them. [More](docs/settings.md#ai-apps-mcp)
 - **Phone apps**: every page on Android and iPhone, with notifications, a widget, and backups. [More](docs/phones.md)
-- **Five backgrounds and five accents**, the same on every device. [More](docs/settings.md#look)
+- **Five backgrounds and five accents**, the same on every device, and four text sizes, each device with its own. [More](docs/settings.md#look)
 
 ## Install
 

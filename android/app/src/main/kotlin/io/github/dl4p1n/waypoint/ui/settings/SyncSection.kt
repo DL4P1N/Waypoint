@@ -6,7 +6,7 @@ import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import io.github.dl4p1n.waypoint.ui.common.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

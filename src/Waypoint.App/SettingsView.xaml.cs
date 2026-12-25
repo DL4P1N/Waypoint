@@ -39,7 +39,7 @@ public partial class SettingsView : UserControl
     /// </summary>
     public static readonly IReadOnlyList<SettingsSection> Sections =
     [
-        new("look", "Look", "theme color colour accent gray grey blue amber teal mono dark see-through blur transparent solid"),
+        new("look", "Look", "theme color colour accent gray grey blue amber teal mono dark see-through blur transparent solid text size font letters bigger larger smaller zoom"),
         new("work", "Work", "work hours shifts shift day off commute remote home from home hourly pay rate paycheck"),
         new("classes", "Schedule", "schedule calendar calendars link links ics webcal google outlook icloud canvas feed class classes course courses term semester days start end time place room travel leave regular weekly practice shift appointment event usually reminders check these hidden show again"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
@@ -760,6 +760,8 @@ public partial class SettingsView : UserControl
         Backgrounds.SelectedItem = Backgrounds.Items.Cast<Swatch>().FirstOrDefault(swatch => swatch.Name == current.Page.Label);
         KeptRows.Fill(Swatches, swatches, swatch => $"{swatch.Name} {swatch.Fill}");
         Swatches.SelectedItem = Swatches.Items.Cast<Swatch>().FirstOrDefault(swatch => swatch.Name == current.Name);
+        TextSizeChoices.ItemsSource ??= TextSizes.All;
+        TextSizeChoices.SelectedItem = _database.GetTextSize();
         CardSoundOn.IsChecked = CornerCards.SoundOn(_database.GetPreference(CornerCards.SoundPreference));
         _loading = false;
     }
@@ -798,6 +800,21 @@ public partial class SettingsView : UserControl
         _database.SetTheme(swatch.Name);
         ShowTheme();
         _changed();
+    }
+
+    /// <summary>Kept on this PC, as the size that suits its screen needn't suit another's.</summary>
+    private void OnTextSizePicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || TextSizeChoices.SelectedItem is not TextSize size)
+        {
+            return;
+        }
+
+        _database.SetTextSize(size);
+        TextScaling.Apply(size);
+
+        // Everything above it changed height, so the choice just made is brought back into view.
+        TextSizeChoices.BringIntoView();
     }
 
     private async void OnWeeklySaved(object sender, RoutedEventArgs e)

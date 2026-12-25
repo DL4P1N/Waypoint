@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Waypoint.App">
     <DockPanel>
-        <WrapPanel DockPanel.Dock="Top" Margin="28,0,24,10">
+        <WrapPanel x:Name="WeekButtons" DockPanel.Dock="Top" Margin="28,0,24,10">
             <Button Style="{StaticResource PageAction}" Content="Previous week" Click="OnBackClicked" />
             <Button x:Name="ThisWeekButton" Style="{StaticResource PageAction}" Content="This week" Click="OnThisWeekClicked" />
             <Button Style="{StaticResource PageAction}" Content="Next week" Click="OnNextClicked" />
@@ -23,7 +23,15 @@
                 Click="OnUndatedClicked">
             <TextBlock x:Name="Undated" FontSize="12" TextWrapping="Wrap" />
         </Button>
-        <Grid x:Name="Header" DockPanel.Dock="Top" Margin="28,0,24,0" />
+        <!-- Scrolls only when a short window, or big text, would leave the hours too little room (FitHeader). -->
+        <ScrollViewer x:Name="HeaderScroll"
+                      DockPanel.Dock="Top"
+                      Focusable="False"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      ScrollChanged="OnGridScrolled">
+            <Grid x:Name="Header" Margin="28,0,24,0" />
+        </ScrollViewer>
         <ScrollViewer x:Name="GridScroll"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"

@@ -19,6 +19,17 @@ The look has two parts, both picked under Settings, Look, or typed to Ask ("use 
 
 A change shows at once in every window, menu and corner card, with no restart.
 
+## Text size
+
+Small, Normal, Large or Extra large (0.9, 1, 1.15 and 1.3), also under Settings, Look. Each device keeps its own in
+`text_size` (the PC's `preferences`, never synced; the phones' own settings), and one it doesn't know shows as Normal.
+
+- **PC:** `TextScaling` swaps the `TextScale` transform in `App.xaml`, which the shared window, menu and tooltip templates
+  lay their content out with, so pages keep writing sizes as if at Normal. Only code that compares a window's size on
+  screen with what's in it multiplies or divides by `TextScaling.Scale`. A dialog taller than the screen scrolls.
+- **Phones:** the theme multiplies `LocalDensity`'s text scale (`TextSizing.kt`). On Android a dialog or menu is a window
+  of its own that starts again from the phone's size, so use the ones in `ui/common/Windows.kt`, never Compose's.
+
 | Background | Page | Surface | Text | Secondary | Urgent | Gray accent |
 |---|---|---|---|---|---|---|
 | Black | `#000000` | `#121212` | `#FFFFFF` | `#B8B8B8` | `#FF7A70` | `#D0D0D0` |
