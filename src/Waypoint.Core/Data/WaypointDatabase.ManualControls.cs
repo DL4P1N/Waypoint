@@ -40,6 +40,33 @@ public sealed partial class WaypointDatabase
 
     public void SetBedtimeReminders(bool on) => SetPreference(BedtimeSwitch.PreferenceKey, BedtimeSwitch.Write(on));
 
+    /// <summary>
+    /// How many times the switch had been written when the app itself wrote it off for a settings.json with no minutes
+    /// (<see cref="SetBedtimeRemindersOffForFile"/>). Any pick since, in Settings here or synced from a phone, is a
+    /// later write, so the two are told apart. Never synced.
+    /// </summary>
+    private const string BedtimeOffForFileKey = "bedtime_reminders_off_for_file";
+
+    /// <summary>The app's own off, for a settings.json with every reminder's minutes set to nothing, so the phones follow the file.</summary>
+    public void SetBedtimeRemindersOffForFile() => InOneWrite(write =>
+    {
+        write.SetBedtimeReminders(false);
+        write.SetPreference(BedtimeOffForFileKey, write.BedtimeSwitchWrites()?.ToString(CultureInfo.InvariantCulture) ?? "");
+    });
+
+    /// <summary>Whether the switch is off only because the app wrote it for an emptied settings.json, and nobody has picked since.</summary>
+    public bool BedtimeRemindersOffForFile() =>
+        GetBedtimeReminders() == false
+        && GetPreference(BedtimeOffForFileKey) is { Length: > 0 } written
+        && BedtimeSwitchWrites()?.ToString(CultureInfo.InvariantCulture) == written;
+
+    /// <summary>Takes the app's own off back, so the switch is as if never picked, here and on the phones, and settings.json is followed again.</summary>
+    public void ClearBedtimeRemindersOffForFile() => InOneWrite(write =>
+    {
+        write.SetPreference(BedtimeSwitch.PreferenceKey, "");
+        write.SetPreference(BedtimeOffForFileKey, "");
+    });
+
     /// <summary>The bedtime in use, with what Settings saved over <paramref name="file"/>.</summary>
     public BedtimeSettings GetBedtime(BedtimeSettings file) => BedtimeSwitch.Apply(GetBedtimeReminders(), GetBedtimeChoices(), file);
 

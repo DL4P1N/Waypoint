@@ -12,6 +12,7 @@ public sealed partial class WaypointDatabase
 {
     private const string NotesStampName = "notes";
     private const string CalendarStampName = "calendar";
+    private const string BedtimeSwitchStampName = "bedtime_switch";
 
     /// <summary>
     /// What changes a note's file or its forum post: the note, its capture's text, its folders, its sources, its
@@ -39,6 +40,12 @@ public sealed partial class WaypointDatabase
         ("calendars", null, null),
     ];
 
+    /// <summary>Any write to the Bedtime reminders switch, from Settings here or a sync from a phone.</summary>
+    private static readonly (string Table, string? Columns, string? When)[] BedtimeSwitchStampTriggers =
+    [
+        ("preferences", null, $"{{0}}.key = '{Schedule.BedtimeSwitch.PreferenceKey}'"),
+    ];
+
     /// <summary>Told apart from the counts of any other copy of the data this one held, such as before a restore.</summary>
     private string _stampEpoch = Guid.NewGuid().ToString("N");
 
@@ -51,7 +58,8 @@ public sealed partial class WaypointDatabase
     {
         var bodies = new List<(string Name, string Sql)>();
         foreach (var (stamp, table, columns, when) in NotesStampTriggers.Select(trigger => (NotesStampName, trigger.Table, trigger.Columns, trigger.When))
-            .Concat(CalendarStampTriggers.Select(trigger => (CalendarStampName, trigger.Table, trigger.Columns, trigger.When))))
+            .Concat(CalendarStampTriggers.Select(trigger => (CalendarStampName, trigger.Table, trigger.Columns, trigger.When)))
+            .Concat(BedtimeSwitchStampTriggers.Select(trigger => (BedtimeSwitchStampName, trigger.Table, trigger.Columns, trigger.When))))
         {
             foreach (var (verb, row) in new[] { ("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD") })
             {
@@ -81,6 +89,7 @@ public sealed partial class WaypointDatabase
                 );
                 INSERT OR IGNORE INTO change_stamps (name, stamp) VALUES ('{NotesStampName}', 0);
                 INSERT OR IGNORE INTO change_stamps (name, stamp) VALUES ('{CalendarStampName}', 0);
+                INSERT OR IGNORE INTO change_stamps (name, stamp) VALUES ('{BedtimeSwitchStampName}', 0);
                 """;
             create.ExecuteNonQuery();
         }
@@ -158,14 +167,21 @@ public sealed partial class WaypointDatabase
     /// </summary>
     public string? CalendarChangeStamp() => _write is null ? ChangeStamp(CalendarStampName) : null;
 
-    private string? ChangeStamp(string name)
+    private string? ChangeStamp(string name) =>
+        StampCount(name) is { } stamp ? $"{_root._stampEpoch}:{stamp.ToString(CultureInfo.InvariantCulture)}" : null;
+
+    /// <summary>How many times the Bedtime reminders switch has been written, by anyone, or null when that can't be read.</summary>
+    private long? BedtimeSwitchWrites() => StampCount(BedtimeSwitchStampName);
+
+    /// <summary>A count as the database has it, which a restore puts back with the data it counts.</summary>
+    private long? StampCount(string name)
     {
         try
         {
             using var lease = Connect(out var connection);
             using var command = connection.CreateCommand();
             command.CommandText = $"SELECT stamp FROM change_stamps WHERE name = '{name}'";
-            return command.ExecuteScalar() is long stamp ? $"{_root._stampEpoch}:{stamp.ToString(CultureInfo.InvariantCulture)}" : null;
+            return command.ExecuteScalar() as long?;
         }
         catch (SqliteException)
         {
