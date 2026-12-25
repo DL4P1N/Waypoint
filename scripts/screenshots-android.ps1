@@ -16,7 +16,19 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'The install failed.' }
 } finally { Pop-Location }
 
+# A phone that has only just started can put "System UI isn't responding" over every picture, so let it settle first
+# and keep such messages off while the pictures are taken.
+& $adb shell am wait-for-broadcast-idle | Out-Null
+Start-Sleep -Seconds 20
+& $adb shell settings put global hide_error_dialogs 1
+# With the device's animations off, the app shows its reduced motion look: labels that stay and a line that doesn't glide.
+$motion = "$(& $adb shell settings get global animator_duration_scale)".Trim()
+& $adb shell settings put global animator_duration_scale 1
+& $adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS | Out-Null
 $run = & $adb shell am instrument -w -e class io.github.dl4p1n.waypoint.screenshots.ScreenshotsTest -e screenshots true io.github.dl4p1n.waypoint.test/androidx.test.runner.AndroidJUnitRunner | Out-String
+& $adb shell settings delete global hide_error_dialogs | Out-Null
+if ($motion -and $motion -ne 'null') { & $adb shell settings put global animator_duration_scale $motion } else { & $adb shell settings delete global animator_duration_scale | Out-Null }
+Write-Host "The device's animation setting was: $motion"
 Write-Host $run
 if ($run -notmatch 'OK \(1 test\)') { throw 'The screenshot test failed.' }
 
