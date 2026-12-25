@@ -300,6 +300,14 @@ internal sealed class UiTest : IDisposable
         Assert.True(element.IsKeyboardFocused, $"Couldn't focus {element}, focus is on {Keyboard.FocusedElement}");
     }
 
+    /// <summary>What Windows would set with the mouse over it. The tests never move the real one.</summary>
+    public static void PointAt(UIElement element)
+    {
+        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        element.SetValue(key, true);
+        element.UpdateLayout();
+    }
+
     /// <summary>
     /// A key press with no modifiers as WPF raises it: PreviewKeyDown, then KeyDown unless handled. A handler that
     /// checks <see cref="Keyboard.Modifiers"/> reads this thread's own key state from Windows. The user's keys never

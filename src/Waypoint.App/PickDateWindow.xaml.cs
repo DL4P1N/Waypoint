@@ -62,8 +62,17 @@ public partial class PickDateWindow : Window
     {
         Date = day;
         _month = new DateOnly(day.Year, day.Month, 1);
+        var hadKeyboard = Days.IsKeyboardFocusWithin;
         ShowMonth();
+        if (hadKeyboard)
+        {
+            // The days are drawn again, so the one picked is a new button.
+            Days.Children[day.DayNumber - FirstShown.DayNumber].Focus();
+        }
     }
+
+    /// <summary>The Sunday the month's first row starts on.</summary>
+    private DateOnly FirstShown => _month.AddDays(-(int)_month.DayOfWeek);
 
     public DateOnly Date { get; private set; }
 
@@ -84,7 +93,7 @@ public partial class PickDateWindow : Window
 
         Motion.Retext(MonthLabel, _month.ToString("MMMM yyyy", CultureInfo.InvariantCulture));
         Days.Children.Clear();
-        var first = _month.AddDays(-(int)_month.DayOfWeek);
+        var first = FirstShown;
         for (var offset = 0; offset < 42; offset++)
         {
             Days.Children.Add(DayButton(first.AddDays(offset)));
@@ -111,7 +120,7 @@ public partial class PickDateWindow : Window
         }
         else if (day.Month != _month.Month)
         {
-            button.SetResourceReference(ForegroundProperty, "FinishedDetail");
+            button.Style = (Style)FindResource("OtherMonthDay");
         }
 
         button.Click += (_, _) => Pick(day);

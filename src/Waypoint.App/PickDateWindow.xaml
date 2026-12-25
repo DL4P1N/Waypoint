@@ -11,6 +11,12 @@
         BorderBrush="{DynamicResource Rule}"
         BorderThickness="1"
         Style="{StaticResource AppWindow}">
+    <Window.Resources>
+        <!-- A color set on the button itself would stay as it's pointed at, and couldn't be read there. -->
+        <Style x:Key="OtherMonthDay" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="{DynamicResource FinishedDetail}" />
+        </Style>
+    </Window.Resources>
     <StackPanel Width="294" Margin="18">
         <TextBlock x:Name="ItemTitle"
                    Margin="0,0,0,12"
