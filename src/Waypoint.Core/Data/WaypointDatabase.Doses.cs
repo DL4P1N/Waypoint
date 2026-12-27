@@ -300,11 +300,14 @@ public sealed partial class WaypointDatabase
         return TakenOn(connection, item.Id, yesterday) is not null || WentPast(connection, item.Id, yesterday) ? yesterday : null;
     }
 
-    /// <summary>Whether <paramref name="day"/>'s dose went by with no Took it: left unanswered, or skipped.</summary>
+    /// <summary>Whether <paramref name="day"/>'s dose went by with no Took it: left unanswered, or skipped, and not undone since.</summary>
     private static bool WentPast(SqliteConnection connection, long itemId, DateOnly day)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT 1 FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $day LIMIT 1";
+        command.CommandText = """
+            SELECT 1 FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $day
+              AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL) LIMIT 1
+            """;
         command.Parameters.AddWithValue("$item", itemId);
         command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
         return command.ExecuteScalar() is not null;

@@ -384,6 +384,24 @@ public sealed class DoseTests : IDisposable
         Assert.Equal("Past", Scalar($"SELECT action FROM item_history WHERE id = {undone}"));
     }
 
+    [Fact]
+    public void A_Past_since_undone_no_longer_says_the_night_went_by()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up allergy pill", yesterday, new TimeOnly(22, 0));
+        _database.MoveOnPastDoses(At(Today, 0, 2));
+
+        // Undone on a phone, as sync writes it.
+        Scalar("""
+            INSERT INTO item_history (happened_at, action, source, item_id, kind, title, due_date, undoes_id)
+            SELECT happened_at, 'Reopened', source, item_id, kind, title, due_date, id FROM item_history WHERE action = 'Past'
+            """);
+
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 0, 20)).Recorded);
+
+        Assert.Equal(Today, Assert.Single(Assert.Single(_database.GetDoses()).Taken).DueOn);
+    }
+
     private object? Scalar(string sql)
     {
         using var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")};Pooling=False");
