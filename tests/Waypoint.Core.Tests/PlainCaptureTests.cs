@@ -10,7 +10,7 @@ using Waypoint.Core.Files;
 namespace Waypoint.Core.Tests;
 
 /// <summary>What's typed, spoken or dropped while AI is off: read the plain way at once, and never lost or left waiting.</summary>
-public sealed class PlainCaptureTests : IDisposable
+public sealed partial class PlainCaptureTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 11, 2, 10, 0, 0);
 

@@ -86,6 +86,7 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 | "take out the trash at 7pm, and the essay is due friday" | Adds one item for each when every one says its own day or time. "Meds at 8am and 8pm" is two reminders, and so is "stretch at noon and midnight tomorrow", both on that day. When Waypoint can't tell them apart, it adds one item with the first thing's own day and time, keeps the whole message on it, and says it may be more than one thing. |
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
+| "add milk to shopping", "add socks, charger to packing" | Puts them on Shopping or a list you already have, with **Undo** under the reply. Commas separate several things. |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
 | "when is the recital?" | Shows up to five matches from **Find** |
 | "can I afford $65?", "what's my balance?" | Answers from your [budget](budget.md) |
@@ -255,7 +256,7 @@ Files read by an earlier version have no page headings.
 
 Lists sit in the Notes column between the folders and Saved spots. Shopping is always first; drag the others into your order, or use Move up and Move down (Alt+Up, Alt+Down). Picking a list shows it in place of the notes, and the search box then looks through that list.
 
-Add, edit, check off, and delete directly, or from Ask: "make a packing list: socks, charger", "add milk to shopping", "check off milk". **+** on Notes has **List**. Any list can be run again: **Start over** or "start my morning routine" unchecks it and gives you the first step. Rename and Delete list are under **⋯**.
+Add, edit, check off, and delete directly, or from Ask: "make a packing list: socks, charger", "add milk to shopping", "check off milk". Without AI, only adding to Shopping or a list you already have works from Ask. **+** on Notes has **List**. Any list can be run again: **Start over** or "start my morning routine" unchecks it and gives you the first step. Rename and Delete list are under **⋯**.
 
 ### Lecture recording
 

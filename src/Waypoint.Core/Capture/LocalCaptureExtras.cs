@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Waypoint.Core.Budget;
+using Waypoint.Core.Data;
 
 namespace Waypoint.Core.Capture;
 
@@ -28,6 +29,9 @@ public sealed record LocalReading(LocalReadingKind Kind, SortedItem? Item, strin
 /// when no price was given, on Card if one was named. Otherwise it's about what there is.
 /// </summary>
 public sealed record FigureQuestion(bool IsAfford, long? Cents = null, string? Card = null);
+
+/// <summary>A line that goes on a list: which one, and what to put on it.</summary>
+public sealed record ListAddRequest(string List, IReadOnlyList<string> Entries);
 
 /// <summary>
 /// The PC's own rules on top of <see cref="LocalCaptureParser"/>, which stays the same as the phone's
@@ -192,6 +196,40 @@ public static partial class LocalCaptureExtras
 
         return AsksToRemind().IsMatch(text)
             || ((item.DueTime is not null || item.Recurs is not null) && !ChangeWord().IsMatch(text) && !FollowsOnOrPast().IsMatch(text));
+    }
+
+    /// <summary>
+    /// "add milk to shopping" or "add socks to my packing list", by the same rules as the phones' ListCaptureRules, with
+    /// the cases in tests/vectors/list-capture.json. The list has to be Shopping or one of <paramref name="lists"/>, so
+    /// "add notes to the report" is read as anything else is. Several things can be given with commas.
+    /// </summary>
+    public static ListAddRequest? ReadListAdd(string typed, IReadOnlyList<string> lists)
+    {
+        if (AddTo().Match(Spaces().Replace(typed.Trim(), " ")) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        // The last "to" that names a list, so "add a trip to the lake map to packing" goes on Packing.
+        var rest = match.Groups["rest"].Value;
+        foreach (var to in ToWord().Matches(rest).Reverse())
+        {
+            var target = WaypointDatabase.CleanName(rest[(to.Index + to.Length)..]);
+            var list = WaypointDatabase.IsShopping(target)
+                ? WaypointDatabase.ShoppingList
+                : lists.FirstOrDefault(name => name.Trim().Equals(target.Trim(), StringComparison.OrdinalIgnoreCase));
+            var entries = rest[..to.Index].Split(',')
+                .Select(entry => entry.Trim())
+                .Select(entry => entry.StartsWith("and ", StringComparison.Ordinal) || entry.StartsWith("And ", StringComparison.Ordinal) ? entry[4..].Trim() : entry)
+                .Where(entry => entry.Length > 0)
+                .ToList();
+            if (list is not null && entries.Count > 0)
+            {
+                return new ListAddRequest(list, entries);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>"What do I do now?" and the like, which is about what's pressing rather than anything to look up.</summary>
@@ -371,6 +409,12 @@ public static partial class LocalCaptureExtras
     /// <summary>The end of the sentence, left alone on a title once the date before it was taken out: "Call the bank ."</summary>
     [GeneratedRegex(@"(?<=\S)\s+[.!?]+$")]
     private static partial Regex LooseStop();
+
+    [GeneratedRegex(@"^add\s+(?<rest>.+?)[.!]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AddTo();
+
+    [GeneratedRegex(@"\s+to\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ToWord();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
