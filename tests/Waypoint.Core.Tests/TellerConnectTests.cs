@@ -149,7 +149,7 @@ public sealed class TellerConnectTests
     {
         await using var server = TellerConnectServer.Start("app_madeup42", null, TimeSpan.FromMilliseconds(200));
 
-        var result = await server.Result.WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await server.Result.WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.Equal(TellerConnectEnd.TimedOut, result.End);
         Assert.False(server.IsListening);

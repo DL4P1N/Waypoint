@@ -41,14 +41,16 @@ public class LateCheckInsTests
         var checkIns = CheckIns();
         Assert.NotNull(checkIns.Check(Bedtime));
         var answered = false;
+        Task? press = null;
         _idle.Meanwhile = () =>
         {
-            var press = Task.Run(() => checkIns.StopTonight(Morning, Bedtime.AddMinutes(31)));
+            press = Task.Run(() => checkIns.StopTonight(Morning, Bedtime.AddMinutes(31)));
             answered = press.Wait(TimeSpan.FromMilliseconds(500));
         };
 
         var card = checkIns.Check(Bedtime.AddMinutes(31));
         _idle.Meanwhile = null;
+        Assert.True(press!.Wait(TimeSpan.FromSeconds(60)), "Not tonight never finished.");
 
         // Either the press waits for the check, or the check sends nothing after it.
         Assert.False(answered && card is not null, "A card came after Not tonight had answered.");
