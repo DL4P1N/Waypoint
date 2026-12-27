@@ -94,6 +94,10 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
   /** As a PC from before a phone could ask again: a used code is refused whoever asks. */
   @Volatile var answersPairAgain = true
 
+  /** The connection breaks in place of the answer to this pull, counted from 1 over every session, once. */
+  @Volatile var cutAtPull: Int? = null
+  private var pulls = 0
+
   /** Takes connections and never says a word, not even the handshake. */
   @Volatile var silent = false
   private val feed = ArrayList<FeedEntry>()
@@ -215,6 +219,10 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
             true
           }
           "pull" -> {
+            if (lock.locked { ++pulls } == cutAtPull) {
+              cutAtPull = null
+              return false
+            }
             val reset = m.text("epoch") != epoch
             val since = if (reset) 0 else m.long("since")!!
             val max = m.long("max")!!.toInt()

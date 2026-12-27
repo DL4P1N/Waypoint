@@ -190,6 +190,7 @@ class SyncFuzzTest {
             val took = System.currentTimeMillis() - started
             val status = phone.engine.refresh()
             say("first pairing: $outcome in $took ms, problem=${status.problem}, pulled ${phone.connector.pulled} records, pushed ${phone.connector.pushed}, ${phone.connector.events} messages")
+            say("  the phone's merge: ${phone.store.lastTimings}")
             say("  phone heap: ${heap.stop()}")
             say("  pc memory: ${pc.word("mem")}")
             say("  phone rows: " + listOf("items", "notes", "expenses", "item_history", "reminders", "list_entries", "sync_rows", "sync_fields", "sync_held").map { "$it=${phone.one("SELECT COUNT(*) FROM `$it`")}" }.joinToString())

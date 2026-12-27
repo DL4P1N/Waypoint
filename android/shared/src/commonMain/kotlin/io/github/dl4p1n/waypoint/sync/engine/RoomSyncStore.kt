@@ -73,6 +73,10 @@ class RoomSyncStore(
   var lastRead: Pair<Int, Boolean> = 0 to false
     private set
 
+  /** Where the last merge's time went, in milliseconds: reading, deciding, writing. For tests and measuring. */
+  var lastTimings: String = ""
+    private set
+
   override suspend fun device(): String = identity.device ?: error("This phone isn't paired")
 
   override suspend fun epoch(): String = io { clock(it)?.epoch ?: error("Sync is off") }
@@ -149,11 +153,35 @@ class RoomSyncStore(
   }
 
   override suspend fun dropStaged(peer: String) {
-    stagedLock.locked { staged.remove(peer) }
+    stagedLock.locked {
+      staged.remove(peer)
+      kept.remove(peer)
+    }
+  }
+
+  /** Where the pages kept from a session that broke off started and how far they go, by peer. In memory, like the pages. */
+  private val kept = HashMap<String, Pair<SyncCursor?, SyncCursor>>()
+
+  override suspend fun keepStaged(peer: String, from: SyncCursor?, through: SyncCursor) {
+    stagedLock.locked { if (staged[peer].isNullOrEmpty()) kept.remove(peer) else kept[peer] = from to through }
+  }
+
+  override suspend fun stagedThrough(peer: String, from: SyncCursor?, epoch: String): SyncCursor? {
+    val through = stagedLock.locked { kept[peer]?.takeIf { it.first == from && it.second.epoch == epoch && !staged[peer].isNullOrEmpty() }?.second }
+    if (through == null) dropStaged(peer)
+    return through
   }
 
   override suspend fun mergeStaged(peer: String, through: SyncCursor, now: Instant): SyncMergeResult {
-    val incoming = stagedLock.locked { staged.remove(peer).orEmpty() }
+    // A record that came twice (it changed on the PC between a session that broke off and the one that went on from
+    // it) counts once, as its latest copy.
+    val incoming = stagedLock.locked {
+      kept.remove(peer)
+      val all = staged.remove(peer).orEmpty()
+      val latest = LinkedHashMap<String, SyncRecord>()
+      for (record in all) latest[SyncMerger.key(record)] = record
+      if (latest.size == all.size) all else latest.values.toList()
+    }
     var summary: MergeSummary? = null
     var privateDb: PrivatePhoneDb? = null
     var looked: String? = null
@@ -186,8 +214,11 @@ class RoomSyncStore(
       // When most of what the phone holds came in again (a first sync, or the PC put a backup in place), reading
       // record by record what the rules ask for costs more than reading everything once.
       val all = compare == null && (first || (incoming.size + waiting) * ALL_WHEN_ONE_IN > records)
+      val watch = kotlin.time.TimeSource.Monotonic.markNow()
+      val readFirst = if (all) codec.readAll() else null
+      val readMs = watch.elapsedNow().inWholeMilliseconds
       val decided =
-        if (all) codec.readAll().let { (k, h) -> adopt(k, h) }.let { (k, h) -> Decided(k, h, decide(k, h)) }
+        if (readFirst != null) readFirst.let { (k, h) -> adopt(k, h) }.let { (k, h) -> Decided(k, h, decide(k, h)) }
         // A comparison covers a first merge too: what's held and could be shown now is read as well, as all would find it.
         else MergeNeeds(schema, merger, codec, phoneDb, sql).let { needs -> needs.decide(incoming, if (first) heldWithATable(sql, merger) else emptyList(), adopt, decide) }
       lastRead = decided.known.size to all
@@ -199,12 +230,14 @@ class RoomSyncStore(
       val held = decided.held
       val outcome = decided.outcome
       if (outcome.refused != null) return@io SyncMergeResult(0, emptyList(), outcome.refused)
+      val decidedMs = watch.elapsedNow().inWholeMilliseconds
       if (all || compare != null) looked = mark
       sql.exec("UPDATE sync_clock SET applying = 1")
       val closed = itemsClosed(phoneDb, outcome)
       // A record the database won't take waits in sync_held, and the rest of the merge still lands.
       val applied = SyncApply(schema, phoneDb, codec, merger, ::refusal, log).write(known, held, outcome, start.seq)
       sql.exec("UPDATE sync_clock SET applying = 0, wall = ?, counter = ?, seq = ?", outcome.clock.wall, outcome.clock.counter, applied.seq)
+      lastTimings = "${incoming.size} in, read $readMs, read and decided in $decidedMs ms, written in ${watch.elapsedNow().inWholeMilliseconds - decidedMs} ms ${SyncMerger.TEMP_PHASES} ${SyncApply.TEMP}"
       val written = outcome.written.filter { it !in applied.left }
       summary = MergeSummary(written, closed)
       SyncMergeResult(incoming.size, written, null)

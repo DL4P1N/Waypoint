@@ -83,12 +83,15 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       }
       for ((k, r) in sent) state[k] = state[k]?.let { combine(it, r, collect = true) } ?: r
       for (copy in copies) state[key(copy)] = state[key(copy)]?.let { combine(it, copy, collect = false) } ?: copy
-      deletes()
-      joins()
-      joinsNear()
-      duplicateCloses()
-      repointUndoes()
-      finishedOccurrences()
+      val t = kotlin.time.TimeSource.Monotonic.markNow()
+      val at = ArrayList<Long>()
+      deletes(); at += t.elapsedNow().inWholeMilliseconds
+      joins(); at += t.elapsedNow().inWholeMilliseconds
+      joinsNear(); at += t.elapsedNow().inWholeMilliseconds
+      duplicateCloses(); at += t.elapsedNow().inWholeMilliseconds
+      repointUndoes(); at += t.elapsedNow().inWholeMilliseconds
+      finishedOccurrences(); at += t.elapsedNow().inWholeMilliseconds
+      TEMP_PHASES = "deletes/joins/near/closes/undoes/finished at $at"
     }
 
     // The general rule, rule 2, rule 5's delete against a change, and the parts of rules 3 and 6 that need both sides.
@@ -563,6 +566,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     /** sync_held's waiting_for for a record without a value this app needs: value:<field>. */
     const val VALUE = "value:"
 
+    var TEMP_PHASES = ""
     fun key(r: SyncRecord) = "${r.table}/${r.uid}"
 
     /** Every group's values in one map. */

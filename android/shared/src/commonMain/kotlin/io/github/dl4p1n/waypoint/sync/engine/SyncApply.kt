@@ -61,7 +61,10 @@ class SyncApply(
     val freed = live.filter { (k, v) -> k !in left && codec.keyChanged(known[k]?.record, v.record) }
     for ((k, v) in freed) guarded(k, left) { codec.freeKey(v.record) }
     // Twice, so a reference to a row written later in the same set (a step and its task) finds it.
-    repeat(2) { for ((k, v) in live) guarded(k, left) { codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) } }
+    val t = kotlin.time.TimeSource.Monotonic.markNow()
+    val at = ArrayList<Long>()
+    repeat(2) { for ((k, v) in live) guarded(k, left) { codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) }; at += t.elapsedNow().inWholeMilliseconds }
+    TEMP = "passes at $at"
     if (freed.any { it.key in left }) throw FreedNameLeft()
     for ((k, h) in held) if (h.waitingFor != null && k !in outcome.held && k !in outcome.records) codec.dropHeld(h.record.table, h.record.uid)
     for ((k, h) in outcome.held) if (k !in left) h.waitingFor?.let { codec.writeWaiting(h.record, it) }
@@ -94,6 +97,7 @@ class SyncApply(
   private fun unreadable(e: Throwable): Boolean = e is IllegalArgumentException || e is ClassCastException || e is ArithmeticException
 
   companion object {
+    var TEMP = ""
     private val UUID = Regex("""^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$""")
 
     /** table/uid for a random uid, or only the table for one made from something else, such as a feed's own UID. */

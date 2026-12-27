@@ -70,6 +70,46 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_first_sync_cut_off_partway_goes_on_from_where_it_was_and_leaves_no_half_state() = SyncDbTesting.withDatabase { db ->
+    val store = store(db)
+    store.turnOn(now)
+    val key = ByteArray(32) { it.toByte() }
+    val listener = FakeListener(FakeListener.fingerprintOf("desk"))
+    listener.nowMs = { now.toEpochMilliseconds() }
+    listener.members = listener.members.copy(devices = listener.members.devices + Member(phone, "Test phone", "phone", io.github.dl4p1n.waypoint.sync.B64.encode(io.github.dl4p1n.waypoint.sync.PairCrypto.verifier(key)), emptyList(), emptyList(), null, false))
+    fun uid(i: Int) = "7a000000-0000-4000-8000-0000000000${40 + i}"
+    for (i in 1..7) listener.addToFeed(madeUpItem(uid(i), "Made up thing $i", "1796745960000-000$i-3f2a9c1b"))
+    val client = SyncClient(store, { now }, "1.0", pageRecords = 2)
+    fun pulls() = listener.heard.filter { (it["type"] as JsonPrimitive).content == "pull" }.map { (it["since"] as JsonPrimitive).content.toLong() }
+
+    // The connection breaks in place of the third page.
+    listener.cutAtPull = 3
+    val first = client.sync(listener.session(), Credentials(phone, key), listener.device, 0)
+    assertTrue(first is SessionResult.Failed, "$first")
+    assertEquals(listOf(0L, 2L, 4L), pulls())
+    assertEquals("0", db.one("SELECT count(*) FROM items"), "Nothing is merged before the last page")
+    assertNull(store.cursorFor(listener.device))
+
+    // Meanwhile the PC changes a thing the phone already has staged.
+    listener.addToFeed(madeUpItem(uid(1), "Made up thing 1, changed", "1796745990000-0000-3f2a9c1b"))
+
+    val second = client.sync(listener.session(), Credentials(phone, key), listener.device, 0)
+    assertTrue(second is SessionResult.Synced, "$second")
+    assertEquals(listOf(0L, 2L, 4L, 4L, 6L), pulls(), "The next sync goes on from the pages it kept")
+    assertEquals("7", db.one("SELECT count(*) FROM items"))
+    assertEquals("Made up thing 1, changed", db.one("SELECT title FROM items WHERE uid = ?", uid(1)))
+    assertEquals(8L, store.cursorFor(listener.device)?.seq)
+
+    // A session that broke off and whose pages no longer fit (the PC's feed started over) starts from the beginning.
+    for (i in 8..12) listener.addToFeed(madeUpItem(uid(i), "Made up thing $i", "1796745995000-000${i - 8}-3f2a9c1b"))
+    listener.cutAtPull = 8
+    assertTrue(client.sync(listener.session(), Credentials(phone, key), listener.device, 0) is SessionResult.Failed)
+    assertNotNull(store.stagedThrough(listener.device, store.cursorFor(listener.device), listener.epoch))
+    assertNull(store.stagedThrough(listener.device, store.cursorFor(listener.device), "another epoch"))
+    assertNull(store.stagedThrough(listener.device, store.cursorFor(listener.device), listener.epoch), "What didn't fit was dropped")
+  }
+
+  @Test
   fun the_pcs_feed_is_read_again_once_after_an_update_that_syncs_more_settings() = SyncDbTesting.withDatabase { db ->
     // As a version before the newest synced settings left it: it refused those rows, and its cursor moved past them.
     val file = MemoryTextStorage("""{"device":"$phone","cursors":{"$pc":{"epoch":"pc-epoch","seq":42}}}""")

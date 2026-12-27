@@ -30,6 +30,19 @@ interface SyncStore {
   suspend fun dropStaged(peer: String)
 
   /**
+   * The connection broke partway through the peer's feed: the pages staged so far are kept, with where they started
+   * ([from], this phone's cursor then) and how far they go ([through]), so the next session can go on from there
+   * rather than fetch them all again. Nothing is merged. A store that can't keep them drops them.
+   */
+  suspend fun keepStaged(peer: String, from: SyncCursor?, through: SyncCursor) = dropStaged(peer)
+
+  /**
+   * How far the pages kept by [keepStaged] go, when they started at [from] and that is still this phone's cursor for
+   * the peer, in the feed [epoch]. Null when nothing is kept or it no longer fits; what was kept is then dropped.
+   */
+  suspend fun stagedThrough(peer: String, from: SyncCursor?, epoch: String): SyncCursor? = null
+
+  /**
    * Merges everything staged from the peer in one write, following every rule in docs/design/sync-design.md 2.7, then moves
    * the peer's cursor to [through]. A merge that is refused or fails changes nothing and leaves the cursor alone.
    */
