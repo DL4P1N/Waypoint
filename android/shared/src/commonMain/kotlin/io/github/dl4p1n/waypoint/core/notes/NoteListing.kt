@@ -16,8 +16,11 @@ object NoteListing {
   /** Where escaped characters wait while a line is made plain: Unicode's private use area, never typed. */
   private const val HELD_BASE = '\uE000'
 
-  /** A link's address may hold its own balanced parentheses, as Wikipedia's do, and a "title" after it. */
-  private const val ADDRESS = """\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)"""
+  /**
+   * A link's address may hold its own balanced parentheses, as Wikipedia's do, and a "title" after it. It's taken a run
+   * at a time (++), since a character at a time a long address runs the iPhone out of stack and closes the app.
+   */
+  private const val ADDRESS = """\((?:[^()\s]++|\([^()\s]*\))*+(?:\s+"[^"]*")?\)"""
 
   private val blockMark = Regex("""^(?:#{1,6}(?:\s+|$)|>\s?|[-*+]\s+|\d{1,9}[.)]\s+|\[[ xX]\]\s+)""")
   private val escaped = Regex("""\\[!-/:-@\[-`{-~]""")

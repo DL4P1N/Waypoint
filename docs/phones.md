@@ -175,6 +175,8 @@ Copying straight from an old phone to a new one while setting it up takes the sa
 - **3 apps per free Apple ID**, SideStore included. The widget is a second App ID, and a free Apple ID can register 10 App IDs a week.
 - **No push notifications or iCloud**, which need a paid developer account. Notifications are set ahead on the phone instead.
 - **Background timing is iOS's.** A change made on the PC may wait until the app is next opened. With Background App Refresh off (or Low Power Mode), notifications are only refilled when the app opens. A repeating item moves to its next date when it's checked off, not when its reminder goes off. A dose moves on when its day is over.
+- **Focus, Sleep, and Do Not Disturb hold reminders back.** They arrive without a sound or a banner. To hear them anyway, open the iPhone's Settings, Focus, choose the Focus, and add Waypoint under the apps it allows. Leave Waypoint out of the Scheduled Summary, or its reminders wait for it.
+- **Don't swipe Waypoint away in the app switcher.** iOS then stops refreshing it in the background until you open it again, so changes from the PC wait.
 - **Not on the iPhone yet**:
   - To do: the suggestion and Start sessions, the filters and search, selecting several rows, and in a row's ⋯ **Reschedule**, **Move to filter**, **Stop reminders**, **Show full text**, **This didn't help**, and, on an item you typed, **Copy title**. A new date goes in through **Edit**.
   - Settings: the regular schedule, calendar links, **Check these**, and Feedback. Change those on the PC or Android.

@@ -126,6 +126,32 @@ class NotificationRefillTest {
   }
 
   @Test
+  fun a_reminder_going_off_while_the_list_is_set_again_still_goes_off_once() = withRefill { db, center, refill, _ ->
+    val row = db.reminders().forItem(fill(db)).single()
+    center.access = NotificationAccess.Allowed
+    refill.refill()
+    // A refill starts the second before its time, and gets to it the second after.
+    now = LocalDateTime(2026, 12, 7, 14, 59, 59)
+    center.whenCategoriesSet = { now = LocalDateTime(2026, 12, 7, 15, 0, 1); center.tick() }
+    refill.refill()
+    center.whenCategoriesSet = {}
+    assertEquals(1, center.delivered.count { it == "todo:${row.id}" })
+    assertTrue("todo:${row.id}" !in center.pending)
+    refill.refill()
+    assertEquals(1, center.delivered.count { it == "todo:${row.id}" })
+  }
+
+  @Test
+  fun a_reminder_whose_time_comes_before_it_could_be_set_is_shown() = withRefill { db, center, refill, _ ->
+    val row = db.reminders().forItem(fill(db)).single()
+    center.access = NotificationAccess.Allowed
+    now = LocalDateTime(2026, 12, 7, 14, 59, 59)
+    center.whenCategoriesSet = { now = LocalDateTime(2026, 12, 7, 15, 0, 1) }
+    refill.refill()
+    assertEquals(1, center.shown.count { it.id == "todo:${row.id}" })
+  }
+
+  @Test
   fun what_went_out_is_not_sent_again() = withRefill { db, center, refill, store ->
     fill(db)
     center.access = NotificationAccess.Allowed
@@ -531,6 +557,9 @@ class NotificationRefillTest {
     val delivered = ArrayList<String>()
     val shown = ArrayList<PhoneNotification>()
     var categories: List<PhoneCategory> = emptyList()
+
+    /** Lets time pass in the middle of a refill. */
+    var whenCategoriesSet: () -> Unit = {}
     /** The category ids set when each one shown at once went out. */
     val categoriesWhenShown = ArrayList<Set<String>>()
 
@@ -548,6 +577,7 @@ class NotificationRefillTest {
 
     override suspend fun setCategories(categories: List<PhoneCategory>) {
       this.categories = categories
+      whenCategoriesSet()
     }
 
     override suspend fun add(notification: PhoneNotification, now: Boolean): String? {

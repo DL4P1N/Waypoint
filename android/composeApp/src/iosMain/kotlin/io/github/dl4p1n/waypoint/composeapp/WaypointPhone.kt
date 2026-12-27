@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
@@ -499,6 +500,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             val reply = refill.answer(action, id, extras)
             appLog("Waypoint notifications: $action on $id: ${reply ?: "nothing to do"}")
             bedtime.refresh()
+            // The phone stops the app soon after done(), so the PC hears of the answer now, not at the next opening.
+            if (!launch.noSync && withTimeoutOrNull(ANSWER_SYNC_MILLIS) { sync.syncIfPaired() } == true) runRefill(checkDue = false)
           }
         }
       } catch (e: Throwable) {
@@ -558,6 +561,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             appLog("Waypoint background refresh: $name failed: $e")
           }
         }
+        // The jobs may have brought something in, and the phone stops the app as soon as the task is finished, before
+        // the refill a sync asks for has had its turn. So they're set again here, or a reminder made on the PC waits.
+        if (runRefill(checkDue = false) == null) ok = false
         finish(ok)
       }
     task.setExpirationHandler {
@@ -584,6 +590,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     private const val REFRESH_EVERY_SECONDS = 4.0 * 60 * 60
     private const val SYNC_EVERY_SECONDS = 15.0 * 60
     private const val REFILL_PAUSE_MILLIS = 400L
+
+    /** How long a notification's button waits for the PC to hear of it. */
+    private const val ANSWER_SYNC_MILLIS = 8_000L
     private const val MIDNIGHT_LOOK_MILLIS = 60_000L
     const val REPORT_FILE = "notifications.txt"
 

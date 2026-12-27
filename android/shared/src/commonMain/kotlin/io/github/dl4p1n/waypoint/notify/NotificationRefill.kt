@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.notify
 
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.plusSeconds
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
@@ -175,7 +176,15 @@ class NotificationRefill(
         pending.filter { it !in keep }.takeIf { it.isNotEmpty() }?.let { center.remove(it) }
         val setNow = ArrayList<Pair<String, LocalDateTime>>()
         for (n in list) {
-          val problem = center.add(n)
+          // This refill has taken a moment. One already set that goes off about now is left as it is: set again just
+          // past its time, it would never go off. One that wasn't set, and whose time came meanwhile, is shown.
+          val at = evening.now()
+          if (n.id in pending && setBefore[n.id] == n.at && !n.at.isAfter(at.plusSeconds(LEAVE_ALONE_SECONDS))) {
+            set++
+            setNow += n.id to n.at
+            continue
+          }
+          val problem = center.add(n, now = n.id !in pending && !n.at.isAfter(at))
           if (problem == null) {
             set++
             setNow += n.id to n.at
@@ -396,6 +405,9 @@ class NotificationRefill(
   }
 
   companion object {
+    /** One already set and going off within this isn't set again. */
+    private const val LEAVE_ALONE_SECONDS = 5L
+
     /** Where the items of To do's cards are kept between launches. */
     const val CARDS_KEY = "phone_todo_cards"
 

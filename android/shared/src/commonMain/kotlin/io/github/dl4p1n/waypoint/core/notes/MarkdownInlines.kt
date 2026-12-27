@@ -54,7 +54,7 @@ internal object MarkdownInlines {
   private const val ATTRIBUTE = """(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)"""
   private val htmlTag =
     Regex(
-      "^(?:<[A-Za-z][A-Za-z0-9-]*$ATTRIBUTE*\\s*/?>|</[A-Za-z][A-Za-z0-9-]*\\s*>|<!--(?:.|\\n)*?-->|<\\?(?:.|\\n)*?\\?>|<![A-Za-z][^>]*>|<!\\[CDATA\\[(?:.|\\n)*?]]>)"
+      "^(?:<[A-Za-z][A-Za-z0-9-]*$ATTRIBUTE*\\s*/?>|</[A-Za-z][A-Za-z0-9-]*\\s*>|<!--[^\\r\\u0085\\u2028\\u2029]*?-->|<\\?[^\\r\\u0085\\u2028\\u2029]*?\\?>|<![A-Za-z][^>]*>|<!\\[CDATA\\[[^\\r\\u0085\\u2028\\u2029]*?]]>)"
     )
   private val entity = Regex("^&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});")
   private val bareStart = Regex("^(?:https?://|ftp://|mailto:|www\\.)", RegexOption.IGNORE_CASE)
