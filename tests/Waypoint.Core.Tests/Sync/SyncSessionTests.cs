@@ -116,6 +116,81 @@ public sealed class SyncSessionTests
         Assert.Empty(store.Merged);
     }
 
+    [Fact]
+    public void ASyncThatStopsPartwaySaysSoInItsReport()
+    {
+        var (state, store, _) = Listener(admin: Pc);
+        var reports = new List<SyncSessionReport>();
+        state.SessionEnded += (_, report) => reports.Add(report);
+        store.Feed.Add((1, null, SyncJson.FromJson(Item("1a000000-0000-4000-8000-0000000000f1"))));
+        store.Feed.Add((2, null, SyncJson.FromJson(Item("1a000000-0000-4000-8000-0000000000f2"))));
+        const string epoch = "QEFCQ0RFRkdISUpLTE1OTw";
+
+        // A push with pages still to come.
+        var push = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        push.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: true));
+        push.End();
+        Assert.True(reports[^1].Interrupted);
+        Assert.Null(reports[^1].Refused);
+
+        // A push that got in, and then the connection broke: the phone never pulled and never said bye.
+        var pushed = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        pushed.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: false));
+        pushed.End();
+        Assert.True(reports[^1].Interrupted);
+
+        // A pull with a page left, even with a bye.
+        var pull = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        Assert.True(pull.Handle(TestPhone.Pull(epoch, 0, 1)).Answer!["more"]!.GetValue<bool>());
+        pull.Handle(TestPhone.Bye());
+        Assert.True(reports[^1].Interrupted);
+        Assert.Equal(1, reports[^1].Sent);
+    }
+
+    [Fact]
+    public void AWholeSyncALoginOrAnAskIsntCutOff()
+    {
+        var (state, store, _) = Listener(admin: Pc);
+        var reports = new List<SyncSessionReport>();
+        state.SessionEnded += (_, report) => reports.Add(report);
+        store.Feed.Add((1, null, SyncJson.FromJson(Item("1a000000-0000-4000-8000-0000000000f1"))));
+        store.Feed.Add((2, null, SyncJson.FromJson(Item("1a000000-0000-4000-8000-0000000000f2"))));
+        const string epoch = "QEFCQ0RFRkdISUpLTE1OTw";
+
+        // The phone's whole sync: push, pull to the last page, bye.
+        var whole = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        whole.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000001")], 1, more: false));
+        Assert.True(whole.Handle(TestPhone.Pull(epoch, 0, 1)).Answer!["more"]!.GetValue<bool>());
+        Assert.False(whole.Handle(TestPhone.Pull(epoch, 1, 1)).Answer!["more"]!.GetValue<bool>());
+        Assert.True(whole.Handle(TestPhone.Bye()).Close);
+        Assert.False(reports[^1].Interrupted);
+
+        // The last page went, and the phone's own merge took longer than this side waits: no bye, still whole.
+        var slow = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        slow.Handle(TestPhone.Push([], 1, more: false));
+        Assert.False(slow.Handle(TestPhone.Pull(epoch, 0, 500)).Answer!["more"]!.GetValue<bool>());
+        slow.End();
+        Assert.False(reports[^1].Interrupted);
+
+        // A push that says bye without pulling is its own choice.
+        var pushOnly = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        pushOnly.Handle(TestPhone.Push([], 1, more: false));
+        pushOnly.Handle(TestPhone.Bye());
+        Assert.False(reports[^1].Interrupted);
+
+        // A login alone, as an ask that ran out of time leaves behind.
+        LoggedIn(state, Phone, SyncListenerTests.PhoneKey).End();
+        Assert.False(reports[^1].Interrupted);
+
+        // A removed phone cut off mid-push is refused, not cut off.
+        var removed = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        removed.Handle(TestPhone.Push([Item("1a000000-0000-4000-8000-000000000002")], 2, more: true));
+        Remove(state);
+        removed.End();
+        Assert.Equal("removed", reports[^1].Refused);
+        Assert.False(reports[^1].Interrupted);
+    }
+
     private static void Remove(SyncListenerState state) => state.Update(identity => identity with { Members = identity.Members.Without(Phone) });
 
     private static readonly JsonObject RemovedAnswer = new() { ["type"] = "refused", ["reason"] = "removed" };

@@ -136,6 +136,7 @@ On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings
 - The phone and PC talk only to each other, encrypted. Sync never goes through an account or anyone else's server. The phone's own backup is separate: see [Google and Apple backups](#google-and-apple-backups).
 - The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.
 - The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
+- On the PC, each phone's row under Sync says when it last synced. If a sync is cut off partway, such as when the phone leaves the Wi-Fi, the row keeps the time of the last sync that finished and says the latest one didn't finish. Nothing is lost: it starts again next time.
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
 - **Scan the code** is the only thing that uses the camera, and the phone asks to allow it the first time you tap it. The code is read on the phone, by Waypoint itself on Android and by iOS on the iPhone, and no picture is saved or sent. If you said no, or the phone has no camera, type the code instead; on Android, **Open settings** appears if Android won't ask again.
 - On the iPhone, the first look for the PC brings up iOS's **Local Network** question. If the answer was no, turn it on in iPhone Settings under Waypoint; the app says so when it can't reach the PC.

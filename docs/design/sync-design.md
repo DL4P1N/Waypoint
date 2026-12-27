@@ -1161,6 +1161,11 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
   right."
 - Clock put right (2.8), under the phone's row after the sync that stamped the changes again: "This PC's clock was more
   than a day ahead. Changes made while it was wrong now count as made just now, so Pixel takes them."
+- Cut off, under the phone's row when its latest sync stopped partway (the phone left the Wi-Fi): "The latest sync
+  with Pixel didn't finish. Nothing is lost: it starts again next time." The row keeps the time of the last sync that
+  finished, or "Not synced yet". The PC counts a sync as cut off when the session ends with a push still in pages, a
+  pull with pages left, or a push with neither a whole pull nor `bye` after it. Once the last page of a pull has gone
+  it counts as finished: what's left is the phone's own merge. A login, a ring or a check alone is never cut off.
 - Start over: "Start over? Every paired phone stops syncing until you pair it again. Nothing is deleted."
 
 **Phone, Settings, Sync with your PC:**

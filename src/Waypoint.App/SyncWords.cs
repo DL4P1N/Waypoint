@@ -67,10 +67,14 @@ internal static class SyncWords
         "update" => $"Update Waypoint on this PC or on {name} so they can sync again.",
         "removed" => $"{name} was removed, so it doesn't sync with this PC.",
         not null => null,
+        null when seen.CutOff => CutOff(name),
         null when seen.ClockFixed => ClockFixed(name),
         null when seen.ClockApartMinutes is { } minutes => $"This PC's clock and {name}'s are {Minutes(minutes)} apart. Sync still works, but which change is newest may come out wrong until they agree. Turn on Set time automatically on both.",
         _ => null,
     };
+
+    /// <summary>The latest sync stopped partway, such as when the phone left the Wi-Fi. The row's time is the last one that finished.</summary>
+    public static string CutOff(string name) => $"The latest sync with {name} didn't finish. Nothing is lost: it starts again next time.";
 
     /// <summary>After this PC's clock, more than a day ahead, was put right (docs/design/sync-design.md 2.8), said once.</summary>
     public static string ClockFixed(string name) =>

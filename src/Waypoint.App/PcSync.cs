@@ -19,7 +19,8 @@ namespace Waypoint.App;
 /// <param name="ClockApartMinutes">Set when the two clocks were more than 2 minutes apart then.</param>
 /// <param name="Refused">Why the last try was turned away, or null.</param>
 /// <param name="ClockFixed">That session found this PC's clock more than a day ahead and stamped its changes again.</param>
-internal sealed record PhoneSeen(DateTimeOffset? At, long? ClockApartMinutes, string? Refused, bool ClockFixed = false);
+/// <param name="CutOff">The latest sync stopped partway, so <paramref name="At"/> is still the one before it.</param>
+internal sealed record PhoneSeen(DateTimeOffset? At, long? ClockApartMinutes, string? Refused, bool ClockFixed = false, bool CutOff = false);
 
 /// <summary>
 /// Sync with a phone on this PC (docs/design/sync-design.md 7.2, T3): turning it on, pairing, the listener and the mDNS advert,
@@ -35,6 +36,7 @@ internal sealed class PcSync : IAsyncDisposable
 
     /// <summary>The note's key in sync-seen.json, the same word as the phones' problem key (docs/design/sync-design.md 2.8).</summary>
     private const string ClockFixedKey = "clock_fixed";
+    private const string CutOffKey = "cut_off";
 
     private readonly string _folder;
     private readonly WaypointDatabase _database;
@@ -275,7 +277,8 @@ internal sealed class PcSync : IAsyncDisposable
                 seen["at"] is JsonValue at && DateTimeOffset.TryParse(at.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null,
                 seen["clock"] is JsonValue clock ? clock.GetValue<long>() : null,
                 seen["refused"] is JsonValue refused ? refused.GetValue<string>() : null,
-                seen[ClockFixedKey] is JsonValue fixedNow && fixedNow.GetValue<bool>())
+                seen[ClockFixedKey] is JsonValue fixedNow && fixedNow.GetValue<bool>(),
+                seen[CutOffKey] is JsonValue cutOff && cutOff.GetValue<bool>())
             : new PhoneSeen(null, null, null);
     }
 
@@ -497,14 +500,22 @@ internal sealed class PcSync : IAsyncDisposable
         {
             var all = ReadSeen();
             var seen = all[device] as JsonObject ?? new JsonObject();
-            if (report.Refused is null)
+            if (report.Interrupted)
+            {
+                // It got in, so nothing refuses it, but the sync stopped partway: the time stays the last one that finished.
+                seen[CutOffKey] = true;
+                seen.Remove("refused");
+            }
+            else if (report.Refused is null)
             {
                 seen["at"] = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture);
                 seen.Remove("refused");
+                seen.Remove(CutOffKey);
             }
             else
             {
                 seen["refused"] = report.Refused;
+                seen.Remove(CutOffKey);
             }
 
             if (report.ClockApartMinutes is { } apart)
@@ -521,7 +532,7 @@ internal sealed class PcSync : IAsyncDisposable
             {
                 seen[ClockFixedKey] = true;
             }
-            else if (report.Refused is null)
+            else if (report.Refused is null && !report.Interrupted)
             {
                 seen.Remove(ClockFixedKey);
             }

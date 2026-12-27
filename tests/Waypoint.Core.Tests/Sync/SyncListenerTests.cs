@@ -119,6 +119,25 @@ public sealed class SyncListenerTests
     }
 
     [Fact]
+    public async Task APushTheConnectionBreaksOffIsReportedAsCutOff()
+    {
+        await using var rig = new Rig();
+        await using (var phone = await rig.ConnectAsync())
+        {
+            await phone.AskAsync(rig.Hello());
+            var took = await phone.AskAsync(TestPhone.Push([], 1, more: true));
+            Assert.Equal("took", took!["type"]!.GetValue<string>());
+        }
+
+        await rig.SettledAsync(1);
+        var report = Assert.Single(rig.Reports);
+        Assert.Equal(Phone, report.Device);
+        Assert.Null(report.Refused);
+        Assert.True(report.Interrupted);
+        Assert.Empty(rig.Store.Cursors);
+    }
+
+    [Fact]
     public async Task AWrongPinFailsBeforeAnythingIsSent()
     {
         await using var rig = new Rig();

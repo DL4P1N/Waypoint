@@ -47,6 +47,16 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
     private string? _verifier;
     private string? _peerEpoch;
     private bool _holdsStaging;
+
+    /// <summary>A push or a pull was asked for, so this session is a sync and not only a login, a ring or a check.</summary>
+    private bool _exchanging;
+
+    /// <summary>The last page sent said more was to come, and the device hasn't asked for it.</summary>
+    private bool _pullMore;
+
+    /// <summary>The last page sent was the feed's last, so the device has everything from here.</summary>
+    private bool _pullEnded;
+    private bool _saidBye;
     private int _merged;
     private int _sent;
     private long? _clockApart;
@@ -81,6 +91,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
                 ("ring", Stage.LoggedIn) => Ring(message),
                 ("check", Stage.LoggedIn) => Check(message),
                 ("leave", Stage.LoggedIn) => Leave(),
+                ("bye", Stage.LoggedIn or Stage.Left) => Bye(),
                 _ => SessionStep.Drop,
             };
         }
@@ -112,6 +123,11 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         // A session cut off because its device was removed says so in its report.
         _refused ??= _stage == Stage.LoggedIn ? NoLongerMember() : null;
         _stage = Stage.Closed;
+
+        // A sync that stopped partway: a push still staged, a pull with pages left, or a push with no pull after it and
+        // no bye. Once the last page of a pull has gone, what's left is the device's own merge, which can take longer
+        // than this side waits, so no bye is asked for then.
+        var interrupted = _refused is null && (_holdsStaging || _pullMore || (_exchanging && !_pullEnded && !_saidBye));
         if (_holdsStaging && _device is not null)
         {
             state.Store.DropStaged(_device);
@@ -119,7 +135,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
             _holdsStaging = false;
         }
 
-        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused, _clockFixed));
+        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused, _clockFixed, interrupted));
     }
 
     private SessionStep Pair(JsonObject message)
@@ -331,6 +347,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         var device = _device!;
+        _exchanging = true;
         if (!_holdsStaging)
         {
             if (!state.TryTakeStaging(device))
@@ -382,6 +399,9 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         _sent += page.Records.Count;
+        _exchanging = true;
+        _pullMore = page.More;
+        _pullEnded = !page.More;
         return SessionStep.Reply(new JsonObject
         {
             ["type"] = "changes",
@@ -496,6 +516,13 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         state.Update(current => current with { Members = current.Members.Without(device) });
         _stage = Stage.Left;
         return SessionStep.Reply(new JsonObject { ["type"] = "ok" });
+    }
+
+    /// <summary>The device is done. Nothing is answered, and the session closes as it did for any message it has no answer for.</summary>
+    private SessionStep Bye()
+    {
+        _saidBye = true;
+        return SessionStep.Drop;
     }
 
     private SessionStep Refused(string reason, JsonObject? more = null, bool failedLogin = false)

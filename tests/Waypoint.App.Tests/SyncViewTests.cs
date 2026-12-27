@@ -468,6 +468,51 @@ public sealed class SyncViewTests : IDisposable
     });
 
     [Fact]
+    public void A_sync_cut_off_partway_isnt_said_to_have_synced() => Ui.Run(ui =>
+    {
+        var sync = Sync(ui);
+        var view = Open(ui, sync);
+        sync.TurnOn("Made up desk", new BedtimeSettings());
+        SettingsView.SyncPhoneRow Row()
+        {
+            ui.Pump();
+            return Assert.IsType<SettingsView.SyncPhoneRow>(Assert.Single(UiTest.Named<ItemsControl>(view, "SyncPhones").Items));
+        }
+
+        // The phone sends the first of several pages and the Wi-Fi drops: nothing arrived, so nothing says it synced.
+        var first = PairPhone(sync, sync.Service!.NewQr());
+        Assert.Equal("took", first.Handle(Push(1, more: true)).Answer!["type"]!.GetValue<string>());
+        first.End();
+        Assert.Equal("Made up phone · Not synced yet", Row().Label);
+        Assert.Equal("The latest sync with Made up phone didn't finish. Nothing is lost: it starts again next time.", Row().Note);
+        Assert.Null(sync.SeenOf(PhoneId).At);
+
+        // A whole sync: the row says when.
+        var whole = new SyncSession(sync.Service!.State);
+        Assert.Equal("welcome", whole.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        Assert.Equal("took", whole.Handle(Push(1, more: false)).Answer!["type"]!.GetValue<string>());
+        whole.Handle(new JsonObject { ["type"] = "bye" });
+        var syncedAt = Assert.NotNull(sync.SeenOf(PhoneId).At);
+        Assert.StartsWith("Made up phone · Synced ", Row().Label);
+        Assert.Null(Row().Note);
+
+        // Cut off again: the time is still the last sync that finished.
+        var third = new SyncSession(sync.Service!.State);
+        Assert.Equal("welcome", third.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        Assert.Equal("took", third.Handle(Push(2, more: true)).Answer!["type"]!.GetValue<string>());
+        third.End();
+        Assert.Equal(syncedAt, sync.SeenOf(PhoneId).At);
+        Assert.StartsWith("Made up phone · Synced ", Row().Label);
+        Assert.Equal(SyncWords.CutOff("Made up phone"), Row().Note);
+
+        // What it says outlasts a restart, as the time does.
+        Assert.True(sync.SeenOf(PhoneId).CutOff);
+        Wait(ui, sync.StopAsync());
+    });
+
+    private static JsonObject Push(long through, bool more) => new() { ["type"] = "push", ["records"] = new JsonArray(), ["through"] = through, ["more"] = more };
+
+    [Fact]
     public void Rows_and_notes_say_when_it_synced_and_what_needs_fixing()
     {
         var now = new DateTime(2026, 12, 9, 16, 0, 0);
@@ -481,6 +526,9 @@ public sealed class SyncViewTests : IDisposable
         Assert.Null(SyncWords.Note("Pixel", new PhoneSeen(null, null, null)));
         Assert.Equal("This PC's clock was more than a day ahead. Changes made while it was wrong now count as made just now, so Pixel takes them.",
             SyncWords.Note("Pixel", new PhoneSeen(null, 7, null, ClockFixed: true)));
+        Assert.Equal("The latest sync with Pixel didn't finish. Nothing is lost: it starts again next time.",
+            SyncWords.Note("Pixel", new PhoneSeen(null, 7, null, CutOff: true)));
+        Assert.Equal("Update Waypoint on this PC or on Pixel so they can sync again.", SyncWords.Note("Pixel", new PhoneSeen(null, null, "update", CutOff: true)));
         Assert.Equal("Paired with Pixel and Made up tablet. Your phones and this PC now keep the same To do list, reminders and History.", SyncWords.Paired(["Pixel", "Made up tablet"]));
     }
 
