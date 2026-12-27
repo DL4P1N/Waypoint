@@ -899,7 +899,11 @@ public partial class SettingsView : UserControl
     private async void OnCommuteSaved(object sender, RoutedEventArgs e)
     {
         var commute = Commute.Text;
-        await FieldSaved(() => _settings.SetCommute(commute), CommuteHint, "Try a number of minutes, like 15.", _commuteEdits);
+        // A number past the limit gets the limit, since "like 15" says nothing about what was wrong with it.
+        var tryThis = int.TryParse(commute.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var typed) && typed > RegularSchedule.MaxTravel
+            ? $"Commute has to be between 0 and {RegularSchedule.MaxTravel} minutes."
+            : "Try a number of minutes, like 15.";
+        await FieldSaved(() => _settings.SetCommute(commute), CommuteHint, tryThis, _commuteEdits);
         WorkRemote.IsChecked = Work.Peek(() => _settings.GetCommuteMinutes()) == 0;
     }
 
