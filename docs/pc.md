@@ -29,6 +29,8 @@ If that folder already holds something that isn't Waypoint, it stops and changes
 
 Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
 
+An update leaves your data alone, even if you keep it inside the install folder: it only removes files that an earlier version put there. It stops, changing nothing, if your data folder is the install folder, holds it, or is inside its `versions` folder.
+
 An update can't leave a half-copied install behind:
 
 - Each build is copied whole into `versions\<time>-<commit>` and checked byte for byte before anything is stopped.

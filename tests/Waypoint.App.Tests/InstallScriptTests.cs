@@ -57,6 +57,87 @@ public sealed class InstallScriptTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_root, "previous.txt")));
     }
 
+    [Theory]
+    [InlineData("data")]
+    [InlineData("kept\\data\\")]
+    public void Switching_versions_removes_only_what_a_version_brought(string dataName)
+    {
+        MakeInstalled(current: "20300101-000002-b", previous: "20300101-000001-a", "20300101-000001-a");
+        // A library the running version brought and the next one back doesn't have.
+        foreach (var folder in new[] { _root, Path.Combine(_root, "versions", "20300101-000002-b") })
+        {
+            File.WriteAllText(Path.Combine(folder, "extra.dll"), "made-up library");
+        }
+
+        // The data folder inside the install folder, and a folder that was the data folder once.
+        var data = Path.Combine(_root, dataName);
+        var kept = new[] { Path.Combine(data, "waypoint.db"), Path.Combine(data, "backups", "copy.db"), Path.Combine(_root, "old data", "waypoint.db") };
+        foreach (var file in kept)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "made-up data");
+        }
+
+        // The made-up build can't start, so this ends in an error, but only after the files were switched.
+        var (_, output) = RunPowerShell(Script(), "-InstallRoot", _root, "-DataDir", data, "-StartCheckSeconds", "1", "-Rollback");
+
+        Assert.Equal("20300101-000001-a", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
+        Assert.False(File.Exists(Path.Combine(_root, "extra.dll")), output);
+        Assert.All(kept, file => Assert.True(File.Exists(file), $"{file} was removed: {output}"));
+    }
+
+    [Theory]
+    [InlineData("root")]
+    [InlineData("root\\")]
+    [InlineData("")]
+    [InlineData("root\\versions\\data")]
+    public void A_data_folder_that_cant_be_told_from_the_program_is_refused(string underTheTestFolder)
+    {
+        MakeInstalled(current: "20300101-000002-b", previous: "20300101-000001-a", "20300101-000001-a");
+
+        var (exitCode, output) = RunPowerShell(Script(), "-InstallRoot", _root, "-DataDir", Path.Combine(_folder, underTheTestFolder), "-StartCheckSeconds", "1", "-Rollback");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("nothing was changed", output);
+        Assert.Equal("20300101-000002-b", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
+    }
+
+    [Fact]
+    public void A_build_that_would_put_a_file_in_the_data_folder_is_refused()
+    {
+        MakeInstalled(current: "20300101-000002-b", previous: null);
+        var build = MakeBuild("three");
+        Directory.CreateDirectory(Path.Combine(build, "data"));
+        File.WriteAllText(Path.Combine(build, "data", "made-up.txt"), "made-up");
+
+        var (exitCode, output) = RunPowerShell(Script(), "-InstallRoot", _root, "-DataDir", Path.Combine(_root, "data"), "-StartCheckSeconds", "1", "-PublishedFolder", build);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("would go into your data folder", output);
+        Assert.Equal("20300101-000002-b", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
+        Assert.False(File.Exists(Path.Combine(_root, "data", "made-up.txt")));
+    }
+
+    [Fact]
+    public void A_real_install_keeps_its_data_folder_apart_too()
+    {
+        // The real install can't be run here, so its own two lines are run with made-up folders.
+        var output = RunFunctions("""
+            $env:LOCALAPPDATA = 'C:\made up'
+            $root = 'C:\made up\Programs\Waypoint'
+            Get-DataFolder $null $root
+            Get-DataFolder 'data\' $root
+            foreach ($data in @($null, 'C:\made up\Programs\Waypoint\data', 'C:\made up\Programs', 'c:\MADE UP\programs\waypoint\')) {
+                try { Assert-DataApart $root (Get-DataFolder $data $root); 'fine' } catch { 'refused' }
+            }
+            """);
+
+        Assert.Equal(
+            [@"C:\made up\Waypoint", @"C:\made up\Programs\Waypoint\data", "fine", "fine", "refused", "refused"],
+            output.Split('\n').Select(line => line.Trim()));
+        Assert.Contains("$dataFolder = Get-DataFolder (Get-SavedDataDir) $InstallRoot", File.ReadAllText(Script()));
+    }
+
     [Fact]
     public void Rollback_goes_to_the_version_that_ran_before_and_back_again_never_to_a_newer_build()
     {
