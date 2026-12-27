@@ -280,6 +280,9 @@ public static class LocalCaptureParser
     private static readonly Regex DayBeforeDay = Rx($@"\b({FullDays}|{ShortDays})s?\.?\s*(?:[,&/+]|(-|\u2013|\b(?:or|to|through|thru)\b)|\band\b)?\s*(?:on\s+)?{DayGap}");
     private static readonly Regex DayAfterDay = Rx($@"{DayGap}\s*(?:(?:morning|afternoon|evening|night)\s*)?(?:[,&/+]|(-|\u2013|\b(?:or|to|through|thru)\b)|\band\b)?\s*(?:on\s+)?({FullDays}|{ShortDays})\b(?!['\u2019])");
 
+    /// <summary>"sat" in small letters right before the day, after a word for taking the test, is the test: "study for sat friday".</summary>
+    private static readonly Regex SatTestBeforeDay = Rx($@"\b(?:(?:study|studying|prep|prepare|practice|register|registering|sign\s+up)\s+for|take|taking|retake|retaking)\s+sat\s+(?:on\s+)?{DayGap}$");
+
     /// <summary>"by eod" and "end of day" with no day said are today.</summary>
     private static readonly Regex EndOfDay = Rx(@"(?:\b(by|due)\s+)?\b(?:eod|cob|end\s+of\s+(?:the\s+)?day|close\s+of\s+business)\b");
 
@@ -914,7 +917,7 @@ public static class LocalCaptureParser
         // "gym mon wed fri at 7am" and "call jo monday or tuesday" name more days than an item holds.
         if (byWeekday && !MovesIt.IsMatch(work.Text))
         {
-            var other = DayBeforeDay.Matches(work.Text).FirstOrDefault(match => IsDayToo(match.Groups[1], work.Text[..match.Index], work.Text[(match.Index + match.Length)..]))
+            var other = DayBeforeDay.Matches(work.Text).FirstOrDefault(match => IsDayToo(match.Groups[1], work.Text[..match.Index], work.Text[(match.Index + match.Length)..]) && !SatTestBeforeDay.IsMatch(work.Text[..(match.Index + match.Length)]))
                 ?? DayAfterDay.Matches(work.Text).FirstOrDefault(match => IsDayToo(match.Groups[2], work.Text[..match.Groups[2].Index], work.Text[(match.Index + match.Length)..]));
             if (other is not null)
             {

@@ -284,6 +284,9 @@ object QuickCapture {
   private val dayBeforeDay = rx("""\b($FULL_DAYS|$SHORT_DAYS)s?\.?\s*(?:[,&/+]|(-|\u2013|\b(?:or|to|through|thru)\b)|\band\b)?\s*(?:on\s+)?$DAY_GAP""")
   private val dayAfterDay = rx("""$DAY_GAP\s*(?:(?:morning|afternoon|evening|night)\s*)?(?:[,&/+]|(-|\u2013|\b(?:or|to|through|thru)\b)|\band\b)?\s*(?:on\s+)?($FULL_DAYS|$SHORT_DAYS)\b(?!['\u2019])""")
 
+  /** "sat" in small letters right before the day, after a word for taking the test, is the test: "study for sat friday". */
+  private val satTestBeforeDay = rx("""\b(?:(?:study|studying|prep|prepare|practice|register|registering|sign\s+up)\s+for|take|taking|retake|retaking)\s+sat\s+(?:on\s+)?$DAY_GAP$""")
+
   /** "by eod" and "end of day" with no day said are today. */
   private val endOfDay = rx("""(?:\b(by|due)\s+)?\b(?:eod|cob|end\s+of\s+(?:the\s+)?day|close\s+of\s+business)\b""")
 
@@ -844,7 +847,9 @@ object QuickCapture {
     if (byWeekday && !movesIt.containsMatchIn(work.text)) {
       val text = work.text
       val other =
-        dayBeforeDay.findAll(text).firstOrNull { isDayToo(it.groupValues[1], text.substring(0, it.range.first), head) }
+        dayBeforeDay.findAll(text).firstOrNull {
+          isDayToo(it.groupValues[1], text.substring(0, it.range.first), head) && !satTestBeforeDay.containsMatchIn(text.substring(0, it.range.last + 1))
+        }
           ?: dayAfterDay.findAll(text).firstOrNull { isDayToo(it.groupValues[2], text.substring(0, it.range.last + 1 - it.groupValues[2].length), head) }
       // "Monday or tuesday" and "mon-fri" ask which day. "Mon wed fri" is one for each.
       if (other != null) throw Hint(if (asksWhichDay(other)) CaptureWords.DATE_HINT else CaptureWords.REPEAT_DAYS_HINT)
