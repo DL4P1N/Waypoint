@@ -415,10 +415,22 @@ class StatementImport(
     }
   }
 
-  /** Ties real deposits to what was expected, so the forecast doesn't count them again. */
+  /**
+   * Ties real deposits to what was expected, so the forecast doesn't count them again. A typed paycheck goes to the
+   * deposit nearest its amount, whatever the dates' order, so another deposit a day earlier can't take its place.
+   */
   private fun confirmDeposits(planned: List<Pair<CheckingRow, Pair<String, LocalDate>?>>) {
-    for ((row, expected) in planned) {
-      val typed = findTyped(row)
+    val typedFor = planned.map { findTyped(it.first) }
+    val nearest = mutableMapOf<String, Int>()
+    for (index in planned.indices) {
+      val found = typedFor[index] ?: continue
+      val best = nearest[found.typedKey!!]
+      if (best == null || abs(planned[index].first.cents - found.cents) < abs(planned[best].first.cents - found.cents)) nearest[found.typedKey] = index
+    }
+    // The typed ones first, so a deposit that lost one to a nearer amount can't be written over it as the same payday.
+    for (index in planned.indices.sortedBy { if (it in nearest.values) 0 else 1 }) {
+      val (row, expected) = planned[index]
+      val typed = typedFor[index]?.takeIf { nearest[it.typedKey] == index }
       val label: String
       val due: String
       val key: String?
@@ -448,7 +460,7 @@ class StatementImport(
     val (from, through) = window(row.date, BudgetMath.PAY_MATCH_DAYS)
     val ratio = BudgetMath.TYPED_PAY_RATIO.toLong()
     return deposits.filter { it.typedKey != null && it.receivedOn in from..through && it.cents >= row.cents / ratio && it.cents <= row.cents * ratio }
-      .sortedBy { it.receivedOn }.firstOrNull()
+      .sortedWith(compareBy<PayDepositRow> { abs(it.cents - row.cents) }.thenBy { it.receivedOn }).firstOrNull()
   }
 
   // ---- SQL as the PC's reads it ----
