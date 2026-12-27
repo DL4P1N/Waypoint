@@ -60,6 +60,40 @@ public sealed class WaypointSettingsTests : IDisposable
         Assert.Contains("line 1", problem);
     }
 
+    [Theory]
+    [InlineData("""{ "schedule": { "meetings": [null] } }""", "entry 1", "is empty")]
+    [InlineData("""{ "schedule": { "meetings": [{ "days": ["Monday"], "start": "09:00", "end": "10:00" }] } }""", "entry 1", "course")]
+    [InlineData("""{ "schedule": { "meetings": [{ "course": "Made up 101", "days": ["Monday"] }, { "course": "Made up 102", "days": null }] } }""", "entry 2", "days")]
+    public void A_class_that_cant_be_used_starts_with_defaults_and_says_which(string json, string which, string what)
+    {
+        var path = Write(json);
+
+        var settings = WaypointSettings.Load(path, out var problem);
+
+        Assert.Equal(new WaypointSettings { CouldNotBeRead = true }, settings);
+        Assert.Contains(which, problem);
+        Assert.Contains(what, problem);
+        Assert.Equal(json, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Left_out_and_null_values_with_a_plain_meaning_are_filled_in()
+    {
+        var path = Write("""
+            {
+              "schedule": { "meetings": [{ "course": "Made up 101", "days": ["Monday"], "start": "09:00", "end": "10:00" }], "noClassDates": null },
+              "bedtime": { "routineSteps": [null, "Water the plant"], "eveningStepName": null }
+            }
+            """);
+
+        var settings = WaypointSettings.Load(path, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal("", Assert.Single(settings.Schedule!.Meetings).Room);
+        Assert.Empty(settings.Schedule.NoClassDates);
+        Assert.Equal(["Water the plant"], settings.Bedtime!.RoutineSteps!);
+    }
+
     [Fact]
     public void No_file_is_no_problem()
     {

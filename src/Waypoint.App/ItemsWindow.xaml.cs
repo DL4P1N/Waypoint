@@ -1606,6 +1606,25 @@ public partial class ItemsWindow : Window
         }
     }
 
+    /// <summary>
+    /// Puts back words that couldn't be saved, ahead of anything typed since, and says so in Ask. A window put away
+    /// comes back without taking the keyboard.
+    /// </summary>
+    public void GiveBack(string text)
+    {
+        Input.Text = Input.Text.Trim().Length == 0 ? text : $"{text}\n{Input.Text}";
+        Input.CaretIndex = Input.Text.Length;
+        ShowAsk(true, remember: false);
+        ShowReply("That didn't save, so your words are back in the box. Press Enter to try again.");
+        if (!IsVisible)
+        {
+            var activated = ShowActivated;
+            ShowActivated = false;
+            Show();
+            ShowActivated = activated;
+        }
+    }
+
     private void OnCloseClicked(object sender, RoutedEventArgs e)
     {
         SaveDrafts();

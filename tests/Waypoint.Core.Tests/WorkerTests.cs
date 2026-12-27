@@ -255,6 +255,32 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public void Time_to_leave_still_goes_out_once_when_noting_it_fails()
+    {
+        var meeting = new ClassMeeting("Biology", "B 2", [DayOfWeek.Wednesday], new TimeOnly(10, 30), new TimeOnly(11, 45), 15);
+        var schedule = new ClassSchedule(new DateOnly(2026, 9, 14), new DateOnly(2026, 12, 18), [meeting], []);
+        var worker = Worker(new WaypointSettings(Schedule: schedule));
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER made_up_failure BEFORE INSERT ON preferences WHEN NEW.key = 'last_leave_alert' BEGIN SELECT RAISE(ABORT, 'made-up lock'); END";
+            command.ExecuteNonQuery();
+        }
+
+        _now = new DateTime(2026, 11, 4, 10, 15, 0);
+        // The failure is still reported, as this worker's errors are thrown.
+        Assert.Throws<SqliteException>(worker.CheckAlerts);
+        for (var minute = 1; minute <= 6; minute++)
+        {
+            _now = _now.AddMinutes(1);
+            worker.CheckAlerts();
+        }
+
+        Assert.Single(_host.Notices, notice => notice.Title == "Time to leave");
+    }
+
+    [Fact]
     public void A_restart_after_time_to_leave_went_out_does_not_send_it_again()
     {
         var meeting = new ClassMeeting("Biology", "B 2", [DayOfWeek.Wednesday, DayOfWeek.Friday], new TimeOnly(10, 30), new TimeOnly(11, 45), 15);

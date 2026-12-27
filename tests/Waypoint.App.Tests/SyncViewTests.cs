@@ -278,6 +278,51 @@ public sealed class SyncViewTests : IDisposable
         }
     });
 
+    [Fact]
+    public void A_restore_ends_every_phone_session_before_it_goes_on_and_none_starts_after() => Ui.Run(ui =>
+    {
+        var sync = Sync(ui, listens: true);
+        sync.TurnOn("Made up desk", new BedtimeSettings());
+        PairPhone(sync, sync.BeginPairing()).End();
+        var port = sync.Service!.Port;
+        using var phone = new System.Net.Sockets.TcpClient();
+        phone.Connect(IPAddress.Loopback, port);
+
+        Wait(ui, sync.HoldForRestoreAsync());
+
+        Assert.False(sync.IsListening);
+        // The session that was running is over: its connection is closed.
+        phone.ReceiveTimeout = 10_000;
+        int read;
+        try
+        {
+            read = phone.GetStream().ReadByte();
+        }
+        catch (IOException)
+        {
+            read = -1;
+        }
+
+        Assert.Equal(-1, read);
+        sync.BeginPairing();
+        Assert.False(sync.IsListening);
+    });
+
+    [Fact]
+    public void The_restore_stops_phone_sync_before_it_reads_whats_there()
+    {
+        // The app's own list of stops can't be run without the app, so where phone sync is in it is read from the source.
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Waypoint.slnx")))
+        {
+            folder = folder.Parent;
+        }
+
+        var exit = File.ReadAllText(Path.Combine(folder!.FullName, "src", "Waypoint.App", "App.Exit.cs"));
+        var stops = exit[exit.IndexOf("RestoreStops() =>", StringComparison.Ordinal)..exit.IndexOf("StopWorkerWorkAsync(TimeSpan", StringComparison.Ordinal)];
+        Assert.Contains("StopPhoneSyncForRestoreAsync()", stops);
+    }
+
     [Theory]
     [InlineData(FirewallFinding.Blocked, "Windows Firewall is blocking Waypoint. Open Windows Security, then Firewall & network protection, then Allow an app through firewall, and tick Private for Waypoint. Changing it needs an administrator's password on this PC.", "windowsdefender://network")]
     [InlineData(FirewallFinding.PublicNetwork, "Windows treats this Wi-Fi as a public network, so it blocks your phone. If this is your home Wi-Fi, set it to Private in Settings, then Network & internet.", "ms-settings:network")]

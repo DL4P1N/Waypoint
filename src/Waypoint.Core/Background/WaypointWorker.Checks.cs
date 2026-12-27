@@ -155,12 +155,15 @@ public sealed partial class WaypointWorker
     }
 
     private const string BackupProblemToldKey = "backup_problem_told";
+    private const string BackupFailingKey = "backup_failing";
     private static readonly TimeSpan BackupRetry = TimeSpan.FromHours(1);
     private const int BackupLateAfterDays = 3;
 
     /// <summary>
     /// Once a day. One that fails is logged and tried again an hour later. When they keep failing until the newest copy
-    /// is days old, or the data itself turns out to be damaged, it's said here once, until a backup works again.
+    /// is days old, or the data itself turns out to be damaged, it's said here once, until a backup works again. A
+    /// failure is noted in the database, so one in an earlier run counts: a copy that's only open a short while at a time
+    /// never gets as far as a second try.
     /// </summary>
     private void CheckBackup()
     {
@@ -179,15 +182,18 @@ public sealed partial class WaypointWorker
         {
             // Said by this PC itself, never on Discord: it's this copy's own backup, whichever one sends the alerts.
             // One failure alone is often another program holding the file for a moment.
+            var failedBefore = _database.GetPreference(BackupFailingKey) == "1";
+            // If even that can't be written, as on a full disk, it's no passing hold on a file.
+            var noted = TrySetPreference(BackupFailingKey, "1");
             var problem = exception is BackupDamagedException
                 ? $"{exception.Message} To go back to one from before the damage, choose Restore a backup... in the tray menu."
-                : _backupFailedBefore ? LateBackup(today, exception) : null;
+                : failedBefore || !noted ? LateBackup(today, exception) : null;
             _backupFailedAt = now;
-            _backupFailedBefore = true;
-            if (problem is not null && !BedtimeSchedule.IsQuiet(now) && _database.GetPreference(BackupProblemToldKey) != "1")
+            if (problem is not null && !BedtimeSchedule.IsQuiet(now) && !_backupProblemSaid && _database.GetPreference(BackupProblemToldKey) != "1")
             {
-                _database.SetPreference(BackupProblemToldKey, "1");
                 _host.ShowBackupProblem(problem);
+                _backupProblemSaid = true;
+                TrySetPreference(BackupProblemToldKey, "1");
             }
 
             throw;
@@ -195,10 +201,27 @@ public sealed partial class WaypointWorker
 
         _backupCheckedOn = today;
         _backupFailedAt = null;
-        _backupFailedBefore = false;
-        if (_database.GetPreference(BackupProblemToldKey) == "1")
+        _backupProblemSaid = false;
+        foreach (var key in new[] { BackupProblemToldKey, BackupFailingKey })
         {
-            _database.SetPreference(BackupProblemToldKey, "0");
+            if (_database.GetPreference(key) == "1")
+            {
+                _database.SetPreference(key, "0");
+            }
+        }
+    }
+
+    /// <summary>False when it couldn't be written. For notes about a problem, which mustn't hide the problem itself.</summary>
+    private bool TrySetPreference(string key, string value)
+    {
+        try
+        {
+            _database.SetPreference(key, value);
+            return true;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return false;
         }
     }
 

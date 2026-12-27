@@ -43,6 +43,14 @@
                      TextChanged="OnInputChanged"
                      PreviewKeyDown="OnInputKeyDown" />
         </Grid>
+        <TextBlock x:Name="Problem"
+                   Margin="0,14,0,0"
+                   FontSize="12"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed"
+                   AutomationProperties.LiveSetting="Assertive"
+                   Foreground="{DynamicResource PrimaryText}"
+                   Text="That didn't save, so your words are still here. Press Enter to try again." />
         <TextBlock Margin="0,14,0,0"
                    FontSize="12"
                    Foreground="{DynamicResource SecondaryText}"

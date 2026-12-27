@@ -44,6 +44,25 @@ function Assert-OwnFolder([string]$root, [string[]]$ownEntries, [bool]$checkExe,
     throw "$root already has other things in it and isn't a Waypoint install, so nothing was changed. $advice"
 }
 
+# Whether $path is $folder or is inside it.
+function Test-Within([string]$path, [string]$folder) {
+    ($path.TrimEnd('\') + '\').StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+
+# The data folder the installed copy will use: the chosen one, or the usual one. A relative one counts from the install
+# folder, which is where the Start Menu starts Waypoint.
+function Get-DataFolder([string]$chosen, [string]$root) {
+    if (-not $chosen) { $chosen = Join-Path $env:LOCALAPPDATA 'Waypoint' }
+    [IO.Path]::GetFullPath([IO.Path]::Combine($root, $chosen)).TrimEnd('\')
+}
+
+# Installing replaces and removes files in the install folder, and old versions in versions\ are deleted whole, so the
+# data folder can't be either of those, or hold the install folder.
+function Assert-DataApart([string]$root, [string]$data) {
+    if (-not (Test-Within $root $data) -and -not (Test-Within $data (Join-Path $root 'versions'))) { return }
+    throw "Your data folder, $data, can't be told apart from the program's files in $root, so nothing was changed. Move your data to a folder of its own, set WAYPOINT_DATA_DIR to it, and run this again."
+}
+
 # The data folder this user has chosen for good. What only this session says doesn't count, since it may be left from
 # trying a copy out, and the copy the Start Menu opens never sees it.
 function Get-SavedDataDir([scriptblock]$read = { param($scope) [Environment]::GetEnvironmentVariable('WAYPOINT_DATA_DIR', $scope) }) {
@@ -56,11 +75,15 @@ function Get-SavedDataDir([scriptblock]$read = { param($scope) [Environment]::Ge
 $realInstall = -not $InstallRoot
 if ($realInstall) {
     $InstallRoot = Join-Path $env:LOCALAPPDATA 'Programs\Waypoint'
+    $dataFolder = Get-DataFolder (Get-SavedDataDir) $InstallRoot
+    Assert-DataApart $InstallRoot $dataFolder
     Assert-OwnFolder $InstallRoot @('versions') $true 'Move what is in it somewhere else, or uninstall the program it belongs to, then run this again.'
 } else {
     $InstallRoot = [IO.Path]::GetFullPath($InstallRoot)
     if (-not $DataDir) { $DataDir = Join-Path $InstallRoot 'data' }
     $DataDir = [IO.Path]::GetFullPath($DataDir)
+    $dataFolder = Get-DataFolder $DataDir $InstallRoot
+    Assert-DataApart $InstallRoot $dataFolder
     $ownEntries = @('versions')
     if ($DataDir -eq (Join-Path $InstallRoot 'data')) { $ownEntries += 'data' }
     Assert-OwnFolder $InstallRoot $ownEntries $false 'Give -InstallRoot an empty or new folder.'
@@ -98,12 +121,36 @@ function Assert-SameFiles([string]$from, [string]$to) {
     }
 }
 
-# The name the app's single-instance lock uses, so a running copy can be asked to close the usual way.
-function Get-InstanceName {
-    if (-not $childEnvironment.WAYPOINT_DATA_DIR) { return 'Local\Waypoint' }
-    $key = [IO.Path]::GetFullPath($childEnvironment.WAYPOINT_DATA_DIR).ToUpperInvariant()
+# A folder's path written one way: full, upper case, and without a \ at the end unless it's a whole drive.
+function Get-FolderKey([string]$path) {
+    $full = [IO.Path]::GetFullPath($path)
+    if ($full -ne [IO.Path]::GetPathRoot($full)) { $full = $full.TrimEnd('\') }
+    $full.ToUpperInvariant()
+}
+
+function Get-HashedName([string]$key) {
     $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($key))
     'Local\Waypoint-' + ([BitConverter]::ToString($hash) -replace '-', '').Substring(0, 16)
+}
+
+# The name the app's single-instance lock uses, so a running copy can be asked to close the usual way. It goes by the
+# data folder, however that's written, the same as the app works it out.
+function Get-InstanceName {
+    $chosen = $childEnvironment.WAYPOINT_DATA_DIR
+    if (-not $chosen) { return 'Local\Waypoint' }
+    $key = Get-FolderKey $chosen
+    if ($key -eq (Get-FolderKey (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Waypoint'))) { return 'Local\Waypoint' }
+    Get-HashedName $key
+}
+
+# Every name a running copy may hold: this version's, and the one older versions made from the path as it was written.
+function Get-CloseNames {
+    Get-InstanceName
+    $chosen = $childEnvironment.WAYPOINT_DATA_DIR
+    if ($chosen) {
+        $asWritten = Get-HashedName ([IO.Path]::GetFullPath($chosen).ToUpperInvariant())
+        if ($asWritten -ne (Get-InstanceName)) { $asWritten }
+    }
 }
 
 function Get-InstalledProcesses {
@@ -118,9 +165,11 @@ function Get-InstalledProcesses {
 # never answers is stopped: one with no closing signal after 20 seconds, and one from before the close request at once.
 function Stop-Installed {
     if (@(Get-InstalledProcesses).Count -eq 0) { return }
-    $instance = Get-InstanceName
     $request = $null
-    if ([Threading.EventWaitHandle]::TryOpenExisting($instance + '.Exit', [ref]$request)) {
+    foreach ($instance in @(Get-CloseNames)) {
+        if ([Threading.EventWaitHandle]::TryOpenExisting($instance + '.Exit', [ref]$request)) { break }
+    }
+    if ($request) {
         # Opened before asking, so the signal is still there to see even if the copy has gone by the time it's checked.
         $closing = $null
         $answers = [Threading.EventWaitHandle]::TryOpenExisting($instance + '.Closing', [ref]$closing)
@@ -208,12 +257,25 @@ function Get-RollbackTarget {
         Select-Object -First 1
 }
 
+# Every file a version in versions\ has, and what a switch that was cut off may have left of one. Only these are ever
+# removed from the install root, so anything else kept there is left alone.
+function Get-VersionFiles {
+    foreach ($version in Get-Versions) {
+        foreach ($relative in Get-RelativeFiles (Join-Path $versionsDir $version)) { $relative; "$relative.new"; "$relative.old" }
+    }
+}
+
 # Makes the files at the install root the given version's. Each file is copied beside its old one as .new and checked
-# first, then switched in by rename, with the old Waypoint.exe kept as Waypoint.previous.exe. Files the version
-# doesn't have are removed afterwards. -restartAfterUndo $false leaves starting anything to the caller when it fails.
+# first, then switched in by rename, with the old Waypoint.exe kept as Waypoint.previous.exe. Files an earlier version
+# brought that this one doesn't have are removed afterwards. Nothing in the data folder is moved or removed. -restartAfterUndo $false leaves starting anything to the caller when it fails.
 function Switch-To([string]$name, [bool]$restartAfterUndo = $true) {
     $source = Join-Path $versionsDir $name
     $files = @(Get-RelativeFiles $source)
+    foreach ($relative in $files) {
+        if (Test-Within (Join-Path $InstallRoot $relative) $dataFolder) {
+            throw "Version $name has a file, $relative, that would go into your data folder, $dataFolder, so nothing was switched. Move your data to a folder of its own, set WAYPOINT_DATA_DIR to it, and run this again."
+        }
+    }
     foreach ($relative in $files) {
         $target = Join-Path $InstallRoot $relative
         New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
@@ -251,10 +313,10 @@ function Switch-To([string]$name, [bool]$restartAfterUndo = $true) {
         }
 
         $keep = @($files) + @('Waypoint.previous.exe', 'current.txt', 'previous.txt') + @($movedAside | ForEach-Object { "$_.old" })
+        $brought = [Collections.Generic.HashSet[string]]::new([string[]]@(Get-VersionFiles), [StringComparer]::OrdinalIgnoreCase)
         $stray = @(Get-ChildItem -LiteralPath $InstallRoot -Recurse -File |
-            Where-Object { -not $_.FullName.StartsWith($versionsDir + '\', [StringComparison]::OrdinalIgnoreCase) } |
-            Where-Object { $realInstall -or -not $_.FullName.StartsWith($DataDir + '\', [StringComparison]::OrdinalIgnoreCase) } |
-            Where-Object { $keep -notcontains $_.FullName.Substring($rootLength) } |
+            Where-Object { -not (Test-Within $_.FullName $versionsDir) -and -not (Test-Within $_.FullName $dataFolder) } |
+            Where-Object { $brought.Contains($_.FullName.Substring($rootLength)) -and $keep -notcontains $_.FullName.Substring($rootLength) } |
             ForEach-Object { $_.FullName.Substring($rootLength) })
         foreach ($relative in $stray) {
             $target = Join-Path $InstallRoot $relative

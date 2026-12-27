@@ -429,6 +429,53 @@ public sealed class BackupTests : IDisposable
         Assert.Equal(2, _said.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailingBackupsAreSaidEvenWhenEachRunOnlyTriesOnce(bool notingItFailsToo)
+    {
+        Worker().CheckAlerts();
+        Assert.Single(_database.GetBackups());
+        if (notingItFailsToo)
+        {
+            // As on a full disk, where the failure can't be written down either.
+            using var connection = new SqliteConnection($"Data Source={_database.DatabasePath};Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER made_up_full BEFORE INSERT ON preferences WHEN NEW.key LIKE 'backup%' BEGIN SELECT RAISE(ABORT, 'made-up full disk'); END";
+            command.ExecuteNonQuery();
+        }
+
+        // A short run each day, with one try each.
+        for (var day = 1; day <= 6; day++)
+        {
+            _clock = Now.AddDays(day);
+            Directory.CreateDirectory(Path.Combine(_database.BackupFolder, $"waypoint-{_clock:yyyy-MM-dd-HHmmss}.db.partial"));
+            Worker().CheckAlerts();
+
+            // Where the telling can't be written down either, each later run says it again.
+            Assert.Equal(day < 4 ? 0 : notingItFailsToo ? day - 3 : 1, _said.Count);
+        }
+    }
+
+    [Fact]
+    public void OneFailureAfterDaysAwayIsNotSaidYet()
+    {
+        _database.BackUpNow(Now.AddDays(-10));
+        void TryBlockedAt(DateTime at)
+        {
+            _clock = at;
+            Directory.CreateDirectory(Path.Combine(_database.BackupFolder, $"waypoint-{at:yyyy-MM-dd-HHmmss}.db.partial"));
+            Worker().CheckAlerts();
+        }
+
+        TryBlockedAt(Now);
+        Assert.Empty(_said);
+
+        TryBlockedAt(Now.AddHours(1));
+        Assert.Single(_said);
+    }
+
     [Fact]
     public void DamagedDataIsSaidOnceAndStraightAway()
     {

@@ -108,11 +108,13 @@ public sealed class PcSyncStore : ISyncStore
 
         LastSendBack = outcome.SendBack;
         DropStaged(peer);
-        SaveCursor(peer, through);
+        // Told first: the changes are in whether or not the cursor can be saved, and the next try finds nothing new in them.
         if (outcome.Written.Count > 0)
         {
             Changed?.Invoke(this, new SyncChangedEventArgs(outcome.Written));
         }
+
+        SaveCursor(peer, through);
 
         return new SyncMergeResult(outcome.Merged, outcome.Written, null);
     }

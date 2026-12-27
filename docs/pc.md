@@ -29,6 +29,8 @@ If that folder already holds something that isn't Waypoint, it stops and changes
 
 Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
 
+An update leaves your data alone, even if you keep it inside the install folder: it only removes files that an earlier version put there. It stops, changing nothing, if your data folder is the install folder, holds it, or is inside its `versions` folder.
+
 An update can't leave a half-copied install behind:
 
 - Each build is copied whole into `versions\<time>-<commit>` and checked byte for byte before anything is stopped.
@@ -64,7 +66,7 @@ Animations are short and calm, and follow Windows' Animation effects setting.
 
 ## Ask
 
-Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box. On a screen with no room for it beside the page, such as a small one at 150% scale, it starts put to the side, and the strip at the right edge opens it.
+Type whatever is on your mind into the Ask box on the right of the window, or choose **Ask Waypoint...** in the tray, and press Enter. Ask stays open on every page, and its example prompts can be clicked to fill the box. On a screen with no room for it beside the page, such as a small one at 150% scale, it starts put to the side, and the strip at the right edge opens it. If it can't be saved, say because another program is holding the data, your words come back to the box with a line saying so.
 
 Captures are saved before they're sorted, so nothing is lost offline. With [AI](settings.md#ai) on, Ask understands your own words, and anything it couldn't sort is saved and tried again on its own: after a minute, then at growing waits up to an hour (every 5 minutes while there's no connection), and right away when you type something else, restart Waypoint, or change the AI settings. The line above the box says why it's waiting, such as no credit left. A clear reminder, such as "remind me at 9pm to call the bank" or "dentist friday 3pm", doesn't wait: if AI can't be used, it's set right away without it, so it still rings, and the reply says to check it. A message that may ask for more than one thing, such as "remind me to call mom at 5pm and add milk to the shopping list", waits, so no part of it is lost. A message that itself can't be sorted after a few tries is read without AI if it has a day in it, with all your words kept on the item, or else kept as a note, and the reply says so. Without AI, Waypoint reads what you type on its own, straight away:
 
@@ -273,7 +275,7 @@ Add anything that happens every week (a class, practice, or shift) under **Regul
 
 ### Calendar links
 
-Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted.
+Under **Calendar links** in Settings, add any number of calendar links (a `webcal://` link works). Each is read straight away and then every hour, and Settings only ever shows its host. A calendar's **Options** set what its events usually are, minutes to get there, its reminders, and Time to leave; it can also be renamed, refreshed, or deleted. When the PC moves to another time zone, coming reminders keep their time before the event, even while the calendar can't be reached.
 
 Events show on To do and in Week view, an all-day event of several days through its last one. A deadline you haven't checked off stays under **Overdue** for 30 days, though nothing suggests starting on one from an earlier day. A class that is on your regular schedule and in a calendar shows and counts once, as the calendar has it that day: its title, time and place, with your minutes to get there. When the calendar cancels or moves it, it's gone or moved that day. Something you typed that a calendar also has (a paper, an appointment) is one row, yours; **Not the same** on its menu splits them. Anything checked off stays checked off, and assignments get reminders planned automatically (**Skip these** on a card stops them). A calendar row's **What is this?** sets the type for the whole series (Class, Exam, Deadline, Work shift, Appointment, Event), or **Hide this series**; **Remind me before** sets its reminder. **Check these** lists what Waypoint wasn't sure about, and **Hidden** lists hidden series with **Show again**.
 

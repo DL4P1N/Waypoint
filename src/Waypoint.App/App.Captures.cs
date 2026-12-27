@@ -136,7 +136,12 @@ public partial class App
             return;
         }
 
-        _captures.CaptureFile(file);
+        if (!await _captureSaves.Save(() => _captures.CaptureFile(file)))
+        {
+            _itemsWindow.ShowReply("That file didn't save. Drop it here again to retry.");
+            return;
+        }
+
         SortPending();
     }
 
@@ -154,12 +159,24 @@ public partial class App
     /// </summary>
     private void SortPending() => _ = System.Threading.Tasks.Task.Run(() => _captures.ProcessPendingAsync());
 
-    private void OnCaptureSubmitted(string text)
+    private readonly CaptureSaves _captureSaves = new(LogError);
+
+    /// <summary>What was typed into an Ask box. Words that can't be saved go back to the box they came from.</summary>
+    private async void Submit(string text, Action<string> giveBack)
+    {
+        if (!await OnCaptureSubmitted(text))
+        {
+            giveBack(text);
+        }
+    }
+
+    /// <summary>False when the words couldn't be saved.</summary>
+    private async System.Threading.Tasks.Task<bool> OnCaptureSubmitted(string text)
     {
         // Without AI, "break down Paper #2" opens the same box as the row's Break down, rather than a reply saying to.
         if (!_worker.Ai.Allows(Waypoint.Core.Ai.AiFeature.Sessions) && _itemsWindow.AddStepsFor(text))
         {
-            return;
+            return true;
         }
 
         if (!string.IsNullOrWhiteSpace(text))
@@ -167,7 +184,13 @@ public partial class App
             _itemsWindow.ShowPrompt(text);
         }
 
-        _captures.Capture(text);
+        var typedAt = DateTimeOffset.Now;
+        if (!await _captureSaves.Save(() => _captures.Capture(text, typedAt)))
+        {
+            return false;
+        }
+
         SortPending();
+        return true;
     }
 }

@@ -23,27 +23,51 @@ public sealed partial class WaypointWorker
             return;
         }
 
-        // One message per class, so acknowledging here stops the tracker's repeats.
-        _classAlerts.Acknowledge(alert.Class);
-        bool first;
+        // One message per class, so acknowledging here stops the tracker's repeats. It counts as said only once it has
+        // gone out: if something fails before that, the tracker offers it again a couple of minutes later.
+        var key = ClassAlertTracker.Key(alert.Class);
+        bool said;
         lock (_leaveAlertsSent)
         {
-            first = _leaveAlertsSent.Add(ClassAlertTracker.Key(alert.Class));
+            said = _leaveAlertsSent.Contains(key);
         }
 
-        // Kept in the database too, so a restart before it starts doesn't say it again.
-        if (first && _database.GetPreference(LastLeaveAlertKey) != ClassAlertTracker.Key(alert.Class))
+        if (said || _database.GetPreference(LastLeaveAlertKey) == key)
         {
-            _database.SetPreference(LastLeaveAlertKey, ClassAlertTracker.Key(alert.Class));
-            var gone = alert.Class.Meeting;
-            _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
+            _classAlerts.Acknowledge(alert.Class);
+            return;
         }
+
+        var gone = alert.Class.Meeting;
+        _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
+        lock (_leaveAlertsSent)
+        {
+            _leaveAlertsSent.Add(key);
+        }
+
+        _classAlerts.Acknowledge(alert.Class);
+
+        // Kept in the database too, so a restart before it starts doesn't say it again. Written after it has gone out,
+        // so a database another program is holding can't cost the alert itself.
+        _database.SetPreference(LastLeaveAlertKey, key);
     }
+
+    /// <summary>The zone the calendars' times were last moved to.</summary>
+    private string? _calendarZone;
 
     private void CheckReminders()
     {
         // Assignment nudges wait out the quiet part of the night. Anything asked for, and exams, still come through.
         var now = _clock();
+
+        // At the first round, in case the PC moved while Waypoint was closed, and whenever its zone changes after.
+        if (TimeZoneInfo.Local.Id != _calendarZone)
+        {
+            var zone = TimeZoneInfo.Local.Id;
+            _database.MoveCalendarTimesToThisZone(new DateTimeOffset(now));
+            _calendarZone = zone;
+        }
+
         var quiet = BedtimeSchedule.IsQuiet(now);
         DueReminder? reminder;
         lock (_activeReminders)
