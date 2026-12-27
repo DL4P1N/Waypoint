@@ -156,6 +156,7 @@ How sync works is in [design/sync-design.md](design/sync-design.md).
 - **Back up now** saves a copy of everything where you pick (Downloads, a drive folder, or Files). Waypoint never sends it anywhere itself.
 - **Keep a daily copy on this phone** keeps the newest 14. On the iPhone the day's copy is made when the app is first opened or brought back to the front that day, or when iOS refreshes it in the background. They go if the app is uninstalled, so keep one somewhere else too.
 - **Restore** saves how things are now under Copies first, so you can switch back, and keeps the phone paired. On a paired phone, what the backup holds is put back on your PC and other phones too. On a phone that isn't paired (not yet, or after **Stop syncing**), nothing else changes, and when you pair it later the newer change wins, so an old backup doesn't undo what you did since. If the phone's own data is damaged, Restore still works: the damaged data is kept aside for two weeks, and the restore finishes the next time Waypoint starts.
+- **If Android finds the data damaged** at any other time, it deletes it and Waypoint starts empty. Waypoint keeps the damaged data aside for two weeks first, tells you once, and keeps the daily copies from before it until you restore one. A paired phone gets back everything that had synced at its next sync.
 
 Both phones write the same file, so a backup moves between Android and iPhone. A PC backup can't be restored on a phone yet. The file format is in [android/docs/backup-format.md](../android/docs/backup-format.md).
 

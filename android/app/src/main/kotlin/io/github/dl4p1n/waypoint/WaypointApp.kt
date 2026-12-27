@@ -20,7 +20,9 @@ import io.github.dl4p1n.waypoint.data.open
 import io.github.dl4p1n.waypoint.data.toItem
 import io.github.dl4p1n.waypoint.sync.engine.RingReminder
 import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
+import io.github.dl4p1n.waypoint.backup.BackupWords
 import io.github.dl4p1n.waypoint.backup.Backups
+import io.github.dl4p1n.waypoint.backup.DamagedData
 import io.github.dl4p1n.waypoint.backup.WaitingRestore
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
@@ -98,7 +100,19 @@ class WaypointApp : Application() {
   val database: WaypointDatabase by lazy {
     // A restore made over damaged data waits for a start, since the file can't change while the app has it open.
     restoredAtStart = WaitingRestore.putInPlace(this)
-    WaypointDatabase.open(this)
+    WaypointDatabase.open(this, onEmptied = ::sayDataWasDamaged)
+  }
+
+  /**
+   * Says, on the bar of the next page shown, that the data here was damaged and the app began again empty
+   * ([DamagedData]). The note of it stays until a page has taken the message, so it's said again at the next start
+   * if the app was closed first, and then never again.
+   */
+  private fun sayDataWasDamaged() {
+    val place = noBackupFilesDir
+    if (!DamagedData.toTell(place)) return
+    val words = if (syncIdentity.pairedDevice != null) BackupWords.WAS_DAMAGED_PAIRED else BackupWords.WAS_DAMAGED
+    messages.say(UiMessage(words).whenTaken { DamagedData.told(place) })
   }
 
   /** Whether a waiting restore went in when the database was opened, so what follows a restore still has to run. */
@@ -391,6 +405,7 @@ class WaypointApp : Application() {
       // What follows a restore that went in at this start: sync's cursors start over before sync is scheduled, and
       // the alarms are set from the restored reminders. Nothing here may stop the rest of the start.
       runCatching { backups.finishRestore(restoredAtStart) }
+      runCatching { sayDataWasDamaged() }
       if (sync.refresh().state == PairState.PAIRED) SyncWork.schedule(this@WaypointApp)
       watchForChanges()
     }

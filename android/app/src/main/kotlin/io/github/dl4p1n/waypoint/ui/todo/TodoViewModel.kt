@@ -148,6 +148,12 @@ class UiMessage(val text: String, val undo: (suspend () -> Unit)? = null) {
 
   fun withAlso(also: UiAlso?) = apply { this.also = also }
 
+  /** Runs once a page has taken this message for its bar ([MessageBus.take]), for one that must not be lost unseen. */
+  var taken: (() -> Unit)? = null
+    private set
+
+  fun whenTaken(run: () -> Unit) = apply { taken = run }
+
   private companion object {
     val ids = AtomicLong()
   }
@@ -196,7 +202,7 @@ class MessageBus {
   }
 
   /** Takes [message] for one page's bar. False when another page took it first, or a newer one replaced it. */
-  fun take(message: UiMessage): Boolean = waiting.compareAndSet(message, null)
+  fun take(message: UiMessage): Boolean = waiting.compareAndSet(message, null).also { if (it) message.taken?.invoke() }
 }
 
 /** What only this screen knows: what's picked, typed and open. */

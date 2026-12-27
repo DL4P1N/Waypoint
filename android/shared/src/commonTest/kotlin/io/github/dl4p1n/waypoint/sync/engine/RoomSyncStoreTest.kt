@@ -111,11 +111,46 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_paired_phone_that_began_again_empty_gets_everything_back_and_deletes_nothing() = SyncDbTesting.withDatabase { db ->
+    val key = ByteArray(32) { it.toByte() }
+    val listener = FakeListener(FakeListener.fingerprintOf("desk"))
+    listener.nowMs = { now.toEpochMilliseconds() }
+    listener.members = listener.members.copy(devices = listener.members.devices + Member(phone, "Test phone", "phone", io.github.dl4p1n.waypoint.sync.B64.encode(io.github.dl4p1n.waypoint.sync.PairCrypto.verifier(key)), emptyList(), emptyList(), null, false))
+    val fromThePc = "7a000000-0000-4000-8000-000000000061"
+    val fromThePhone = "7a000000-0000-4000-8000-000000000062"
+    listener.addToFeed(madeUpItem(fromThePc, "Made up PC errand", "1796745960000-0001-3f2a9c1b"))
+
+    // The phone as it was: an errand of its own, synced. The PC has both, and knows which one the phone sent it.
+    val store = store(db)
+    db.item(fromThePhone, "Made up phone errand")
+    store.turnOn(now)
+    assertTrue(SyncClient(store, { now }, "1.0").sync(listener.session(), Credentials(phone, key), listener.device, 0) is SessionResult.Synced)
+    listener.addToFeed(listener.merged.single { it.uid == fromThePhone }, via = phone)
+    listener.merged.clear()
+    assertNotNull(identity.cursor(listener.device))
+
+    // Its data was damaged, so Android deleted it and the app went on with an empty database, still paired.
+    SyncDbTesting.withDatabase { empty ->
+      val again = store(empty)
+      assertFalse(again.isOn())
+      // What SyncEngine does before a paired phone's sync when its database has no change log.
+      again.turnOn(now)
+      assertNull(identity.cursor(listener.device), "Nothing of the PC's feed is in this database, whatever was merged into the last one")
+
+      val result = SyncClient(again, { now }, "1.0").sync(listener.session(), Credentials(phone, key), listener.device, 0)
+      assertTrue(result is SessionResult.Synced, "$result")
+      assertEquals(listOf("Made up PC errand", "Made up phone errand"), empty.write { it.rows("SELECT title FROM items ORDER BY title").map { r -> r["title"] as String } })
+      assertEquals(emptyList(), listener.merged.toList(), "It has nothing to send, least of all a delete")
+    }
+  }
+
+  @Test
   fun the_pcs_feed_is_read_again_once_after_an_update_that_syncs_more_settings() = SyncDbTesting.withDatabase { db ->
-    // As a version before the newest synced settings left it: it refused those rows, and its cursor moved past them.
-    val file = MemoryTextStorage("""{"device":"$phone","cursors":{"$pc":{"epoch":"pc-epoch","seq":42}}}""")
+    val file = MemoryTextStorage("""{"device":"$phone"}""")
     fun store() = RoomSyncStore(db, VectorSchema.schema, SyncIdentityFile(file, MemoryBox()), zone = { TimeZone.UTC })
     store().turnOn(now)
+    // As a version before the newest synced settings left it: it refused those rows, and its cursor moved past them.
+    file.write("""{"device":"$phone","cursors":{"$pc":{"epoch":"pc-epoch","seq":42}}}""")
     assertEquals(SyncCursor("pc-epoch", 0), store().cursorFor(pc))
 
     store().mergeStaged(pc, SyncCursor("pc-epoch", 43), now)

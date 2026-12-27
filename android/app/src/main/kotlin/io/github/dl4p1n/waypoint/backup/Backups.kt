@@ -31,6 +31,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.toKotlinLocalDateTime
 
+/** Where the copies on the phone are kept, and a damaged database set aside ([DamagedData]). */
+internal fun backupsFolder(context: Context): File = File(context.filesDir, "backups")
+
 /** A backup that was checked and is waiting for the person to say Restore. [fromWhen] is for the question. */
 class PendingRestore internal constructor(internal val file: File, val fromWhen: String?, internal val keep: String? = null)
 
@@ -54,7 +57,7 @@ class Backups(
   private val context: Context,
   private val db: WaypointDatabase,
   private val clock: Now,
-  val folder: File = File(context.filesDir, "backups"),
+  val folder: File = backupsFolder(context),
   private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE),
   private val instant: () -> Instant = Instant::now,
   private val zone: () -> ZoneId = ZoneId::systemDefault,
@@ -194,6 +197,8 @@ class Backups(
           backup.close()
         }
         prune(keep = pending.keep)
+        // What the damage took is back, or will be at the next start: nothing left to say about beginning again empty.
+        DamagedData.restored(context.noBackupFilesDir)
         if (damage == Damage.NONE) BackupWords.RESTORED else BackupWords.RESTORE_WAITS
       } catch (_: Exception) {
         BackupWords.RESTORE_FAILED
@@ -223,18 +228,7 @@ class Backups(
    * It isn't a backup, so it's never listed; [BackupNames.damagedToRemove] clears it out. Throws when it can't be kept.
    */
   private fun keepDamaged(live: File) {
-    folder.mkdirs()
-    val target = File(folder, BackupNames.damagedName(clock.now().toKotlinLocalDateTime(), folder.list()?.toSet().orEmpty()))
-    val partial = File(target.path + ".partial")
-    val log = File(target.path + "-wal")
-    try {
-      live.copyTo(partial, overwrite = true)
-      File(live.path + "-wal").takeIf { it.exists() }?.copyTo(log, overwrite = true)
-      check(partial.renameTo(target)) { "Couldn't keep the damaged data" }
-    } catch (e: Exception) {
-      listOf(partial, log, target).forEach { it.delete() }
-      throw e
-    }
+    DamagedData.keep(folder, live, clock.now())
   }
 
   /**
@@ -295,7 +289,9 @@ class Backups(
   }
 
   private suspend fun prune(keep: String? = null) {
-    for (copy in BackupFiles.toRemove(listed.value, clock.now(), keep)) File(folder, copy.name).delete()
+    // While the app has begun again empty after damage, the copies from before it stay ([DamagedData.mayClear]).
+    val emptiedAt = DamagedData.emptiedAt(context.noBackupFilesDir)
+    for (copy in BackupFiles.toRemove(listed.value, clock.now(), keep)) if (DamagedData.mayClear(copy.at, emptiedAt)) File(folder, copy.name).delete()
     for (name in BackupNames.damagedToRemove(folder.list()?.toList().orEmpty(), clock.now().toKotlinLocalDateTime())) File(folder, name).delete()
     refresh()
   }

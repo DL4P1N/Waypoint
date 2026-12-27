@@ -101,6 +101,11 @@ class RoomSyncStore(
    * born with one stamp), and the triggers. A database that already has a clock from another device id (restored
    * from a backup, or copied in) keeps its stamps, takes this device's id and a new epoch, and every peer reads its
    * feed again (2.9, steps 2 and 5).
+   *
+   * A database with no change log has merged nothing, whatever the identity remembers of earlier syncs. A paired
+   * phone gets one when its data was damaged and it began again empty, as Android does. So the cursors start over
+   * too, and the next sync reads every peer's feed from the start and brings back what they have. Its own feed has
+   * no deletes in it, so nothing goes from the other devices.
    */
   suspend fun turnOn(now: Instant) {
     io { sql ->
@@ -109,6 +114,7 @@ class RoomSyncStore(
         sql.exec("INSERT INTO sync_clock (id, device, wall, counter, seq, applying, epoch) VALUES (1, ?, ?, 0, 0, 1, ?)", device8, now.toEpochMilliseconds(), newEpoch())
         SyncRestore.stampAll(sql, schema, nextStamp(sql, now.toEpochMilliseconds()))
         sql.exec("UPDATE sync_clock SET applying = 0")
+        identity.resetCursors()
       } else if (existing.device != device8) {
         sql.exec("UPDATE sync_clock SET device = ?, epoch = ?, applying = 0", device8, newEpoch())
         identity.resetCursors()

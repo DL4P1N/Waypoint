@@ -77,8 +77,9 @@ second get the next free second. A file is written as `<name>.partial` first and
 cut short never looks finished.
 
 `waypoint-yyyy-MM-dd-HHmmss-damaged.db`, with a `-wal` file beside it, isn't a backup. It's the app's own database
-kept as it was, file for file, when a restore found it damaged (see Restoring). It's never listed under "Copies on
-this phone" and can't be restored there.
+kept as it was, file for file, when a restore found it damaged (see Restoring) or, on Android, when SQLite reported
+damage at any other time (see When Android finds the data damaged). It's never listed under "Copies on this phone"
+and can't be restored there.
 
 ## Daily copies
 
@@ -88,7 +89,9 @@ runs or a reminder fires that day. They're kept in the app's files folder, under
 - Daily copies older than 14 days go, but the newest 14 always stay.
 - Copies from before a restore are counted apart: all of them stay for 14 days, however many backups you look through,
   and the newest 3 after that. They never push out a daily one.
-- A damaged database kept before a restore goes once it's 14 days old.
+- A damaged database that was kept goes once it's 14 days old.
+- On Android, after damage made the app begin again empty, the copies from before it stay until a restore goes in,
+  however old they get. Each day's copy of the empty database would otherwise push one of them out.
 
 Uninstalling the app removes them, so "Back up now" is the way to keep one somewhere else.
 
@@ -140,6 +143,29 @@ of that, so it goes on, another way:
 
 Damage that leaves every row readable but stops the write, such as in an index, ends the same way, with the usual
 before-restore copy. A restore that goes straight in drops one that was still waiting.
+
+### When Android finds the data damaged
+
+Outside a restore, Android's own rule for a damaged database is to delete it the moment one of its statements meets
+the damage, and to go on with a new, empty one. The app's own database is opened so that this never happens without
+a copy (`KeepsDamagedData` in `WaypointDatabaseAndroid.kt`, `DamagedData`):
+
+1. SQLite's own check is asked first, through a connection that deletes nothing. A file it finds whole is left alone.
+2. The damaged file and its `-wal` are copied to `...-damaged.db` under `backups/`. The same damage is reported by
+   every thread that meets it, and again at the next start if the app was closed in between: it is kept once, and an
+   earlier kept file is never written over.
+3. Only then is the file deleted, and the app begins again empty. The next page shown says so once, on its bar:
+   "Waypoint's data on this phone was damaged, so Waypoint has started empty. To get it back, use Restore a backup
+   in Settings." On a paired phone it says the next sync with the PC brings back everything that had synced
+   (docs/design/sync-design.md 2.9), since a restore there would put the backup's older values on every device.
+4. If the damaged file can't be kept, because the phone is full, say, it is left where it is. The only copy is
+   never deleted. What reads it keeps failing until a restore replaces it.
+
+Android also deletes a database when opening it fails twice with any SQLite error in the app's own set-up, damaged
+or not. The app passes such an error on as another kind, so the file stays.
+
+The iPhone has no such rule: its SQLite is the app's own, nothing deletes a damaged file there, and what reads it
+fails until a restore replaces it.
 
 Settings, such as the accent theme and the text size, are kept in Android's preferences and aren't in the file yet.
 

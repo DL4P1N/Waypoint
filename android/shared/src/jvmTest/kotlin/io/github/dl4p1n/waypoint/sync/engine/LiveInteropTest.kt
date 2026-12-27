@@ -105,13 +105,15 @@ class LiveInteropTest {
     val loggedPrefs: List<String> = json.getValue("logged_prefs").jsonArray.map { it.jsonPrimitive.content }
   }
 
-  /** One phone: its own in-memory database, identity and engine, connecting to 127.0.0.1 only. */
-  private class Phone(private val port: Int) : AutoCloseable {
+  /**
+   * One phone: its own in-memory database, identity and engine, connecting to 127.0.0.1 only. Given another phone's
+   * [identity], it is that phone with a new, empty database: what's left once Android has deleted a damaged one.
+   */
+  private class Phone(val port: Int, val identity: SyncIdentityFile = SyncIdentityFile(MemoryTextStorage(), MemoryBox())) : AutoCloseable {
     /** The t= of the typed code this phone was given. */
     var find: String? = null
 
     val db: WaypointDatabase = inMemoryWaypointDatabaseBuilder(databaseTestPlace()!!).build()
-    val identity = SyncIdentityFile(MemoryTextStorage(), MemoryBox())
     val store = RoomSyncStore(db, VectorSchema.schema, identity, zone = { TimeZone.UTC })
     val engine =
       SyncEngine(
@@ -141,6 +143,9 @@ class LiveInteropTest {
     suspend fun pref(key: String, value: String) = db.exec("INSERT INTO preferences (value, uid, changed_at) VALUES (?, ?, '')", value, "pref:$key")
 
     suspend fun titles(): List<String> = db.write { it.rows("SELECT title FROM items ORDER BY id").map { r -> r["title"] as String } }
+
+    /** The titles of the items that aren't deleted, in order. */
+    suspend fun kept(): List<String> = db.write { it.rows("SELECT title FROM items WHERE canceled = 0 ORDER BY title").map { r -> r["title"] as String } }
 
     suspend fun prefs(): Map<String, String> = db.write { it.rows("SELECT uid, value FROM preferences").associate { r -> (r["uid"] as String).removePrefix("pref:") to r["value"] as String } }
 
@@ -247,6 +252,25 @@ class LiveInteropTest {
     // And on from the PC to the second phone, which got the item first.
     assertNull(second.engine.syncNow().problem)
     assertEquals(0L, second.db.write { it.rows("SELECT count(*) AS n FROM items WHERE uid = ? AND canceled = 0", HABIT).single()["n"] }, "The deleted item is still on the second phone")
+
+    // The first phone's data was damaged, so Android deleted it and the app went on with an empty database, still
+    // paired. Its next sync sends nothing as deleted and brings everything back, what it had made itself included.
+    val onThePc = pc.dump().kept.sorted()
+    val before = phone.kept()
+    Phone(phone.port, phone.identity).use { emptied ->
+      assertEquals(emptyList(), emptied.titles())
+      val back = emptied.engine.syncNow()
+      assertNull(back.problem, "The sync after beginning again empty said ${back.problem}")
+      assertEquals(PairState.PAIRED, back.state)
+      assertEquals(onThePc, pc.dump().kept.sorted(), "Something went from the PC")
+      val titles = emptied.kept()
+      assertTrue("Made up phone errand, edited" in titles && "Made up PC errand" in titles && "Made up PC late errand" in titles, "The emptied phone has $titles")
+      assertEquals(before, titles, "Not everything came back")
+      // And the second phone keeps everything too.
+      val others = second.kept()
+      assertNull(second.engine.syncNow().problem)
+      assertEquals(others, second.kept())
+    }
   }
 
   companion object {
