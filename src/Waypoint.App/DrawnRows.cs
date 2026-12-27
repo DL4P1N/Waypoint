@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace Waypoint.App;
@@ -124,7 +125,7 @@ internal static class DrawnRows
             var kept = new HashSet<object>(state.Shown, ReferenceEqualityComparer.Instance);
             if (ReferenceEquals(list.ItemsSource, state.Shown) && target.Any(kept.Contains))
             {
-                PutInPlace(state, count);
+                KeepFocusInView(scroll, () => PutInPlace(state, count));
             }
             else
             {
@@ -161,6 +162,34 @@ internal static class DrawnRows
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Draws rows, and when they come in above whatever has the keyboard, such as Add item under a list, scrolls by as
+    /// much so it stays where it was. Something scrolled out of sight already is left there.
+    /// </summary>
+    private static void KeepFocusInView(ScrollViewer? scroll, Action draw)
+    {
+        if (scroll is null || Keyboard.FocusedElement is not FrameworkElement focused || !scroll.IsAncestorOf(focused))
+        {
+            draw();
+            return;
+        }
+
+        var before = Top();
+        draw();
+        if (before <= -focused.ActualHeight || before >= scroll.ViewportHeight)
+        {
+            return;
+        }
+
+        scroll.UpdateLayout();
+        if (scroll.IsAncestorOf(focused) && Top() - before is > 0 and var moved)
+        {
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset + moved);
+        }
+
+        double Top() => focused.TranslatePoint(new Point(0, 0), scroll).Y;
     }
 
     /// <summary>
@@ -231,7 +260,7 @@ internal static class DrawnRows
             state.Waiting = false;
 
             // While rows are folding away the list is about to change, and what it changes to carries on from there.
-            if (list.IsVisible && DrawnWithoutGap(state) is { } drawn && Motion.AddQuietly(list, () => PutInPlace(state, drawn + RowsATurn)))
+            if (list.IsVisible && DrawnWithoutGap(state) is { } drawn && Motion.AddQuietly(list, () => KeepFocusInView(state.Scroll, () => PutInPlace(state, drawn + RowsATurn))))
             {
                 DrawRestLater(list, state);
             }

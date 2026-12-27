@@ -253,7 +253,44 @@ public sealed class LongRowsTests
         Assert.Equal(where, focused.TranslatePoint(new Point(0, 0), scroll).Y, 0.5);
     });
 
+    [Fact]
+    public void Add_item_stays_in_view_with_the_keyboard_in_it_while_the_rest_of_the_list_is_drawn() => Ui.Run(ui =>
+    {
+        AddEntries(ui, 200);
+        var (_, lists, entries) = OpenList(ui);
+        DrawOnly();
+        Assert.True(lists.RowsDrawn < 60);
 
+        var delete = UiTest.Descendants<Button>(entries.ItemContainerGenerator.ContainerFromIndex(2)).Single(button => (string)button.Content == "×");
+        delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, delete));
+        DrawOnly();
+        var add = UiTest.Named<TextBox>(lists, "AddItem");
+        var scroll = UiTest.Named<ScrollViewer>(lists, "EntriesScroll");
+        Assert.True(add.IsKeyboardFocused);
+        Assert.True(lists.RowsDrawn < 120);
+        AssertInView(add, scroll);
+
+        ui.Pump();
+        Assert.Equal(199, lists.RowsDrawn);
+        Assert.True(add.IsKeyboardFocused);
+        AssertInView(add, scroll);
+    });
+
+    [Fact]
+    public void Scrolling_away_from_add_item_is_left_alone_while_the_rest_of_the_list_is_drawn() => Ui.Run(ui =>
+    {
+        AddEntries(ui, 200);
+        var (_, lists, _) = OpenList(ui);
+        DrawOnly();
+        var scroll = UiTest.Named<ScrollViewer>(lists, "EntriesScroll");
+        UiTest.Named<TextBox>(lists, "AddItem").Focus();
+        DrawOnly();
+        scroll.ScrollToVerticalOffset(0);
+
+        ui.Pump();
+        Assert.Equal(200, lists.RowsDrawn);
+        Assert.Equal(0, scroll.VerticalOffset);
+    });
 
     [Fact]
     public void Deleting_a_history_row_while_rows_above_are_still_to_be_drawn_moves_the_keyboard_to_the_next_one() => Ui.Run(ui =>
