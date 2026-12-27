@@ -120,4 +120,14 @@ class NoteListingTest {
     )
     assertEquals(3, lines)
   }
+
+  /** Each of these once ran out of stack, which on the iPhone closes the app. */
+  @Test
+  fun a_very_long_address_or_line_is_read_like_any_other() {
+    val long = "a".repeat(100_000)
+    assertEquals("See this now", NoteListing.plain("See [this](https://example.test/$long) now"))
+    assertEquals("See this now", NoteListing.plain("See [this](https://example.test/${"(x)y".repeat(300)}) now"))
+    assertEquals("[this](https://example.test/$long", NoteListing.plain("[this](https://example.test/$long"))
+    for (line in listOf("[$long", "[$long]: https://example.test", "Words <!--$long", "Words <!-- $long --> more")) NoteDoc(line).markdown()
+  }
 }

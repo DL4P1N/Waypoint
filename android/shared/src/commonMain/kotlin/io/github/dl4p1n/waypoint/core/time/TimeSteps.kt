@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.core.time
 
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -56,6 +57,8 @@ internal fun LocalDate.plusYears(years: Long): LocalDate = plus(years, DateTimeU
 internal fun LocalDateTime.plusMinutes(minutes: Long): LocalDateTime = (toInstant(TimeZone.UTC) + minutes.minutes).toLocalDateTime(TimeZone.UTC)
 
 internal fun LocalDateTime.minusMinutes(minutes: Long): LocalDateTime = plusMinutes(-minutes)
+
+internal fun LocalDateTime.plusSeconds(seconds: Long): LocalDateTime = (toInstant(TimeZone.UTC) + seconds.seconds).toLocalDateTime(TimeZone.UTC)
 
 internal fun LocalDateTime.plusHours(hours: Long): LocalDateTime = plusMinutes(hours * 60)
 
