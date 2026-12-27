@@ -558,6 +558,17 @@ later is useless.
    QR.
 6. The session goes on as a normal sync, and the first exchange merges both sides' data (2.6).
 
+**A pairing cut off between steps 4 and 5.** The PC has taken the code and added the phone, but its answer may never
+reach the phone, and then no phone holds that key. So the PC shows a phone as paired only at its first `hello`: until
+then it's in `unconfirmed` in `sync.json`, beside the member list and never in it, the Pair a phone window keeps its
+code up (and offers a new one after 10 seconds), and the phone isn't listed or counted for reminder sounds. It is
+never taken off by itself: a phone that did hear the answer can log in whenever it next reaches the PC, which goes on
+listening for it. The phone the code paired may send the same `pair` again while the code hasn't run out (same device
+id and verifier), and is answered again with nothing added; anyone else is told `used`. The phone asks a second time
+by itself on a new connection, and keeps that device id and key for its next try with that PC until one finishes, so
+a new code replaces the PC's entry rather than adding one. Nothing on the wire changed: a phone or PC from before this
+pairs as before (an older phone's cut-off pairing leaves an entry that is never shown).
+
 The key in the QR does exactly one job: it shows the phone scanned this code, in time. Every later session is
 encrypted by TLS, the PC is proved by its pinned certificate, and the phone logs in with its own key. That gives
 forward secrecy, lets one phone be removed without re-pairing the rest, and means a leaked QR expires on its own.
