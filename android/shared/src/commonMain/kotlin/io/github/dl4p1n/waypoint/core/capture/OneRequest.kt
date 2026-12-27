@@ -77,10 +77,10 @@ internal object OneRequest {
   private val timeFirst = rx("""^(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|noon\b|midnight\b)""")
   private val timeSaid = rx("""\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)""")
 
-  /** "No wait, saturday" takes back something said before it. */
   /** A time that has gone by whenever in a day it's read: midnight, however it's written. */
   private val atMidnight = rx("""\bmidnight\b|\b12(?::0[01])?\s*a\.?m\b\.?|\b0?0:0[01]\b""")
 
+  /** "No wait, saturday" takes back something said before it. */
   private val takenBack = rx("""\b(?:actually|instead|wait|sorry|nope|no|never\s*mind|scratch|not|cancel)\b|n['\u2019]t\b""")
 
   /** Words for something named in another part of the message. */
