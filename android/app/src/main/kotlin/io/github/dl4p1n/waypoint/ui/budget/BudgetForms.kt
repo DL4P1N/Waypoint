@@ -124,7 +124,8 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
     val current = page.payForm
     fun pattern(values: FormValues) = values.choice("pattern") as? String ?: ""
     val fields = buildList {
-      add(NoteLine(headline(page.payLine)))
+      // With no schedule yet the line says to add one here, which is what's already open.
+      if (current != null) add(NoteLine(headline(page.payLine)))
       current?.hourlyRate?.let {
         add(NoteLine("Paychecks are estimated from your shifts at ${Briefing.money(it.multiply(Decimal.of(100)).toLong())} an hour. The amount below is used for a pay period with no shifts."))
       }

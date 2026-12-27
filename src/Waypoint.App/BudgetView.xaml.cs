@@ -761,7 +761,12 @@ public partial class BudgetView : UserControl
     {
         const string Once = "once";
         var form = Form("Pay schedule", "Save");
-        form.AddNote(Split(_shown.PayLine).Headline);
+        // With no schedule yet the line says to add one here, which is what's already open.
+        if (_shown.PayLine != WaypointDatabase.NoPaySchedule)
+        {
+            form.AddNote(Split(_shown.PayLine).Headline);
+        }
+
 
         // It starts on the schedule already saved, so changing one thing doesn't mean typing the rest again.
         var current = _shown.PayForm;
