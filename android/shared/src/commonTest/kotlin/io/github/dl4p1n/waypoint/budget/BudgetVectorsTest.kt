@@ -108,6 +108,8 @@ class BudgetVectorsTest {
       is BudgetWrite.CategorizeMatching -> rows.copy(expenses = rows.expenses.map { if (write.covers(it.title)) it.copy(category = write.category) else it })
       is BudgetWrite.SaveMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match } + MerchantRuleRow(write.match, write.category))
       is BudgetWrite.DeleteMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match })
+      is BudgetWrite.AddCheckingActivity -> rows.copy(checkingActivity = rows.checkingActivity + write.row)
+      is BudgetWrite.RecordDeposit -> rows.copy(payDeposits = rows.payDeposits + write.row)
       else -> fail("These steps don't write $write")
     }
   }
