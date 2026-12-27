@@ -113,7 +113,7 @@ class SessionStore(
   suspend fun takeDuePrompt(): SessionPrompt? {
     val now = clock()
     return write {
-      val session = (sessions.newest(SessionStatus.Active.name) ?: sessions.newest(SessionStatus.Paused.name))?.toSession()
+      val session = sessions.nextPrompted()?.toSession()
       if (session?.promptAt == null || session.promptAt > now) return@write null
       val (cleared, prompt) = SessionMachine.takePrompt(session, now)
       save(cleared)

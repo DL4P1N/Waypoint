@@ -10,7 +10,7 @@ namespace Waypoint.Core.Tests;
 /// </summary>
 public sealed class SeveralCaptureVectorsTests
 {
-    private static readonly HashSet<string> Fields = ["in", "now", "why", "items", "one"];
+    private static readonly HashSet<string> Fields = ["in", "now", "why", "items", "one", "kept", "maybe"];
 
     private static readonly Lazy<JsonDocument> Vectors = new(() =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "vectors", "quick-capture-several.json"))));
@@ -42,15 +42,24 @@ public sealed class SeveralCaptureVectorsTests
 
         var now = DateTime.ParseExact(
             item.TryGetProperty("now", out var own) ? own.GetString()! : root.GetProperty("now").GetString()!, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-        var read = LocalCaptureExtras.ReadApart(input, now)?.Select(thing =>
-            $"{thing.Kind}: {thing.Title} ({thing.DueDate:yyyy-MM-dd}{(thing.DueTime is { } time ? $" {time:HH:mm}" : "")})").ToList();
+        var read = LocalCaptureExtras.ReadApart(input, now)?.Select(Line).ToList();
 
         if (item.TryGetProperty("one", out var one) && one.GetBoolean())
         {
             Assert.Null(read);
+            if (item.TryGetProperty("kept", out var kept))
+            {
+                var (whole, hint) = LocalCaptureExtras.AsOne(LocalCaptureExtras.Read(input, now).Item!, input, now);
+                Assert.Equal(kept.GetString(), Line(whole));
+                Assert.Equal(item.TryGetProperty("maybe", out var maybe) && maybe.GetBoolean() ? LocalCaptureExtras.MaybeSeveral : null, hint);
+            }
+
             return;
         }
 
         Assert.Equal(item.GetProperty("items").EnumerateArray().Select(expected => expected.GetString()!).ToList(), read);
     }
+
+    private static string Line(SortedItem thing) =>
+        $"{thing.Kind}: {thing.Title} ({thing.DueDate:yyyy-MM-dd}{(thing.DueTime is { } time ? $" {time:HH:mm}" : "")})";
 }

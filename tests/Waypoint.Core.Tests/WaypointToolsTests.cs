@@ -475,6 +475,33 @@ public sealed class WaypointToolsTests : IDisposable
         Assert.Equal("month must be within 100 years of today, 2026-11-02.", reply.Text);
     }
 
+    [Theory]
+    [InlineData("1926-11-01", false)]
+    [InlineData("1926-11-02", true)]
+    [InlineData("2126-11-02", true)]
+    [InlineData("2126-11-03", false)]
+    [InlineData("2126-12-31", false)]
+    public void A_date_is_within_a_hundred_years_to_the_day(string date, bool taken)
+    {
+        var listed = Call(WaypointTools.ListToDo, new { date });
+
+        Assert.Equal(taken, listed.Ok);
+    }
+
+    [Theory]
+    [InlineData("1926-10", false)]
+    [InlineData("1926-11", true)]
+    [InlineData("2126-11", true)]
+    [InlineData("2126-12", false)]
+    public void A_budget_month_is_within_a_hundred_years_to_the_month(string month, bool taken)
+    {
+        Switch(McpSettings.BudgetKey, true);
+
+        var reply = Call(WaypointTools.BudgetSummary, new { month });
+
+        Assert.Equal(taken, reply.Ok);
+    }
+
     [Fact]
     public void A_date_in_another_year_or_already_gone_is_said_so_the_AI_app_can_tell_it_had_the_year_wrong()
     {

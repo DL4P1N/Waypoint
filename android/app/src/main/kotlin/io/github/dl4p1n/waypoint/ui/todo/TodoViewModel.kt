@@ -647,7 +647,7 @@ class TodoViewModel(
       }
       return true
     }
-    return when (val result = QuickCapture.parse(text, repository.now())) {
+    return when (val result = QuickCapture.parseWhole(text, repository.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {
         say(UiMessage(result.message))
@@ -657,7 +657,7 @@ class TodoViewModel(
         val filed = state.value.filter?.takeIf { it.source == FilterSource.Custom }?.id
         viewModelScope.launch {
           val added = repository.add(result.capture.toItem().copy(filterId = filed))
-          say(UiMessage(result.capture.confirmation) { repository.delete(added.id) })
+          say(UiMessage(listOfNotNull(result.capture.confirmation, result.more).joinToString(". ")) { repository.delete(added.id) })
         }
         true
       }

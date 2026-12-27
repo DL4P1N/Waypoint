@@ -4,10 +4,8 @@ import io.github.dl4p1n.waypoint.core.budget.RestaurantPurchases
 import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
-import kotlinx.datetime.minus
 
 /** A bank file's bytes as text, read as the PC's File.ReadAllText reads them. */
 object StatementText {
@@ -308,12 +306,14 @@ object StatementCsv {
     }
     val m = month ?: return null
     if (numbers.size > 2) return null
-    val year = numbers.firstOrNull { it.length >= 3 }
-    val rest = numbers - listOfNotNull(year).toSet()
+    val written = numbers.firstOrNull { it.length >= 3 }
+    val rest = numbers - listOfNotNull(written).toSet()
+    // A long run of digits is no year, and one too long for a number at all must not end the whole import.
+    val year = written?.let { it.toIntOrNull()?.takeIf { value -> value <= MAX_YEAR } ?: return null }
     return when {
       numbers.isEmpty() -> null
-      year != null && rest.isEmpty() -> on(year.toInt(), m, 1)
-      year != null && rest.size == 1 && rest[0].length <= 2 -> on(year.toInt(), m, rest[0].toInt())
+      year != null && rest.isEmpty() -> on(year, m, 1)
+      year != null && rest.size == 1 && rest[0].length <= 2 -> on(year, m, rest[0].toInt())
       year == null && numbers.size == 1 -> withoutYear(m, numbers[0].toInt(), today)
       year == null && numbers.size == 2 -> on(year(numbers[1]) ?: return null, m, numbers[0].toInt())
       else -> null
@@ -332,14 +332,18 @@ object StatementCsv {
     }
   }
 
+  /** The last year .NET takes. */
+  private const val MAX_YEAR = 9999
+
   private val timeAfterDate = Regex("""\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$""")
 
   /** How far ahead a date with no year may be and still be this year's. */
   private const val DAYS_AHEAD = 7
 
+  /** The year is picked first and the date made in it, so February 29 is never moved to the 28th. */
   private fun withoutYear(month: Int, day: Int, today: LocalDate): LocalDate? {
-    val thisYear = on(today.year, month, day) ?: return null
-    return if (today.daysUntil(thisYear) > DAYS_AHEAD) thisYear.minus(1, DateTimeUnit.YEAR) else thisYear
+    val thisYear = on(today.year, month, day)
+    return if (thisYear != null && today.daysUntil(thisYear) <= DAYS_AHEAD) thisYear else on(today.year - 1, month, day)
   }
 
   private fun on(year: Int, month: Int, day: Int): LocalDate? =

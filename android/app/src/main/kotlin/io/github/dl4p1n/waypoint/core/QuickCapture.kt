@@ -29,7 +29,8 @@ data class Capture(
 sealed interface CaptureResult {
   data object Empty : CaptureResult
 
-  data class Added(val capture: Capture) : CaptureResult
+  /** [more] is what to say besides the confirmation, from [QuickCapture.parseWhole]. */
+  data class Added(val capture: Capture, val more: String? = null) : CaptureResult
 
   /** Something looked like a date or time but couldn't be one. Nothing is added, and the text stays to fix. */
   data class Hint(val message: String) : CaptureResult
@@ -40,11 +41,16 @@ sealed interface CaptureResult {
  * runs too, and whose notes list what it reads), with the Android app's java.time dates and times.
  */
 object QuickCapture {
-  fun parse(typed: String, now: LocalDateTime): CaptureResult =
-    when (val result = SharedQuickCapture.parse(typed, now.toKotlinLocalDateTime())) {
+  fun parse(typed: String, now: LocalDateTime): CaptureResult = SharedQuickCapture.parse(typed, now.toKotlinLocalDateTime()).toApp()
+
+  /** [parse] for a line kept as one item: the shared reader's parseWhole. */
+  fun parseWhole(typed: String, now: LocalDateTime): CaptureResult = SharedQuickCapture.parseWhole(typed, now.toKotlinLocalDateTime()).toApp()
+
+  private fun SharedResult.toApp(): CaptureResult =
+    when (this) {
       SharedResult.Empty -> CaptureResult.Empty
-      is SharedResult.Hint -> CaptureResult.Hint(result.message)
-      is SharedResult.Added -> CaptureResult.Added(result.capture.toJava())
+      is SharedResult.Hint -> CaptureResult.Hint(message)
+      is SharedResult.Added -> CaptureResult.Added(capture.toJava(), more)
     }
 
   /** The things in a line that holds several, each with its own day or time, or null when it's read as one. */

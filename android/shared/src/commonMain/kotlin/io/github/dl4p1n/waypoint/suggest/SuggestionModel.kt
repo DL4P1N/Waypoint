@@ -30,6 +30,7 @@ class SuggestionModel(
   private val todo: TodoStore,
   private val store: SuggestionStore,
   private val sessions: SessionModel,
+  private val around: SuggestionAround,
   private val scope: CoroutineScope,
   private val say: (String) -> Unit = {},
   private val tickMillis: Long = 60_000L,
@@ -47,10 +48,19 @@ class SuggestionModel(
    * ends, a snooze window runs out), and after Not now or coming back to To do. Only while something is watching.
    */
   val state: StateFlow<Suggestion?> =
-    combine(todo.observe(), sessions.state, ticks, refreshes) { items, session, _, _ -> items to (session.session?.status == SessionStatus.Active) }
+    combine(todo.observe(), sessions.state, ticks, refreshes, around.changes()) { items, session, _, _, _ -> items to (session.session?.status == SessionStatus.Active) }
       .mapLatest { (items, going) ->
         val now = todo.now()
-        SuggestionCard.shown(items.map { it.toSuggestItem() }, now, store.skipped(now), store.declined(now), store.habits(now), sessionGoing = going)
+        SuggestionCard.shown(
+          items.map { it.toSuggestItem() },
+          now,
+          store.skipped(now),
+          store.declined(now),
+          store.habits(now),
+          sessionGoing = going,
+          others = around.busy(now),
+          quiet = around.quiet(now.date),
+        )
       }
       .stateIn(scope, SharingStarted.WhileSubscribed(STAYS_MILLIS), null)
 
@@ -91,7 +101,11 @@ class SuggestionModel(
       sessions.start(pick.item.id, method = SuggestionCard.ENERGY_METHOD)
     }
 
-  private suspend fun open(): List<SuggestItem> = todo.observe().first().filter { !it.done && !it.canceled }.map { it.toSuggestItem() }
+  /** What the buttons can pick: everything open but what's waiting on someone. */
+  private suspend fun open(): List<SuggestItem> {
+    val quiet = around.quiet(todo.now().date)
+    return todo.observe().first().filter { !it.done && !it.canceled && it.id !in quiet }.map { it.toSuggestItem() }
+  }
 
   /** The same "nothing to pick" twice in a row says nothing new, so the second press stays quiet. */
   private fun nothing() {

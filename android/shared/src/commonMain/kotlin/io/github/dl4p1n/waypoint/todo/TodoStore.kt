@@ -85,7 +85,7 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
   suspend fun find(id: Long): ItemEntity? = items.find(id)
 
   /** Reads a typed line and adds it, or returns null for a blank one or one that only gets a hint. */
-  suspend fun add(text: String): ItemEntity? = (QuickCapture.parse(text, now()) as? CaptureResult.Added)?.let { add(it.capture) }
+  suspend fun add(text: String): ItemEntity? = (QuickCapture.parseWhole(text, now()) as? CaptureResult.Added)?.let { add(it.capture) }
 
   /** Adds what quick capture read, with the reminders its kind and choices call for, as TodoRepository.add does. */
   suspend fun add(capture: Capture): ItemEntity = write {

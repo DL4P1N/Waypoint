@@ -329,7 +329,7 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
         var today = DateOnly.FromDateTime(now);
         var month = args.Text("month") is { } typed
             ? DateOnly.TryParseExact(typed.Trim() + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first)
-                ? Args.InRange("month", first, now)
+                ? Args.MonthInRange("month", first, now)
                 : throw new ToolRefused("Month must be YYYY-MM, such as 2026-12.")
             : new DateOnly(today.Year, today.Month, 1);
         var page = budget.GetPage(month, today);
@@ -497,10 +497,22 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
         }
 
         /// <summary>The date, when it's within <see cref="MaxYearsAway"/> years of today. One further off is refused, naming today.</summary>
-        public static DateOnly InRange(string name, DateOnly date, DateTime now) =>
-            Math.Abs(date.Year - now.Year) <= MaxYearsAway
-                ? date
-                : throw new ToolRefused($"{name} must be within {MaxYearsAway} years of today, {DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture)}.");
+        public static DateOnly InRange(string name, DateOnly date, DateTime now)
+        {
+            var today = DateOnly.FromDateTime(now);
+            return date >= today.AddYears(-MaxYearsAway) && date <= today.AddYears(MaxYearsAway) ? date : throw TooFar(name, today);
+        }
+
+        /// <summary>A month, given as its first day, that has any day <see cref="InRange"/> would take.</summary>
+        public static DateOnly MonthInRange(string name, DateOnly first, DateTime now)
+        {
+            var today = DateOnly.FromDateTime(now);
+            var months = (first.Year - today.Year) * 12 + first.Month - today.Month;
+            return Math.Abs(months) <= MaxYearsAway * 12 ? first : throw TooFar(name, today);
+        }
+
+        private static ToolRefused TooFar(string name, DateOnly today) =>
+            new($"{name} must be within {MaxYearsAway} years of today, {today.ToString("O", CultureInfo.InvariantCulture)}.");
 
         /// <summary>24-hour HH:mm, or a time such as 3:00 PM.</summary>
         public TimeOnly? Time(string name)

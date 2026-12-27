@@ -42,7 +42,8 @@ data class Capture(
 sealed interface CaptureResult {
   data object Empty : CaptureResult
 
-  data class Added(val capture: Capture) : CaptureResult
+  /** [more] is what to say besides the confirmation, from [QuickCapture.parseWhole]. */
+  data class Added(val capture: Capture, val more: String? = null) : CaptureResult
 
   /** Something looked like a date or time but couldn't be one. Nothing is added, and the text stays to fix. */
   data class Hint(val message: String) : CaptureResult
@@ -494,6 +495,24 @@ object QuickCapture {
     } catch (hint: Hint) {
       CaptureResult.Hint(hint.message)
     }
+  }
+
+  /**
+   * [parse] for a line that's kept as one item, once [parseApart] has left it whole. When it may hold more than that
+   * one thing, all its words are kept as the body. When it may hold several that each say when, the item has the first
+   * one's own day and time, never one thing's day with another's time, and [CaptureResult.Added.more] says so. The
+   * PC's LocalCaptureExtras.AsOne is the same.
+   */
+  fun parseWhole(typed: String, now: LocalDateTime): CaptureResult {
+    val result = parse(typed, now)
+    val item = (result as? CaptureResult.Added)?.capture ?: return result
+    if (item.body != null || OneRequest.isOne(typed, item.title)) return result
+    val whole = item.copy(body = typed.trim())
+    val own =
+      OneRequest.firstOfSeveral(typed.trim())?.let { (parse(it, now) as? CaptureResult.Added)?.capture }
+        ?: return CaptureResult.Added(whole)
+    val kept = whole.copy(kind = own.kind, date = own.date, time = own.time, recurrence = own.recurrence, repeatMinutes = own.repeatMinutes)
+    return CaptureResult.Added(kept, CaptureWords.MAYBE_SEVERAL)
   }
 
   /** A question, or something said to be done, which the PC looks up or ticks off and so never cuts up. */

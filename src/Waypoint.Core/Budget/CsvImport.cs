@@ -277,6 +277,8 @@ public static partial class CsvImport
 
     private static readonly Regex TimeAfterDate = new(@"\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AP]M)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex TwentyNine = new(@"(?<!\d)29(?!\d)", RegexOptions.CultureInvariant);
+
     /// <summary>How far ahead a date with no year may be and still be this year's.</summary>
     private const int DaysAhead = 7;
 
@@ -288,28 +290,33 @@ public static partial class CsvImport
     internal static bool TryReadDate(string cell, DateOnly today, out DateOnly day)
     {
         var text = TimeAfterDate.Replace(cell.Trim(), "");
-        if (!DateOnly.TryParse(text, CultureInfo.InvariantCulture, out day))
-        {
-            return false;
-        }
 
         // "12/30" and "Dec 30" have no year, and .NET gives them the current one. "12/30/26" and "Dec 30 26" have one.
         var numbers = Regex.Matches(text, @"\d+");
         var named = text.Any(char.IsAsciiLetter);
-        if (numbers.All(number => number.Length <= 2) && numbers.Count == (named ? 1 : 2))
-        {
-            // .NET takes "30-Dec" for December 2030, so the number beside a month's name is taken as the day here.
-            var dayOfMonth = named ? int.Parse(numbers[0].Value, CultureInfo.InvariantCulture) : day.Day;
-            if (dayOfMonth < 1 || dayOfMonth > DateTime.DaysInMonth(today.Year, day.Month))
-            {
-                return false;
-            }
+        var yearless = numbers.All(number => number.Length <= 2) && numbers.Count == (named ? 1 : 2);
 
-            day = new DateOnly(today.Year, day.Month, dayOfMonth);
-            day = day > today.AddDays(DaysAhead) ? day.AddYears(-1) : day;
+        // For the same reason .NET refuses February 29 with no year outside a leap year, so the 28th is read for its month.
+        if (!DateOnly.TryParse(text, CultureInfo.InvariantCulture, out day)
+            && !(yearless && DateOnly.TryParse(TwentyNine.Replace(text, "28"), CultureInfo.InvariantCulture, out day)))
+        {
+            return false;
         }
 
-        return true;
+        if (!yearless)
+        {
+            return true;
+        }
+
+        // .NET takes "30-Dec" for December 2030, so the number beside a month's name is taken as the day here.
+        var dayOfMonth = int.Parse(numbers[named ? 0 : 1].Value, CultureInfo.InvariantCulture);
+        var month = day.Month;
+        DateOnly? In(int year) => dayOfMonth >= 1 && dayOfMonth <= DateTime.DaysInMonth(year, month) ? new DateOnly(year, month, dayOfMonth) : null;
+
+        // The year is picked first and the date made in it, so February 29 is never moved to the 28th.
+        var found = In(today.Year) is { } thisYear && thisYear <= today.AddDays(DaysAhead) ? thisYear : In(today.Year - 1);
+        day = found ?? default;
+        return found is not null;
     }
 
     /// <summary>A cell's amount in dollars. One past a trillion dollars, or with an exponent past 28, can't be read.</summary>
