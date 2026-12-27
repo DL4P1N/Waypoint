@@ -46,7 +46,10 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Waypoint uses the camera only to scan the pairing code your PC shows. Nothing is recorded.</string>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

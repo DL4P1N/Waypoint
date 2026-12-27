@@ -15,5 +15,7 @@ struct ContentView: View {
     var body: some View {
         ComposeView()
             .ignoresSafeArea()
+            // Behind the shared screen until it has drawn, so there's no white between the launch screen and it.
+            .background(Color.black.ignoresSafeArea())
     }
 }

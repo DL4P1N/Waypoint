@@ -42,6 +42,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        # Assets.xcassets holds only the launch screen's black. Without this the build asks it for an app icon.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
         # The app group the widget reads the rows from. CI builds without signing, then signs ad hoc with this file so
         # SideStore sees the group and registers it (see ios.yml).
         CODE_SIGN_ENTITLEMENTS: Waypoint.entitlements

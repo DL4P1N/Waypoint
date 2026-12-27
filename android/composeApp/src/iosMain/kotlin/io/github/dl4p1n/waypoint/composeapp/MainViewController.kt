@@ -18,8 +18,13 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
+import platform.UIKit.UIColor
 import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
+
+/** A look's 0xAARRGGBB colour as UIKit's, opaque. */
+private fun uiColor(argb: Long): UIColor =
+  UIColor(red = ((argb shr 16) and 0xFF) / 255.0, green = ((argb shr 8) and 0xFF) / 255.0, blue = (argb and 0xFF) / 255.0, alpha = 1.0)
 
 /**
  * Starts the app before its screen: the database, the notification buttons and the background refresh (see
@@ -112,5 +117,9 @@ fun MainViewController(): UIViewController {
         suggestion = phone.suggestion,
       )
     }
-  }.also { screen = it }
+  }.also {
+    screen = it
+    // Until the first frame is drawn the view shows the picked background, not white.
+    phone.settings.look?.let { look -> it.view.backgroundColor = uiColor(look.background.value.background) }
+  }
 }
