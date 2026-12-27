@@ -284,6 +284,12 @@ public sealed class ClassAndCalendarTests : IDisposable
         _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
         _database.RegularScheduleChanged();
 
+        // A reminder whose time has come may be a card that's still up, so a schedule change leaves it for Remind me again.
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        _database.RegularScheduleChanged(evening.AddMinutes(1));
+        Assert.Equal([evening], RemindersFor(physio));
+        Write("DELETE FROM calendar_reminders");
+
         // Remind me before on the series is the user's own, and is never dropped.
         _database.SetRemindBefore(physio, 60, DateTime.Now);
         _database.PlanCalendarReminders(DateTime.Now, _schedule);
