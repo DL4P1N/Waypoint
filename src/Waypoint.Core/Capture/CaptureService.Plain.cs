@@ -79,6 +79,12 @@ public sealed partial class CaptureService
         }
 
         var writtenAt = capture.CreatedAt.ToLocalTime().DateTime;
+        if (LocalCaptureExtras.ReadWant(capture.Text) is { } want)
+        {
+            FinishDoing(capture, round, write => Park(write, want, writtenAt));
+            return;
+        }
+
         var reading = LocalCaptureExtras.Read(capture.Text, writtenAt);
         if (reading.Kind == LocalReadingKind.Question)
         {
@@ -136,6 +142,14 @@ public sealed partial class CaptureService
         return (said, added.Count + back.Count > 0 ? new CaptureUndo(added, back) : null);
     }
 
+    /// <summary>Puts a purchase on the wait list for the usual wait, said as the Budget page's form says it.</summary>
+    private static (string Answer, CaptureUndo? Undo) Park(WaypointDatabase write, WantRequest want, DateTime writtenAt)
+    {
+        var hours = Math.Min(write.GetDefaultWaitHours(), BudgetMath.MaxWaitHours);
+        var id = write.AddWaitItem(want.Name, want.Cents, writtenAt, hours);
+        return ($"{want.Name} is on the wait list for {hours} hours", new CaptureUndo([], [], id));
+    }
+
     /// <summary>
     /// Takes back what a line read without AI did: takes off what it put on a list, checks again what it put back, and
     /// takes its purchase off the wait list. Says what it took back.
@@ -146,6 +160,12 @@ public sealed partial class CaptureService
         {
             // Only what's still open is touched, so something bought or checked off since stays in History.
             var lines = new List<string>();
+            if (undo.WaitItem is { } wait)
+            {
+                lines.Add(write.RemoveWaitItem(wait) is { } name ? $"Took {name} off the wait list" : "That's already off the wait list");
+                return lines[0];
+            }
+
             var off = StillOpen(write, undo.Added);
             foreach (var entry in off)
             {

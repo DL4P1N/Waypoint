@@ -33,6 +33,9 @@ public sealed record FigureQuestion(bool IsAfford, long? Cents = null, string? C
 /// <summary>A line that goes on a list: which one, and what to put on it.</summary>
 public sealed record ListAddRequest(string List, IReadOnlyList<string> Entries);
 
+/// <summary>Something wanted for a price, for the wait list.</summary>
+public sealed record WantRequest(string Name, long Cents);
+
 /// <summary>
 /// The PC's own rules on top of <see cref="LocalCaptureParser"/>, which stays the same as the phone's
 /// (docs/design/ai-plan.md sections 5 and 6): money spent, shopping, "note:", "done ..." and questions. Its cases are in
@@ -232,6 +235,27 @@ public static partial class LocalCaptureExtras
         return null;
     }
 
+    /// <summary>
+    /// "I want headphones for $80" as a purchase to park. Money is never taken from a line that's only maybe about
+    /// buying something, so it has to be exactly this shape with a "$" price at the end, and anything such as "I want to
+    /// ...", "but not", or wanting to be paid is null and read as anything else is.
+    /// </summary>
+    public static WantRequest? ReadWant(string typed)
+    {
+        var text = typed.Trim();
+        if (!IsLine(text)
+            || Want().Match(text) is not { Success: true } match
+            || !Cents.TryParse(match.Groups["amount"].Value, NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, out var dollars)
+            || Cents.Of(dollars, MidpointRounding.AwayFromZero) is not { } cents
+            || cents <= 0)
+        {
+            return null;
+        }
+
+        var name = match.Groups["what"].Value.Trim();
+        return NotAThing().IsMatch(name) || !name.Any(char.IsLetter) ? null : new WantRequest(name, cents);
+    }
+
     /// <summary>"What do I do now?" and the like, which is about what's pressing rather than anything to look up.</summary>
     public static bool AsksWhatNext(string text) => WhatNext().IsMatch(Plain(text));
 
@@ -415,6 +439,16 @@ public static partial class LocalCaptureExtras
 
     [GeneratedRegex(@"\s+to\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ToWord();
+
+    [GeneratedRegex(@"^i\s+want\s+(?!to\b)(?:(?:a|an|some)\s+)?(?<what>[^$\r\n]+?)\s+for\s+\$\s?" + Amount + @"\s*[.!]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Want();
+
+    /// <summary>
+    /// What makes the words after "I want" something other than a thing to buy: a person doing something ("Sam to pay
+    /// me"), a pronoun, money owed or a budget, or a second clause.
+    /// </summary>
+    [GeneratedRegex(@"^(?:(?:this|that|these|those|one|something|anything)$|(?:it|him|her|you|us|them|me)\b)|\bto\s+(?!(?:the|a|an)\b)|\b(?:not|but|if|when|unless|because|paid|pay|money|refund|back|raise|budget|balance|limit|fund|savings|goal|cushion|remind|reminder|every|each|per|today|tonight|tomorrow)\b|[!?;]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NotAThing();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

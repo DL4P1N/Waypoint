@@ -100,4 +100,58 @@ public sealed partial class PlainCaptureTests
         Assert.Equal((ItemKind.Task, title), (item.Kind, item.Title));
         Assert.Equal(["Shopping"], _database.GetListOverview(includeEmptyShopping: true).Select(list => list.Name));
     }
+
+    [Theory]
+    [InlineData("I want headphones for $80", "headphones", 8000)]
+    [InlineData("i want a new keyboard for $45.50.", "new keyboard", 4550)]
+    [InlineData("I want tickets to the show for $1,200!", "tickets to the show", 120000)]
+    [InlineData("I want some desk lamps for $ 30", "desk lamps", 3000)]
+    public async Task Wanting_something_for_a_price_parks_it_on_the_wait_list(string typed, string name, long cents)
+    {
+        var outcome = await Say(typed);
+
+        var wait = Assert.Single(_database.GetWaitList());
+        Assert.Equal((name, cents, BudgetMath.WaitHours, Now), (wait.Description, wait.PriceCents, wait.Hours, wait.AddedAt));
+        Assert.Equal($"{name} is on the wait list for 48 hours", Reply(outcome));
+        Assert.Empty(_database.GetOpenItems());
+    }
+
+    [Fact]
+    public async Task Undo_takes_the_purchase_off_the_wait_list_without_deciding_it()
+    {
+        var outcome = await Say("I want headphones for $80");
+
+        Assert.Equal("Took headphones off the wait list", Undo(outcome));
+        Assert.Empty(_database.GetWaitList());
+        Assert.Equal("That's already off the wait list", Undo(outcome));
+    }
+
+    [Theory]
+    [InlineData("I want to save $500 for a car")]
+    [InlineData("I want to buy headphones for $80")]
+    [InlineData("I want headphones")]
+    [InlineData("I want headphones for 80")]
+    [InlineData("I want headphones for $0")]
+    [InlineData("I want headphones for $80 a month")]
+    [InlineData("I want headphones for $80?")]
+    [InlineData("I want headphones for $80 and shoes for $50")]
+    [InlineData("I want headphones but not for $80")]
+    [InlineData("I want Sam to pay me back for $20")]
+    [InlineData("I want my money back for $30")]
+    [InlineData("I want paid for $80")]
+    [InlineData("I want this for $80")]
+    [InlineData("I want them fixed for $40")]
+    [InlineData("I want $20 for lunch")]
+    [InlineData("I don't want headphones for $80")]
+    [InlineData("Sam says I want headphones for $80")]
+    [InlineData("I want an emergency fund for $1000")]
+    [InlineData("I want pizza tonight for $20")]
+    [InlineData("I want a class every week for $20")]
+    public async Task A_line_that_is_only_maybe_about_a_purchase_is_read_as_before(string typed)
+    {
+        await Say(typed);
+
+        Assert.Empty(_database.GetWaitList());
+        Assert.Single(_database.GetOpenItems());
+    }
 }

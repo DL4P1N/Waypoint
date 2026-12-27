@@ -87,6 +87,7 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
 | "add milk to shopping", "add socks, charger to packing" | Puts them on Shopping or a list you already have, with **Undo** under the reply. Commas separate several things. |
+| "I want headphones for $80" | Puts it on Budget's [wait list](budget.md#wait-list), with **Undo** under the reply. It has to be written that way, with a $. |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
 | "when is the recital?" | Shows up to five matches from **Find** |
 | "can I afford $65?", "what's my balance?" | Answers from your [budget](budget.md) |
