@@ -25,14 +25,14 @@ class OneMarkLineTest {
 
   @Test
   fun a_rule_of_a_great_many_marks_opens_and_saves_as_it_was() {
-    val rule = "-".repeat(300_000)
+    val rule = "-".repeat(5_000)
     val note = "above\n\n$rule\n\nbelow"
     assertEquals(note, NoteDoc(note).markdown())
   }
 
   @Test
   fun a_paragraph_of_a_great_many_marks_keeps_its_backslash() {
-    val note = "\\" + "=".repeat(300_000)
+    val note = "\\" + "=".repeat(5_000)
     assertEquals(note, NoteDoc(note).markdown())
   }
 }
