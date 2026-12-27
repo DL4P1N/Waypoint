@@ -283,6 +283,25 @@ public sealed class SyncRestoreTests : IDisposable
         Assert.All(record.Groups.Values, group => Assert.Equal(record.Born, group.Stamp));
     }
 
+    private static void DropStampTriggers(string file)
+    {
+        var names = new List<string>();
+        using (var connection = new SqliteConnection($"Data Source={file};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'stamp@_%' ESCAPE '@'";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                names.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.NotEmpty(names);
+        Change(file, string.Concat(names.Select(name => $"DROP TRIGGER \"{name}\";")));
+    }
+
     /// <summary>Runs SQL straight on a backup file, to give it the shape an older version left it in.</summary>
     private static void Change(string file, string sql)
     {
@@ -355,6 +374,8 @@ public sealed class SyncRestoreTests : IDisposable
 
         Add("Made up errand");
         var backup = Database.BackUpNow(Now);
+        // One from back then has none of the triggers made since, which name tables and columns it doesn't have yet.
+        DropStampTriggers(backup);
         Change(backup, """
             PRAGMA foreign_keys = OFF;
             DROP TABLE regular_schedule; DROP TABLE repayment_shares; DROP TABLE calendars; DROP TABLE calendar_type_rules; DROP TABLE calendar_events;
@@ -368,7 +389,7 @@ public sealed class SyncRestoreTests : IDisposable
 
         var result = Database.RestoreBackup(backup, Now.AddMinutes(5));
 
-        Assert.True(result.Restored);
+        Assert.True(result.Restored, result.Problem);
         Assert.Null(result.Warning);
         Assert.True(Database.SyncIsOn);
         var restored = new WaypointDatabase(_place.Path_);
