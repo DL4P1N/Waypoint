@@ -20,6 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -35,7 +36,7 @@ import kotlinx.datetime.toLocalDateTime
  */
 class CalendarLinkReaderTest {
   private val start = Instant.parse("2026-12-08T16:05:00Z")
-  private val zone = TimeZone.of("America/Chicago")
+  private var zone = TimeZone.of("America/Chicago")
   private val link = "https://calendar.example.com/made-up/secret-key-1234/basic.ics"
 
   private fun event(uid: String, title: String, day: String, time: String? = "150000") =
@@ -142,6 +143,41 @@ class CalendarLinkReaderTest {
     assertEquals(1, reader.refresh(force = true, only = id))
     assertEquals(listOf("Paper 2"), titles(id))
   }
+
+  @Test
+  fun a_calendar_that_never_changes_is_still_worked_out_again_each_day() =
+    withReader(calendar("BEGIN:VEVENT\r\nUID:w\r\nSUMMARY:Made-up practice\r\nDTSTART;TZID=America/Chicago:20261210T150000\r\nDTEND;TZID=America/Chicago:20261210T160000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n")) {
+      reader.addLink(link)
+      val id = db.calendars().active().single().id
+      val first = db.calendars().occurrencesOf(id).maxOf { it.date }
+
+      // Later the same day the calendar is as it was, and nothing is worked out again.
+      clock.now = start + 1.hours
+      assertEquals(1, reader.refresh())
+      assertEquals(first, db.calendars().occurrencesOf(id).maxOf { it.date })
+
+      // Half a year on the link still gives the very same calendar: its repeats must reach on from the new day.
+      clock.now = start + 181.days
+      assertEquals(1, reader.refresh())
+      val dates = db.calendars().occurrencesOf(id).map { it.date }
+      assertTrue(dates.any { it > "2027-06-07" }, "The weekly event goes on past the day it's read: ${dates.max()}")
+      assertTrue(dates.max() > first)
+      assertEquals(null, db.calendars().read(id)!!.lastError)
+    }
+
+  @Test
+  fun a_calendar_that_never_changes_is_worked_out_again_in_a_new_time_zone() =
+    withReader(calendar("BEGIN:VEVENT\r\nUID:f\r\nSUMMARY:Made-up walk\r\nDTSTART:20261210T150000\r\nDTEND:20261210T160000\r\nEND:VEVENT\r\n")) {
+      reader.addLink(link)
+      val id = db.calendars().active().single().id
+      assertEquals("2026-12-10T21:00:00Z", db.calendars().occurrencesOf(id).single().startAt)
+
+      // An event with no zone of its own is at 3 PM wherever the phone is.
+      zone = TimeZone.of("America/Denver")
+      clock.now = start + 1.hours
+      assertEquals(1, reader.refresh())
+      assertEquals("2026-12-10T22:00:00Z", db.calendars().occurrencesOf(id).single().startAt)
+    }
 
   @Test
   fun nothing_is_fetched_with_the_switch_off_or_for_a_calendar_with_no_link_here() = withReader(calendar(event("a", "Book club", "20261210"))) {

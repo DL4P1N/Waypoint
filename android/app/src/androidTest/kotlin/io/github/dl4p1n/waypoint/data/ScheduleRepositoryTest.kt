@@ -143,6 +143,22 @@ class ScheduleRepositoryTest {
   }
 
   @Test
+  fun a_calendar_that_never_changes_is_still_worked_out_again_each_day() = runBlocking {
+    val weekly = listOf("BEGIN:VEVENT", "UID:practice-1", "DTSTART:20261211T210000Z", "DTEND:20261211T220000Z", "RRULE:FREQ=WEEKLY", "SUMMARY:Made-up practice", "END:VEVENT").joinToString("\r\n")
+    body = calendar("Dentist", weekly)
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val id = db.calendars().active().single().id
+    fun last() = runBlocking { db.calendars().occurrencesOf(id) }.maxOf { it.date }
+    val first = last()
+
+    // Half a year on the link still gives the very same calendar: its repeats must reach on from the new day.
+    now = now.plus(Duration.ofDays(181))
+    assertEquals(1, repo.refresh())
+    assertTrue("The weekly event goes on past the day it's read: ${last()}", last() > "2027-06-08")
+    assertTrue(last() > first)
+  }
+
+  @Test
   fun with_reading_off_nothing_is_ever_fetched() = runBlocking {
     repo.addLink("https://calendar.example.com/made-up.ics")
     repo.readLinks = false

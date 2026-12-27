@@ -76,6 +76,10 @@ class CalendarLinkReader(
   private val parser = IcsParser(rules, zones)
   private val guesser = EventGuesser(rules)
   private val reading = Mutex()
+
+  // The zone each calendar was last worked out in. One not read since the app started counts as the zone it started in.
+  private val startedIn by lazy { zone().id }
+  private val readIn = mutableMapOf<Long, String>()
   private val switch = MutableStateFlow(links.readLinks)
   private val linkChanges = MutableStateFlow(0)
   private val followed = MutableSharedFlow<List<FollowedItem>>(extraBufferCapacity = 16)
@@ -135,6 +139,7 @@ class CalendarLinkReader(
     links.save(uid, link)
     linkChanges.value++
     val found = store(db.calendars().find(id)!!.toInfo(), read, at)
+    readIn[id] = zone().id
     db.calendars().saveRead(readRow(id, fetched.state, found, read.partialRepeats, at))
     afterChange()
     return LinkReply(CalendarLinks.added(name, found))
@@ -202,7 +207,12 @@ class CalendarLinkReader(
         val state = previous?.toState() ?: FetchState()
         val at = now()
         if (!force && !state.isDue(at)) continue
-        val fetched = fetcher.fetch(link, state, at)
+        // The first read of a day asks for the whole calendar, so repeats are worked out again for the moved window.
+        // So does the first one in another time zone, as the days events are kept under go by the zone.
+        val zoneNow = zone()
+        val sameDay = state.changedAt?.toLocalDateTime(zoneNow)?.date == at.toLocalDateTime(zoneNow).date
+        val worked = sameDay && (readIn[calendar.id] ?: startedIn) == zoneNow.id
+        val fetched = fetcher.fetch(link, if (worked) state else state.copy(etag = null, lastModified = null, bodyHash = null), at)
         count++
         var found = previous?.found ?: 0
         var partial = previous?.partial ?: false
@@ -214,6 +224,7 @@ class CalendarLinkReader(
             is Parsed.Read -> {
               found = store(calendar.toInfo(), parsed.read, at, changes)
               partial = parsed.read.partialRepeats
+              readIn[calendar.id] = zoneNow.id
             }
           }
         }

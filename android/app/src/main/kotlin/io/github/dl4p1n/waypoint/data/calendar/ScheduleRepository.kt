@@ -112,6 +112,10 @@ class ScheduleRepository(
   private val matches by lazy { EventMatches(db, CalendarMatching(guesser), { nowLocal().toKotlinLocalDateTime() }, { zone().toKotlinTimeZone() }) }
   private val reading = Mutex()
 
+  // The zone each calendar was last worked out in. One not read since the app started counts as the zone it started in.
+  private val startedIn by lazy { zone().id }
+  private val readIn = mutableMapOf<Long, String>()
+
   private val followed = MutableSharedFlow<List<FollowedItem>>(extraBufferCapacity = 16)
 
   /** Typed items each read moved with their calendar event, for To do's undo bar. */
@@ -191,6 +195,7 @@ class ScheduleRepository(
       )
     links.save(uid, link)
     val found = store(db.calendars().find(id)!!.toInfo(), read)
+    readIn[id] = zone().id
     db.calendars().saveRead(CalendarReadEntity.of(id, fetched.state, found, read.partialRepeats, now))
     matchTypedItems()
     return ScheduleReply(added(name, found))
@@ -244,7 +249,13 @@ class ScheduleRepository(
         val state = previous?.toState() ?: FetchState()
         val now = clock()
         if (!force && !state.isDue(now)) continue
-        val fetched = withContext(Dispatchers.IO) { fetcher.fetch(link, state, now) }
+        // The first read of a day asks for the whole calendar, so repeats are worked out again for the moved window.
+        // So does the first one in another time zone, as the days events are kept under go by the zone.
+        val zoneNow = zone()
+        val sameDay = state.changedAt?.atZone(zoneNow)?.toLocalDate() == now.atZone(zoneNow).toLocalDate()
+        val worked = sameDay && (readIn[calendar.id] ?: startedIn) == zoneNow.id
+        val asked = if (worked) state else state.copy(etag = null, lastModified = null, bodyHash = null)
+        val fetched = withContext(Dispatchers.IO) { fetcher.fetch(link, asked, now) }
         count++
         var found = previous?.found ?: 0
         var partial = previous?.partial ?: false
@@ -256,6 +267,7 @@ class ScheduleRepository(
             is Parsed.Read -> {
               found = store(calendar.toInfo(), parsed.read, changes)
               partial = parsed.read.partialRepeats
+              readIn[calendar.id] = zoneNow.id
             }
           }
         }
