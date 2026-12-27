@@ -4,7 +4,10 @@ import io.github.dl4p1n.waypoint.core.budget.RestaurantPurchases
 import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
 
 /** A bank file's bytes as text, read as the PC's File.ReadAllText reads them. */
 object StatementText {
@@ -263,10 +266,12 @@ object StatementCsv {
   /**
    * A date as .NET's DateOnly.TryParse reads one with the invariant culture: month first ("12/09/2026", "12-9-26",
    * "12.09.2026"), year first ("2026-12-09", "2026/12/09"), with month names ("Dec 9, 2026", "9 Dec 2026", "Wed, 09
-   * Dec 2026"), or without a year, which is this year. A time after it isn't a date. Null when it can't be read.
+   * Dec 2026"), or without a year. That's this year's, or last year's when it would be more than a week ahead, since a
+   * statement tells what has happened: in January, "12/30" is last year's. A time after it is left out. Null when it
+   * can't be read.
    */
   fun readDate(cell: String, today: LocalDate): LocalDate? {
-    val text = cell.trim()
+    val text = cell.trim().replace(timeAfterDate, "")
     iso.matchEntire(text)?.let { m ->
       return on(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].ifEmpty { "1" }.toInt())
     }
@@ -277,7 +282,7 @@ object StatementCsv {
       return when {
         first.length == 4 -> if (third.isEmpty()) on(first.toInt(), second, 1) else on(first.toInt(), second, third.toInt())
         first.length > 2 -> null
-        third.isEmpty() -> on(today.year, first.toInt(), second)
+        third.isEmpty() -> withoutYear(first.toInt(), second, today)
         else -> on(year(third) ?: return null, first.toInt(), second)
       }
     }
@@ -309,7 +314,7 @@ object StatementCsv {
       numbers.isEmpty() -> null
       year != null && rest.isEmpty() -> on(year.toInt(), m, 1)
       year != null && rest.size == 1 && rest[0].length <= 2 -> on(year.toInt(), m, rest[0].toInt())
-      year == null && numbers.size == 1 -> on(today.year, m, numbers[0].toInt())
+      year == null && numbers.size == 1 -> withoutYear(m, numbers[0].toInt(), today)
       year == null && numbers.size == 2 -> on(year(numbers[1]) ?: return null, m, numbers[0].toInt())
       else -> null
     }
@@ -325,6 +330,16 @@ object StatementCsv {
       1, 2 -> if (value <= 49) 2000 + value else 1900 + value
       else -> value.takeIf { it >= 1 }
     }
+  }
+
+  private val timeAfterDate = Regex("""\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$""")
+
+  /** How far ahead a date with no year may be and still be this year's. */
+  private const val DAYS_AHEAD = 7
+
+  private fun withoutYear(month: Int, day: Int, today: LocalDate): LocalDate? {
+    val thisYear = on(today.year, month, day) ?: return null
+    return if (today.daysUntil(thisYear) > DAYS_AHEAD) thisYear.minus(1, DateTimeUnit.YEAR) else thisYear
   }
 
   private fun on(year: Int, month: Int, day: Int): LocalDate? =

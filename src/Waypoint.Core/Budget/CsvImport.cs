@@ -270,12 +270,48 @@ public static partial class CsvImport
             return RowRead.Skip;
         }
 
-        return textColumn < cells.Count && DateOnly.TryParse(dateCell, CultureInfo.InvariantCulture, out day) && TryReadAmount(amountCell, out value)
+        return textColumn < cells.Count && TryReadDate(dateCell, DateOnly.FromDateTime(DateTime.Now), out day) && TryReadAmount(amountCell, out value)
             ? RowRead.Transaction
             : RowRead.Unreadable;
     }
 
-    /// <summary>An amount as exports write it, with or without a dollar sign and thousands commas.</summary>
+    private static readonly Regex TimeAfterDate = new(@"\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AP]M)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>How far ahead a date with no year may be and still be this year's.</summary>
+    private const int DaysAhead = 7;
+
+    /// <summary>
+    /// A row's date, month first, with or without a time after it. A date without a year ("12/30") is this year's, or
+    /// last year's when that would be more than a week ahead, since a statement tells what has happened: in January,
+    /// December is last year's.
+    /// </summary>
+    internal static bool TryReadDate(string cell, DateOnly today, out DateOnly day)
+    {
+        var text = TimeAfterDate.Replace(cell.Trim(), "");
+        if (!DateOnly.TryParse(text, CultureInfo.InvariantCulture, out day))
+        {
+            return false;
+        }
+
+        // "12/30" and "Dec 30" have no year, and .NET gives them the current one. "12/30/26" and "Dec 30 26" have one.
+        var numbers = Regex.Matches(text, @"\d+");
+        var named = text.Any(char.IsAsciiLetter);
+        if (numbers.All(number => number.Length <= 2) && numbers.Count == (named ? 1 : 2))
+        {
+            // .NET takes "30-Dec" for December 2030, so the number beside a month's name is taken as the day here.
+            var dayOfMonth = named ? int.Parse(numbers[0].Value, CultureInfo.InvariantCulture) : day.Day;
+            if (dayOfMonth < 1 || dayOfMonth > DateTime.DaysInMonth(today.Year, day.Month))
+            {
+                return false;
+            }
+
+            day = new DateOnly(today.Year, day.Month, dayOfMonth);
+            day = day > today.AddDays(DaysAhead) ? day.AddYears(-1) : day;
+        }
+
+        return true;
+    }
+
     /// <summary>A cell's amount in dollars. One past a trillion dollars, or with an exponent past 28, can't be read.</summary>
     internal static bool TryReadAmount(string cell, out decimal value) =>
         Cents.TryParse(cell.Replace("$", "").Replace(",", ""), NumberStyles.Any, out value) && Cents.Of(value, MidpointRounding.ToEven) is not null;

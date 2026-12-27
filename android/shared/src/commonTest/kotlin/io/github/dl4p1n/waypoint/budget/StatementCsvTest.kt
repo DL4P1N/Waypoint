@@ -22,9 +22,27 @@ class StatementCsvTest {
       "12/9/49" to "2049-12-09", "12/9/50" to "1950-12-09", "2026-12" to "2026-12-01", "Dec 2026" to "2026-12-01",
     )
     for ((text, date) in cases) assertEquals(LocalDate.parse(date), StatementCsv.readDate(text, today), text)
-    for (text in listOf("12/09/2026 10:30", "13/01/2026", "20261209", "12/09/2026 12:00:00 AM", "12/09/2026 00:00", "13/40/2026", "Total")) {
+    for (text in listOf("13/01/2026", "20261209", "13/40/2026", "Total", "10:30", "12/09/2026 at 10:30")) {
       assertNull(StatementCsv.readDate(text, today), text)
     }
+  }
+
+  /** The same cases as the PC's CsvDatesTests. */
+  @Test
+  fun a_time_after_the_date_is_left_out() {
+    for (text in listOf("12/27/2026 14:35", "12/27/2026 2:35 PM", "12/27/2026 12:00:00 AM", "2026-12-27 14:35:10", "Dec 27, 2026 2:35pm")) {
+      assertEquals(LocalDate(2026, 12, 27), StatementCsv.readDate(text, today), text)
+    }
+  }
+
+  @Test
+  fun a_date_without_a_year_is_last_years_when_this_years_is_far_ahead() {
+    val january = LocalDate(2027, 1, 3)
+    val cases = mapOf(
+      "12/30" to "2026-12-30", "Dec 30" to "2026-12-30", "30-Dec" to "2026-12-30", "12/30 14:35" to "2026-12-30", "1/2" to "2027-01-02",
+      "1/10" to "2027-01-10", "1/11" to "2026-01-11", "12/30/26" to "2026-12-30", "12/30/27" to "2027-12-30", "Dec 30, 2027" to "2027-12-30",
+    )
+    for ((text, date) in cases) assertEquals(LocalDate.parse(date), StatementCsv.readDate(text, january), text)
   }
 
   @Test

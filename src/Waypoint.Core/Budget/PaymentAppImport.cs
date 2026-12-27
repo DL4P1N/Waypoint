@@ -44,7 +44,7 @@ public static class PaymentAppImport
                 continue;
             }
 
-            if (!DateOnly.TryParse(Cell(record.Cells, columns.Date), System.Globalization.CultureInfo.InvariantCulture, out var day)
+            if (!CsvImport.TryReadDate(Cell(record.Cells, columns.Date), DateOnly.FromDateTime(DateTime.Now), out var day)
                 || !CsvImport.TryReadAmount(Cell(record.Cells, columns.Amount).Replace(" ", "", StringComparison.Ordinal), out var value))
             {
                 unreadable++;
