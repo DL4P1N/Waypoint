@@ -12,21 +12,20 @@
 
 ## The Settings page
 
-Settings on the PC has a search box and these sections:
+Settings on the PC has a search box and these entries down its side:
 
-| Section | What's there |
+| Entry | What's there |
 | --- | --- |
 | Look | Background, accent, text size, and a sound with reminder cards |
-| Work hours | Regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay |
-| Regular schedule | Classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)) |
-| Calendar links | Your calendars, each with its options ([more](pc.md#calendar-links)) |
+| Work | **Work hours**: regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay |
+| Schedule | **Regular schedule**: classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)). **Calendar links**: your calendars, each with its options ([more](pc.md#calendar-links)) |
 | Bedtime | **Bedtime reminders** on or off, sleep, wind-down steps, routine steps, and late-night check-ins ([more](pc.md#bedtime)) |
-| Notes folder, Recording | Where note files live, and the offer to record at the start of each class |
-| AI, AI apps (MCP) | Below |
+| Notes and recording | Where note files live, and the offer to record at the start of each class |
+| AI | **AI** and **AI apps (MCP)**, both below |
 | Discord | Bot token, user ID, channels, and forums ([more](discord.md#setup)) |
 | Connections | Email, for noticing replies to waits |
-| Bank sync with Teller | [Linking banks](budget.md#bank-sync-with-teller) |
 | Sync | This PC's name, **Pair a phone**, paired phones, and **Start over** ([more](phones.md#sync-with-the-pc)) |
+| Budget | **Bank sync with Teller**: [linking banks](budget.md#bank-sync-with-teller) |
 | Feedback | Every **This didn't help**, with **Clear all** |
 
 Ticks and switches save as soon as you click them; typed boxes keep their **Save** button.
@@ -39,7 +38,7 @@ Pick a **background** (Black, the default, Graphite, Midnight, Light, or Sepia) 
 
 ## AI
 
-Waypoint works fully without AI, and AI is off on a new install. Turning it on lets Waypoint sort what you type in your own words, write notes from files and recordings, and write practice questions. Under **Settings, AI**, tick **Use AI** and pick a provider:
+Waypoint works fully without AI, and AI is off on a new install. Turning it on lets Waypoint sort what you type in your own words, write notes from files and recordings, and write practice questions. Under **Settings**, **AI**, tick **Use AI** and pick a provider:
 
 | Provider | Cost and data |
 | --- | --- |

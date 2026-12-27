@@ -2,6 +2,7 @@
 
 The Budget page on the PC, and the same page on both phones. Every bank and app name here is a made-up example; map them to your own with [bank profiles](settings.md#bank-profiles).
 
+- [Getting started](#getting-started)
 - [Budgets](#budgets)
 - [Pay and "can I afford this?"](#pay-and-can-i-afford-this)
 - [Wait list](#wait-list)
@@ -13,9 +14,17 @@ The Budget page on the PC, and the same page on both phones. Every bank and app 
 - [Savings goal](#savings-goal)
 - [Net worth, history, and credit score](#net-worth-history-and-credit-score)
 
+## Getting started
+
+On Budget, press **+** and choose **Set a balance** for your checking account, then **Set a budget** for what you want to limit. **Import card or bank CSV...** adds purchases you've already made.
+
+The phrases in quotes on this page are for Ask. Most need [AI](settings.md#ai) on. Without it, **+** has forms for balances, budgets, pay, bills, and the rest.
+
 ## Budgets
 
 Each category is weekly or monthly; new ones are monthly. A weekly budget is the monthly amount spread over the weeks. Type "make groceries monthly", "make wants weekly", "rename wants to fun", or "my budget is $400 a month" to see what's safe to spend today.
+
+**+** then **Set a balance** can also **Remove an account**: one typed by mistake, a closed card, or the one bank sync made before **Change** pointed that bank account at another. Only the balance goes. Its purchases and bills stay, a bill that was charged to a removed card counts against checking, and a savings goal's progress stays as it was. **Undo** on the message puts it back. An account a linked bank still counts as can't be removed on the PC or the phones, since the next bank sync would add it again; use **Change** or **Remove** under bank sync on the PC first. The PC sends the phones the names of those accounts for this, and nothing else about the bank. Accounts can't be renamed yet.
 
 ## Pay and "can I afford this?"
 
@@ -92,8 +101,6 @@ Scheduled transfers are added like bills: "Fabrikam transfer is $100 on the 3rd"
 The **cushion** is your separate savings, with its own $500 goal. After you set its balance, money that leaves checking for the brokerage raises it (how those rows read is the brokerage's `checkingDescriptors` in the bank profiles). A transfer to savings raises the first savings account, and money back from savings lowers it. A savings account linked through bank sync keeps the bank's own balance instead. When bank sync confirms a transfer that raised the cushion in the last week, Waypoint says so once ("$100.00 deposit, Added to your cushion"). For investing, Waypoint sees the money move, not what's bought with it.
 
 ## Savings goal
-
-**+** then **Set a balance** can also **Remove an account**: one typed by mistake, a closed card, or the one bank sync made before **Change** pointed that bank account at another. Only the balance goes. Its purchases and bills stay, a bill that was charged to a removed card counts against checking, and a savings goal's progress stays as it was. **Undo** on the message puts it back. An account a linked bank still counts as can't be removed on the PC or the phones, since the next bank sync would add it again; use **Change** or **Remove** under bank sync on the PC first. The PC sends the phones the names of those accounts for this, and nothing else about the bank. Accounts can't be renamed yet.
 
 Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it (an account you add later starts from what it already held), and "can I spend $65?" also says whether a purchase would push the goal back. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
 
