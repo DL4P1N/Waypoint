@@ -31,9 +31,10 @@ import kotlinx.datetime.TimeZone
  */
 class SessionCheckInTest {
   private var now = LocalDateTime(2026, 12, 7, 14, 30)
-  private val id = SessionNotifications.ID
+  // The first session each database makes.
+  private val id = SessionNotifications.id(1)
 
-  private class Parts(val db: WaypointDatabase, val center: NotificationRefillTest.FakeCenter, val refill: NotificationRefill, val sessions: SessionStore, val evening: EveningStore)
+  private class Parts(val db: WaypointDatabase, val center: NotificationRefillTest.FakeCenter, val refill: NotificationRefill, val sessions: SessionStore, val evening: EveningStore, val todo: TodoStore)
 
   @Test
   fun try_2_minutes_sets_one_check_in_for_when_they_are_up_and_a_tap_opens_to_do() = withRefill {
@@ -80,6 +81,69 @@ class SessionCheckInTest {
     refill.refill()
     assertFalse(id in center.delivered)
     assertTrue(center.shown.none { it.id == id })
+  }
+
+  @Test
+  fun a_task_put_aside_by_starting_another_keeps_its_check_in() = withRefill {
+    trial("Made-up essay")
+    refill.refill()
+    now = now.plusMinutes(1)
+    sessions.start(task("Made-up laundry"))
+
+    assertEquals(1, refill.refill().session)
+    val set = center.pending.values.single { it.kind == PhoneKind.Session }
+    assertEquals(LocalDateTime(2026, 12, 7, 14, 32), set.at)
+    assertEquals("Two minutes are up", set.title)
+  }
+
+  @Test
+  fun the_new_task_gets_its_own_check_in_beside_it() = withRefill {
+    trial("Made-up essay")
+    now = now.plusMinutes(1)
+    val laundry = trial("Made-up laundry")
+
+    assertEquals(2, refill.refill().session)
+    assertEquals(LocalDateTime(2026, 12, 7, 14, 32), center.pending.getValue(id).at)
+    assertEquals(LocalDateTime(2026, 12, 7, 14, 33), center.pending.getValue(SessionNotifications.id(laundry.id)).at)
+  }
+
+  @Test
+  fun one_put_aside_leaves_the_phones_list_once_the_card_has_said_it() = withRefill {
+    trial("Made-up essay")
+    sessions.start(task("Made-up laundry"))
+    refill.refill()
+
+    now = now.plusMinutes(3)
+    refill.refill()
+    assertTrue(id in center.delivered, "it went out, and nothing has answered it yet")
+
+    assertEquals("Two minutes are up", sessions.takeDuePrompt()?.headline)
+    refill.refill()
+    assertFalse(id in center.delivered)
+  }
+
+  @Test
+  fun picking_the_put_aside_task_up_again_takes_its_check_in_away() = withRefill {
+    val essay = trial("Made-up essay")
+    sessions.start(task("Made-up laundry"))
+    refill.refill()
+    assertTrue(id in center.pending)
+
+    sessions.start(essay.itemId!!)
+    assertEquals(0, refill.refill().session)
+    assertFalse(id in center.pending)
+  }
+
+  @Test
+  fun checking_off_the_put_aside_task_takes_its_check_in_away() = withRefill {
+    val essay = trial("Made-up essay")
+    sessions.start(task("Made-up laundry"))
+    refill.refill()
+    assertTrue(id in center.pending)
+
+    todo.finish(essay.itemId!!)
+    assertEquals(0, refill.refill().session)
+    assertFalse(id in center.pending)
   }
 
   @Test
@@ -151,7 +215,7 @@ class SessionCheckInTest {
 
   @Test
   fun on_a_full_list_it_is_the_reminder_furthest_off_that_waits_and_never_a_sooner_one() {
-    val checkIn = SessionNotifications.plan(going(promptAt = now.plusMinutes(2)), now)
+    val checkIn = SessionNotifications.plan(listOf(going(promptAt = now.plusMinutes(2))), now)
     fun reminders(count: Int) = (1..count).map { PhoneNotification("todo:$it", now.plusMinutes(60L * it), "Made-up reminder $it", "", PhoneKind.Todo) }
 
     // 70 reminders: 63 and the note without a session, 62 and the note with one.
@@ -193,23 +257,28 @@ class SessionCheckInTest {
   }
 
   @Test
-  fun only_a_session_that_is_going_with_its_time_still_ahead_has_one() {
+  fun only_a_session_with_its_time_still_ahead_has_one() {
     val at = now.plusMinutes(2)
-    assertEquals(listOf(id), SessionNotifications.plan(going(promptAt = at), now).map { it.id })
-    assertEquals(emptyList(), SessionNotifications.plan(null, now))
-    assertEquals(emptyList(), SessionNotifications.plan(going(promptAt = null), now))
-    assertEquals(emptyList(), SessionNotifications.plan(going(promptAt = at).copy(status = SessionStatus.Paused), now))
-    assertEquals(emptyList(), SessionNotifications.plan(going(promptAt = at).copy(status = SessionStatus.Finished), now))
-    assertEquals(emptyList(), SessionNotifications.plan(going(promptAt = now), now), "its time has come: the phone has it already")
+    fun plan(session: Session) = SessionNotifications.plan(listOf(session), now).map { it.id }
+    assertEquals(listOf(id), plan(going(promptAt = at)))
+    // Paused with a time left on it is one put aside by starting something else: Pause clears the time.
+    assertEquals(listOf(id), plan(going(promptAt = at).copy(status = SessionStatus.Paused)))
+    assertEquals(emptyList(), SessionNotifications.plan(emptyList(), now))
+    assertEquals(emptyList(), plan(going(promptAt = null)))
+    assertEquals(emptyList(), plan(going(promptAt = null).copy(status = SessionStatus.Paused)))
+    assertEquals(emptyList(), plan(going(promptAt = at).copy(status = SessionStatus.Finished)))
+    assertEquals(emptyList(), plan(going(promptAt = now)), "its time has come: the phone has it already")
 
     // In the phone's list it stays while its session goes on, and goes once that's over or a new one is on its way.
     val delivered = listOf("todo:4", id)
-    assertEquals(emptyList(), SessionNotifications.toClear(delivered, going(promptAt = null), now))
-    assertEquals(emptyList(), SessionNotifications.toClear(delivered, going(promptAt = now), now))
-    assertEquals(listOf(id), SessionNotifications.toClear(delivered, null, now))
-    assertEquals(listOf(id), SessionNotifications.toClear(delivered, going(promptAt = null).copy(status = SessionStatus.Paused), now))
-    assertEquals(listOf(id), SessionNotifications.toClear(delivered, going(promptAt = at), now))
-    assertEquals(emptyList(), SessionNotifications.toClear(listOf("todo:4"), null, now))
+    fun clear(vararg sessions: Session) = SessionNotifications.toClear(delivered, sessions.toList(), now)
+    assertEquals(emptyList(), clear(going(promptAt = null)))
+    assertEquals(emptyList(), clear(going(promptAt = now)))
+    assertEquals(emptyList(), clear(going(promptAt = now).copy(status = SessionStatus.Paused)), "put aside, and not said yet")
+    assertEquals(listOf(id), clear())
+    assertEquals(listOf(id), clear(going(promptAt = null).copy(status = SessionStatus.Paused)))
+    assertEquals(listOf(id), clear(going(promptAt = at)))
+    assertEquals(emptyList(), SessionNotifications.toClear(listOf("todo:4"), emptyList(), now))
   }
 
   private fun going(promptAt: LocalDateTime?) =
@@ -246,8 +315,8 @@ class SessionCheckInTest {
       center.access = NotificationAccess.Allowed
       val todo = TodoStore(db) { now }
       val sessions = SessionStore(db, { now }, finish = { todo.finish(it) })
-      val refill = NotificationRefill(center, PhoneReminders(db, { now }), evening, prefs, session = sessions::goingNow)
-      runBlocking { Parts(db, center, refill, sessions, evening).block() }
+      val refill = NotificationRefill(center, PhoneReminders(db, { now }), evening, prefs, sessions = sessions::forCheckIns)
+      runBlocking { Parts(db, center, refill, sessions, evening, todo).block() }
     } finally {
       db.close()
     }

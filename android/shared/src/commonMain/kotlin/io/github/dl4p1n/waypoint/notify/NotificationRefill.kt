@@ -93,9 +93,10 @@ data class RefillReport(
  *    whenever the app opens or comes back, on the background refresh, when a notification is shown or answered.
  * 6. Does the same for the budget's own ([MoneyNotices]): what's due and unsaid is shown (after a sync too), what was
  *    answered on any device leaves the phone's list, and the rest take only places reminders leave free.
- * 7. Sets the check-in of a Start session's two minutes ([SessionNotifications]) while they run. Once the session is
- *    paused, ended or finished it's off the list, so the one waiting is taken away like anything else no longer
- *    planned, and one that already went out leaves the phone's list.
+ * 7. Sets the check-in of a Start session's two minutes ([SessionNotifications]) while they run, also for one put
+ *    aside by starting something else. Once the session is paused with Pause, ended or finished it's off the list, so
+ *    the one waiting is taken away like anything else no longer planned, and one that already went out leaves the
+ *    phone's list.
  *
  * Nothing is set until notifications are allowed, and what comes due while they're off isn't taken as sent: once they're
  * back, the reminders missed are shown as [MissedReminders] says. Bedtime stays gentle: notifications only, nothing is locked, and
@@ -110,8 +111,11 @@ class NotificationRefill(
   private val calendar: CalendarPhoneReminders? = null,
   private val leave: LeavePhoneReminders? = null,
   private val money: MoneyNotices? = null,
-  /** The Start session that's going now, read with nothing changed, or null for a phone with no sessions. */
-  private val session: (suspend () -> Session?)? = null,
+  /**
+   * The Start session that's going and any with a check-in still to say, read with nothing changed, or null for a phone
+   * with no sessions.
+   */
+  private val sessions: (suspend () -> List<Session>)? = null,
 ) {
   private val lock = Mutex()
   private val off = NotificationsOff(prefs)
@@ -171,11 +175,11 @@ class NotificationRefill(
         }
       }
 
-      // The session's check-in. A session that can't be read stops nothing else, and has no check-in.
-      val sessionNow = session?.let { read -> runCatching { read() }.onFailure { problems += "the session couldn't be read: $it" }.getOrNull() }
-      val checkIn = if (session == null) emptyList() else SessionNotifications.plan(sessionNow, now)
-      if (access == NotificationAccess.Allowed && session != null) {
-        SessionNotifications.toClear(delivered, sessionNow, now).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
+      // The sessions' check-ins. Sessions that can't be read stop nothing else, and have no check-in.
+      val started = sessions?.let { read -> runCatching { read() }.onFailure { problems += "the session couldn't be read: $it" }.getOrNull() }.orEmpty()
+      val checkIns = SessionNotifications.plan(started, now)
+      if (access == NotificationAccess.Allowed && sessions != null) {
+        SessionNotifications.toClear(delivered, started, now).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
       }
 
       val (rows, items) = reminders.open()
@@ -184,7 +188,7 @@ class NotificationRefill(
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
       val leaveList = leave?.planned(now).orEmpty()
-      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty(), session = checkIn)
+      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty(), session = checkIns)
       var set = 0
       if (access == NotificationAccess.Allowed) {
         val keep = list.map { it.id }.toSet() + immediate.map { it.id } + moneyShown + going.map { it.first }

@@ -515,32 +515,49 @@ object LeavePhoneNotifications {
 /**
  * The check-in when a Start session's two minutes are up ("Two minutes are up"), as a notification set ahead. Android
  * wakes for it with an alarm and the PC is running anyway; nothing wakes an iPhone app, so the phone is handed it when
- * Try 2 minutes is pressed. There's only ever one, under one id, and only while the session is going: Pause, End and
- * finishing clear the session's check-in time, so the next list has none and the one waiting is taken away. It has no
- * buttons; a tap opens To do, where the session's card is. The words are the session's own ([SessionMachine.takePrompt]).
+ * Try 2 minutes is pressed. Each session has its own id, since one put aside by starting something else keeps its
+ * check-in beside the new one's, as Android's and the PC's do. Pause, End, finishing and picking it up again clear the
+ * session's check-in time, so the next list has none and the one waiting is taken away. It has no buttons; a tap opens
+ * To do, where the session's card is. The words are the session's own ([SessionMachine.takePrompt]).
  */
 object SessionNotifications {
-  const val ID = "session:check-in"
+  private const val PREFIX = "session:check-in:"
   const val PAGE = TodoNotifications.PAGE
 
-  fun isCheckIn(id: String) = id == ID
+  fun id(sessionId: Long) = "$PREFIX$sessionId"
 
-  /** The check-in of [session] (the one going now, if any) when it's strictly after [now]; otherwise nothing. */
-  fun plan(session: Session?, now: LocalDateTime): List<PhoneNotification> {
-    if (session == null || session.status != SessionStatus.Active) return emptyList()
-    val at = session.promptAt?.takeIf { it.isAfter(now) } ?: return emptyList()
-    // What the session will say when its time comes.
-    val prompt = SessionMachine.takePrompt(session, at).second ?: return emptyList()
-    return listOf(PhoneNotification(ID, at, prompt.headline, prompt.text, PhoneKind.Session, extras = mapOf(PhoneActions.PAGE to PAGE)))
-  }
+  fun isCheckIn(id: String) = id.startsWith(PREFIX)
+
+  /** The check-in of each of [sessions], going or put aside, whose time is strictly after [now]. */
+  fun plan(sessions: List<Session>, now: LocalDateTime): List<PhoneNotification> =
+    sessions.mapNotNull { session ->
+      if (session.status != SessionStatus.Active && session.status != SessionStatus.Paused) return@mapNotNull null
+      val at = session.promptAt?.takeIf { it.isAfter(now) } ?: return@mapNotNull null
+      // What the session will say when its time comes.
+      val prompt = SessionMachine.takePrompt(session, at).second ?: return@mapNotNull null
+      PhoneNotification(id(session.id), at, prompt.headline, prompt.text, PhoneKind.Session, extras = mapOf(PhoneActions.PAGE to PAGE))
+    }
 
   /**
-   * The check-in still in the phone's list ([delivered]) when it has nothing left to say: no session is going any more
-   * (ended, paused or finished, here or on another device), or the one going has a new check-in on its way.
+   * The check-ins still in the phone's list ([delivered]) that have nothing left to say. One stays while its session is
+   * going with no new check-in on its way, or was put aside and the app hasn't said it yet. It goes once that session is
+   * over (ended or finished, here or on another device), was put off with Pause, or its card has said it while aside.
+   * [sessions] is the one going and every one with a check-in time.
    */
-  fun toClear(delivered: Collection<String>, session: Session?, now: LocalDateTime): List<String> {
-    val stillSays = session?.status == SessionStatus.Active && session.promptAt?.isAfter(now) != true
-    return if (stillSays) emptyList() else delivered.filter(::isCheckIn).distinct()
+  fun toClear(delivered: Collection<String>, sessions: List<Session>, now: LocalDateTime): List<String> {
+    val stillSay =
+      sessions
+        .filter {
+          val at = it.promptAt
+          when (it.status) {
+            SessionStatus.Active -> at?.isAfter(now) != true
+            SessionStatus.Paused -> at != null && !at.isAfter(now)
+            else -> false
+          }
+        }
+        .map { id(it.id) }
+        .toSet()
+    return delivered.filter { isCheckIn(it) && it !in stillSay }.distinct()
   }
 }
 

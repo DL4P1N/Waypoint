@@ -122,10 +122,16 @@ class SessionStore(
   }
 
   /**
-   * The session that's going, read as it's stored with nothing changed (one left alone too long isn't paused here), so
-   * the notifications can look as often as they like. Null when none is, or it can't be read.
+   * The session that's going and every one with a check-in still to say (one put aside by starting something else keeps
+   * its own, unless its task has been checked off or removed since), read as they're stored with nothing changed (one
+   * left alone too long isn't paused here), so the notifications can look as often as they like. One that can't be read
+   * is left out.
    */
-  suspend fun goingNow(): Session? = sessions.newest(SessionStatus.Active.name)?.toSessionOrNull()
+  suspend fun forCheckIns(): List<Session> {
+    val going = sessions.newest(SessionStatus.Active.name)
+    val aside = sessions.prompted().filter { row -> row.id != going?.id && row.itemId?.let { openItem(it) == null } != true }
+    return (listOfNotNull(going) + aside).mapNotNull { it.toSessionOrNull() }
+  }
 
   /** When the next trial check-in is due. */
   suspend fun nextPromptAt(): LocalDateTime? = StoredForms.readMoment(sessions.nextPrompt())

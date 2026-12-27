@@ -97,6 +97,10 @@ interface SessionDao {
   @Query("SELECT * FROM activation_sessions WHERE prompt_at IS NOT NULL AND status IN ('Active', 'Paused') ORDER BY prompt_at, id DESC LIMIT 1")
   suspend fun nextPrompted(): SessionEntity?
 
+  /** Every session with a check-in still to say, for the iPhone, which sets each one ahead. */
+  @Query("SELECT * FROM activation_sessions WHERE prompt_at IS NOT NULL AND status IN ('Active', 'Paused') ORDER BY prompt_at, id")
+  suspend fun prompted(): List<SessionEntity>
+
   @Query("SELECT * FROM activation_sessions WHERE status = :status ORDER BY id DESC LIMIT 1")
   fun observeNewest(status: String): Flow<SessionEntity?>
 

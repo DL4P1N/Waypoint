@@ -332,7 +332,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       calendar = CalendarPhoneReminders(db, calendarRules, leaveAlerts = true, zone = TimeZone::currentSystemDefault),
       leave = LeavePhoneReminders(db, TimeZone::currentSystemDefault),
       money = MoneyNotices(budgetStore, evening, prefs),
-      session = sessionStore::goingNow,
+      sessions = sessionStore::forCheckIns,
     )
   val permission = IosNotificationPermission(center, prefs, scope, answered = { requestRefill(checkDue = true) })
   private val delegate = NotificationDelegate(this)
