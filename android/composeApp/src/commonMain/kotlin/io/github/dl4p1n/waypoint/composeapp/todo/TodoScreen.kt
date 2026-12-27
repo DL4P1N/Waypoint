@@ -50,6 +50,7 @@ import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.composeapp.localNow
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointColors
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.composeapp.sessions.SessionCard
 import io.github.dl4p1n.waypoint.composeapp.ui.ActionMenu
 import io.github.dl4p1n.waypoint.composeapp.ui.BottomSheet
 import io.github.dl4p1n.waypoint.composeapp.ui.CenterDialog
@@ -97,6 +98,8 @@ import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.history.HistoryRules
+import io.github.dl4p1n.waypoint.sessions.Activation
+import io.github.dl4p1n.waypoint.sessions.SessionModel
 import io.github.dl4p1n.waypoint.todo.EditWords
 import io.github.dl4p1n.waypoint.todo.TodoBar
 import io.github.dl4p1n.waypoint.todo.TodoGroup
@@ -130,7 +133,7 @@ import kotlinx.datetime.LocalTime
  * [onSaveSpot] opens Save my spot, whose button sits under the figures as it does under Android's suggestion.
  */
 @Composable
-fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null, onSaveSpot: (() -> Unit)? = null) {
+fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null, onSaveSpot: (() -> Unit)? = null, sessions: SessionModel? = null) {
   val all by model.state.collectAsState()
   val waitState = waiting?.state?.collectAsState()?.value
   val waits = waitState?.byItem.orEmpty()
@@ -167,6 +170,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
             Row(calmItem().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp)) { OutlinedButton(SavedSpots.TITLE, onSaveSpot, small = true) }
           }
         }
+        if (sessions != null) item(key = "session") { SessionCard(sessions) }
         if (state.isEmpty) item(key = "empty") { EmptyLine(TodoWords.EMPTY, calmItem().padding(top = 16.dp)) }
         state.groups.forEachIndexed { index, group ->
           val toggle: (@Composable RowScope.() -> Unit)? = if (index == 0) ({ HideDone(state, model::setHideDone) }) else null
@@ -208,6 +212,7 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
         } else {
           null
         },
+      onStart = sessions?.let { { item, tiny -> menuFor = null; it.start(item.id, tiny) } },
       onTookIt = { item ->
         menuFor = null
         model.toggleDone(item)
@@ -378,6 +383,7 @@ private fun BoxScope.RowMenu(
   item: ItemEntity?,
   matched: Boolean,
   waits: (@Composable (item: ItemEntity, close: () -> Unit) -> Unit)? = null,
+  onStart: ((ItemEntity, tiny: Boolean) -> Unit)? = null,
   onTookIt: (ItemEntity) -> Unit,
   onRename: (ItemEntity) -> Unit,
   onEdit: (ItemEntity) -> Unit,
@@ -389,6 +395,10 @@ private fun BoxScope.RowMenu(
   BottomSheet(item, onClose, heading = { it.title }) { shown ->
     val dose = Doses.isDose(shown)
     if (dose && !shown.done) MenuLine(Doses.TOOK_IT) { onTookIt(shown) }
+    if (onStart != null && !dose && !shown.done) {
+      MenuLine(Activation.START_NOW) { onStart(shown, false) }
+      MenuLine(Activation.START_TINY) { onStart(shown, true) }
+    }
     MenuLine("Rename") { onRename(shown) }
     if (!shown.done) MenuLine(EditWords.EDIT_TITLE) { onEdit(shown) }
     if (Doses.canMark(shown)) MenuLine(if (dose) Doses.NOT_A_DOSE else Doses.MARK_AS_DOSE) { onDose(shown) }

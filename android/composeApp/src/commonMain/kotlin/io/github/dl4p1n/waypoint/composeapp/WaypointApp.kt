@@ -89,8 +89,10 @@ import io.github.dl4p1n.waypoint.composeapp.settings.SettingsScreen
 import io.github.dl4p1n.waypoint.composeapp.pages.BedtimePage
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.todo.EditScreen
+import io.github.dl4p1n.waypoint.composeapp.sessions.SessionCard
 import io.github.dl4p1n.waypoint.composeapp.spots.SaveSpotScreen
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
+import io.github.dl4p1n.waypoint.sessions.SessionModel
 import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
@@ -163,6 +165,7 @@ fun WaypointApp(
   corrections: SeriesCorrections? = null,
   commitments: ((LocalDate) -> Flow<Commitments>)? = null,
   spots: SpotModel? = null,
+  sessions: SessionModel? = null,
 ) {
   WaypointTheme(settings.look) {
     var page by remember { mutableStateOf(startPage) }
@@ -344,6 +347,7 @@ fun WaypointApp(
             commitments = commitments,
             findFrom = findFrom,
             spots = spots,
+            sessions = sessions,
           )
         }
         // Home, To do, Week and Budget are one pager, swiped between; a page from More fades up over it, sliding a
@@ -493,6 +497,7 @@ private fun PageContent(
   commitments: ((LocalDate) -> Flow<Commitments>)?,
   findFrom: Page,
   spots: SpotModel?,
+  sessions: SessionModel?,
 ) {
   // What was saved shows on the bar of the page the form was opened from.
   val saveSpot: (((String) -> Unit) -> (() -> Unit)?) = { say -> spots?.let { model -> { model.open(say) } } }
@@ -508,8 +513,9 @@ private fun PageContent(
         money = money,
         waiting = waiting,
         commitments = commitments,
+        session = sessions?.let { model -> { SessionCard(model) } },
       )
-    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) })
+    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) }, sessions = sessions)
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo, corrections = corrections)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)

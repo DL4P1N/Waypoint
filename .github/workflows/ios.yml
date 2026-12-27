@@ -775,6 +775,12 @@ jobs:
           fi
 
           shoot_edit edit-1-form -waypointPage Todo -waypointEdit "Water the plants"
+
+          # Start now on the same made-up item (-waypointStart): the session card on To do, and the session in the database.
+          shoot_edit start-1-session -waypointPage Todo -waypointStart "Water the plants"
+          sqlite3 "$DATA/Documents/waypoint.db" "SELECT status, task_title, method FROM activation_sessions" | tee session.txt
+          cp session.txt screenshots/
+          grep -q "^Active|Water the plants|todo$" session.txt
           ls -l screenshots
       # --- Edit form and doses (end) ---
 

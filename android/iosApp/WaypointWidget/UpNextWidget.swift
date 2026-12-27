@@ -49,7 +49,8 @@ struct UpNextEntryView: View {
     }
 }
 
-/// To do's Up next on the home screen and the lock screen. Tapping it opens Waypoint.
+/// To do's Up next on the home screen and the lock screen. Tapping it opens Waypoint; on iOS 17 and later a row's
+/// box on the home screen checks it off instead (DoneChecks).
 struct UpNextWidget: Widget {
     static let kind = "UpNext"
 

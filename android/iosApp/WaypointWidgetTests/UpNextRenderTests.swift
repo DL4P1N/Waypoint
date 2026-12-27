@@ -20,6 +20,18 @@ final class UpNextRenderTests: XCTestCase {
         XCTAssertEqual(snapshot.colors.background, "#F5EEDC")
     }
 
+    /// A check on the widget is a file the app takes in, and checking again takes it back. Needs the app group's folder.
+    func testACheckIsKeptForTheAppAndTakenBack() throws {
+        try XCTSkipIf(DoneChecks.folder == nil, "no app group folder here")
+        let id: Int64 = 987_654_321
+        if DoneChecks.isChecked(id) { DoneChecks.toggle(id) }
+        DoneChecks.toggle(id)
+        XCTAssertTrue(DoneChecks.isChecked(id))
+        DoneChecks.toggle(id)
+        XCTAssertFalse(DoneChecks.isChecked(id))
+        XCTAssertFalse(DoneChecks.isChecked(nil))
+    }
+
     func testTodayTurnsOverdueAfterMidnight() throws {
         let snapshot = try JSONDecoder().decode(UpNextSnapshot.self, from: Data(appJson.utf8))
         let nextDay = try XCTUnwrap(SnapshotDays.parse("2026-12-09"))

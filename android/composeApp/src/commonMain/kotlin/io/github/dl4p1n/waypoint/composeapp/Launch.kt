@@ -50,6 +50,7 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  * - `-waypointDoseDemo`: put in a made-up daily dose at 8 PM, into whatever database is there, so To do has its Took it
  *   and its notifications (today's and the next week's) are planned.
  * - `-waypointEdit <title>`: open the Edit form for the To do item with that title, after any demo items.
+ * - `-waypointStart <title>`: Start now on the open To do item with that title, after any demo items.
  * - `-waypointMore`: open with More's sheet up over the page. `-waypointPages`, the old page list's, does the same.
  * - `-waypointListsDemo`: put in a few made-up lists (ListsDemo), into whatever database is there.
  * - `-waypointPage <page>`: open on that page, by its name or label (`Home`, `Todo` or "To do", `Week`, `Budget`,
@@ -109,6 +110,7 @@ data class LaunchOptions(
   val doseDemo: Boolean = false,
   val edit: String? = null,
   val calendarLink: SecretText? = null,
+  val start: String? = null,
 ) {
   /** The page to open on: the one asked for, Settings for pairing, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: if (pair) Page.Settings else Page.Home
@@ -139,6 +141,7 @@ data class LaunchOptions(
     const val DOSE_DEMO = "-waypointDoseDemo"
     const val EDIT = "-waypointEdit"
     const val CALENDAR_LINK = "-waypointCalendarLink"
+    const val START = "-waypointStart"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -166,6 +169,7 @@ data class LaunchOptions(
         doseDemo = DOSE_DEMO in arguments,
         edit = arguments.valueOf(EDIT),
         calendarLink = arguments.valueOf(CALENDAR_LINK)?.let(::SecretText),
+        start = arguments.valueOf(START),
       )
 
     /** The argument after [name], when there is one and it isn't blank. */

@@ -1,3 +1,4 @@
+import AppIntents
 import CoreText
 import SwiftUI
 import WidgetKit
@@ -90,15 +91,40 @@ private struct RowView: View {
     let oneLine: Bool
 
     var body: some View {
-        let marked = row.mark != nil
         HStack(alignment: .center, spacing: 6) {
             Rectangle()
                 .fill(palette.bar(for: row.mark))
                 .frame(width: 3, height: oneLine ? 16 : 28)
+            // A box to check the row off, where a widget can have buttons. The rest of the widget still opens Waypoint.
+            if let id = row.id {
+                if #available(iOS 17.0, *) {
+                    Button(intent: ToggleDoneIntent(item: Int(id))) {
+                        Rectangle()
+                            .strokeBorder(palette.secondary, lineWidth: 1.5)
+                            .background(row.checked ? palette.secondary : Color.clear)
+                            .frame(width: 14, height: 14)
+                            .frame(width: 22, height: oneLine ? 16 : 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(row.checked ? "Not done: \(row.title)" : "Done: \(row.title)")
+                }
+            }
+            words
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.checked ? "\(row.spoken), checked off" : row.spoken)
+        }
+    }
+
+    @ViewBuilder
+    private var words: some View {
+        let marked = row.mark != nil
+        HStack(alignment: .center, spacing: 0) {
             if oneLine {
                 Text(row.title)
                     .font(WidgetFonts.font(14, semibold: marked))
-                    .foregroundColor(palette.text)
+                    .strikethrough(row.checked)
+                    .foregroundColor(row.checked ? palette.secondary : palette.text)
                     .lineLimit(1)
                 Spacer(minLength: 6)
                 if !row.when.isEmpty {
@@ -112,7 +138,8 @@ private struct RowView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(row.title)
                         .font(WidgetFonts.font(14, semibold: marked))
-                        .foregroundColor(palette.text)
+                        .strikethrough(row.checked)
+                        .foregroundColor(row.checked ? palette.secondary : palette.text)
                         .lineLimit(1)
                     if !row.when.isEmpty {
                         Text(row.when)
@@ -123,8 +150,6 @@ private struct RowView: View {
                 }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken)
     }
 }
 

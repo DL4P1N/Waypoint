@@ -15,8 +15,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * What the iPhone's Up next widget shows, written by the app as a small JSON file the widget reads (see docs/design/iphone.md,
- * Home Screen widget). The rows are To do's Up next as the Android widget lists them, open ones only (the iPhone widget
- * has no boxes to tick), at most [WidgetSnapshot.MAX_ROWS]. Titles and times only: no notes, steps or amounts.
+ * Home Screen widget). The rows are To do's Up next as the Android widget lists them, open ones only (a row checked on the
+ * widget comes back through [WidgetChecks]), at most [WidgetSnapshot.MAX_ROWS]. Titles and times only: no notes, steps or amounts.
  *
  * The widget's Swift side (android/iosApp/WaypointWidget/Snapshot.swift) reads the same names; change both together.
  */
@@ -76,6 +76,7 @@ data class WidgetSnapshot(
             pastDue = last?.plus(1, DateTimeUnit.DAY)?.takeIf { it > today && !leaves }?.let { later(item, it) },
             lastDay = event?.lastDay?.takeIf { it != due }?.toString(),
             leaves = leaves,
+            id = item.id,
           )
         }
       return WidgetSnapshot(today = today.toString(), colors = WidgetColors.of(look), rows = rows, more = open.size - rows.size)
@@ -129,6 +130,8 @@ data class WidgetSnapshotRow(
   val lastDay: String? = null,
   /** Set for a calendar event that leaves To do once its last day is over, rather than being overdue. */
   val leaves: Boolean = false,
+  /** The row's id on To do, which the widget's check box hands back ([WidgetChecks]). */
+  val id: Long? = null,
 )
 
 /** A row as it reads on a later day: "Tomorrow", "Today" or "Overdue", its bar, and what VoiceOver says. */
@@ -166,5 +169,20 @@ data class WidgetColors(
 
     /** 0xAARRGGBB to "#RRGGBB". */
     fun hex(argb: Long): String = "#" + (argb and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
+  }
+}
+
+/**
+ * Rows checked off on the iPhone widget, waiting for the app. The widget can't open the database, so each check is an
+ * empty file named by the row's id in the app group's [FOLDER] (android/iosApp/WaypointWidget/DoneChecks.swift;
+ * checking again takes the file away). The app takes them in when it next opens or refreshes.
+ */
+object WidgetChecks {
+  const val FOLDER = "widget-done"
+
+  /** The rows to mark done for the files named [names]: the open ones among [rows]. Any other name is ignored. */
+  fun toFinish(names: List<String>, rows: List<ItemEntity>): List<ItemEntity> {
+    val ids = names.mapNotNull { it.toLongOrNull() }.toSet()
+    return rows.filter { it.id in ids && !it.done && !it.canceled }
   }
 }

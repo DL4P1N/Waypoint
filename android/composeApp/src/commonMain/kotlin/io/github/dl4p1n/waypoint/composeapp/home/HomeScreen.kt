@@ -116,6 +116,7 @@ fun HomeScreen(
   money: MoneyGlance = MoneyGlance(),
   waiting: WaitingModel? = null,
   commitments: ((LocalDate) -> Flow<Commitments>)? = null,
+  session: (@Composable () -> Unit)? = null,
 ) {
   val state by todo.state.collectAsState()
   val listsState by lists.state.collectAsState()
@@ -146,6 +147,9 @@ fun HomeScreen(
         val cells = figures(items, now, calendar, zone) + listOfNotNull(money.leftThisWeek?.let { Figure(MoneyGlance.dollars(it), MoneyGlance.LEFT_THIS_WEEK) })
         item(key = "figures") { Figures(cells, calmItem().padding(top = 14.dp)) }
       }
+
+      // The Start session going or paused, before everything else to do.
+      if (session != null) item(key = "session") { session() }
 
       item(key = "up-next") { Box(calmItem()) { GroupHeading("Up next") { HeadingLink("To do", links.toDo) } } }
       if (state.loaded && upNext.isEmpty()) {

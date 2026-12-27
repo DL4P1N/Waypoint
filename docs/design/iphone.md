@@ -81,12 +81,17 @@ The iPhone reads the calendar links pasted into its own Settings (below). The ev
 - **With sync**: the calendar row syncs without its link, as on Android. `SyncedEvents` leaves the occurrences of a calendar this phone reads alone, and `CalendarLinkReader.afterSync` types them again when its options or corrections arrive.
 - A typed item that stands in for an event follows it to a new day, and To do's bar says so with Undo.
 
+## Start sessions
+
+The rules are the shared `sessions/SessionRules.kt` (`SessionMachine`, `Activation`, the Android app's `core/session/Activation.kt` on kotlinx-datetime) and `SessionStore` (Android's `SessionRepository` without the suggestion), over the `activation_sessions` table that already syncs. `SessionModel` follows the table, so a session from the PC shows after a sync, and waits out a two-minute trial while the app is open (no notification is set for it). `SessionCard` is on Home and To do; **Start now** and **Start with a tiny step** are in To do's row ⋯. Did it on one of the task's own steps goes through `TodoStore.finish`, so the step's reminders stop. Android still runs its own copy of these rules.
+
 ## The Up next widget
 
 The app works out the rows with the shared `WidgetSnapshot` (at most five, titles and times only, never notes) whenever the items, the calendars' events or the look change and after every refill. `WidgetBridge.kt` writes them as `up-next.json` in the app group's shared folder and calls into Swift to ask WidgetKit to redraw (`WidgetCenter.reloadAllTimelines`; WidgetKit has no Kotlin API). The widget (`android/iosApp/WaypointWidget/`, SwiftUI) reads the file, looks again every hour and just after midnight, and moves a row on when the day changes (to Tomorrow, Today or Overdue) with the bar and VoiceOver words the app wrote for that day in the row (`tomorrow`, `dueDay`, `pastDue`), so it never guesses a mark To do wouldn't show. A calendar event that covers several days (`lastDay`) stays today's until the last one, and one that isn't a deadline (`leaves`) is gone after it.
 
 - **App group**: both targets ask for `group.io.github.dl4p1n.waypoint`. SideStore signs with `group.io.github.dl4p1n.waypoint.<TEAMID>`, so the app and widget read the group really granted from the profile in each bundle (`Shared/AppGroup.swift`), then try `group.<bundle id>` and the plain group. CI signs the `.ipa` ad hoc with the two `.entitlements` files so SideStore can read them.
 - **No group** (extensions removed, or a signer that drops it): the app writes nothing, and the widget shows "Open Waypoint" with a line saying this install can't share Up next.
+- **Check boxes** (iOS 17 and later, home screen sizes): a row carries its To do `id`, and its box is a `Button(intent:)` whose `ToggleDoneIntent` runs in the widget and makes or removes an empty file named by the id in the group's `widget-done` folder (`DoneChecks.swift`, the shared `WidgetChecks`). The widget never opens the database. It draws a row with a file as checked. The app takes the files in when it becomes active and on the background refresh (`takeWidgetChecks`): each open row named goes through `TodoModel.toggleDone`, as its box on To do would, and the files are deleted. Until then the item is still open in the database, so its reminders still come.
 - **Render test**: the simulator grants any group, so `WaypointWidgetTests` draws the widget from made-up rows (small, medium, and lock screen, on Black and Sepia, and the no-group message) into `iphone-screenshots/widget`.
 
 ## CI launches
@@ -98,6 +103,7 @@ The iOS workflow launches the simulator build with arguments that seed made-up d
 - `-waypointDoseDemo` adds a made-up daily dose, and `-waypointEdit <title>` opens the Edit form for the To do item with that title.
 - `-waypointAdd "<text>"`, `-waypointList <name>`, `-waypointNote <title>`, `-waypointNotes All`, `-waypointFind <words>`, and `-waypointPair` act on the page.
 - `-waypointBackground <name>` shows a background for that run without saving it.
+- `-waypointStart <title>` does Start now on the open item with that title.
 - `-waypointCalendarLink <address>` adds a calendar link as if pasted in Settings; the address is never written to the log.
 - `-waypointNoSync` turns sync off for the run; `-waypointNotificationsReport` writes what was planned and set to `notifications.txt`.
 - `-waypointStartupFile` writes each startup step to `startup.txt`.

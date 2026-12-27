@@ -50,6 +50,8 @@ struct SnapshotRow: Codable, Equatable, Hashable {
     var lastDay: String?
     /// True for a calendar event that leaves To do once its last day is over, rather than being overdue.
     var leaves: Bool?
+    /// The row's id on To do, for the check box. Missing in an older snapshot, which gets no boxes.
+    var id: Int64?
 
     /// Whether the row is still on To do on [date].
     func shows(on date: Date) -> Bool {
@@ -100,6 +102,9 @@ struct ShownRow: Hashable {
     var when: String
     var mark: String?
     var spoken: String
+    var id: Int64?
+    /// Checked off here, and waiting for the app (DoneChecks).
+    var checked: Bool
 
     static func of(_ row: SnapshotRow, in snapshot: UpNextSnapshot, on date: Date) -> ShownRow {
         var day = row.day
@@ -130,7 +135,7 @@ struct ShownRow: Hashable {
             }
         }
         let when = [day == "No date" ? nil : day, row.time].compactMap { $0 }.joined(separator: " · ")
-        return ShownRow(title: row.title, when: when, mark: mark, spoken: spoken)
+        return ShownRow(title: row.title, when: when, mark: mark, spoken: spoken, id: row.id, checked: DoneChecks.isChecked(row.id))
     }
 }
 
@@ -221,11 +226,11 @@ extension UpNextSnapshot {
         title: "Up next",
         colors: SnapshotColors(background: "#000000", text: "#FFFFFF", secondaryText: "#B8B8B8", rule: "#2A2A2A", urgent: "#FF7A70", soon: "#FFFFFF", dark: true),
         rows: [
-            SnapshotRow(title: "Return the library book", day: "Overdue", time: nil, due: "2026-12-01", mark: "overdue", spoken: "Return the library book, Overdue"),
-            SnapshotRow(title: "Made-up lecture", day: "Today", time: "9:00 AM", due: "2026-12-08", mark: nil, spoken: "Made-up lecture, Today, 9:00 AM"),
-            SnapshotRow(title: "Lab report for Chemistry", day: "Today", time: nil, due: "2026-12-08", mark: "today", spoken: "Lab report for Chemistry, Today, Due today"),
-            SnapshotRow(title: "Chemistry exam", day: "Thursday", time: "1:30 PM", due: "2026-12-10", mark: "soon", spoken: "Chemistry exam, Thursday, 1:30 PM, Exam in the next 3 days"),
-            SnapshotRow(title: "Water the made-up fern", day: "No date", time: nil, due: nil, mark: nil, spoken: "Water the made-up fern, No date"),
+            SnapshotRow(title: "Return the library book", day: "Overdue", time: nil, due: "2026-12-01", mark: "overdue", spoken: "Return the library book, Overdue", id: 1),
+            SnapshotRow(title: "Made-up lecture", day: "Today", time: "9:00 AM", due: "2026-12-08", mark: nil, spoken: "Made-up lecture, Today, 9:00 AM", id: 2),
+            SnapshotRow(title: "Lab report for Chemistry", day: "Today", time: nil, due: "2026-12-08", mark: "today", spoken: "Lab report for Chemistry, Today, Due today", id: 3),
+            SnapshotRow(title: "Chemistry exam", day: "Thursday", time: "1:30 PM", due: "2026-12-10", mark: "soon", spoken: "Chemistry exam, Thursday, 1:30 PM, Exam in the next 3 days", id: 4),
+            SnapshotRow(title: "Water the made-up fern", day: "No date", time: nil, due: nil, mark: nil, spoken: "Water the made-up fern, No date", id: 5),
         ],
         more: 2,
         empty: "Nothing up next."

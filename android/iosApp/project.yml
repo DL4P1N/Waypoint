@@ -84,6 +84,8 @@ targets:
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+      # The check boxes' button (DoneChecks.swift).
+      - sdk: AppIntents.framework
     settings:
       base:
         PRODUCT_NAME: WaypointWidget
@@ -115,6 +117,7 @@ targets:
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint.WaypointWidgetTests

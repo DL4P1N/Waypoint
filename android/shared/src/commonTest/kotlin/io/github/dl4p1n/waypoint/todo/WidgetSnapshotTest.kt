@@ -164,4 +164,12 @@ class WidgetSnapshotTest {
     assertEquals(WidgetRowLater("Overdue", WidgetSnapshot.MARK_OVERDUE, "Paper 2, Overdue"), paper.pastDue)
     assertFalse(rows.getValue("Laundry").leaves)
   }
+
+  @Test
+  fun aRowCarriesItsIdAndACheckOnTheWidgetFinishesOnlyOpenRowsItNames() {
+    val rows = listOf(item(7, "Laundry"), item(8, "Essay", done = true), item(9, "Dishes"))
+    assertEquals(listOf<Long?>(7, 9), WidgetSnapshot.of(rows, LocalDate(2026, 12, 8), Look()).rows.map { it.id })
+    assertEquals(listOf(7L), WidgetChecks.toFinish(listOf("7", "8", "12", ".DS_Store", "9x"), rows).map { it.id })
+    assertEquals(emptyList(), WidgetChecks.toFinish(emptyList(), rows))
+  }
 }

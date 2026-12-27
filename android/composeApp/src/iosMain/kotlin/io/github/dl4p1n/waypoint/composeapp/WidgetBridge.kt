@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import io.github.dl4p1n.waypoint.todo.WidgetChecks
 import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -54,11 +55,30 @@ internal object WidgetBridge {
       return
     }
     written = json
+    redraw()
+  }
+
+  private fun redraw() {
     try {
       reload?.invoke()
     } catch (e: Throwable) {
       CrashLog.record("Reloading the widget failed", e)
     }
+  }
+
+  private fun checksFolder(): String? = group?.let { NSFileManager.defaultManager.containerURLForSecurityApplicationGroupIdentifier(it)?.path }?.let { "$it/${WidgetChecks.FOLDER}" }
+
+  /** The files the widget left for rows checked off on it ([WidgetChecks]). */
+  fun checks(): List<String> {
+    val folder = checksFolder() ?: return emptyList()
+    return NSFileManager.defaultManager.contentsOfDirectoryAtPath(folder, error = null)?.map { it.toString() }.orEmpty()
+  }
+
+  /** Takes the files [names] away once the app has dealt with them, and has the widget draw again without its checks. */
+  fun clearChecks(names: List<String>) {
+    val folder = checksFolder() ?: return
+    for (name in names) NSFileManager.defaultManager.removeItemAtPath("$folder/$name", error = null)
+    redraw()
   }
 }
 

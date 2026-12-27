@@ -44,6 +44,8 @@ import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.evening.EveningLocal
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
+import io.github.dl4p1n.waypoint.sessions.SessionModel
+import io.github.dl4p1n.waypoint.sessions.SessionStore
 import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.spots.SpotStore
 import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
@@ -63,6 +65,7 @@ import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoCalendar
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.todo.WidgetChecks
 import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
 import io.github.dl4p1n.waypoint.look.Look
 import io.github.dl4p1n.waypoint.waiting.WaitingStore
@@ -82,6 +85,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -230,6 +234,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** Save my spot. Saving one checks it off tonight's list, and quiets tonight's reminder to. */
   val spots = SpotModel(spotStore, scope, saved = { bedtime.refresh() })
 
+  /** Start sessions: Start now on a To do row, and the card on Home and To do. Did it on a step is To do's own Done. */
+  val sessions = SessionModel(SessionStore(db, ::localNow, finish = { id -> todoStore.finish(id); requestRefill() }), scope, ::localNow, say = { todo.say(it) })
+
   /**
    * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync
    * that merged something in sets the notifications again.
@@ -315,6 +322,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     if (!launch.demo) addRefreshJob("daily backup") { backups.backUpIfDue() }
     // Calendar links that are due, while Read calendar links is on. With it off this makes no connection.
     addRefreshJob("calendar links") { readCalendars() }
+    // Rows checked off on the widget while the app was away.
+    addRefreshJob("widget checks") { takeWidgetChecks() }
     StartupSteps.step("registering the background refresh")
     registerBackgroundRefresh()
     watchAppState()
@@ -349,7 +358,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
         try {
           scope.launch {
             permission.check()
+            takeWidgetChecks()
             bedtime.refresh()
+            sessions.refresh()
             // The day's copy, when today has none yet: the app can stay in memory for days without starting again.
             if (!launch.demo) backups.backUpIfDue()
             readCalendars()
@@ -428,6 +439,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** A test launch's made-up rows and picks (see [LaunchOptions]). */
   private suspend fun seedTestLaunch() {
     if (launch.demo || launch.add != null || launch.doseDemo || launch.edit != null) launch.applyTo(todoStore, todo)
+    launch.start?.let { title -> todoStore.observe().first().firstOrNull { it.title == title && !it.done }?.let { sessions.start(it.id) } }
     if (launch.listsDemo) launch.applyTo(listsStore)
     if (launch.notesDemo || launch.notesPlace != null || launch.note != null) launch.applyTo(db, noteStore, notes)
     // Week reads the database as it changes, so the made-up week shows as soon as it's in.
@@ -507,6 +519,28 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       .collect { WidgetBridge.publish(it) }
   }
 
+  /**
+   * Marks done the rows checked off on the widget ([WidgetChecks]), each as its box on To do would, so the Undo bar
+   * and the reminders follow. A row that's gone or already done is dropped.
+   */
+  private suspend fun takeWidgetChecks() {
+    try {
+      // On the main thread, as all of WidgetBridge is.
+      withContext(Dispatchers.Main) {
+        val names = WidgetBridge.checks()
+        if (names.isNotEmpty()) {
+          val rows = todo.state.first { it.loaded }.groups.flatMap { it.rows }
+          WidgetChecks.toFinish(names, rows).forEach { todo.toggleDone(it) }
+          WidgetBridge.clearChecks(names)
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      CrashLog.record("Taking in the widget's checks failed", e)
+    }
+  }
+
   private suspend fun runRefill(checkDue: Boolean): RefillReport? {
     widgetTicks.value++
     StartupSteps.step("setting the notifications (checkDue=$checkDue)")
@@ -555,6 +589,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             val reply = refill.answer(action, id, extras)
             appLog("Waypoint notifications: $action on $id: ${reply ?: "nothing to do"}")
             bedtime.refresh()
+            sessions.refresh()
             // The phone stops the app soon after done(), so the PC hears of the answer now, not at the next opening.
             if (!launch.noSync && withTimeoutOrNull(ANSWER_SYNC_MILLIS) { sync.syncIfPaired() } == true) runRefill(checkDue = false)
           }
