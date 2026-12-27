@@ -92,6 +92,10 @@ public partial class ItemsWindow : Window
         {
             KeepWidthFrom(before);
         }
+        else if (IsLoaded)
+        {
+            _widthBeforeFit ??= RestoreBounds.Width;
+        }
 
         if (IsLoaded)
         {
@@ -99,6 +103,25 @@ public partial class ItemsWindow : Window
             FitTopBar();
         }
     }
+
+    /// <summary>
+    /// A text size picked while the window was maximized or minimized changed its smallest size only. Back at its own
+    /// size, the window is widened to that and kept on its screen, as it would have been at the time.
+    /// </summary>
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (IsLoaded && WindowState == WindowState.Normal)
+        {
+            var before = _widthBeforeFit ?? Width;
+            _widthBeforeFit = null;
+            KeepOnScreen();
+            KeepWidthFrom(before);
+        }
+    }
+
+    /// <summary>The window's own width when a text size was picked while it wasn't at its own size.</summary>
+    private double? _widthBeforeFit;
 
     /// <summary>The width the window had before bigger text widened it, and the one that gave it.</summary>
     private (double Before, double Grown)? _widened;
