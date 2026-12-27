@@ -33,7 +33,7 @@ class DamagedDataOnDeviceTest {
   private val now: LocalDateTime = LocalDateTime.of(2026, 12, 8, 14, 5, 9)
   private val live: File get() = context.getDatabasePath(NAME)
   private val place: File get() = context.noBackupFilesDir
-  private val rubbish = ByteArray(4096 * 6) { (it * 31 + 7).toByte() }
+  private val rubbish = ByteArray(4096 * 24) { (it * 31 + 7).toByte() }
   private val emptied = AtomicInteger()
   private lateinit var folder: File
   private lateinit var blocked: File
@@ -65,11 +65,14 @@ class DamagedDataOnDeviceTest {
   /** Reads every note, body and all, as a page showing them would. */
   private fun readNotes(db: WaypointDatabase) = MigrationTesting.rows(db.openHelper.readableDatabase, "SELECT * FROM notes ORDER BY rowid").size
 
-  /** Where the rubbish goes: the middle of the file, which the notes fill. */
-  private fun spoiledAt() = live.length() / 2 / 4096 * 4096
+  /** Where the rubbish goes: near the end of the file, which the notes, added last, fill. */
+  private fun spoiledAt() = (live.length() / 4096 - 40) * 4096
 
-  /** A phone with an errand and a file full of notes, and then rubbish over the middle of the closed file. */
-  private fun damagedPhone() {
+  /**
+   * A phone with an errand and a file full of notes, and then rubbish over some of the notes in the closed file. With
+   * [atOpening] the rubbish is over the start of the list of tables instead, which SQLite meets as it opens the file.
+   */
+  private fun damagedPhone(atOpening: Boolean = false) {
     val db = open()
     val sql = db.openHelper.writableDatabase
     sql.execSQL("INSERT INTO items (kind, title, done, canceled, uid, changed_at) VALUES ('Task', 'Made up errand', 0, 0, '7d000000-0000-4000-8000-000000000001', '2026-12-01T10:00:00Z')")
@@ -83,8 +86,14 @@ class DamagedDataOnDeviceTest {
     sql.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
     db.close()
     RandomAccessFile(live, "rw").use { f ->
-      f.seek(spoiledAt())
-      f.write(rubbish)
+      if (atOpening) {
+        // Page 1's own header, after the 100 bytes that say it's a database at all.
+        f.seek(100)
+        f.write(rubbish, 0, 8)
+      } else {
+        f.seek(spoiledAt())
+        f.write(rubbish)
+      }
     }
   }
 
@@ -125,9 +134,46 @@ class DamagedDataOnDeviceTest {
   }
 
   @Test
+  fun damage_met_while_opening_is_kept_too_and_the_app_opens_empty() {
+    damagedPhone(atOpening = true)
+    val damaged = live.readBytes()
+
+    val db = open()
+    assertEquals(0, count(db, "items"))
+    assertEquals(0, readNotes(db))
+    db.close()
+
+    assertArrayEquals(damaged, File(folder, "waypoint-2026-12-08-140509-damaged.db").readBytes())
+    assertEquals(1, folder.list()!!.count { it.endsWith("-damaged.db") })
+    assertEquals(1, emptied.get())
+    assertTrue(DamagedData.toTell(place))
+  }
+
+  @Test
+  fun damage_met_while_opening_that_cant_be_kept_leaves_the_file_for_a_later_start() {
+    damagedPhone(atOpening = true)
+    val damaged = live.readBytes()
+    blocked.writeText("not a folder")
+
+    val db = open(folder = blocked)
+    assertTrue("It can't open, and says so", runCatching { count(db, "items") }.isFailure)
+    runCatching { db.close() }
+    assertArrayEquals("The only copy is never deleted", damaged, live.readBytes())
+    assertEquals(0, emptied.get())
+
+    // Once there's room again.
+    val later = open()
+    assertEquals(0, count(later, "items"))
+    later.close()
+    assertEquals(1, folder.list()!!.count { it.endsWith("-damaged.db") })
+    assertEquals(1, emptied.get())
+  }
+
+  @Test
   fun damaged_data_that_cant_be_kept_is_left_where_it_is() {
     damagedPhone()
-    val before = live.readBytes()
+    val size = live.length()
+    val at = spoiledAt().toInt()
     // The backups folder can't be made: something else has its name.
     blocked.writeText("not a folder")
 
@@ -137,8 +183,9 @@ class DamagedDataOnDeviceTest {
     db.close()
 
     assertTrue("The only copy is never deleted", live.exists())
-    assertArrayEquals(before.copyOfRange(0, 100), live.readBytes().copyOfRange(0, 100))
-    assertEquals(before.size.toLong(), live.length())
+    // Opening it sets the triggers up again, which writes a little, so what was damaged is looked at.
+    assertArrayEquals(rubbish, live.readBytes().copyOfRange(at, at + rubbish.size))
+    assertTrue(live.length() >= size)
     assertEquals(0, emptied.get())
     assertFalse(DamagedData.toTell(place))
     assertNull(DamagedData.emptiedAt(place))
