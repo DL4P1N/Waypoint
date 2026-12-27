@@ -310,12 +310,21 @@ public static partial class IcsParser
                 }
             }
 
-            foreach (var change in changes)
+            // "This and all future" cancels first, so a change to one later occurrence still counts.
+            static bool CancelsTheRest(IcsComponent change) =>
+                change.Cancelled && string.Equals(change.First("RECURRENCE-ID")!.Parameter("RANGE"), "THISANDFUTURE", StringComparison.OrdinalIgnoreCase);
+            foreach (var change in changes.OrderByDescending(CancelsTheRest))
             {
                 // Finding what it replaces looks through the occurrences kept so far.
                 Spend(1 + keys.Count);
                 if (Time(change.First("RECURRENCE-ID")) is not { } id)
                 {
+                    continue;
+                }
+
+                if (masterStart is { } first && CancelsTheRest(change))
+                {
+                    keys.Where(k => first.IsDay ? kept[k].Date >= id.Date : kept[k].Start >= ReplacedInstant(id, first)).ToList().ForEach(Drop);
                     continue;
                 }
 
@@ -346,12 +355,15 @@ public static partial class IcsParser
                 return IcsTime.OnDay(id.Date).Key;
             }
 
-            var instant = id.IsDay
-                ? IcsZones.ToInstant(id.Date.ToDateTime(TimeOnly.FromTimeSpan(seriesStart.Local.TimeOfDay)), seriesStart.Zone!)
-                : id.Instant;
+            var instant = ReplacedInstant(id, seriesStart);
             return kept.FirstOrDefault(occurrence => occurrence.Start == instant && occurrence.Occurrence.Length > 0)?.Occurrence
                 ?? seriesStart.SameForm(instant).Key;
         }
+
+        /// <summary>The moment a RECURRENCE-ID names in a timed series: a whole day means the series' own time that day.</summary>
+        private static DateTimeOffset ReplacedInstant(IcsTime id, IcsTime seriesStart) => id.IsDay
+            ? IcsZones.ToInstant(id.Date.ToDateTime(TimeOnly.FromTimeSpan(seriesStart.Local.TimeOfDay)), seriesStart.Zone!)
+            : id.Instant;
 
         /// <summary>
         /// The series' starts in the window, keyed, from its RRULE and RDATEs, less its EXDATEs. COUNT counts the

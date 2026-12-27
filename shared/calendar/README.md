@@ -156,6 +156,8 @@ The vectors pin most of these down. Where they don't, the C# and Kotlin parsers 
 - A changed occurrence (RECURRENCE-ID) replaces the series occurrence at the same instant. When there is none, its
   key is the RECURRENCE-ID written in the series' own form. It is read from its own lines only: with no DTEND or
   DURATION it has no length, and it borrows no title or place from the series.
+- A canceled one with RANGE=THISANDFUTURE takes away every occurrence from that one on, except those with a change of
+  their own. RANGE on a moved one isn't read: only the occurrence it names moves.
 - COUNT counts the rule's occurrences before EXDATE takes any away.
 - An X-WR-TIMEZONE that isn't known is listed in `unknownZones`, before any unknown TZID.
 - DURATION days follow the wall clock in the event's zone (P1D across a clock change is 23 or 25 hours). DTEND gives

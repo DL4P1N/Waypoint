@@ -295,7 +295,7 @@ The parser expands repeats itself. There are no libraries, so the C# and Kotlin 
   - `BYMONTHDAY`, including negative values, and `BYMONTH`.
 - **Unsupported parts** (`BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, `BYHOUR` and below, SECONDLY to HOURLY): only the first occurrence is kept, and the calendar's status says "Some repeating events couldn't be read fully."
 - **RDATE** adds occurrences. **EXDATE** removes them. EXDATE can be several lines or a comma list, a date or a date-time, with or without `TZID`.
-- **RECURRENCE-ID** overrides replace the matching occurrence, matched by instant. An override with `STATUS:CANCELLED` removes it. An override moved outside the window is dropped.
+- **RECURRENCE-ID** overrides replace the matching occurrence, matched by instant. An override with `STATUS:CANCELLED` removes it, and with `RANGE=THISANDFUTURE` every later one too. An override moved outside the window is dropped.
 - **Caps.** At most 500 occurrences per series in the window. A series with no end stops at the window edge.
 - **After a read.**
   - Rows in the window that are no longer there are deleted.
@@ -402,7 +402,7 @@ Calendar events never get reminders when their calendar's **Reminders** is off, 
 |---|---|---|
 | Deadline | 7 PM the evening before (`ForDeadline`, today's `ForAssignment` fallback). On the PC with AI set up, up to 3 planned nudges instead (today's `AssignmentNudges`), with the evening before standing in until they're planned. | Done, Start, 10 more minutes, **Skip these** |
 | Exam | 1 day before and 45 minutes before (`ExamLeadTimes`). Study windows and practice questions as today. | **Got it** |
-| Appointment | 7 PM the evening before ("Tomorrow: Dentist at 10:00 AM"). Then Time to leave when there are minutes to get there, else 30 minutes before. One that is also a regular schedule entry with Time to leave keeps the evening before, and the entry's heads-up and Time to leave are its only alerts for getting there (the longer of the two ways there). Remind me before on its series is always kept. | Got it |
+| Appointment | 7 PM the evening before ("Tomorrow: Dentist at 10:00 AM"). Then Time to leave when there are minutes to get there, else 30 minutes before. One that is also a regular schedule entry with Time to leave keeps the evening before, and the entry's heads-up and Time to leave are its only alerts for getting there (the longer of the two ways there). Remind me before on its series is always kept. With its calendar's reminders off, Time to leave still comes, with its heads-up, as for a class. | Got it |
 | Class | Only Time to leave, when the calendar or the entry has it on. | Got it |
 | Work shift | Only Time to leave, when the calendar's minutes to get there (default: Work commute) is above 0. A work-from-home shift gets none. | Got it |
 | Event | None. "Remind me before ▸ 15 minutes / 1 hour / The evening before" on the row sets it for the whole series. | Got it |

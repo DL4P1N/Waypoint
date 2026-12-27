@@ -211,11 +211,17 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         }
       }
 
-      for (override in overrides) {
+      // "This and all future" cancels first, so a change to one later occurrence still counts.
+      fun cancelsTheRest(o: RawEvent) = o.cancelled && o.first("RECURRENCE-ID")!!.params["RANGE"].equals("THISANDFUTURE", ignoreCase = true)
+      for (override in overrides.sortedByDescending(::cancelsTheRest)) {
         // Finding what it replaces looks through the occurrences kept so far.
         spend(1L + kept.size)
         val idProp = override.first("RECURRENCE-ID")!!
         val id = time(idProp.value, idProp.params) ?: continue
+        if (masterStart != null && cancelsTheRest(override)) {
+          kept.values.removeAll { o -> if (masterStart is IcsTime.At) o.start!! >= replacedInstant(id, masterStart) else o.date >= id.localDate() }
+          continue
+        }
         val key = when {
           masterStart == null -> id.key()
           else -> overrideKey(id, masterStart, kept)
@@ -232,13 +238,16 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     private fun overrideKey(id: IcsTime, masterStart: IcsTime, kept: Map<String, CalendarOccurrence>): String = when (masterStart) {
       is IcsTime.Day -> IcsTime.Day(id.localDate()).key()
       is IcsTime.At -> {
-        val instant = when (id) {
-          is IcsTime.At -> id.instant
-          is IcsTime.Day -> LocalDateTime(id.date, masterStart.local.time).toInstant(masterStart.zone)
-        }
+        val instant = replacedInstant(id, masterStart)
         kept.values.firstOrNull { it.start == instant && it.occurrence.isNotEmpty() }?.occurrence
           ?: masterStart.sameForm(instant).key()
       }
+    }
+
+    /** The moment a RECURRENCE-ID names in a timed series: a whole day means the series' own time that day. */
+    private fun replacedInstant(id: IcsTime, masterStart: IcsTime.At): Instant = when (id) {
+      is IcsTime.At -> id.instant
+      is IcsTime.Day -> LocalDateTime(id.date, masterStart.local.time).toInstant(masterStart.zone)
     }
 
     /** The series' starts in the window, keyed, from its RRULE and RDATEs, less its EXDATEs. */
