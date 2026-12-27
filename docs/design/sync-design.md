@@ -922,6 +922,16 @@ sync. The PC does this in `ReadSyncBeforeRestore`. A phone does the same (`SyncR
 makes the restore ready as a new database for its next start (android/docs/backup-format.md); if the clock itself
 can't be read, the device id comes from the identity file and the clock starts from now.
 
+**A paired phone that began again empty.** Android deletes a database it finds damaged, and the app goes on with an
+empty one, still paired (android/docs/backup-format.md). Nobody chose to delete anything, so nothing may be sent as
+deleted, and everything should come back. The empty database has no change log, so the next sync turns it on as for a
+new pairing: a new epoch, and no deletes in the feed. Two things make the rest come back. The phone's cursors start
+over with the change log (`RoomSyncStore.turnOn`), so it reads the PC's feed from the start instead of from where the
+old database had got to. And a PC that sees a phone's feed start over (another epoch than its cursor's) clears `via`
+on what that phone sent it (`OfferAgain`), as a phone does for a PC: without that the feed would never send a phone
+back the rows it made itself. After a phone's restore the same happens and changes nothing, since what it restored
+is stamped newer.
+
 **A backup restored on a phone that isn't paired**: one that never paired, or that has synced and isn't paired now
 (Stop syncing, or the PC removed it), whose change log is still in its database. Which it is comes from the identity
 file, not from the change log. There is no "every device" to put back, and the backup may be

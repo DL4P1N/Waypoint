@@ -129,6 +129,15 @@ object BackupWords {
     "That backup is from an older Waypoint, which the iPhone can't bring up to date yet. Restore it in Waypoint on Android, then make a new backup there. Nothing was changed."
   const val RESTORED = "Restored. How things were before is saved under Copies on this phone, so you can switch back."
 
+  /**
+   * Android, on the bar of the next page shown, once: the app's data was damaged outside a restore, the damaged file
+   * was set aside and the app began again empty. A phone that isn't paired gets it back from a backup.
+   */
+  const val WAS_DAMAGED = "Waypoint's data on this phone was damaged, so Waypoint has started empty. To get it back, use Restore a backup in Settings."
+
+  /** The same on a paired phone, where the next sync brings back what had reached the PC, and a restore isn't needed. */
+  const val WAS_DAMAGED_PAIRED = "Waypoint's data on this phone was damaged, so Waypoint has started empty. The next sync with your PC brings back everything that had synced."
+
   /** After a restore over damaged data, which goes in at the next start (StagedRestore). */
   const val RESTORE_WAITS =
     "Waypoint's data on this phone is damaged, so the restore finishes the next time Waypoint starts. Close Waypoint and open it again. Anything you change before then isn't kept."

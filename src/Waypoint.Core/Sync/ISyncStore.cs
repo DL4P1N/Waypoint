@@ -89,6 +89,15 @@ public interface ISyncStore
     int DropOldDeletes(DateTimeOffset now, IReadOnlyCollection<string> peers) => 0;
 
     /// <summary>
+    /// The peer's feed has started over: it restored a backup, or its data was emptied. What came from it and hasn't
+    /// changed here since is offered to it again, so it gets back what it no longer has. What it restored is stamped
+    /// newer, so that still wins.
+    /// </summary>
+    void OfferAgain(string peer)
+    {
+    }
+
+    /// <summary>
     /// How far this device has merged the peer's feed, or null before the first merge. Cursors live beside the
     /// database, not in it (sync.json, docs/design/sync-design.md 1.5), so a restore can't move them back.
     /// </summary>

@@ -45,4 +45,21 @@ class MessageBusTest {
     assertEquals(newer.text, withTimeout(1_000) { bus.messages.first() }.text)
     assertTrue(bus.take(newer))
   }
+
+  @Test
+  fun a_message_hears_when_a_page_has_taken_it_and_not_when_it_was_never_shown() {
+    val bus = MessageBus()
+    var shown = 0
+    val lost = UiMessage("Waypoint's data on this phone was damaged").whenTaken { shown++ }
+    bus.say(lost)
+    bus.say(UiMessage("Saved Made up errand"))
+    assertFalse(bus.take(lost))
+    assertEquals("Replaced before any page showed it, so it's still to be said", 0, shown)
+
+    val seen = UiMessage("Waypoint's data on this phone was damaged").whenTaken { shown++ }
+    bus.say(seen)
+    assertTrue(bus.take(seen))
+    assertFalse(bus.take(seen))
+    assertEquals(1, shown)
+  }
 }

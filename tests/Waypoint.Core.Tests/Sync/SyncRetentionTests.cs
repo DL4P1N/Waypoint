@@ -166,4 +166,49 @@ public sealed class SyncRetentionTests : IDisposable
         Assert.Equal(seq, _store.MergedBy(Phone));
         Assert.Null(Database.ReadSyncRecord("items", uid));
     }
+
+    /// <summary>
+    /// Android deletes a damaged database and the app goes on with an empty one, still paired. Its feed starts over
+    /// with nothing in it, so nothing is sent as deleted, and it has to get everything back: also what it sent here
+    /// itself, which the feed otherwise never sends back to it (docs/design/sync-design.md 2.9).
+    /// </summary>
+    [Fact]
+    public void APhoneThatBeganAgainEmptyGetsBackWhatItSentAndDeletesNothing()
+    {
+        const string fromThePhone = "1a000000-0000-4000-8000-0000000000d1";
+        var madeHere = Add("Made up PC errand");
+        var sent = SyncJson.ToJson(Database.ReadSyncRecord("items", madeHere)!.ToRecord());
+        sent["u"] = fromThePhone;
+        sent["g"]!["text"]!["v"]!["title"] = "Made up phone errand";
+        _store.Stage(Phone, [SyncJson.FromJson(sent)]);
+        Assert.Null(_store.MergeStaged(Phone, new SyncCursor("phone-epoch", 1), DateTimeOffset.UtcNow).Refused);
+
+        var time = new FixedTime(DateTimeOffset.UtcNow);
+        var identity = SyncIdentity.NewGroup(Device, "Desk PC", new byte[32]);
+        identity = identity with { Members = identity.Members.With(new SyncMember(Phone, "Made up phone", "phone", Base64Url.Encode(SyncCrypto.Verifier(PhoneKey)), [], [], null, false)) };
+        var state = new SyncListenerState(identity, null, _store, new FakePresence(), new SyncPairing(), new byte[32], time);
+        IReadOnlyList<SyncRecord> Offered(string phoneEpoch, string yoursEpoch)
+        {
+            var welcome = new SyncSession(state).Handle(TestPhone.Hello(Phone, PhoneKey, phoneEpoch, time.Now.ToUnixTimeMilliseconds(), yoursEpoch, 0, identity.Members.Version));
+            Assert.Equal("welcome", welcome.Answer!["type"]!.GetValue<string>());
+            return _store.ReadFeed(Phone, new SyncCursor(yoursEpoch, 0), 1000, 1 << 20).Records;
+        }
+
+        // While its feed goes on, what the phone sent isn't sent back to it, even read from the start.
+        var before = Offered("phone-epoch", _store.Epoch);
+        Assert.Contains(before, record => record.Uid == madeHere);
+        Assert.DoesNotContain(before, record => record.Uid == fromThePhone);
+
+        // It began again: another feed, and nothing merged of this one.
+        var after = Offered("the-phones-next-epoch", "");
+        Assert.Contains(after, record => record.Uid == madeHere && !record.IsGone);
+        Assert.Contains(after, record => record.Uid == fromThePhone && !record.IsGone);
+
+        // Its feed has nothing in it. Taking that in deletes nothing here.
+        _store.Stage(Phone, []);
+        Assert.Null(_store.MergeStaged(Phone, new SyncCursor("the-phones-next-epoch", 0), DateTimeOffset.UtcNow).Refused);
+        Assert.True(Database.ReadSyncRecord("items", madeHere)!.Live);
+        Assert.True(Database.ReadSyncRecord("items", fromThePhone)!.Live);
+        Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM items WHERE title = $text", "Made up phone errand"));
+    }
 }

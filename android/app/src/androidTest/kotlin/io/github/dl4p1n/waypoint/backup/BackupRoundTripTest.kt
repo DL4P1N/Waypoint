@@ -26,6 +26,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -50,6 +51,7 @@ class BackupRoundTripTest {
   @Before
   fun open() {
     db = FileDatabase.open(context, NAME)
+    DamagedData.restored(context.noBackupFilesDir)
     repo = TodoRepository(db, Now { now })
     folder = File(context.cacheDir, "backup-test-copies").apply { deleteRecursively() }
     val prefs = context.getSharedPreferences("backup-test", Context.MODE_PRIVATE).apply { edit().clear().commit() }
@@ -61,6 +63,7 @@ class BackupRoundTripTest {
     db.close()
     context.deleteDatabase(NAME)
     folder.deleteRecursively()
+    DamagedData.restored(context.noBackupFilesDir)
   }
 
   private fun rows(table: String): List<Map<String, String?>> =
@@ -322,6 +325,27 @@ class BackupRoundTripTest {
     val fresh = Backups(context, db, Now { now }, folder, context.getSharedPreferences("backup-test", Context.MODE_PRIVATE), instant = { made })
     assertTrue(fresh.backUpIfDue())
     assertEquals(BackupFiles.KEPT, fresh.copies.value.size)
+  }
+
+  @Test
+  fun copies_from_before_damage_emptied_the_app_stay_until_a_restore_goes_in() = runTest {
+    folder.mkdirs()
+    for (week in 0L until 20L) DatabaseCopy.write(db, File(folder, BackupFiles.name(now.minusWeeks(week + 1))), made, "test")
+    // The app's data was damaged an hour ago, and it began again empty (DamagedData).
+    DamagedData.emptied(context.noBackupFilesDir, now.minusHours(1))
+    val fresh = Backups(context, db, Now { now }, folder, context.getSharedPreferences("backup-test", Context.MODE_PRIVATE), instant = { made })
+
+    assertTrue(fresh.backUpIfDue())
+    assertEquals("Today's copy of the empty database pushes none of them out", 21, fresh.copies.value.size)
+
+    // A restore puts back what the damage took, and the usual rules are back with the next day's copy.
+    val oldest = fresh.prepare(fresh.copies.value.last()) as Prepared.Ready
+    assertEquals(BackupWords.RESTORED, fresh.restore(oldest.pending))
+    assertNull(DamagedData.emptiedAt(context.noBackupFilesDir))
+    assertFalse(DamagedData.toTell(context.noBackupFilesDir))
+    now = now.plusDays(1)
+    assertTrue(fresh.backUpIfDue())
+    assertEquals(BackupFiles.KEPT, fresh.copies.value.count { !it.beforeRestore })
   }
 
   private companion object {

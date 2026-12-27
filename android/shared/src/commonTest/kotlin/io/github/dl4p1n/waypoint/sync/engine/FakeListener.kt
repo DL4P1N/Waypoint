@@ -332,6 +332,12 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
         if (m.long("protocol") != 1L) return refuse("update", mapOf("protocol" to JsonPrimitive(1))).let { null }
         val now = nowMs()
         if (abs(m.long("clock")!! - now) > 24L * 3600 * 1000) return refuse("clocks", mapOf("clock" to JsonPrimitive(now))).let { null }
+        // As the PC: a phone whose feed has started over is offered again what it sent here.
+        lock.locked {
+          if (cursors[device]?.let { it.epoch != m.text("epoch") } == true) {
+            for (i in feed.indices) if (feed[i].via == device) feed[i] = FeedEntry(feed[i].seq, null, feed[i].record)
+          }
+        }
         val yours = lock.locked { cursors[device] }?.takeIf { it.epoch == m.text("epoch") } ?: SyncCursor(m.text("epoch")!!, 0)
         answer(
           buildJsonObject {
