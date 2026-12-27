@@ -172,6 +172,9 @@ public static class LocalCaptureParser
         $@"\b(?:every|each)\s+(?:{Holidays})\b|\b(?:every|each)\s+(?:(?:{Numbers}|few|couple|of|other|single|second|third|half|\d{{1,2}}(?:st|nd|rd|th))\s+){{0,3}}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])");
     private static readonly Regex PluralWeekday = Rx(@"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b");
 
+    /// <summary>"practice from 4 to 6": a range of bare numbers is no time without a day, but it's still when.</summary>
+    private static readonly Regex BareHours = Rx(@"\bfrom\s+\d{1,2}(?::\d{2})?(?:\s*[-\u2013]\s*|\s+(?:to|until|till|til)\s+)\d{1,2}(?::\d{2})?\b");
+
     private static readonly Regex EveryN = Rx(@"\b(?:every|each)\s+(\d{1,2}|other|second|2nd|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(day|week|month)s?\b");
     private static readonly Regex EveryWeekday = Rx($@"\b(?:every|each)\s+(?:(other|second|2nd)\s+)?({FullDays}|{ShortDays})s?\b");
     private static readonly Regex NthOfMonth = Rx(@"\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:each|every)\s+month\b");
@@ -364,6 +367,9 @@ public static class LocalCaptureParser
     private static readonly Regex UnreadNth = Rx(@"\b((?:on|by|due|for|from|starting)\s+)?the\s+\d{1,2}(?:st|nd|rd|th)\b");
     private static readonly Regex NthOfThings = Rx(@"^\s*(?:floor|street|st|ave|avenue|time|row|page|chapter|hole|level|try|attempt|round|period|one|line|shelf|half|quarter|draft|version|step|part|set|inning|stop|door|house|exit|platform|place|grad(?:e|ers?)|graders?|birthday|anniversary|edition|section|unit|lab|quiz|exam|test|paper|problem|question)s?\b");
     private static readonly Regex UnreadDay = Rx($@"\b(?:(?:next|this)\s+(?:week|weekend)|the\s+weekend|next\s+(?:month|year|semester)|(?:on|by|due)\s+(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])|in\s+(?:{Months})|in\s+(?:a\s+)?(?:few|couple(?:\s+of)?|several|{Numbers})\s+(?:days|weeks|months?|years?))\b(?!['\u2019%/-])");
+    /// <summary>A day already gone, unless it's what the thing is about: "email jo about yesterday at 5pm".</summary>
+    private static readonly Regex Yesterday = Rx(@"\byesterday\b(?!['\u2019])");
+
     private static readonly Regex NothingBefore = Rx($@"^[\s{TimeGap}]*$");
 
     private static readonly Regex DueWord = Rx(@"\bdue\b");
@@ -1125,7 +1131,7 @@ public static class LocalCaptureParser
             EndsAtDay.IsMatch(before)
             || (StartsAtDay.IsMatch(after) && !WeekAsTopic.IsMatch(before) && !(namedAfterOn && EndsInFor.IsMatch(before)));
 
-        if (recurrence is null && (((date is not null || clock is not null) && UnreadRepeat.IsMatch(work.Text)) || (date is null && clock is not null && PluralWeekday.IsMatch(work.Text))))
+        if (recurrence is null && (((date is not null || clock is not null) && UnreadRepeat.IsMatch(work.Text)) || (date is null && PluralWeekday.IsMatch(work.Text) && (clock is not null || BareHours.IsMatch(work.Text)))))
         {
             throw new HintException(RepeatHint);
         }
@@ -1251,6 +1257,7 @@ public static class LocalCaptureParser
     {
         return Any(UnreadHoliday, (_, before, after) => (DayCanEnd.IsMatch(after) || HolidayEvent.IsMatch(after)) && IsForHoliday(before))
             || Any(DaysThing, (_, before, _) => !DoesThing.IsMatch(before))
+            || Any(Yesterday, (_, before, _) => !AboutThing.IsMatch(before))
             || Any(UnreadNth, (match, _, after) => match.Groups[1].Length > 0 ? !NthOfThings.IsMatch(after) : DayCanEnd.IsMatch(after))
             || Any(UnreadDay, (_, before, after) => !WeekAsTopic.IsMatch(before) && (DayCanEnd.IsMatch(after) || NothingBefore.IsMatch(before)));
 

@@ -541,6 +541,7 @@ class BudgetOps(
     if (name.isEmpty()) return OpResult("What is it?", true)
     if (cents == null || cents <= 0) return OpResult("About how much is it?", true)
     val hours = hoursText.takeIf { digitsOnly.matches(it) }?.toIntOrNull()?.takeIf { it > 0 } ?: return OpResult("How many hours should it wait?", true)
+    if (hours > BudgetMath.MAX_WAIT_HOURS) return OpResult(BudgetMath.WAIT_TOO_LONG, true)
     return OpResult(OpReply("$name is on the wait list for $hours hours"), listOf(BudgetWrite.AddWait(name, cents, wallTime(now), hours, reason.ifEmpty { null })))
   }
 
@@ -555,6 +556,7 @@ class BudgetOps(
 
   fun setDefaultWaitHours(text: String?): OpResult {
     val hours = text?.trim()?.takeIf { signedDigits.matches(it) }?.toIntOrNull()?.takeIf { it > 0 } ?: return OpResult("How many hours should the wait list wait?", true)
+    if (hours > BudgetMath.MAX_WAIT_HOURS) return OpResult(BudgetMath.WAIT_TOO_LONG, true)
     return OpResult(OpReply("New wait list items will wait $hours hours"), listOf(BudgetWrite.SetPreference(BudgetBook.WAIT_HOURS_KEY, hours.toString())))
   }
 

@@ -107,6 +107,58 @@ public sealed class BudgetViewTests
         return true;
     });
 
+    [Theory]
+    [InlineData("bill", "There are no bills yet")]
+    [InlineData("goal", "no savings goal yet")]
+    public void A_first_bill_or_goal_form_doesnt_suggest_typing_it_instead(string chosen, string line) => Ui.Run(ui =>
+    {
+        _ = FormsWatched.Value;
+        var said = new List<string>();
+        _formShown = form =>
+        {
+            said.AddRange(UiTest.Descendants<TextBlock>(form).Select(block => block.Text));
+            form.Close();
+        };
+
+        try
+        {
+            var (view, _, _, _) = Make(ui);
+            UiTest.Call(view, "OnAddChosen", chosen);
+        }
+        finally
+        {
+            _formShown = null;
+        }
+
+        Assert.NotEmpty(said);
+        Assert.DoesNotContain(said, text => text.Contains(line));
+    });
+
+    [Fact]
+    public void The_pay_form_with_no_schedule_yet_doesnt_say_to_add_one_with_plus() => Ui.Run(ui =>
+    {
+        _ = FormsWatched.Value;
+        var said = new List<string>();
+        _formShown = form =>
+        {
+            said.AddRange(UiTest.Descendants<TextBlock>(form).Select(block => block.Text));
+            form.Close();
+        };
+
+        try
+        {
+            var (view, _, _, _) = Make(ui);
+            view.OpenPaySchedule();
+        }
+        finally
+        {
+            _formShown = null;
+        }
+
+        Assert.Contains("How often", said);
+        Assert.DoesNotContain(said, text => text.Contains("No pay schedule yet"));
+    });
+
     [Fact]
     public void Opening_the_pay_schedule_from_setup_shows_the_same_form_as_plus_with_the_saved_schedule() => Ui.Run(ui =>
     {

@@ -302,9 +302,14 @@ public partial class ListsView : UserControl
         Empty.Text = _gone ? GoneText : search.Length > 0 ? "Nothing matches that." : EmptyText(_selected);
     }
 
-    /// <summary>What an empty list says: where to type, and the same thing said to Ask.</summary>
+    /// <summary>
+    /// What an empty list says: where to type, and for Shopping the same said to Ask. Ask takes "buy milk" with AI
+    /// off; "add something to packing" it only takes with AI on, so that isn't offered.
+    /// </summary>
     internal static string EmptyText(string list) =>
-        $"Nothing on this list yet. Type below to add something, or say \"add {(list == WaypointDatabase.ShoppingList ? "milk" : "something")} to {list.ToLowerInvariant()}\" in Ask.";
+        list == WaypointDatabase.ShoppingList
+            ? "Nothing on this list yet. Type below to add something, or say \"buy milk\" in Ask."
+            : "Nothing on this list yet. Type below to add something.";
 
     /// <summary>
     /// New list from the Notes page's +. Gives the name it was made with, or says why it wasn't, such as a list

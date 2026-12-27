@@ -285,6 +285,11 @@ public sealed class WindDownTests : IDisposable
         Assert.Equal(40, _database.GetFirstShift(Tuesday)!.CommuteMinutes);
 
         Assert.True(_database.SetCommute("a while").IsAnswer);
+
+        // A day's worth of minutes or more would put "leave by" weeks early. The limit is the schedule's.
+        Assert.Equal("Commute has to be between 0 and 240 minutes.", _database.SetCommute("999999").Text);
+        Assert.Equal(40, _database.GetCommuteMinutes());
+        Assert.False(_database.SetCommute("240").IsAnswer);
     }
 
     [Fact]

@@ -674,7 +674,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     /** How many days apart a brokerage deposit email and its checking row can be and still be one transfer. */
     const val CUSHION_MATCH_DAYS = TransferCheck.CUSHION_MATCH_DAYS
 
-    /** What Until payday says before there's a schedule, with the two ways to add one. */
-    const val NO_PAY_SCHEDULE = "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about \$850\" in Ask."
+    /** What Until payday says before there's a schedule. It points at +, which works with AI off too. */
+    const val NO_PAY_SCHEDULE = "No pay schedule yet. Add one with + and Pay schedule on Budget."
   }
 }

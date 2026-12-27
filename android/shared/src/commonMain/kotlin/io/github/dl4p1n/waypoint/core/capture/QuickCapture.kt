@@ -170,6 +170,8 @@ object QuickCapture {
     rx(
       """\b(?:every|each)\s+(?:$HOLIDAYS)\b|\b(?:every|each)\s+(?:(?:$NUMBERS|few|couple|of|other|single|second|third|half|\d{1,2}(?:st|nd|rd|th))\s+){0,3}(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|quarter|semester)\b(?!['\u2019])"""
     )
+  /** "practice from 4 to 6": a range of bare numbers is no time without a day, but it's still when. */
+  private val bareHours = rx("""\bfrom\s+\d{1,2}(?::\d{2})?(?:\s*[-\u2013]\s*|\s+(?:to|until|till|til)\s+)\d{1,2}(?::\d{2})?\b""")
   private val pluralWeekday = rx("""\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s\b""")
 
   private val everyN =
@@ -376,6 +378,8 @@ object QuickCapture {
     rx(
       """\b(?:(?:next|this)\s+(?:week|weekend)|the\s+weekend|next\s+(?:month|year|semester)|(?:on|by|due)\s+(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])|in\s+(?:$MONTHS)|in\s+(?:a\s+)?(?:few|couple(?:\s+of)?|several|$NUMBERS)\s+(?:days|weeks|months?|years?))\b(?!['\u2019%/-])"""
     )
+  /** A day already gone, unless it's what the thing is about: "email jo about yesterday at 5pm". */
+  private val yesterday = rx("""\byesterday\b(?!['\u2019])""")
   private val nothingBefore = rx("""^[\s$TIME_GAP]*$""")
 
   private val dueWord = rx("""\bdue\b""")
@@ -942,7 +946,8 @@ object QuickCapture {
 
     if (recurrence == null) {
       val leavesRepeat = (date != null || clock != null) && unreadRepeat.containsMatchIn(work.text)
-      if (leavesRepeat || (date == null && clock != null && pluralWeekday.containsMatchIn(work.text))) throw Hint(CaptureWords.REPEAT_HINT)
+      val leavesDays = date == null && pluralWeekday.containsMatchIn(work.text) && (clock != null || bareHours.containsMatchIn(work.text))
+      if (leavesRepeat || leavesDays) throw Hint(CaptureWords.REPEAT_HINT)
     }
     if (date == null && recurrence == null && clock != null && namesUnreadDay(work.text)) throw Hint(CaptureWords.DATE_HINT)
 
@@ -1079,6 +1084,7 @@ object QuickCapture {
       if (endsInHolidayFor.containsMatchIn(before)) !errand.containsMatchIn(before) else !weekAsTopic.containsMatchIn(before) && !doesThing.containsMatchIn(before)
     return any(unreadHoliday) { _, before, after -> (dayCanEnd.containsMatchIn(after) || holidayEvent.containsMatchIn(after)) && isForHoliday(before) } ||
       any(daysThing) { _, before, _ -> !doesThing.containsMatchIn(before) } ||
+      any(yesterday) { _, before, _ -> !aboutThing.containsMatchIn(before) } ||
       any(unreadNth) { m, _, after ->
       if (m.groupValues[1].isNotEmpty()) !nthOfThings.containsMatchIn(after) else dayCanEnd.containsMatchIn(after)
     } ||

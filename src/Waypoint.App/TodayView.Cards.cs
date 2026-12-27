@@ -31,6 +31,12 @@ public partial class TodayView
         }
     }
 
+    /// <summary>Whether a phone is paired, which the setup card's phone line waits for. Null until sync is connected.</summary>
+    internal Func<bool>? PhonePaired { get; set; }
+
+    /// <summary>Looks at the card again, for when something a line waits for happens on another page.</summary>
+    internal void ShowSetupAgain() => Work.Show(ShowSetup);
+
     /// <summary>The setup lines not done yet. Each goes once it's done, or once it's been opened, with nothing to tick off.</summary>
     private void ShowSetup()
     {
@@ -81,9 +87,9 @@ public partial class TodayView
             steps.Add(new SetupStep("pay", "Say how you're paid, on Budget"));
         }
 
-        if (!opened.Contains("discord"))
+        if (!opened.Contains("sync") && PhonePaired?.Invoke() != true)
         {
-            steps.Add(new SetupStep("discord", "Connect Discord in Settings, for To do on your phone"));
+            steps.Add(new SetupStep("sync", "Pair a phone in Settings, to sync with the phone app"));
         }
 
         return steps;

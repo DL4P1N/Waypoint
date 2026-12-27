@@ -714,6 +714,11 @@ public partial class BudgetView : UserControl
                 return new OpReply("How many hours should it wait?", true);
             }
 
+            if (hours > BudgetMath.MaxWaitHours)
+            {
+                return new OpReply(BudgetMath.WaitTooLong, true);
+            }
+
             var reason = values.Text("reason");
             return new OpReply(_database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddWait, values.Text("name"), values.Cents("price"), null, hours, reason.Length > 0 ? reason : null), Today));
         };
@@ -761,7 +766,12 @@ public partial class BudgetView : UserControl
     {
         const string Once = "once";
         var form = Form("Pay schedule", "Save");
-        form.AddNote(Split(_shown.PayLine).Headline);
+        // With no schedule yet the line says to add one here, which is what's already open.
+        if (_shown.PayLine != WaypointDatabase.NoPaySchedule)
+        {
+            form.AddNote(Split(_shown.PayLine).Headline);
+        }
+
 
         // It starts on the schedule already saved, so changing one thing doesn't mean typing the rest again.
         var current = _shown.PayForm;
@@ -812,9 +822,10 @@ public partial class BudgetView : UserControl
         const string Remove = "remove";
         var bills = _shown.Bills;
         var form = Form("Bill", "Save");
-        form.AddNote(_shown.BillsLine);
+        // With none yet, the line only says to add one, which is what's already open.
         if (bills.Count > 0)
         {
+            form.AddNote(_shown.BillsLine);
             form.AddChoice("action", "Do", [new FormChoice("Add or change a bill", Change), new FormChoice("Remove a bill", Remove)]);
         }
 
@@ -870,7 +881,11 @@ public partial class BudgetView : UserControl
         const string Remove = "remove";
         var goal = _shown.SavingsGoal;
         var form = Form("Savings goal", "Save");
-        form.AddNote(_shown.GoalLine);
+        if (goal is not null)
+        {
+            form.AddNote(_shown.GoalLine);
+        }
+
         form.AddChoice("when", "Reach it", [
             new FormChoice("By a date", Dated),
             new FormChoice("Whenever", Undated),

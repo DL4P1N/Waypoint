@@ -437,6 +437,36 @@ public sealed class TodayViewTests
         UiTest.Named<ItemsControl>(view, "SetupSteps").Items.Cast<object>().Select(step => step.ToString()!).ToList();
 
     [Fact]
+    public void The_setup_cards_phone_line_goes_once_a_phone_is_paired() => Ui.Run(ui =>
+    {
+        var (view, _) = Make(ui);
+        Assert.Contains(SetupLines(view), line => line.Contains("Pair a phone in Settings"));
+        Assert.DoesNotContain(SetupLines(view), line => line.Contains("Discord"));
+
+        view.PhonePaired = () => true;
+        view.Refresh(null);
+        ui.Pump();
+
+        Assert.DoesNotContain(SetupLines(view), line => line.Contains("Pair a phone"));
+    });
+
+    [Fact]
+    public void A_card_that_had_the_discord_line_opened_offers_to_pair_a_phone_until_that_is_opened() => Ui.Run(ui =>
+    {
+        ui.Database.SetPreference("todo_setup_card", "showing");
+        ui.Database.SetPreference("todo_setup_opened", "hours,pay,discord");
+        var asked = new List<string>();
+        var (view, _) = Make(ui);
+        view.SettingsRequested += asked.Add;
+
+        var phone = UiTest.Named<ItemsControl>(view, "SetupSteps").Items.Cast<object>().Single(step => step.ToString()!.Contains("Pair a phone"));
+        UiTest.Call(view, "OnSetupStepClicked", new Button { DataContext = phone }, new RoutedEventArgs());
+
+        Assert.Equal(["sync"], asked);
+        Assert.DoesNotContain(SetupLines(view), line => line.Contains("Pair a phone"));
+    });
+
+    [Fact]
     public void The_setup_cards_pay_line_asks_for_the_pay_schedule_form_rather_than_just_Budget() => Ui.Run(ui =>
     {
         var budgetOpened = 0;

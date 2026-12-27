@@ -932,6 +932,9 @@ public sealed partial class DiscordPhoneTests : IDisposable
         var id = _database.GetWaitList().Single().Id;
         Assert.Contains($"\"waypoint:act:wait-bought:{id}\"", card);
         Assert.Contains($"\"waypoint:act:wait-skip:{id}\"", card);
+        // The same words as the Budget page and the phones.
+        Assert.Contains("\"Bought it\"", card);
+        Assert.Contains("\"Let it go\"", card);
 
         var result = await worker.OnButtonActedAsync(new ButtonPress($"waypoint:act:wait-bought:{id}", null, "m9", "budget"));
 

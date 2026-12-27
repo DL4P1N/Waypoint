@@ -132,7 +132,8 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
     val current = page.payForm
     fun pattern(values: FormValues) = values.choice("pattern") as? String ?: ""
     val fields = buildList {
-      add(NoteLine(headline(page.payLine)))
+      // With no schedule yet the line says to add one here, which is what's already open.
+      if (current != null) add(NoteLine(headline(page.payLine)))
       current?.hourlyRate?.let {
         add(NoteLine("Paychecks are estimated from your shifts at ${BudgetText.money(it.multiply(Decimal.of(100)).toLong())} an hour. The amount below is used for a pay period with no shifts."))
       }
@@ -175,7 +176,7 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
     fun removing(values: FormValues) = bills.isNotEmpty() && values.choice("action") == REMOVE
     fun often(values: FormValues) = values.choice("often") as? String ?: BudgetOps.BILL_MONTHLY
     val fields = buildList {
-      add(NoteLine(page.billsLine))
+      if (bills.isNotEmpty()) add(NoteLine(page.billsLine))
       if (bills.isNotEmpty()) {
         add(ChoiceBox("action", "Do", listOf(FormChoice("Add or change a bill", CHANGE), FormChoice("Remove a bill", REMOVE))))
         add(ChoiceBox("bill", "Bill", bills.map { FormChoice(it, it) }, visibleWhen = ::removing))
@@ -225,8 +226,8 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
     return FormSpec(
       "Savings goal",
       "Save",
-      listOf(
-        NoteLine(page.goalLine),
+      listOfNotNull(
+        if (goal != null) NoteLine(page.goalLine) else null,
         ChoiceBox("when", "Reach it", reachChoices, if (goal != null && goal.by == null) UNDATED else DATED),
         TextBox("amount", "How much, such as 500", money(goal?.targetCents), money = true, visibleWhen = { reach(it) != REMOVE }),
         DateBox("by", "By", goal?.by ?: today.plus(3, DateTimeUnit.MONTH), visibleWhen = { reach(it) == DATED }),

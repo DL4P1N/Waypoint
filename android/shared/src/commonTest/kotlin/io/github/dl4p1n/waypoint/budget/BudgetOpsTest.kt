@@ -294,6 +294,9 @@ class BudgetOpsTest {
 
   @Test
   fun how_long_new_waits_last_is_a_whole_number_of_hours() {
+    val tooLong = OpResult("It can wait up to 8760 hours, which is a year.", true)
+    assertEquals(tooLong, ops().setDefaultWaitHours("999999999"))
+    assertEquals(tooLong, ops().addWait("Made up headphones", 8000, "999999999", ""))
     assertEquals(OpResult("How many hours should the wait list wait?", true), ops().setDefaultWaitHours("two"))
     assertEquals(OpResult("How many hours should the wait list wait?", true), ops().setDefaultWaitHours("-3"))
     val result = ops().setDefaultWaitHours(" 72 ")

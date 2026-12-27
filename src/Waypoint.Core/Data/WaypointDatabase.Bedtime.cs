@@ -310,6 +310,11 @@ public sealed partial class WaypointDatabase : IBedtimeLog
             return new OpReply("How many minutes does it take to get to work?", true);
         }
 
+        if (parsed > RegularSchedule.MaxTravel)
+        {
+            return new OpReply($"Commute has to be between 0 and {RegularSchedule.MaxTravel} minutes.", true);
+        }
+
         SetPreference(CommuteKey, parsed.ToString(CultureInfo.InvariantCulture));
         return new OpReply($"Commute saved: {parsed} minutes.");
     }

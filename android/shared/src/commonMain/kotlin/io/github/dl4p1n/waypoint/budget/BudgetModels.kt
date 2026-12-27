@@ -118,7 +118,7 @@ data class SpendingRow(
 
 /** A non-essential purchase waiting out its cooling-off time. */
 data class WaitItem(val description: String, val priceCents: Long, val addedAt: LocalDateTime, val hours: Int = BudgetMath.WAIT_HOURS, val reason: String? = null, val id: Long = 0) {
-  val readyAt: LocalDateTime get() = addedAt.plusHours(hours.toLong())
+  val readyAt: LocalDateTime get() = addedAt.plusHours(minOf(hours, BudgetMath.MAX_WAIT_HOURS).toLong())
 }
 
 /** A purchase taken off the wait list, with what was decided: bought, skipped, or just decided. */

@@ -1090,7 +1090,7 @@ public sealed partial class WaypointDatabase
                 return Categorize(op.Name, target.Name).Text;
 
             case BudgetOpKind.AddWait when op.AmountCents is { } cents:
-                var hours = op.Hours is > 0 ? op.Hours.Value : GetDefaultWaitHours();
+                var hours = Math.Min(op.Hours is > 0 ? op.Hours.Value : GetDefaultWaitHours(), BudgetMath.MaxWaitHours);
                 AddWaitItem(op.Name, cents, DateTime.Now, hours, op.Reason);
                 return $"{op.Name} is on the wait list for {hours} hours";
 

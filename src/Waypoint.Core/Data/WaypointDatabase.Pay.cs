@@ -226,7 +226,7 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>What Until payday and "when do I get paid" say before there's a schedule, with the two ways to add one.</summary>
-    public const string NoPaySchedule = "No pay schedule yet. Add one with + and Pay schedule on Budget, or type something like \"I get paid on the 1st and 15th, about $850\" in Ask.";
+    public const string NoPaySchedule = "No pay schedule yet. Add one with + and Pay schedule on Budget.";
 
     /// <summary>
     /// The next paycheck first, with where its amount comes from, then how paydays are worked out and the last one
@@ -360,6 +360,11 @@ public sealed partial class WaypointDatabase
         if (!int.TryParse(text, CultureInfo.InvariantCulture, out var hours) || hours <= 0)
         {
             return new OpReply("How many hours should the wait list wait?", true);
+        }
+
+        if (hours > BudgetMath.MaxWaitHours)
+        {
+            return new OpReply(BudgetMath.WaitTooLong, true);
         }
 
         SetPreference(WaitHoursKey, hours.ToString(CultureInfo.InvariantCulture));
