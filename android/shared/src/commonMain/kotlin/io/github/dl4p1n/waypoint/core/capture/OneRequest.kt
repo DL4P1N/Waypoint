@@ -193,7 +193,7 @@ internal object OneRequest {
       val plain = politeness.replace(part.text, "")
       if (parts.isNotEmpty() &&
         (refers.containsMatchIn(plain) ||
-          (listVerb.containsMatchIn(parts.last().text) &&
+          (listVerb.containsMatchIn(remindMeTo.replace(politeness.replace(parts.last().text, ""), "").trimStart()) &&
             !verb.containsMatchIn(plain) &&
             !command.containsMatchIn(plain) &&
             !statement.containsMatchIn(plain) &&

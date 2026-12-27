@@ -131,7 +131,7 @@ internal static partial class OneRequest
 
             // "Call mom at 5 and dad at 6" goes on with the calling, though "dad at 6" could stand.
             var bare = Politeness().Replace(part.Text, "");
-            if (parts.Count > 0 && (Refers().IsMatch(bare) || (ListVerb().IsMatch(parts[^1].Text) && !Verb().IsMatch(bare) && !Command().IsMatch(bare) && !Statement().IsMatch(bare) && !bare.StartsWith("remind", StringComparison.OrdinalIgnoreCase))))
+            if (parts.Count > 0 && (Refers().IsMatch(bare) || (ListVerb().IsMatch(RemindMeTo().Replace(Politeness().Replace(parts[^1].Text, ""), "").TrimStart()) && !Verb().IsMatch(bare) && !Command().IsMatch(bare) && !Statement().IsMatch(bare) && !bare.StartsWith("remind", StringComparison.OrdinalIgnoreCase))))
             {
                 return null;
             }

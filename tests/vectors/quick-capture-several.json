@@ -24,6 +24,11 @@
     { "in": "remind me to take my meds at 8am, 2pm and 8pm on saturday", "items": ["Reminder: Take my meds (2026-11-07 08:00)", "Reminder: Take my meds (2026-11-07 14:00)", "Reminder: Take my meds (2026-11-07 20:00)"] },
     { "in": "stretch at noon and midnight tomorrow, and the essay is due friday", "items": ["Reminder: Stretch (2026-11-03 12:00)", "Reminder: Stretch (2026-11-03 00:00)", "Deadline: The essay (2026-11-06)"] },
 
+    { "in": "feed cat at 7am and 6pm every day", "items": ["Reminder: Feed cat (2026-11-03 07:00)", "Reminder: Feed cat (2026-11-02 18:00)"] },
+    { "in": "call jo at 5 and email sam at 6", "items": ["Reminder: Call jo (2026-11-02 17:00)", "Reminder: Email sam (2026-11-02 18:00)"] },
+    { "in": "dishes tonight, laundry tomorrow", "items": ["Task: Dishes (2026-11-02)", "Task: Laundry (2026-11-03)"] },
+
+    { "in": "remind me to call jo at 5pm and sam at 6pm", "one": true, "why": "The second goes on with the calling, after remind me to as well. It used to add a reminder called Sam." },
     { "in": "stretch at noon and midnight tomorrow with jo", "one": true, "why": "More than a day follows the last time." },
     { "in": "gym at 8am and lunch at 12 on friday", "one": true, "why": "The day may be for both, or only for lunch." },
     { "in": "call the made up bank", "one": true },
