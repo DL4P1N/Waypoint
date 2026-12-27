@@ -72,7 +72,7 @@ internal class UrlSessionHttp : CalendarHttp {
             val answerHeaders = HashMap<String, String>()
             for ((name, value) in answer.allHeaderFields) answerHeaders[name.toString().lowercase()] = value.toString()
             val tooBig = answer.expectedContentLength > maxBytes || (data != null && data.length.toLong() > maxBytes)
-            val body = if (status !in 200..299 || tooBig) null else data?.bytes() ?: ByteArray(0)
+            val body = if (status !in 200..299 || tooBig) null else data?.asBytes() ?: ByteArray(0)
             waiting.resume(HttpAnswer(status, answerHeaders, body))
           }
         }
@@ -81,7 +81,7 @@ internal class UrlSessionHttp : CalendarHttp {
     task.resume()
   }
 
-  private fun NSData.bytes(): ByteArray {
+  private fun NSData.asBytes(): ByteArray {
     val out = ByteArray(length.toInt())
     if (out.isNotEmpty()) out.usePinned { memcpy(it.addressOf(0), bytes, length) }
     return out

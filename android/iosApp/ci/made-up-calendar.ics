@@ -1,0 +1,13 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Waypoint//Made-up calendar for CI//EN
+X-WR-CALNAME:Made-up club
+BEGIN:VEVENT
+UID:made-up-book-club@waypoint.example
+SUMMARY:Made-up book club
+DTSTART;TZID=America/Chicago:20260105T180000
+DTEND;TZID=America/Chicago:20260105T190000
+RRULE:FREQ=WEEKLY
+LOCATION:Made-up library
+END:VEVENT
+END:VCALENDAR

@@ -198,7 +198,7 @@ class CalendarLinkReaderTest {
   fun a_typed_item_follows_its_event_to_a_new_day_and_undo_keeps_it_where_it_was() = withReader(calendar(event("a", "Paper 2", "20261210"))) {
     reader.addLink(link)
     val id = db.calendars().active().single().id
-    val item = db.items().insert(ItemEntity(kind = "Deadline", title = "Paper 2", dueDate = "2026-12-10", createdAt = "2026-12-01T09:00:00"))
+    val item = db.items().insert(ItemEntity(kind = "Deadline", title = "Paper 2", dueDate = "2026-12-10"))
     db.calendars().setMatch(db.calendars().occurrencesOf(id).single().id, item)
 
     web.body = calendar(event("a", "Paper 2", "20261214"))

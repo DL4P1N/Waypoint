@@ -67,9 +67,19 @@ The protocol itself is in [sync-design.md](sync-design.md).
 
 ## Calendar events
 
-The iPhone reads no calendar links. The PC's events come through sync, which keeps each record whole in `sync_held` since Android has no table for them. The shared `SyncedEvents` puts them in `calendar_occurrences`, the table Week, To do, the reminders, Time to leave and the summaries read, after each sync and when a correction changes. Done on one is written back into the kept record as a change made on this phone, so it reaches the PC. `EventMatches` then pairs typed items with events that are the same, as on Android, so each shows once. A phone that never paired is left alone.
+The iPhone reads the calendar links pasted into its own Settings (below). The events of every other calendar are the PC's, which come through sync, which keeps each record whole in `sync_held` since Android has no table for them. The shared `SyncedEvents` puts them in `calendar_occurrences`, the table Week, To do, the reminders, Time to leave and the summaries read, after each sync and when a correction changes. Done on one is written back into the kept record as a change made on this phone, so it reaches the PC. `EventMatches` then pairs typed items with events that are the same, as on Android, so each shows once. A phone that never paired is left alone, and so is every calendar the phone reads itself.
 
 `TodoCalendar` picks the events To do shows; Home, the widget and Find take theirs from it too.
+
+## Calendar links
+
+`shared`'s `calendar/links` is the Android app's link code on kotlinx-datetime, rule for rule: `CalendarLinks` (cleaning a pasted link, the words), `CalendarFetcher` (https only, at most 5 redirects, 30 seconds, 10 MB, ETag and body hash, the back-off), `CalendarTyping`, `CalendarFollow`, and `CalendarLinkReader`, which adds, reads, deletes and saves options. Android still runs its own copies in `app`; moving it onto these is left to do.
+
+- **The only addresses opened** are the ones the user pasted and the ones those redirect to. `UrlSessionHttp` (iosMain) is one NSURLSession GET with no cookies, no cache and redirects refused, so `CalendarFetcher` follows them itself and never to plain http. Nothing is fetched while **Read calendar links** is off.
+- **The links** are in `Library/Application Support/Calendars/calendar-links.json` (`FileLinkStore`), kept out of iCloud and computer backups, never in the database, a log or a message. A calendar deleted for good has its link forgotten at the next start.
+- **When**: when one is added, when the app opens or comes back, on **Refresh now**, and as a job on the background refresh; a link is due an hour after its last good read.
+- **With sync**: the calendar row syncs without its link, as on Android. `SyncedEvents` leaves the occurrences of a calendar this phone reads alone, and `CalendarLinkReader.afterSync` types them again when its options or corrections arrive.
+- A typed item that stands in for an event follows it to a new day, and To do's bar says so with Undo.
 
 ## The Up next widget
 
@@ -88,6 +98,7 @@ The iOS workflow launches the simulator build with arguments that seed made-up d
 - `-waypointDoseDemo` adds a made-up daily dose, and `-waypointEdit <title>` opens the Edit form for the To do item with that title.
 - `-waypointAdd "<text>"`, `-waypointList <name>`, `-waypointNote <title>`, `-waypointNotes All`, `-waypointFind <words>`, and `-waypointPair` act on the page.
 - `-waypointBackground <name>` shows a background for that run without saving it.
+- `-waypointCalendarLink <address>` adds a calendar link as if pasted in Settings; the address is never written to the log.
 - `-waypointNoSync` turns sync off for the run; `-waypointNotificationsReport` writes what was planned and set to `notifications.txt`.
 - `-waypointStartupFile` writes each startup step to `startup.txt`.
 

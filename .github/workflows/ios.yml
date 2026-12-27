@@ -810,6 +810,55 @@ jobs:
           ls -l screenshots
       # --- Backgrounds screenshots (end) ---
 
+      # --- Calendar links (start) ---
+      # A calendar link read by the app itself: the made-up calendar in this repo, at this commit, over https from
+      # GitHub (-waypointCalendarLink adds it as if pasted in Settings). Last of the app's launches, so no other screenshot has its event. Its weekly event must be in the database, and
+      # the link itself nowhere but the links file.
+      - name: "Calendar links: read a made-up calendar and check the link stays out of the database"
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_ID: io.github.dl4p1n.waypoint
+          LINK: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/android/iosApp/ci/made-up-calendar.ics
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          touch launch-marker
+          xcrun simctl launch --stderr="$PWD/app-stderr.txt" "$SIMULATOR" "$BUNDLE_ID" -waypointStartupFile -waypointNoSync -waypointPage Settings -waypointCalendarLink "$LINK"
+          sleep 25
+          xcrun simctl spawn "$SIMULATOR" launchctl list > running.txt
+          if ! grep -q "$BUNDLE_ID" running.txt; then
+            echo "::error::Waypoint isn't running after adding a calendar link"
+            bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" calendar-link stopped
+            exit 1
+          fi
+          DATA="$(xcrun simctl get_app_container "$SIMULATOR" "$BUNDLE_ID" data)"
+          cp "$DATA/Documents/startup.txt" calendar-startup.txt || true
+          bash "$GITHUB_WORKSPACE/.github/scripts/ios-app-crash.sh" calendar-link
+          xcrun simctl io booted screenshot "screenshots/settings-3-calendar-link.png"
+          xcrun simctl terminate "$SIMULATOR" "$BUNDLE_ID" || true
+          sleep 2
+
+          DB="$DATA/Documents/waypoint.db"
+          sqlite3 "$DB" "SELECT name, host, removed_at IS NULL FROM calendars ORDER BY id" | tee calendar-link.txt
+          sqlite3 "$DB" "SELECT 'occurrences: ' || COUNT(*) FROM calendar_occurrences o JOIN calendars c ON c.id = o.calendar_id WHERE c.host = 'raw.githubusercontent.com' AND o.title = 'Made-up book club'" | tee -a calendar-link.txt
+          sqlite3 "$DB" "SELECT 'read: ' || found || ' ' || ifnull(last_error, 'ok') FROM calendar_reads" | tee -a calendar-link.txt
+          cp calendar-link.txt screenshots/
+          grep -q "^Made-up club|raw.githubusercontent.com|1$" calendar-link.txt
+          if grep -q "^occurrences: 0$" calendar-link.txt; then
+            echo "::error::The made-up calendar's weekly event isn't in the database"
+            exit 1
+          fi
+          # The link is a secret: only its own file has it.
+          test -f "$DATA/Library/Application Support/Calendars/calendar-links.json"
+          grep -q "made-up-calendar.ics" "$DATA/Library/Application Support/Calendars/calendar-links.json"
+          sqlite3 "$DB" .dump > dump.sql
+          if grep -q "made-up-calendar.ics" dump.sql calendar-startup.txt; then
+            echo "::error::The calendar link was written to the database or the startup file"
+            exit 1
+          fi
+          rm -f dump.sql
+      # --- Calendar links (end) ---
+
       # --- Widget render (start) ---
       # The Up next widget drawn from made-up rows (small, medium and the lock screen's, on Black, Sepia and with no app
       # group) by a logic test on the simulator, into the screenshots. TEST_RUNNER_ variables reach the test without

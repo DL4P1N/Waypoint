@@ -103,7 +103,7 @@ The pages work like the PC's, with the same words.
 - **History**, with its views and search; unchecking a row puts the item back.
 - **Find** searches To do, lists, notes, History, and purchases at once. A To do item opens in Edit. On the iPhone, open calendar events are found too, and open To do.
 - **Bedtime** shows tonight's bed time and wind-down list, with Save my spot, Not now, and Skip tonight (the last two for this phone only), and holds the bedtime settings. **Bedtime reminders** there turns every bedtime notification off or on, on the PC and paired phones too. It only ever sends notifications; nothing is locked. An iPhone sets its notifications ahead, so when the switch is turned off on another device, it takes effect there once Waypoint has synced on that iPhone.
-- **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
+- **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Both have **Calendar links**: turn on **Read calendar links**, paste a link (a `webcal://` one works), and the phone reads it straight away and then every hour at most, when the app opens or the phone lets it work in the background. Settings only ever shows a link's host. Each calendar has **Options** (Usually, Minutes to get there, Reminders from this calendar, Time to leave, and on the iPhone its name), **Refresh now**, and **Delete** with Undo. A link stays on the phone it was pasted into: it doesn't sync, and isn't in any backup. Android adds the regular schedule and Feedback. The iPhone gets its classes, and the calendars your PC reads, from the PC through sync, and has a Time to leave section for them.
 
 ## Reminders and notifications
 
@@ -137,7 +137,7 @@ On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
 - **Scan the code** is the only thing that uses the camera, and the phone asks to allow it the first time you tap it. The code is read on the phone, by Waypoint itself on Android and by iOS on the iPhone, and no picture is saved or sent. If you said no, or the phone has no camera, type the code instead; on Android, **Open settings** appears if Android won't ask again.
 - On the iPhone, the first look for the PC brings up iOS's **Local Network** question. If the answer was no, turn it on in iPhone Settings under Waypoint; the app says so when it can't reach the PC.
-- On Android, Waypoint goes online only for sync with the PC you paired and the calendar links you give it.
+- On both phones, Waypoint goes online only for sync with the PC you paired and the calendar links you give it.
 
 How sync works is in [design/sync-design.md](design/sync-design.md).
 
@@ -164,7 +164,7 @@ Waypoint doesn't send your data to an account, but the phone's own backup can in
 
 Copying straight from an old phone to a new one while setting it up takes the same things, with or without Google's backup, and on Android 12 and later the daily copies too.
 
-**iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the pairing keys and bank profiles.
+**iPhone.** An iCloud or computer backup of the iPhone includes the same data as on Android, again without the calendar links, pairing keys and bank profiles.
 
 - **iCloud**: Apple encrypts the backup, but holds a key to it unless you turn on **Advanced Data Protection**. To leave Waypoint out, open iPhone **Settings, your name, iCloud, Storage, Backups**, pick this iPhone, and turn Waypoint off. To stop all of it, turn off **iCloud Backup**.
 - **A computer** (iTunes, Finder, or Apple Devices): the backup stays on that computer. Tick **Encrypt local backup** to protect it with a password.
@@ -179,6 +179,6 @@ Copying straight from an old phone to a new one while setting it up takes the sa
 - **Don't swipe Waypoint away in the app switcher.** iOS then stops refreshing it in the background until you open it again, so changes from the PC wait.
 - **Not on the iPhone yet**:
   - To do: the suggestion and Start sessions, the filters and search, selecting several rows, and in a row's ⋯ **Reschedule**, **Move to filter**, **Stop reminders**, **Show full text**, **This didn't help**, and, on an item you typed, **Copy title**. A new date goes in through **Edit**.
-  - Settings: the regular schedule, calendar links, **Check these**, and Feedback. Change those on the PC or Android.
+  - Settings: the regular schedule, **Check these**, and Feedback. Change those on the PC or Android.
   - Notes: the rows for your lists.
   - Boxes to check off on the widget, and sharing text to To do from another app.
