@@ -282,7 +282,7 @@ class TodoModel(
       }
       return true
     }
-    return when (val result = QuickCapture.parse(text, store.now())) {
+    return when (val result = QuickCapture.parseWhole(text, store.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {
         say(result.message)
@@ -294,7 +294,7 @@ class TodoModel(
         scope.launch {
           val added = store.add(result.capture)
           if (filed != null) filters?.file(added.id, filed)
-          say(result.capture.confirmation) { store.delete(added.id) }
+          say(listOfNotNull(result.capture.confirmation, result.more).joinToString(". ")) { store.delete(added.id) }
         }
         true
       }

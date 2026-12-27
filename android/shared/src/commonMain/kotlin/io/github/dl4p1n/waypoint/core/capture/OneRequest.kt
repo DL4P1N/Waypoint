@@ -64,6 +64,8 @@ internal object OneRequest {
 
   /** Where one thing may end and the next begin. "But" isn't one, since what follows it changes what came before. */
   private val cuts = rx("""(?:[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus)\s+)*|\s+(?:and|also|plus)\s+(?:(?:also|then)\s+)*""")
+  /** As [cuts], with "but", for [firstOfSeveral], which only picks what to keep and cuts nothing up. */
+  private val looseCuts = rx("""(?:[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus|but)\s+)*|\s+(?:and|also|plus|but)\s+(?:(?:also|then)\s+)*""")
   private val remindMeTo = rx("""^remind\s+me\s+to\b""")
 
   /** A part that is a time with am or pm and nothing else: "8pm", "at 8:30 pm". */
@@ -222,6 +224,25 @@ internal object OneRequest {
     return if (mixed && (lastTime > firstDay || parts.any { it.said == Said.Day && (it.timed || !startsItsOwn(it.text)) })) null else parts.map { it.text }
   }
 
+  /**
+   * The first thing of a line that holds several which each say when, though it can't be cut up: "dentist friday at 3"
+   * of "dentist friday at 3 and gym at 5". Null when there's no such place to cut, as in "rock and roll concert
+   * saturday at 8pm", where only the whole of it says when.
+   */
+  fun firstOfSeveral(typed: String): String? {
+    for ((end, start) in cutsIn(typed, looseCuts)) {
+      val first = typed.substring(0, end).trim()
+      val rest = typed.substring(start).trim()
+      if (first.isNotEmpty() && rest.isNotEmpty() && saysWhen(first)) return first.takeIf { saysWhen(rest) }
+    }
+    return null
+  }
+
+  private fun saysWhen(text: String): Boolean {
+    val read = (QuickCapture.parse(text, early) as? CaptureResult.Added)?.capture ?: return false
+    return read.date != null || read.time != null || read.recurrence != null || read.repeatMinutes != null
+  }
+
   /** The text with the one time said in it changed to [time], or null when it says none or several. */
   private fun atTime(text: String, time: String): String? {
     val said = timeSaid.findAll(text).toList()
@@ -266,7 +287,7 @@ internal object OneRequest {
   }
 
   /** Every place a message could be cut, in order. A stop after "Dr." isn't one. */
-  private fun cutsIn(typed: String): List<Pair<Int, Int>> {
+  private fun cutsIn(typed: String, cuts: Regex = this.cuts): List<Pair<Int, Int>> {
     val found = mutableListOf<Pair<Int, Int>>()
     var at = 0
     while (at <= typed.length) {
