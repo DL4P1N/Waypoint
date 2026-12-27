@@ -264,7 +264,7 @@ class CalendarCorrectionsRepositoryTest {
     // Every occurrence of the series, whatever its type.
     val planned = repo.remindersNow(zone).filter { it.occurrenceId in trashIds }
     assertTrue(planned.isNotEmpty())
-    assertTrue(planned.all { it.text.startsWith("Starts at") && it.key.endsWith("/9") })
+    assertTrue(planned.all { it.text.startsWith("Starts at") && it.key.endsWith("/9-15") })
     reply.undo!!.invoke()
     assertNull(repo.seriesRemindBefore(trash.id))
     assertEquals(before.map { it.key }, repo.remindersNow(zone).filter { it.occurrenceId in trashIds }.map { it.key })
