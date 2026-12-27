@@ -69,6 +69,29 @@ public static class CornerCards
         }
     }
 
+    /// <summary>
+    /// A card whose height changed by <paramref name="growth"/> keeps its foot where it stands, and a card it now
+    /// reaches moves to the nearest free space, so none is covered.
+    /// </summary>
+    public static void Resized(Window card, double growth)
+    {
+        card.Top -= growth;
+        if (!Placed.Contains(card))
+        {
+            return;
+        }
+
+        var area = SystemParameters.WorkArea;
+        foreach (var other in Placed.Where(other => other != card).ToList())
+        {
+            if (other.Top + other.ActualHeight + CardGap > card.Top && other.Top < card.Top + card.ActualHeight + CardGap)
+            {
+                other.Top = TopFor(other.ActualHeight, area.Top + ScreenMargin, area.Bottom - ScreenMargin,
+                    Placed.Where(open => open != other).Select(open => (open.Top, open.Top + open.ActualHeight)));
+            }
+        }
+    }
+
     private static void Place(Window card)
     {
         Put(card);

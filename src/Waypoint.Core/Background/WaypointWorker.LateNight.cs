@@ -85,6 +85,9 @@ public sealed partial class WaypointWorker
         return said;
     }
 
+    /// <summary>In 30 minutes on the PC card: the next one comes 30 minutes from now.</summary>
+    public void LateNightLater(DateOnly morning) => _lateCheckIns.Later(morning, _clock());
+
     /// <summary>The times Stop at offers on the PC card, from now.</summary>
     public IReadOnlyList<DateTime> LateNightStopChoices() => LateCheckIns.StopAtChoices(_clock());
 
