@@ -45,6 +45,16 @@ An update can't leave a half-copied install behind:
 
 To try the installer itself, give it a folder of its own with `-InstallRoot <folder>` (new, empty, or one it installed into before). It then leaves the shortcut and sign-in entry alone and starts that copy as a trial run on its own data folder (`-DataDir`, or `data` inside the install folder), so it never opens your data. `-RunKey <registry key>` keeps that trial's sign-in entry in a key of its own, and `-PublishedFolder <folder>` installs an already-built folder instead of building.
 
+### Uninstalling
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+It asks a running Waypoint to close the usual way, then removes what the installer put there: the program files in `%LOCALAPPDATA%\Programs\Waypoint` and its `versions`, the Start Menu shortcut, and the **Start with Windows** entry. Anything else you keep in that folder stays. A shortcut or sign-in entry that starts a copy somewhere else stays too, and if the folder doesn't look like a Waypoint install, nothing is changed. If something has a file open, such as an AI app using `waypoint-mcp.exe`, it says which; close it and run the script again.
+
+Your data is never removed, even when it's inside the install folder. It's in `%LOCALAPPDATA%\Waypoint`, or the folder you set as `WAYPOINT_DATA_DIR`, and the script says where. To delete it for good, delete that folder yourself. Without it, installing again starts fresh.
+
 A fresh copy shows a **Getting set up** card on To do: add a first task, add work hours, say how you're paid, and connect Discord. Each line opens the right place and goes away once done. **Hide this** puts the card away for good.
 
 ## Getting around
