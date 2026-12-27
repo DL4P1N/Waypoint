@@ -98,6 +98,9 @@ class LiveInteropTest {
 
   private class Dump(json: JsonObject) {
     val titles: List<String> = json.getValue("items").jsonArray.map { it.jsonObject.getValue("title").jsonPrimitive.content }
+
+    /** The titles of the items that aren't deleted: the PC keeps a deleted one, canceled, for Undo. */
+    val kept: List<String> = json.getValue("items").jsonArray.filter { it.jsonObject["canceled"]?.jsonPrimitive?.content != "true" }.map { it.jsonObject.getValue("title").jsonPrimitive.content }
     val prefs: Map<String, String> = json.getValue("prefs").jsonObject.mapValues { it.value.jsonPrimitive.content }
     val loggedPrefs: List<String> = json.getValue("logged_prefs").jsonArray.map { it.jsonPrimitive.content }
   }
@@ -223,10 +226,35 @@ class LiveInteropTest {
     assertEquals("36", secondPrefs["wait_hours"])
     assertEquals("teal", secondPrefs["theme"])
     for (key in NEVER_KEYS) assertNull(secondPrefs[key], "$key reached the second phone")
+
+    // An item with a long History, synced, then deleted on the phone. The item and its History go as deleted under one
+    // change number, in more records than the PC takes in a page, so they go in several.
+    phone.item(HABIT, "Made up habit")
+    val habit = phone.db.write { it.rows("SELECT id FROM items WHERE uid = ?", HABIT).single()["id"] as Long }
+    for (n in 1..(PC_PAGE + 100)) {
+      phone.db.exec(
+        "INSERT INTO item_history (happened_at, action, item_id, kind, title, hidden, uid, changed_at) VALUES ('2026-12-08T10:00:00', 'Done', ?, 'Task', 'Made up habit', 0, ?, '')",
+        habit,
+        "1b000000-0000-4000-8000-" + n.toString().padStart(12, '0'),
+      )
+    }
+    assertNull(phone.engine.syncNow().problem)
+    assertTrue("Made up habit" in pc.dump().titles, "PC has ${pc.dump().titles}")
+    phone.db.exec("UPDATE items SET canceled = 1 WHERE uid = ?", HABIT)
+    val deleted = phone.engine.syncNow()
+    assertNull(deleted.problem, "Deleting an item with a long History said ${deleted.problem}")
+    assertFalse("Made up habit" in pc.dump().kept, "The deleted item is still on the PC: ${pc.dump().kept}")
+    // And on from the PC to the second phone, which got the item first.
+    assertNull(second.engine.syncNow().problem)
+    assertEquals(0L, second.db.write { it.rows("SELECT count(*) AS n FROM items WHERE uid = ? AND canceled = 0", HABIT).single()["n"] }, "The deleted item is still on the second phone")
   }
 
   companion object {
     private const val PHONE_ITEM = "1a000000-0000-4000-8000-0000000000c1"
+    private const val HABIT = "1a000000-0000-4000-8000-0000000000c2"
+
+    /** The most records the PC takes in one push (SyncSession.PageRecords). */
+    private const val PC_PAGE = 500
     private val NEVER_KEYS = listOf("teller_setup", "pay_proposal", "bank_profiles_copied", "ai.base_url")
   }
 }

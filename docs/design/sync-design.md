@@ -651,7 +651,13 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
 - **Cursors.** The receiver keeps how far it has merged each peer's feed and tells the peer in `hello` or `welcome`,
   so a sender always starts where the receiver really is. A cursor only moves after the merge has committed.
 - **Pages.** At most 500 records or 1 MiB per page, in `seq` order. A record is sent as it is now, not as each change
-  was made, so a row changed ten times is sent once.
+  was made, so a row changed ten times is sent once. Several records can share one `seq`: a deleted item goes with all
+  its History, as deleted, under one number. A cursor only counts whole numbers, so a page mustn't leave half of one
+  behind. The PC's page goes past its limits to finish the number it's in (the phone takes a page of any size up to a
+  message's 8 MiB). The PC refuses a push of more than 500 records, so the phone's page ends inside the number
+  instead and the next goes on after its last record, in table then uid order (`SyncPage.after`). That needs nothing
+  new in a message: the PC merges nothing until the last page, so only that page's `through` becomes its cursor, and
+  a session cut off before then starts the push again.
 - **No echo.** A merge sets `via` to the sending peer only when the result is exactly what that peer sent. A record
   whose `via` is the peer being sent to, and that hasn't changed here since, isn't sent back. If any local group won,
   `via` stays empty and the record goes back, so the sender learns the result.

@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncMergeResult
 import io.github.dl4p1n.waypoint.data.sync.SyncPage
+import io.github.dl4p1n.waypoint.data.sync.SyncPlace
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import io.github.dl4p1n.waypoint.sync.B64
 import io.github.dl4p1n.waypoint.sync.PairCode
@@ -266,7 +267,7 @@ object SessionVectors {
 
     override suspend fun epoch() = epoch
 
-    override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int): SyncPage {
+    override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int, after: SyncPlace?): SyncPage {
       val page = pages.removeFirstOrNull() ?: return SyncPage(emptyList(), if (since.epoch == epoch) since.seq else 0, more = false, reset = since.epoch != epoch)
       return SyncPage(page.getValue("records").jsonArray.map { SyncJson.record(it.jsonObject) }, page.getValue("through").jsonPrimitive.long, page.getValue("more").jsonPrimitive.booleanOrNull!!, reset = false)
     }

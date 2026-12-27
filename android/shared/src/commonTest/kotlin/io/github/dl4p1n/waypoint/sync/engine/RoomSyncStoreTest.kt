@@ -171,6 +171,37 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_deleted_item_with_a_long_history_goes_in_pages_the_pc_takes() = SyncDbTesting.withDatabase { db ->
+    val store = store(db)
+    val uid = "7a000000-0000-4000-8000-000000000081"
+    val id = db.item(uid, "Made up habit")
+    for (n in 1..5) {
+      db.exec("INSERT INTO item_history (happened_at, action, item_id, kind, title, hidden, uid, changed_at) VALUES ('2026-12-0${n}T10:00:00', 'Done', ?, 'Task', 'Made up habit', 0, ?, '')", id, "7a000000-0000-4000-8000-00000000009$n")
+    }
+    store.turnOn(now)
+    db.exec("UPDATE sync_rows SET via = ?", pc)
+    // Delete on To do: the item and its History go as deleted under one change number.
+    db.exec("UPDATE items SET canceled = 1 WHERE uid = ?", uid)
+    assertEquals("1", db.one("SELECT count(DISTINCT seq) FROM sync_rows WHERE gone IS NOT NULL"))
+
+    // The PC takes at most so many records a page, and drops the session for more.
+    val sent = ArrayList<String>()
+    var page = store.readFeed(pc, SyncCursor(store.epoch(), 0), maxRecords = 2, maxBytes = 1_000_000)
+    var pages = 1
+    while (true) {
+      assertTrue(page.records.size <= 2, "A page of ${page.records.size} records")
+      sent += page.records.map { it.uid }
+      if (!page.more) break
+      page = store.readFeed(pc, SyncCursor(store.epoch(), page.through), maxRecords = 2, maxBytes = 1_000_000, after = page.after)
+      pages++
+    }
+    assertEquals(3, pages)
+    assertEquals(6, sent.toSet().size, "Each record is sent once")
+    assertEquals(6, sent.size)
+    assertEquals(db.one("SELECT max(seq) FROM sync_rows")!!.toLong(), page.through, "The last page ends on the change number")
+  }
+
+  @Test
   fun a_restore_puts_the_backup_back_on_every_device() = SyncDbTesting.withDatabase { db ->
     val store = store(db)
     db.item("7a000000-0000-4000-8000-000000000021", "Kept in the backup")

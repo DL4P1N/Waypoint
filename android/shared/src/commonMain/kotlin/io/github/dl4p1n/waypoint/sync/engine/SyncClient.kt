@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.sync.engine
 
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
+import io.github.dl4p1n.waypoint.data.sync.SyncPlace
 import io.github.dl4p1n.waypoint.sync.B64
 import io.github.dl4p1n.waypoint.sync.PairCrypto
 import kotlin.math.abs
@@ -119,8 +120,11 @@ class SyncClient(
       // This phone's changes, from where the listener says it is.
       var pushed = 0
       var since = welcome.yours
+      // Where the last page ended inside a change number with more records than a page takes. The listener merges
+      // nothing until the last page, so only that page's change number becomes its cursor.
+      var after: SyncPlace? = null
       while (true) {
-        val page = store.readFeed(peer, since, pageRecords, pageBytes)
+        val page = store.readFeed(peer, since, pageRecords, pageBytes, after)
         val from = if (page.reset) 0L else since.seq
         if (page.records.isEmpty() && !page.more && page.through == from && !page.reset) break
         channel.send(SyncMessages.push(page.records, page.through, page.more))
@@ -134,6 +138,7 @@ class SyncClient(
         if (took.through != page.through) return SessionResult.Failed("the listener took another page")
         pushed += page.records.size
         since = SyncCursor(epoch, page.through)
+        after = page.after
         if (!page.more) break
       }
 

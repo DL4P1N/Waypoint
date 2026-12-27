@@ -134,9 +134,9 @@ static JsonObject Dump(string dbPath)
     using var connection = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
     connection.Open();
     var items = new JsonArray();
-    foreach (var row in Rows(connection, "SELECT uid, title FROM items ORDER BY id"))
+    foreach (var row in Rows(connection, "SELECT uid, title, canceled FROM items ORDER BY id"))
     {
-        items.Add(new JsonObject { ["uid"] = row[0], ["title"] = row[1] });
+        items.Add(new JsonObject { ["uid"] = row[0], ["title"] = row[1], ["canceled"] = row[2] != "0" });
     }
 
     var prefs = new JsonObject();

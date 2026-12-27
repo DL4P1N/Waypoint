@@ -1050,7 +1050,10 @@ public sealed partial class WaypointDatabase
         return keys.Select(key => ReadSyncRecord(connection, key.Item1, key.Item2)!).ToList();
     }
 
-    /// <summary>Changes after a cursor, in change order, leaving out what came from the peer and hasn't changed since.</summary>
+    /// <summary>
+    /// Changes after a cursor, in change order, leaving out what came from the peer and hasn't changed since. A page
+    /// can go past <paramref name="maxRecords"/> and <paramref name="maxBytes"/> to finish a change number it began.
+    /// </summary>
     internal static SyncPage ReadSyncFeed(SqliteConnection connection, string peer, SyncCursor since, int maxRecords, int maxBytes)
     {
         var (_, _, _, epoch) = ReadSyncClock(connection);
@@ -1066,13 +1069,15 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            if (records.Count >= maxRecords)
+            // A page never ends inside one change number. The cursor is that number, so the rest of it would never be
+            // read: a deleted item's History goes under one number, and half of it would stay on the phone.
+            var seq = reader.GetInt64(2);
+            if (records.Count >= maxRecords && seq != through)
             {
                 more = true;
                 break;
             }
 
-            var seq = reader.GetInt64(2);
             if (!reader.IsDBNull(3) && reader.GetString(3) == peer)
             {
                 through = seq;
@@ -1094,7 +1099,7 @@ public sealed partial class WaypointDatabase
 
             var wire = record.ToRecord();
             var size = System.Text.Encoding.UTF8.GetByteCount(SyncJson.ToJson(wire).ToJsonString());
-            if (records.Count > 0 && bytes + size > maxBytes)
+            if (records.Count > 0 && bytes + size > maxBytes && seq != through)
             {
                 more = true;
                 break;
