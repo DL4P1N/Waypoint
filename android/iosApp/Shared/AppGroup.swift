@@ -1,6 +1,6 @@
 import Foundation
 
-/// The app group the app and the Up next widget share a folder through. Compiled into both the app and the widget.
+/// The app group the app, the Up next widget and the share extension share a folder through. Compiled into all three.
 ///
 /// The entitlements ask for `group.io.github.dl4p1n.waypoint`. SideStore registers a group per Apple ID team and signs
 /// the app with `group.io.github.dl4p1n.waypoint.<TEAMID>` instead (its FetchProvisioningProfilesOperation appends the
@@ -11,8 +11,8 @@ enum AppGroup {
     /// As in Waypoint.entitlements and WaypointWidget/WaypointWidget.entitlements.
     static let base = "group.io.github.dl4p1n.waypoint"
 
-    /// The widget's bundle id is the app's plus this.
-    static let widgetSuffix = ".WaypointWidget"
+    /// An extension's bundle id is the app's plus one of these: the widget, and the share sheet's extension.
+    static let extensionSuffixes = [".WaypointWidget", ".WaypointShare"]
 
     /// The file the app writes and the widget reads: the shared WidgetSnapshot.FILE_NAME.
     static let snapshotFile = "up-next.json"
@@ -37,10 +37,11 @@ enum AppGroup {
         return list.filter { seen.insert($0).inserted }
     }
 
-    /// The app's bundle id, also from inside the widget (whose own id ends in ".WaypointWidget").
+    /// The app's bundle id, also from inside an extension (whose own id ends in one of [extensionSuffixes]).
     static var appBundleIdentifier: String? {
         guard let id = Bundle.main.bundleIdentifier else { return nil }
-        return id.hasSuffix(widgetSuffix) ? String(id.dropLast(widgetSuffix.count)) : id
+        guard let suffix = extensionSuffixes.first(where: { id.hasSuffix($0) }) else { return id }
+        return String(id.dropLast(suffix.count))
     }
 
     /// The app groups in the bundle's embedded.mobileprovision, the profile the signer used: the plist between

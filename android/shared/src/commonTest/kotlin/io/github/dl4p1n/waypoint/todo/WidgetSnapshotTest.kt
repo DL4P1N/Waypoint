@@ -172,4 +172,15 @@ class WidgetSnapshotTest {
     assertEquals(listOf(7L), WidgetChecks.toFinish(listOf("7", "8", "12", ".DS_Store", "9x"), rows).map { it.id })
     assertEquals(emptyList(), WidgetChecks.toFinish(emptyList(), rows))
   }
+
+  @Test
+  fun sharedTextBecomesAOneLineTitleOldestFirst() {
+    assertEquals(listOf("1700000000000-a.txt", "1700000000500-b.txt"), SharedIn.order(listOf("1700000000500-b.txt", ".DS_Store", "1700000000000-a.txt")))
+    assertEquals("Made-up article https://example.com/a", SharedIn.title("  Made-up article\n\nhttps://example.com/a "))
+    assertNull(SharedIn.title(" \n "))
+    assertNull(SharedIn.title(null))
+    val long = SharedIn.title("word ".repeat(200))!!
+    assertTrue(long.length <= SharedIn.MAX_TITLE && long.endsWith("…"))
+    assertEquals("Added to To do from sharing.", SharedIn.added(1))
+  }
 }

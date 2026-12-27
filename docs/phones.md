@@ -126,6 +126,7 @@ When an Android phone is paired and you're at the PC, a reminder that comes due 
 ## Widgets and shortcuts
 
 - **Up next widget**, on both: the next few open items with their day and time, marked like To do. Its boxes check items off: on Android at once, and on the iPhone (iOS 17 or later, on the home screen) the row is crossed out and marked done when Waypoint next opens or refreshes in the background, so a reminder for it can still come until then. Tap the box again to take the check back. Tapping anywhere else on the iPhone widget opens Waypoint. On the iPhone it lists calendar events too, and it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
+- **Sharing to Waypoint**, on the iPhone: choose **Waypoint** in another app's share sheet (under **More** the first time) to add the text or link to To do. It says **Added to To do**, and the task is there when you next open Waypoint, as plain words with no date read out of them. It needs SideStore's **Keep All** too.
 - **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box. If you were in the middle of **Save my spot**, what you typed is there when you open it again.
 
 ## Sync with the PC
@@ -173,7 +174,7 @@ Copying straight from an old phone to a new one while setting it up takes the sa
 ## iPhone limits
 
 - **7-day signing.** Apps signed with a free Apple ID stop opening after 7 days. SideStore refreshes them before then; open it now and then with LocalDevVPN on and tap **Refresh All**. If the app does expire, refresh it; your data stays.
-- **3 apps per free Apple ID**, SideStore included. The widget is a second App ID, and a free Apple ID can register 10 App IDs a week.
+- **3 apps per free Apple ID**, SideStore included. The widget and the share sheet's extension are a second and third App ID, and a free Apple ID can register 10 App IDs a week.
 - **No push notifications or iCloud**, which need a paid developer account. Notifications are set ahead on the phone instead.
 - **Background timing is iOS's.** A change made on the PC may wait until the app is next opened. With Background App Refresh off (or Low Power Mode), notifications are only refilled when the app opens. A repeating item moves to its next date when it's checked off, not when its reminder goes off. A dose moves on when its day is over.
 - **Focus, Sleep, and Do Not Disturb hold reminders back.** They arrive without a sound or a banner. To hear them anyway, open the iPhone's Settings, Focus, choose the Focus, and add Waypoint under the apps it allows. Leave Waypoint out of the Scheduled Summary, or its reminders wait for it.
@@ -182,4 +183,4 @@ Copying straight from an old phone to a new one while setting it up takes the sa
   - To do: the suggestion (with **I have 15 minutes** and **Low energy**), the filters and search, selecting several rows, and in a row's ⋯ **Reschedule**, **Move to filter**, **Stop reminders**, **Show full text**, **This didn't help**, and, on an item you typed, **Copy title**. A new date goes in through **Edit**.
   - Settings: the regular schedule, **Check these**, and Feedback. Change those on the PC or Android.
   - Notes: the rows for your lists.
-  - Sharing text to To do from another app. On iOS 16 the widget has no boxes.
+  - Boxes on the widget on iOS 16.

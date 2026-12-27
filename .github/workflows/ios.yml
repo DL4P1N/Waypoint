@@ -161,10 +161,19 @@ jobs:
           grep -q "com.apple.widgetkit-extension" widget-info.txt
           grep -q '"CFBundleIdentifier" => "io.github.dl4p1n.waypoint.WaypointWidget"' widget-info.txt
           ls -l "$APPEX"
+          SHARE="DerivedData/Build/Products/Release-iphoneos/Waypoint.app/PlugIns/WaypointShare.appex"
+          if [ ! -f "$SHARE/WaypointShare" ]; then
+            echo "::error::Waypoint.app/PlugIns/WaypointShare.appex is missing or has no executable"
+            exit 1
+          fi
+          plutil -p "$SHARE/Info.plist" | tee share-info.txt
+          grep -q "com.apple.share-services" share-info.txt
+          grep -q '"CFBundleIdentifier" => "io.github.dl4p1n.waypoint.WaypointShare"' share-info.txt
+          grep -q '"NSExtensionPrincipalClass" => "WaypointShare.ShareViewController"' share-info.txt
 
       # Nothing is really signed: an ad hoc signature only carries the entitlements (the app group) inside the
       # binaries, which is where SideStore reads them from to register the group with the phone owner's Apple ID.
-      # SideStore signs again with their own certificate. The widget first, then the app around it.
+      # SideStore signs again with their own certificate. The widget and the share extension first, then the app around them.
       - name: Package Waypoint.ipa
         working-directory: ${{ runner.temp }}
         run: |
@@ -176,8 +185,9 @@ jobs:
           cp -R "$APP" Payload/
           IOS="$GITHUB_WORKSPACE/android/iosApp"
           codesign --force --sign - --timestamp=none --entitlements "$IOS/WaypointWidget/WaypointWidget.entitlements" Payload/Waypoint.app/PlugIns/WaypointWidget.appex
+          codesign --force --sign - --timestamp=none --entitlements "$IOS/WaypointShare/WaypointShare.entitlements" Payload/Waypoint.app/PlugIns/WaypointShare.appex
           codesign --force --sign - --timestamp=none --entitlements "$IOS/Waypoint.entitlements" Payload/Waypoint.app
-          for BUNDLE in Payload/Waypoint.app/PlugIns/WaypointWidget.appex Payload/Waypoint.app; do
+          for BUNDLE in Payload/Waypoint.app/PlugIns/WaypointWidget.appex Payload/Waypoint.app/PlugIns/WaypointShare.appex Payload/Waypoint.app; do
             echo "Entitlements of $BUNDLE:"
             codesign -d --entitlements :- "$BUNDLE" 2>/dev/null | tee entitlements.txt
             grep -q "group.io.github.dl4p1n.waypoint" entitlements.txt

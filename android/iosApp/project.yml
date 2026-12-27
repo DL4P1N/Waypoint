@@ -33,6 +33,9 @@ targets:
       # The Up next widget, in the app's PlugIns folder.
       - target: WaypointWidget
         embed: true
+      # "Waypoint" in other apps' share sheets.
+      - target: WaypointShare
+        embed: true
     settings:
       base:
         PRODUCT_NAME: Waypoint
@@ -93,6 +96,28 @@ targets:
         INFOPLIST_FILE: WaypointWidget/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: WaypointWidget/WaypointWidget.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  # "Waypoint" in another app's share sheet: leaves the shared text or link in the app group folder for the app to add
+  # to To do. Swift and UIKit only, no Kotlin.
+  WaypointShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WaypointShare
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: WaypointShare
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dl4p1n.waypoint.WaypointShare
+        INFOPLIST_FILE: WaypointShare/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WaypointShare/WaypointShare.entitlements
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         APPLICATION_EXTENSION_API_ONLY: YES

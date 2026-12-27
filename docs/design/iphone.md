@@ -94,6 +94,10 @@ The app works out the rows with the shared `WidgetSnapshot` (at most five, title
 - **Check boxes** (iOS 17 and later, home screen sizes): a row carries its To do `id`, and its box is a `Button(intent:)` whose `ToggleDoneIntent` runs in the widget and makes or removes an empty file named by the id in the group's `widget-done` folder (`DoneChecks.swift`, the shared `WidgetChecks`). The widget never opens the database. It draws a row with a file as checked. The app takes the files in when it becomes active and on the background refresh (`takeWidgetChecks`): each open row named goes through `TodoModel.toggleDone`, as its box on To do would, and the files are deleted. Until then the item is still open in the database, so its reminders still come.
 - **Render test**: the simulator grants any group, so `WaypointWidgetTests` draws the widget from made-up rows (small, medium, and lock screen, on Black and Sepia, and the no-group message) into `iphone-screenshots/widget`.
 
+## The share extension
+
+`android/iosApp/WaypointShare/` is a share-sheet extension (`com.apple.share-services`, text and one web link) with its own bundle id, `io.github.dl4p1n.waypoint.WaypointShare`, and the same app group as the widget. It has no access to the database: `ShareViewController` writes the shared words as a file in the group's `shared-in` folder and says so in an alert. The app takes the files in when it becomes active and on the background refresh (`takeWidgetChecks`, with the shared `SharedIn`): each becomes a plain task, on one line, at most 500 characters, and the file is deleted. With no app group the alert says this install can't share with Waypoint. CI signs the extension ad hoc with its entitlements, like the widget, and checks it is in the `.ipa`.
+
 ## CI launches
 
 The iOS workflow launches the simulator build with arguments that seed made-up data and open a page, takes a screenshot each time, and checks the database with `sqlite3`. Every argument is described in `composeApp/.../Launch.kt`. The main ones:

@@ -36,8 +36,10 @@ import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
 import io.github.dl4p1n.waypoint.sync.engine.iosSyncFolder
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
+import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
+import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.doses.DoseStore
@@ -65,6 +67,7 @@ import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoCalendar
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
+import io.github.dl4p1n.waypoint.todo.SharedIn
 import io.github.dl4p1n.waypoint.todo.WidgetChecks
 import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
 import io.github.dl4p1n.waypoint.look.Look
@@ -322,7 +325,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     if (!launch.demo) addRefreshJob("daily backup") { backups.backUpIfDue() }
     // Calendar links that are due, while Read calendar links is on. With it off this makes no connection.
     addRefreshJob("calendar links") { readCalendars() }
-    // Rows checked off on the widget while the app was away.
+    // Rows checked off on the widget, and text shared from other apps, while the app was away.
     addRefreshJob("widget checks") { takeWidgetChecks() }
     StartupSteps.step("registering the background refresh")
     registerBackgroundRefresh()
@@ -521,7 +524,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   /**
    * Marks done the rows checked off on the widget ([WidgetChecks]), each as its box on To do would, so the Undo bar
-   * and the reminders follow. A row that's gone or already done is dropped.
+   * and the reminders follow. A row that's gone or already done is dropped. Then adds what was shared from other apps.
    */
   private suspend fun takeWidgetChecks() {
     try {
@@ -532,6 +535,14 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
           val rows = todo.state.first { it.loaded }.groups.flatMap { it.rows }
           WidgetChecks.toFinish(names, rows).forEach { todo.toggleDone(it) }
           WidgetBridge.clearChecks(names)
+        }
+        // Text shared from another app (SharedIn), each a plain task.
+        val shared = WidgetBridge.sharedIn()
+        if (shared.isNotEmpty()) {
+          val titles = shared.mapNotNull { SharedIn.title(it.second) }
+          titles.forEach { todoStore.add(ItemEntity(kind = ItemKind.Task.name, title = it)) }
+          WidgetBridge.clearShared(shared.map { it.first })
+          if (titles.isNotEmpty()) todo.say(SharedIn.added(titles.size))
         }
       }
     } catch (e: CancellationException) {
