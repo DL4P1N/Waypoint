@@ -3,6 +3,8 @@ package io.github.dl4p1n.waypoint.notes
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.core.notes.NoteListing
+import io.github.dl4p1n.waypoint.core.notes.NoteSave
+import io.github.dl4p1n.waypoint.core.notes.NoteSaving
 import io.github.dl4p1n.waypoint.data.NoteEntity
 import io.github.dl4p1n.waypoint.data.NoteFolderEntity
 import io.github.dl4p1n.waypoint.data.NoteRowData
@@ -75,6 +77,24 @@ class NoteStore(private val db: WaypointDatabase, private val now: () -> LocalDa
 
   /** Saves the note's title and text. False if it's gone, so whoever was typing can keep their text as a new one. */
   suspend fun save(id: Long, title: String, body: String): Boolean = write { notes.save(id, NoteListing.title(title, body), body, stamp()) > 0 }
+
+  /**
+   * Saves the open note, whose editor loaded or last saved [loadedTitle] and [loadedBody]. If the note changed
+   * meanwhile, such as by a sync from the PC, nothing of that is lost: what changed only there stays, and when the
+   * same thing changed in both places the stored version is first kept as a note of its own (see [NoteSaving.settle]).
+   * The check and the save are one write, so a sync can't land between them. Gives back what the note holds now, or
+   * null if it's gone.
+   */
+  suspend fun save(id: Long, title: String, body: String, loadedTitle: String, loadedBody: String): NoteSave? = write {
+    val stored = notes.find(id) ?: return@write null
+    val save = NoteSaving.settle(title, body, loadedTitle, loadedBody, stored.title, stored.body)
+    val at = stamp()
+    if (save.copy) {
+      notes.insert(NoteEntity(title = stored.title + NoteSaving.ELSEWHERE, body = stored.body, folderId = stored.folderId, createdAt = at, editedAt = at))
+    }
+    notes.save(id, NoteListing.title(save.title, save.body), save.body, at)
+    save
+  }
 
   /** Moves a note to a folder, or to Unfiled with null. Null back when it was already there or is gone. */
   suspend fun move(id: Long, folderId: Long?): MovedNote? = write {
