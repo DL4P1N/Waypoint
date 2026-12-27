@@ -110,6 +110,13 @@ internal static partial class OneRequest
                 continue;
             }
 
+            // "Stretch at 10am and 3pm on weekdays": a time with no thing of its own goes on with the one before it, so
+            // when that can't be worked out it's never a thing by itself.
+            if (parts.Count > 0 && TimeFirst().IsMatch(typed[cuts[from].Start..cuts[from + 1].End].Trim()))
+            {
+                return null;
+            }
+
             // The shortest that stands on its own, so "call mom and dad at 5pm" isn't cut in the middle.
             var to = from + 1;
             (string Text, When When, bool Timed)? found = null;
@@ -379,6 +386,10 @@ internal static partial class OneRequest
     /// <summary>A time and then more, which may be the day: "8pm tomorrow", "at midnight on friday".</summary>
     [GeneratedRegex(@"^(?:at\s+)?(?<time>\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|noon|midnight)\s+(?<day>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TimeThenDay();
+
+    /// <summary>A part that starts with a time, before any thing is named.</summary>
+    [GeneratedRegex(@"^(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|noon\b|midnight\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TimeFirst();
 
     [GeneratedRegex(@"\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TimeSaid();

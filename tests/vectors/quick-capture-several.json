@@ -29,6 +29,8 @@
     { "in": "dishes tonight, laundry tomorrow", "items": ["Task: Dishes (2026-11-02)", "Task: Laundry (2026-11-03)"] },
 
     { "in": "remind me to call jo at 5pm and sam at 6pm", "one": true, "why": "The second goes on with the calling, after remind me to as well. It used to add a reminder called Sam." },
+    { "in": "meds at 8am, noon and 8pm daily", "items": ["Reminder: Meds (2026-11-03 08:00)", "Reminder: Meds (2026-11-02 12:00)", "Reminder: Meds (2026-11-02 20:00)"] },
+    { "in": "stretch at 10am and 3pm on weekdays", "one": true, "why": "A time with no thing of its own is never a thing by itself. It used to add a reminder called On weekdays." },
     { "in": "stretch at noon and midnight tomorrow with jo", "one": true, "why": "More than a day follows the last time." },
     { "in": "gym at 8am and lunch at 12 on friday", "one": true, "why": "The day may be for both, or only for lunch." },
     { "in": "call the made up bank", "one": true },

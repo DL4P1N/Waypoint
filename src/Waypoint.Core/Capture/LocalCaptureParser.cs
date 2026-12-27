@@ -274,8 +274,14 @@ public static class LocalCaptureParser
     private static readonly Regex ShortWeekdayAtRange = Rx($@"\b({ShortDays})\.?(?=\s+\d{{1,2}}(?::\d{{2}})?\s*[-\u2013]\s*\d{{1,2}}(?::\d{{2}})?\s*$)");
 
     /// <summary>Another day of the week right beside the one read: "mon wed fri", "tues and thurs", "monday or tuesday".</summary>
-    private static readonly Regex DayBeforeDay = Rx($@"\b({FullDays}|{ShortDays})s?\.?\s*(?:[,&/+]|\b(and|or)\b)?\s*(?:on\s+)?{DayGap}");
-    private static readonly Regex DayAfterDay = Rx($@"{DayGap}\s*(?:[,&/+]|\b(and|or)\b)?\s*(?:on\s+)?({FullDays}|{ShortDays})\b(?!['\u2019])");
+    private static readonly Regex DayBeforeDay = Rx($@"\b({FullDays}|{ShortDays})s?\.?\s*(?:[,&/+]|(-|\u2013|\b(?:or|to|through|thru)\b)|\band\b)?\s*(?:on\s+)?{DayGap}");
+    private static readonly Regex DayAfterDay = Rx($@"{DayGap}\s*(?:(?:morning|afternoon|evening|night)\s*)?(?:[,&/+]|(-|\u2013|\b(?:or|to|through|thru)\b)|\band\b)?\s*(?:on\s+)?({FullDays}|{ShortDays})\b(?!['\u2019])");
+
+    /// <summary>"by eod" and "end of day" with no day said are today.</summary>
+    private static readonly Regex EndOfDay = Rx(@"(?:\b(by|due)\s+)?\b(?:eod|cob|end\s+of\s+(?:the\s+)?day|close\s+of\s+business)\b");
+
+    /// <summary>The same beside a day, where it says nothing more: "by friday eod", "eod friday".</summary>
+    private static readonly Regex EndOfThatDay = Rx($@"\b(?:eod|cob|end\s+of\s+(?:the\s+)?day|close\s+of\s+business)\s+(?={DayGap})|(?<={DayGap})\s*(?:eod|cob|end\s+of\s+(?:the\s+)?day|close\s+of\s+business)\b");
 
     /// <summary>"the monday after next", which could be either of two Mondays.</summary>
     private static readonly Regex DayAfterNext = Rx($@"{DayGap}\s*after\s+next\b");
@@ -287,7 +293,7 @@ public static class LocalCaptureParser
     private static readonly Regex MorningThing = Rx(@"^\s*(?:wake(?:\s+up)?|get\s+up|alarm|sunrise)\b");
 
     /// <summary>"todo: clean desk" names the list, not the thing.</summary>
-    private static readonly Regex TodoLead = Rx(@"^\s*(?:to-?do|task)\s*:\s*(?=\S)");
+    private static readonly Regex TodoLead = Rx(@"^\s*(?:(?:to-?do|task)\s*:\s*|(?:please|pls)[\s,]+(?!remind\b))(?=\S)");
     private static readonly Regex EmptyBrackets = Rx(@"\s*[(\[]\s*[)\]]");
     private static readonly Regex ShortWeekdayLast = Rx($@"\b({ShortDays})\.?[\s,{TimeGap}]*$");
 
@@ -333,9 +339,9 @@ public static class LocalCaptureParser
     private static readonly Regex AboutThing = Rx(@"\b(?:for|about|before|after|until|till|from|during|of|good|last)\s+(?:(?:the|my|our|a|an|his|her|their)\s+)?(?:[a-z]+['\u2019]s\s+)?$");
     private static readonly Regex GoesFor = Rx(@"\b(?:go|going|went|out|head|heading|leave)\s+for\s+(?:(?:the|my|our|a|an)\s+)?$");
 
-    private static readonly Regex TimeWord = Rx(@"(?:\b(?:at|by)\s+(?:(?:around|about)\s+)?|\baround\s+|@\s*)?\b(noon|midday|midnight)\b");
-    private static readonly Regex TimeHalf = Rx(@"(?:\b(?:at|by)\s+(?:(?:around|about)\s+)?|\baround\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?");
-    private static readonly Regex TimeColon = Rx(@"(?:\b(?:at|by)\s+(?:(?:around|about)\s+)?|\baround\s+|@\s*)?\b(\d{1,2}):(\d{2})\b");
+    private static readonly Regex TimeWord = Rx(@"(?:\b(?:at|by|before)\s+(?:(?:around|about)\s+)?|\baround\s+|@\s*)?\b(noon|midday|midnight)\b");
+    private static readonly Regex TimeHalf = Rx(@"(?:\b(?:at|by|before)\s+(?:(?:around|about)\s+)?|\baround\s+|@\s*)?\b(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s?m\b\.?");
+    private static readonly Regex TimeColon = Rx(@"(?:\b(?:at|by|before)\s+(?:(?:around|about)\s+)?|\baround\s+|@\s*)?\b(\d{1,2}):(\d{2})\b");
     private static readonly Regex TimeAt = Rx(@"(?:\bat\s+(?:(?:around|about)\s+)?|@\s*)(\d{1,2})(?:\s*o'?clock)?\b(?![:/.-]?\d)(?!\s*(?:%|st\b|nd\b|rd\b|th\b))");
     private static readonly Regex Period = Rx(@"\b(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))\b");
 
@@ -372,8 +378,8 @@ public static class LocalCaptureParser
     private static readonly Regex NotAnExam = Rx(
         @"^(?:study|review|email|ask|register|sign\s+up|return|pick\s+up|grade|call|text|message|tell|prep|prepare|cram|practice|schedule|reschedule|book|print|buy|get|read|finish|send|talk|check|look|submit|pay|go\s+over|plan|post|upload|create|cancel|bring|pack|drop|find|move|confirm|organi[sz]e)\b|\b(?:for|about|after|before|until|from|during)\s+(?:[a-z0-9'\u2019&-]+\s+){0,4}(?:exam|midterm)|\b(?:eye|vision|hearing|physical|dental|skin|medical|breast|prostate|pelvic|wellness|annual|vet|driving|driver'?s|road)\s+exam");
     private static readonly Regex LeadingFiller = Rx(@"^(?:to|about|that|and)\s+");
-    private static readonly Regex TrailingFiller = Rx(@"\s+(?:and|on|at|by|for)$");
-    private static readonly Regex EndsInFiller = Rx(@"\s(?:and|on|at|by|for)[\s,;:.!-]*$");
+    private static readonly Regex TrailingFiller = Rx(@"\s+(?:and|on|at|by|for|of)$");
+    private static readonly Regex EndsInFiller = Rx(@"\s(?:and|on|at|by|for|of)[\s,;:.!-]*$");
     private static readonly Regex FillerBeforeTime = Rx($@"\s(?:on|at|by|for)\s*{TimeGap}[\s{DayGap}]*$");
 
     /// <summary>The end of a sentence, left alone once the day or time before it was taken out: "Call the bank .", "Dentist . Bring".</summary>
@@ -903,13 +909,14 @@ public static class LocalCaptureParser
         }
 
         // "gym mon wed fri at 7am" and "call jo monday or tuesday" name more days than an item holds.
-        if (byWeekday)
+        if (byWeekday && !MovesIt.IsMatch(work.Text))
         {
             var other = DayBeforeDay.Matches(work.Text).FirstOrDefault(match => IsDayToo(match.Groups[1], work.Text[..match.Index], work.Text[(match.Index + match.Length)..]))
                 ?? DayAfterDay.Matches(work.Text).FirstOrDefault(match => IsDayToo(match.Groups[2], work.Text[..match.Groups[2].Index], work.Text[(match.Index + match.Length)..]));
             if (other is not null)
             {
-                throw new HintException(IsWord(other.Groups[1], "or") || IsWord(other.Groups[2], "or") ? DateHint : RepeatDaysHint);
+                // "Monday or tuesday" and "mon-fri" ask which day. "Mon wed fri" is one for each.
+                throw new HintException(AsksWhichDay(other) ? DateHint : RepeatDaysHint);
             }
 
             if (DayAfterNext.IsMatch(work.Text))
@@ -926,6 +933,17 @@ public static class LocalCaptureParser
         if (date is not null && recurrence is null && work.Take(BeforeDay) is not null)
         {
             deadline = true;
+        }
+
+        // "reply to sam by end of day" is due today, and in "by friday eod" it says nothing more than the day does.
+        if (date is not null)
+        {
+            work.Take(EndOfThatDay);
+        }
+        else if (recurrence is null && work.TakeDay(EndOfDay) is { } endOfDay)
+        {
+            date = today;
+            deadline |= endOfDay.Groups[1].Length > 0;
         }
 
         // "finish today's reading" is for today, with its words kept.
@@ -1211,6 +1229,13 @@ public static class LocalCaptureParser
         return AfterAdverb.IsMatch(after)
             || (HasTime(after) && (string.IsNullOrWhiteSpace(before) || IsWord(match, "daily") || IsWord(match, "nightly")));
     }
+
+    /// <summary>
+    /// Whether another day beside the one read is joined to it by "or", "to" or a dash, which asks which day is meant.
+    /// The pattern's first two groups are the day's name and that joiner, in the order they come.
+    /// </summary>
+    private static bool AsksWhichDay(Match other) =>
+        new[] { other.Groups[1].Value, other.Groups[2].Value }.Any(part => part.Length > 0 && (!char.IsLetter(part[0]) || part.ToLowerInvariant() is "or" or "to" or "through" or "thru"));
 
     private static bool HasTime(string text) => TimeWord.IsMatch(text) || TimeHalf.IsMatch(text) || TimeColon.IsMatch(text) || TimeAt.IsMatch(text);
 

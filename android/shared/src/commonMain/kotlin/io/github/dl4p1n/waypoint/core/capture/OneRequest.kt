@@ -71,6 +71,8 @@ internal object OneRequest {
 
   /** A time and then more, which may be the day: "8pm tomorrow", "at midnight on friday". */
   private val timeThenDay = rx("""^(?:at\s+)?(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|noon|midnight)\s+(\S.*)$""")
+  /** A part that starts with a time, before any thing is named. */
+  private val timeFirst = rx("""^(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|noon\b|midnight\b)""")
   private val timeSaid = rx("""\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)""")
 
   /** "No wait, saturday" takes back something said before it. */
@@ -177,6 +179,10 @@ internal object OneRequest {
         from++
         continue
       }
+
+      // "Stretch at 10am and 3pm on weekdays": a time with no thing of its own goes on with the one before it, so
+      // when that can't be worked out it's never a thing by itself.
+      if (parts.isNotEmpty() && timeFirst.containsMatchIn(piece)) return null
 
       // The shortest that stands on its own, so "call mom and dad at 5pm" isn't cut in the middle.
       var to = from + 1
