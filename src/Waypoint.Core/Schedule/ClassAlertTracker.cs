@@ -60,5 +60,5 @@ public sealed class ClassAlertTracker(ClassSchedule schedule, Func<DateTime, Cla
     /// <summary>The same meeting at the same time, however it was read: a calendar's is read afresh on every check.</summary>
     public static string Key(ClassOccurrence occurrence) => $"{occurrence.Meeting.Course}|{occurrence.Start:O}";
 
-    private static DateTime LeaveAt(ClassOccurrence occurrence) => occurrence.Start.AddMinutes(-occurrence.Meeting.TravelMinutes);
+    private static DateTime LeaveAt(ClassOccurrence occurrence) => ClockTime.Before(occurrence.Start, TimeSpan.FromMinutes(occurrence.Meeting.TravelMinutes));
 }

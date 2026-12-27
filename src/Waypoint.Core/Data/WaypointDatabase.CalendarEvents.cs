@@ -346,7 +346,7 @@ public sealed partial class WaypointDatabase
 
             var day = DateOnly.Parse(events.GetString(4), CultureInfo.InvariantCulture);
             DateTime? start = events.IsDBNull(5) ? null : DateTimeOffset.Parse(events.GetString(5), CultureInfo.InvariantCulture).LocalDateTime;
-            var at = start is { } timed && rule.Minutes > 0 ? timed.AddMinutes(-rule.Minutes) : day.AddDays(-1).ToDateTime(new TimeOnly(19, 0));
+            var at = start is { } timed && rule.Minutes > 0 ? Schedule.ClockTime.Before(timed, TimeSpan.FromMinutes(rule.Minutes)) : day.AddDays(-1).ToDateTime(new TimeOnly(19, 0));
             plans.Add(new EventNudges(events.GetInt64(0), at > now ? [new PlannedReminder(at, null)] : []));
         }
 

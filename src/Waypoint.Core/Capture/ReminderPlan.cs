@@ -197,14 +197,15 @@ public static class ReminderPlan
     {
         IEnumerable<PlannedReminder> reminders = type switch
         {
-            Calendar.EventType.Exam => ExamLeadTimes.Select(lead => new PlannedReminder(start - lead, null)),
+            // Real time before it starts, as on the phones, so a clock change in between doesn't make it an hour off.
+            Calendar.EventType.Exam => ExamLeadTimes.Select(lead => new PlannedReminder(Schedule.ClockTime.Before(start, lead), null)),
             Calendar.EventType.Appointment =>
             [
                 new PlannedReminder(DateOnly.FromDateTime(start).AddDays(-1).ToDateTime(EveningBefore), $"Tomorrow: {title} at {start.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}"),
                 .. leaveFromSchedule ? (IEnumerable<PlannedReminder>)[]
                     : [leaveAlerts && travelMinutes > 0
-                        ? new PlannedReminder(start.AddMinutes(-travelMinutes), "Time to leave")
-                        : new PlannedReminder(start - AppointmentLead, null)],
+                        ? new PlannedReminder(Schedule.ClockTime.Before(start, TimeSpan.FromMinutes(travelMinutes)), "Time to leave")
+                        : new PlannedReminder(Schedule.ClockTime.Before(start, AppointmentLead), null)],
             ],
             _ => [],
         };
