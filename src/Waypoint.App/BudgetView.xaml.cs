@@ -817,9 +817,10 @@ public partial class BudgetView : UserControl
         const string Remove = "remove";
         var bills = _shown.Bills;
         var form = Form("Bill", "Save");
-        form.AddNote(_shown.BillsLine);
+        // With none yet, the line only says to add one, which is what's already open.
         if (bills.Count > 0)
         {
+            form.AddNote(_shown.BillsLine);
             form.AddChoice("action", "Do", [new FormChoice("Add or change a bill", Change), new FormChoice("Remove a bill", Remove)]);
         }
 
@@ -875,7 +876,11 @@ public partial class BudgetView : UserControl
         const string Remove = "remove";
         var goal = _shown.SavingsGoal;
         var form = Form("Savings goal", "Save");
-        form.AddNote(_shown.GoalLine);
+        if (goal is not null)
+        {
+            form.AddNote(_shown.GoalLine);
+        }
+
         form.AddChoice("when", "Reach it", [
             new FormChoice("By a date", Dated),
             new FormChoice("Whenever", Undated),
