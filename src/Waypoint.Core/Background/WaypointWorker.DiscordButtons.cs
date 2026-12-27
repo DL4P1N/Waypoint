@@ -12,7 +12,7 @@ namespace Waypoint.Core.Background;
 /// </summary>
 public sealed partial class WaypointWorker
 {
-    /// <summary>Bought and Skip on a wait-list card. The purchase's ID follows.</summary>
+    /// <summary>Bought it and Let it go on a wait-list card. The purchase's ID follows.</summary>
     public const string WaitBought = "wait-bought:";
     public const string WaitSkip = "wait-skip:";
 

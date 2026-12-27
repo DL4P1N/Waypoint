@@ -60,7 +60,7 @@ public sealed partial class WaypointWorker
     }
 
     /// <summary>
-    /// Each one is marked as it goes out, so a wait only checks in once. Bought and Skip are on the card, since
+    /// Each one is marked as it goes out, so a wait only checks in once. Bought it and Let it go are on the card, since
     /// typing only works in the capture channel. They wait out the quiet part of the night, buttons and all.
     /// </summary>
     private void CheckWaitList()
@@ -76,7 +76,7 @@ public sealed partial class WaypointWorker
             var why = item.Reason is { } reason ? $"You wanted it: {reason}\n" : "";
             var id = item.Id.ToString(CultureInfo.InvariantCulture);
             _ = NotifyAsync($"Wait's over: {item.Description}", $"{why}Price: {Briefing.Money(item.PriceCents)}\nStill want it?", CardTone.Money, toBudgetChannel: true,
-                actions: [new CardAction("Bought", WaitBought + id), new CardAction(CardLabels.Skip, WaitSkip + id, ButtonRole.Skip)]);
+                actions: [new CardAction("Bought it", WaitBought + id), new CardAction("Let it go", WaitSkip + id, ButtonRole.Skip)]);
         }
     }
 
