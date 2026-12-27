@@ -65,6 +65,12 @@
     { "name": "during a shift and a class, the card names the one that ends last", "items": [ { "id": 1, "kind": "Task", "title": "Email the made-up club", "due": "2026-11-09" } ],
       "busy": [ { "starts": "2026-11-09T09:00:00", "ends": "2026-11-09T10:30:00", "label": "class" }, { "starts": "2026-11-09T08:00:00", "ends": "2026-11-09T12:00:00", "label": "work" } ],
       "suggest": null, "busyLine": "Work until 12:00 PM. A suggestion will be here after.", "fifteen": { "id": 1, "why": "It's a small one. It's due today." }, "lowEnergy": { "id": 1, "why": "It's a small one. It's due today." } },
+    { "name": "during a practice, the card says its name", "items": [ { "id": 1, "kind": "Task", "title": "Email the made-up club", "due": "2026-11-09" } ],
+      "busy": [ { "starts": "2026-11-09T09:00:00", "ends": "2026-11-09T10:50:00", "label": "Soccer practice" } ],
+      "suggest": null, "busyLine": "Soccer practice until 10:50 AM. A suggestion will be here after.", "fifteen": { "id": 1, "why": "It's a small one. It's due today." }, "lowEnergy": { "id": 1, "why": "It's a small one. It's due today." } },
+    { "name": "something going whose name is too long for the line is just busy", "items": [ { "id": 1, "kind": "Task", "title": "Email the made-up club", "due": "2026-11-09" } ],
+      "busy": [ { "starts": "2026-11-09T09:00:00", "ends": "2026-11-09T10:50:00", "label": "the next event" } ],
+      "suggest": null, "busyLine": "Busy until 10:50 AM. A suggestion will be here after.", "fifteen": { "id": 1, "why": "It's a small one. It's due today." }, "lowEnergy": { "id": 1, "why": "It's a small one. It's due today." } },
     { "name": "only what fits before the next class, and the reason names it", "items": [
         { "id": 1, "kind": "Deadline", "title": "Paper", "due": "2026-11-09" },
         { "id": 2, "kind": "Task", "title": "Email the made-up club", "due": "2026-11-10" } ],

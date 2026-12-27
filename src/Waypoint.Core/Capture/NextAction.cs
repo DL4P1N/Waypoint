@@ -46,6 +46,9 @@ public static class NextAction
     private static readonly TimeSpan NightLength = TimeSpan.FromHours(8);
     private const int LongEventTitle = 24;
 
+    /// <summary>What stands for a name too long for the line. While it's going, the card just says Busy.</summary>
+    private const string UnnamedEvent = "the next event";
+
     /// <summary>
     /// The best open item to start now, or null if nothing fits. Skipped holds the refs of items the user
     /// passed on today. Only top-level tasks, deadlines, and exams count, and steps only count toward their parent.
@@ -135,7 +138,7 @@ public static class NextAction
         found.AddRange(regular.Select(entry => new Commitment(
             entry.Occurrence.Start.AddMinutes(-entry.Occurrence.Meeting.TravelMinutes),
             entry.Day.ToDateTime(entry.Occurrence.Meeting.End),
-            "class")));
+            CommitmentLabel(entry.Occurrence.Meeting.Type, entry.Occurrence.Meeting.Course))));
 
         foreach (var shift in shifts)
         {
@@ -182,6 +185,7 @@ public static class NextAction
         {
             "class" => "Class",
             "work" => "Work",
+            UnnamedEvent => "Busy",
             var label => char.ToUpperInvariant(label[0]) + label[1..],
         };
         return $"{what} until {going.Ends.ToString("h:mm tt", CultureInfo.InvariantCulture)}. A suggestion will be here after.";
@@ -208,10 +212,21 @@ public static class NextAction
 
     private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static string EventLabel(StoredItem item) =>
-        item.Kind == ItemKind.Exam ? "the exam"
-        : item.Title.Length <= LongEventTitle ? item.Title
-        : "the next event";
+    /// <summary>
+    /// What a commitment is called: a class is "class", a work shift "work", an exam "the exam", and anything else on
+    /// the regular schedule or a calendar, such as an appointment or a practice, goes by its own name.
+    /// </summary>
+    private static string CommitmentLabel(Calendar.EventType type, string title) => type switch
+    {
+        Calendar.EventType.Class => "class",
+        Calendar.EventType.Shift => "work",
+        Calendar.EventType.Exam => "the exam",
+        _ => Named(title),
+    };
+
+    private static string EventLabel(StoredItem item) => item.Kind == ItemKind.Exam ? "the exam" : Named(item.Title);
+
+    private static string Named(string title) => title.Length <= LongEventTitle ? title : UnnamedEvent;
 
     private static IEnumerable<Candidate> Candidates(IReadOnlyList<StoredItem> open, DateTime now, IReadOnlyCollection<string> skipped, SuggestionHabits habits)
     {

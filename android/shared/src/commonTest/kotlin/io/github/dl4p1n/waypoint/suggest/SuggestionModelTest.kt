@@ -155,6 +155,26 @@ class SuggestionModelTest {
   }
 
   @Test
+  fun what_the_regular_schedule_has_going_is_called_what_it_is() = withModel {
+    task("Made-up essay", "2026-11-09")
+    assertNotNull(shown { true }.pick)
+
+    var id = 0L
+    for ((type, name, said) in
+      listOf(
+        Triple("Shift", "Library desk", "Work"),
+        Triple("Appointment", "Physical therapy", "Physical therapy"),
+        Triple("Event", "soccer practice", "Soccer practice"),
+        Triple("Event", "Made-up club's yearly planning meeting", "Busy"),
+      )) {
+      if (id != 0L) db.regularSchedule().remove(id, "2026-11-01T09:00:00")
+      id = db.regularSchedule().insert(RegularEntryEntity(name = name, type = type, days = "Monday", startTime = "09:00", endTime = "10:50", addedAt = "2026-11-01T09:00:00"))
+      val line = "$said until 10:50 AM. A suggestion will be here after."
+      assertEquals(line, shown { it.busyLine == line }.busyLine)
+    }
+  }
+
+  @Test
   fun a_work_shift_holds_the_suggestion_back() = withModel {
     task("Made-up essay", "2026-11-09")
     assertNotNull(shown { true }.pick)

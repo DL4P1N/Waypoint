@@ -41,14 +41,15 @@ class SuggestionAround(
     val commitments = StoredEveningCalendar(db).commitments(days.first(), days.last(), zone)
     val scheduled =
       days.flatMap { commitments.on(it) }.map { c ->
-        // The PC calls everything on the regular schedule a class, the calendar's event standing in for it too.
+        // What's on the regular schedule, the calendar's event standing in for it too, starts when it's time to set off.
         val regular = c.source == CommitmentSource.Regular || c.entryId != null
         val starts = if (regular) c.start - c.travelMinutes.minutes else c.start
         val ends = if (c.end > c.start) c.end else c.start + 1.hours
+        // Called what it is, as on the PC: a class, work, the exam, or else its own name.
         val label =
-          when {
-            regular || c.type == EventType.Class -> "class"
-            c.type == EventType.Shift -> "work"
+          when (c.type) {
+            EventType.Class -> "class"
+            EventType.Shift -> "work"
             else -> NextAction.eventLabel(c.title, exam = c.type == EventType.Exam)
           }
         Busy(starts.toLocalDateTime(zone), ends.toLocalDateTime(zone), label)

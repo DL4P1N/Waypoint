@@ -1,3 +1,4 @@
+using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Schedule;
 
@@ -333,6 +334,25 @@ public sealed class NextActionTests
             found.Select(commitment => (commitment.Starts, commitment.Label)));
         Assert.Equal(Today.ToDateTime(new TimeOnly(16, 30)), found[1].Ends);
         Assert.Equal(Today.ToDateTime(new TimeOnly(14, 15)), found[0].Ends);
+    }
+
+    [Theory]
+    [InlineData(EventType.Class, "CS 220", "Class")]
+    [InlineData(EventType.Shift, "Library desk", "Work")]
+    [InlineData(EventType.Appointment, "Physical therapy", "Physical therapy")]
+    [InlineData(EventType.Event, "soccer practice", "Soccer practice")]
+    [InlineData(EventType.Event, "Made-up club's yearly planning meeting", "Busy")]
+    public void What_the_regular_schedule_has_going_is_called_what_it_is(EventType type, string name, string said)
+    {
+        var schedule = new ClassSchedule(
+            Today.AddDays(-30),
+            Today.AddDays(30),
+            [new ClassMeeting(name, "", [Now.DayOfWeek], TimeOnly.FromDateTime(Now.AddHours(-1)), TimeOnly.FromDateTime(Now.AddHours(1)), Type: type)],
+            []);
+
+        var busy = NextAction.Commitments(Now, schedule, [], []);
+
+        Assert.StartsWith($"{said} until ", NextAction.BusyLine(busy, Now));
     }
 
     [Fact]

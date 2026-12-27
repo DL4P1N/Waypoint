@@ -61,6 +61,9 @@ object NextAction {
   private const val NIGHT_HOURS = 8L
   private const val LONG_EVENT_TITLE = 24
 
+  /** What stands for a name too long for the line. While it's going, the card just says Busy. */
+  private const val UNNAMED_EVENT = "the next event"
+
   /**
    * The best open item to start now, or null if nothing fits. [skipped] holds the refs passed on today. Only top-level
    * tasks, deadlines, and exams count, and steps only count toward their parent. At a time of day when reminders are
@@ -136,6 +139,7 @@ object NextAction {
       when (going.label) {
         "class" -> "Class"
         "work" -> "Work"
+        UNNAMED_EVENT -> "Busy"
         else -> going.label.replaceFirstChar { it.uppercaseChar() }
       }
     return "$what until ${TodoWords.time(going.ends.time)}. A suggestion will be here after."
@@ -163,7 +167,7 @@ object NextAction {
     when {
       exam -> "the exam"
       title.length <= LONG_EVENT_TITLE -> title
-      else -> "the next event"
+      else -> UNNAMED_EVENT
     }
 
   private fun candidates(open: List<SuggestItem>, now: LocalDateTime, skipped: Set<String>, habits: SuggestionHabits): List<Candidate> {
