@@ -82,13 +82,12 @@ public class ScheduleVectorTests
     /// </summary>
     private static int LeaveMinutes(ClassSchedule schedule, ScheduleCase item, ClassOccurrence occurrence)
     {
-        ClassOccurrence? FromCalendar(DateTime now) => item.Events
+        IReadOnlyList<ClassOccurrence> FromCalendar(DateTime now) => item.Events
             .Where(found => found.CalendarLeaveAlerts && found.CalendarTravelMinutes > 0 && found.Type is EventType.Class or EventType.Exam && At(found.Start) > now)
-            .OrderBy(found => At(found.Start))
             .Select(found => new ClassOccurrence(
                 new ClassMeeting(found.Title, found.Place ?? "", [At(found.Start).DayOfWeek], TimeOnly.FromDateTime(At(found.Start)), TimeOnly.FromDateTime(At(found.End)), found.CalendarTravelMinutes, found.Type),
                 At(found.Start)))
-            .FirstOrDefault();
+            .ToList();
 
         var alert = new ClassAlertTracker(schedule, FromCalendar).Check(occurrence.Start.AddSeconds(-1));
         return alert is not null && alert.Class.Start == occurrence.Start ? (int)(occurrence.Start - alert.LeaveAt).TotalMinutes : 0;

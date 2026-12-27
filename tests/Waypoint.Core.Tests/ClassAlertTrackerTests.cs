@@ -63,6 +63,22 @@ public class ClassAlertTrackerTests
     }
 
     [Fact]
+    public void A_later_class_with_a_longer_way_there_alerts_first_and_neither_silences_the_other()
+    {
+        var near = new ClassMeeting("Near", "A 1", [DayOfWeek.Tuesday], new TimeOnly(9, 0), new TimeOnly(10, 0), 10);
+        var far = new ClassMeeting("Far", "B 2", [DayOfWeek.Tuesday], new TimeOnly(9, 20), new TimeOnly(10, 20), 60);
+        var tracker = new ClassAlertTracker(Schedule with { Meetings = [near, far] });
+
+        var warning = tracker.Check(Tuesday(8, 5))!;
+        Assert.Equal(("Far", ClassAlertStage.Warning), (warning.Class.Meeting.Course, warning.Stage));
+        var leave = tracker.Check(Tuesday(8, 20))!;
+        Assert.Equal(("Far", ClassAlertStage.LeaveNow), (leave.Class.Meeting.Course, leave.Stage));
+        tracker.Acknowledge(leave.Class);
+        leave = tracker.Check(Tuesday(8, 50))!;
+        Assert.Equal(("Near", ClassAlertStage.LeaveNow), (leave.Class.Meeting.Course, leave.Stage));
+    }
+
+    [Fact]
     public void No_warning_while_sitting_in_another_class()
     {
         Assert.Null(new ClassAlertTracker(Schedule).Check(Tuesday(10, 10)));

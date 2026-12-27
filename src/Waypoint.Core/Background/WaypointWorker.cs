@@ -187,7 +187,7 @@ public sealed partial class WaypointWorker
             Captures.CheckEmail = _ => CheckEmailNowAsync();
         }
 
-        _classAlerts = new ClassAlertTracker(Schedule, database.GetNextCalendarLeave);
+        _classAlerts = new ClassAlertTracker(Schedule, database.GetCalendarLeaves);
     }
 
     /// <summary>The classes in use, changed in place when the Settings page saves them, so nothing needs a restart.</summary>

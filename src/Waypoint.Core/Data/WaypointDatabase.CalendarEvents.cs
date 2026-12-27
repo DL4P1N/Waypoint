@@ -848,24 +848,24 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// The next class or exam from a calendar with Time to leave on and minutes to get there (plan 2.7), that hasn't
-    /// started, within two days, as a meeting for the Time to leave alerts. Appointments get theirs as reminders, and a
-    /// work shift never gets one. Hidden series and events shown as a typed item are left out.
+    /// The classes and exams from calendars with Time to leave on and minutes to get there (plan 2.7), that haven't
+    /// started, within two days, as meetings for the Time to leave alerts. An appointment gets its Time to leave as a
+    /// reminder, so it's here only when its calendar's reminders are off. A work shift never gets one. Hidden series and events shown as a typed item are left out.
     /// </summary>
-    public Schedule.ClassOccurrence? GetNextCalendarLeave(DateTime now)
+    public IReadOnlyList<Schedule.ClassOccurrence> GetCalendarLeaves(DateTime now)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT e.title, e.location, e.type, {EventDueAt.Replace("due_", "e.due_", StringComparison.Ordinal)} AS starts, e.ends_at, c.travel_minutes
             FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id
-            WHERE e.type IN ('Class', 'Exam') AND e.done = 0 AND e.canceled = 0 AND c.leave_alerts <> 0 AND c.travel_minutes > 0
+            WHERE (e.type IN ('Class', 'Exam') OR (e.type = 'Appointment' AND c.reminders = 0)) AND e.done = 0 AND e.canceled = 0 AND c.leave_alerts <> 0 AND c.travel_minutes > 0
               AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} >= $today AND {EventDueDate.Replace("due_", "e.due_", StringComparison.Ordinal)} <= $last
               AND {EventShows("e")}
             """;
         command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$last", DateOnly.FromDateTime(now).AddDays(2).ToString("O", CultureInfo.InvariantCulture));
-        Schedule.ClassOccurrence? next = null;
+        var coming = new List<Schedule.ClassOccurrence>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -875,7 +875,7 @@ public sealed partial class WaypointDatabase
             }
 
             var start = DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture).LocalDateTime;
-            if (start <= now || (next is not null && start >= next.Start))
+            if (start <= now)
             {
                 continue;
             }
@@ -884,10 +884,10 @@ public sealed partial class WaypointDatabase
             var meeting = new Schedule.ClassMeeting(reader.GetString(0), reader.IsDBNull(1) ? "" : reader.GetString(1), [start.DayOfWeek],
                 TimeOnly.FromDateTime(start), TimeOnly.FromDateTime(end), reader.GetInt32(5), type, PlanNight: false,
                 StartsOn: DateOnly.FromDateTime(start), EndsOn: DateOnly.FromDateTime(start));
-            next = new Schedule.ClassOccurrence(meeting, start);
+            coming.Add(new Schedule.ClassOccurrence(meeting, start));
         }
 
-        return next;
+        return coming;
     }
 
     /// <summary>

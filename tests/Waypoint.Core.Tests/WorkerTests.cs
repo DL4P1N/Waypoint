@@ -301,6 +301,27 @@ public sealed class WorkerTests : IDisposable
         Assert.Equal(2, Sent());
     }
 
+    [Fact]
+    public void A_restart_after_time_to_leave_went_out_for_two_at_once_sends_neither_again()
+    {
+        var near = new ClassMeeting("Biology", "B 2", [DayOfWeek.Wednesday], new TimeOnly(10, 30), new TimeOnly(11, 45), 15);
+        var far = new ClassMeeting("Made up lab", "C 3", [DayOfWeek.Wednesday], new TimeOnly(10, 50), new TimeOnly(11, 45), 36);
+        var schedule = new ClassSchedule(new DateOnly(2026, 9, 14), new DateOnly(2026, 12, 18), [near, far], []);
+        int Sent() => _host.Notices.Count(notice => notice.Title == "Time to leave");
+
+        _now = new DateTime(2026, 11, 4, 10, 16, 0);
+        var worker = Worker(new WaypointSettings(Schedule: schedule));
+        worker.CheckAlerts();
+        worker.CheckAlerts();
+        Assert.Equal(2, Sent());
+
+        _now = _now.AddMinutes(5);
+        worker = Worker(new WaypointSettings(Schedule: schedule));
+        worker.CheckAlerts();
+        worker.CheckAlerts();
+        Assert.Equal(2, Sent());
+    }
+
     [Theory]
     [InlineData("15:00", 14, 59, 15, 1)]
     [InlineData("13:45", 13, 44, 18, 0)]

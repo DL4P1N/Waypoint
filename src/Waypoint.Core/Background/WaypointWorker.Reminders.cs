@@ -32,7 +32,11 @@ public sealed partial class WaypointWorker
             said = _leaveAlertsSent.Contains(key);
         }
 
-        if (said || _database.GetPreference(LastLeaveAlertKey) == key)
+        // The ones that went out and haven't started: with two close together, the first can still be ahead.
+        var kept = (_database.GetPreference(LastLeaveAlertKey) ?? "").Split('\u001e')
+            .Where(sent => DateTime.TryParse(sent[(sent.LastIndexOf('|') + 1)..], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var start) && start > _clock())
+            .ToList();
+        if (said || kept.Contains(key))
         {
             _classAlerts.Acknowledge(alert.Class);
             return;
@@ -49,7 +53,7 @@ public sealed partial class WaypointWorker
 
         // Kept in the database too, so a restart before it starts doesn't say it again. Written after it has gone out,
         // so a database another program is holding can't cost the alert itself.
-        _database.SetPreference(LastLeaveAlertKey, key);
+        _database.SetPreference(LastLeaveAlertKey, string.Join('\u001e', [.. kept, key]));
     }
 
     /// <summary>The zone the calendars' times were last moved to.</summary>

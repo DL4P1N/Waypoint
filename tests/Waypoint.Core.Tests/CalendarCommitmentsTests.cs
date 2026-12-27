@@ -120,7 +120,7 @@ public sealed class CalendarCommitmentsTests : IDisposable
         Assert.Equal("work", plan.Commitment);
         Assert.Equal(0, plan.FirstClass!.Meeting.TravelMinutes);
         Assert.False(plan.FirstClass.Meeting.LeaveAlerts);
-        Assert.NotEqual("Made up shift", _database.GetNextCalendarLeave(_day.AddDays(1).AddHours(12))?.Meeting.Course);
+        Assert.DoesNotContain(_database.GetCalendarLeaves(_day.AddDays(1).AddHours(12)), leave => leave.Meeting.Course == "Made up shift");
     }
 
     [Fact]

@@ -57,7 +57,7 @@ public sealed class ClockChangeReminderTests : IDisposable
     public void Time_to_leave_for_a_class_is_real_minutes_before_it()
     {
         var meeting = new ClassMeeting("Made up lab", "A 1", [DayOfWeek.Sunday], new TimeOnly(3, 30), new TimeOnly(4, 30), 60);
-        var tracker = new ClassAlertTracker(new ClassSchedule(new DateOnly(2027, 1, 11), new DateOnly(2027, 5, 7), [], []), _ => new ClassOccurrence(meeting, Start));
+        var tracker = new ClassAlertTracker(new ClassSchedule(new DateOnly(2027, 1, 11), new DateOnly(2027, 5, 7), [], []), _ => [new ClassOccurrence(meeting, Start)]);
 
         var alert = tracker.Check(new DateTime(2027, 3, 14, 1, 31, 0));
 

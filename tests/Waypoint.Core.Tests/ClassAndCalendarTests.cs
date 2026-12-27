@@ -220,7 +220,7 @@ public sealed class ClassAndCalendarTests : IDisposable
         await Read(Lecture());
 
         // The calendar has no Time to leave: the typed class's 20 minutes are kept.
-        var tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        var tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
         Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(29)));
         var alert = tracker.Check(_monday.AddHours(8).AddMinutes(45))!;
         Assert.Equal((ClassAlertStage.LeaveNow, _monday.AddHours(8).AddMinutes(45)), (alert.Stage, alert.LeaveAt));
@@ -229,12 +229,96 @@ public sealed class ClassAndCalendarTests : IDisposable
 
         // The calendar asks for 30: one alert still, for 8:35, and seeing it ends it.
         _database.SetCalendarOptions(_calendar, EventType.Class, 30, reminders: true, leaveAlerts: true);
-        tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
         alert = tracker.Check(_monday.AddHours(8).AddMinutes(35))!;
         Assert.Equal((ClassAlertStage.LeaveNow, _monday.AddHours(8).AddMinutes(35)), (alert.Stage, alert.LeaveAt));
         tracker.Acknowledge(alert.Class);
         Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(46)));
         Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(59)));
+    }
+
+    [Fact]
+    public async Task Each_overlapping_calendar_class_alerts_and_the_one_to_leave_for_first_comes_first()
+    {
+        // The seminar is 10 minutes away at 1:00. The lab starts later, at 1:20, but is an hour away.
+        await Read(Once("seminar", "Made up seminar", _monday.AddHours(13), _monday.AddHours(14)));
+        _database.SetCalendarOptions(_calendar, EventType.Class, 10, reminders: true, leaveAlerts: true);
+        var other = _database.AddCalendar("Made up other school", "https://example.test/other.ics", EventType.Class, DateTime.Now);
+        var lab = Once("lab", "Made up lab", _monday.AddHours(13).AddMinutes(20), _monday.AddHours(15));
+        await new CalendarLinkSync(new HttpClient(new FakeCalendar($"BEGIN:VCALENDAR\r\n{lab}END:VCALENDAR\r\n")), _database, readTime: TestLimits.CalendarRead).RefreshAsync(other);
+        _database.SetCalendarOptions(other, EventType.Class, 60, reminders: true, leaveAlerts: true);
+
+        var tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
+        var said = new List<(string, ClassAlertStage, DateTime)>();
+        for (var now = _monday.AddHours(11); now < _monday.AddHours(14); now = now.AddMinutes(1))
+        {
+            if (tracker.Check(now) is { } alert)
+            {
+                said.Add((alert.Class.Meeting.Course, alert.Stage, now));
+                if (alert.Stage == ClassAlertStage.LeaveNow)
+                {
+                    tracker.Acknowledge(alert.Class);
+                }
+            }
+        }
+
+        Assert.Equal(
+            [
+                ("Made up lab", ClassAlertStage.Warning, _monday.AddHours(12).AddMinutes(5)),
+                ("Made up lab", ClassAlertStage.LeaveNow, _monday.AddHours(12).AddMinutes(20)),
+                ("Made up seminar", ClassAlertStage.Warning, _monday.AddHours(12).AddMinutes(35)),
+                ("Made up seminar", ClassAlertStage.LeaveNow, _monday.AddHours(12).AddMinutes(50)),
+            ],
+            said);
+    }
+
+    [Fact]
+    public async Task An_appointment_keeps_time_to_leave_when_its_calendars_reminders_are_off()
+    {
+        var at = _monday.AddHours(14);
+        await Read(Once("dentist", "Made up dentist", at, at.AddHours(1)));
+        var dentist = EventId("dentist", _monday);
+        _database.CorrectSeries(dentist, EventType.Appointment, hide: false, DateTime.Now);
+        List<DateTime> Leaves()
+        {
+            var tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
+            var found = new List<DateTime>();
+            for (var now = at.AddHours(-2); now < at; now = now.AddMinutes(1))
+            {
+                if (tracker.Check(now) is { Stage: ClassAlertStage.LeaveNow } alert)
+                {
+                    found.Add(now);
+                    tracker.Acknowledge(alert.Class);
+                }
+            }
+
+            return found;
+        }
+
+        bool Reminded() => _database.GetDueReminders(at.AddMinutes(-1)).Any(due => due.Message == "Time to leave");
+
+        // Reminders on: Time to leave is one of them, and the only one.
+        _database.SetCalendarOptions(_calendar, EventType.Class, 30, reminders: true, leaveAlerts: true);
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.True(Reminded());
+        Assert.Empty(Leaves());
+
+        // Reminders off: it still comes, once.
+        _database.SetCalendarOptions(_calendar, EventType.Class, 30, reminders: false, leaveAlerts: true);
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        Assert.False(Reminded());
+        Assert.Equal([at.AddMinutes(-30)], Leaves());
+
+        // In the regular schedule too, with a shorter way there: still once, for the longer way.
+        _database.AddRegularEntry(new ClassMeeting("Made up dentist", "", [DayOfWeek.Monday], new TimeOnly(14, 0), new TimeOnly(15, 0), 20, EventType.Appointment), DateTime.Now);
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+        Assert.Equal([at.AddMinutes(-30)], Leaves());
+
+        // Time to leave off for both: nothing.
+        _database.UpdateRegularEntry(_database.GetRegularSchedule().Single(entry => entry.Course == "Made up dentist") with { LeaveAlerts = false });
+        _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
+        _database.SetCalendarOptions(_calendar, EventType.Class, 30, reminders: false, leaveAlerts: false);
+        Assert.Empty(Leaves());
     }
 
     [Fact]
@@ -257,7 +341,7 @@ public sealed class ClassAndCalendarTests : IDisposable
         _database.PlanCalendarReminders(DateTime.Now, _schedule);
         Assert.Equal([evening], RemindersFor(physio));
 
-        var tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        var tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
         Assert.Null(tracker.Check(at.AddMinutes(-36)));
         var warning = tracker.Check(at.AddMinutes(-35))!;
         Assert.Equal((ClassAlertStage.Warning, at.AddMinutes(-20)), (warning.Stage, warning.LeaveAt));
@@ -269,7 +353,7 @@ public sealed class ClassAndCalendarTests : IDisposable
         _database.SetCalendarOptions(_calendar, EventType.Class, 30, reminders: true, leaveAlerts: true);
         _database.PlanCalendarReminders(DateTime.Now, _schedule);
         Assert.Equal([evening], RemindersFor(physio));
-        tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
         leave = tracker.Check(at.AddMinutes(-30))!;
         Assert.Equal((ClassAlertStage.LeaveNow, at.AddMinutes(-30)), (leave.Stage, leave.LeaveAt));
 
@@ -359,7 +443,7 @@ public sealed class ClassAndCalendarTests : IDisposable
         Assert.Null(Night(_monday).FirstClass);
         Assert.Empty(NextAction.Commitments(_monday.AddHours(7), _schedule, [], [], calendar: _database.GetCalendarWeek(Day(), Day())));
         Assert.Equal("Nothing on the schedule today.", Briefing.Build(_monday.AddHours(7), [], _schedule, null));
-        Assert.Null(new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave).Check(_monday.AddHours(8).AddMinutes(45)));
+        Assert.Null(new ClassAlertTracker(_schedule, _database.GetCalendarLeaves).Check(_monday.AddHours(8).AddMinutes(45)));
         Assert.False(_schedule.IsInClass(_monday.AddHours(9).AddMinutes(20)));
 
         // The week after is untouched.
@@ -401,7 +485,7 @@ public sealed class ClassAndCalendarTests : IDisposable
         var only = Assert.Single(_schedule.GetClasses(Day(1)));
         Assert.Equal(("CS 220 Lecture", tuesday.AddHours(8), "CS 220", EventId("cs220", tuesday)), (only.Meeting.Course, only.Start, only.Regular!.Course, only.CalendarEvent));
         Assert.Equal(tuesday.AddHours(8), _schedule.GetNextClass(_monday.AddHours(7), meeting => meeting.GetsLeaveAlerts)!.Start);
-        var tracker = new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave);
+        var tracker = new ClassAlertTracker(_schedule, _database.GetCalendarLeaves);
         Assert.Null(tracker.Check(_monday.AddHours(8).AddMinutes(45)));
         Assert.Equal(ClassAlertStage.Warning, tracker.Check(tuesday.AddHours(7).AddMinutes(25))!.Stage);
         var leave = tracker.Check(tuesday.AddHours(7).AddMinutes(40))!;
@@ -533,7 +617,7 @@ public sealed class ClassAndCalendarTests : IDisposable
             Assert.Equal("CS 220", _schedule.GetFirstClass(Day(2))!.Meeting.Course);
             Assert.Single(WeekBlocks(Day()));
             Assert.NotNull(Night(_monday).FirstClass);
-            Assert.Null(new ClassAlertTracker(_schedule, _database.GetNextCalendarLeave).Check(_monday.AddHours(7)));
+            Assert.Null(new ClassAlertTracker(_schedule, _database.GetCalendarLeaves).Check(_monday.AddHours(7)));
         }
 
         Assert.Equal(1, _reads);

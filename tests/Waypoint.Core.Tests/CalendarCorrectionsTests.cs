@@ -206,13 +206,13 @@ public sealed class CalendarCorrectionsTests : IDisposable
         var body = "BEGIN:VCALENDAR\r\n" + Timed("lab", "MADE 110 Lab", start, start.AddHours(1), "LOCATION:Room 9\r\n") + "END:VCALENDAR\r\n";
         await new CalendarLinkSync(new HttpClient(new FakeCalendar(() => body)), _database, readTime: TestLimits.CalendarRead).RefreshAsync(id);
 
-        Assert.Null(_database.GetNextCalendarLeave(DateTime.Now));
+        Assert.Empty(_database.GetCalendarLeaves(DateTime.Now));
         _database.SetCalendarOptions(id, EventType.Class, 25, reminders: true, leaveAlerts: true);
 
-        var next = _database.GetNextCalendarLeave(DateTime.Now)!;
+        var next = Assert.Single(_database.GetCalendarLeaves(DateTime.Now));
         Assert.Equal(("MADE 110 Lab", "Room 9", 25), (next.Meeting.Course, next.Meeting.Room, next.Meeting.TravelMinutes));
 
         _database.CorrectSeries(EventId("lab"), EventType.Shift, hide: false, DateTime.Now);
-        Assert.Null(_database.GetNextCalendarLeave(DateTime.Now));
+        Assert.Empty(_database.GetCalendarLeaves(DateTime.Now));
     }
 }
