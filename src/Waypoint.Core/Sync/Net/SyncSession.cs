@@ -300,6 +300,14 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
             .Where(other => other.Id != identity.Device && identity.HasLoggedIn(other.Id)).Select(other => other.Id).ToList());
 
         var cursor = state.Store.CursorFor(device!);
+
+        // A feed that has started over: the phone restored a backup, or its data was damaged and it began again
+        // empty. It may no longer have what it sent here, so that's offered to it again, as a phone does for a PC.
+        if (cursor is { } merged && merged.Epoch != epoch)
+        {
+            state.Store.OfferAgain(device!);
+        }
+
         var welcome = new JsonObject
         {
             ["type"] = "welcome",

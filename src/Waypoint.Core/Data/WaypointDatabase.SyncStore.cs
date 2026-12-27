@@ -31,6 +31,24 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
+    /// Forgets which records came from <paramref name="peer"/>, so the feed sends them to it again
+    /// (docs/design/sync-design.md 2.9). Their change numbers stay, so nothing is sent again to anyone else.
+    /// </summary>
+    internal void OfferSyncAgain(string peer)
+    {
+        using var lease = Connect(out var connection);
+        if (!SyncIsOnIn(connection))
+        {
+            return;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE sync_rows SET via = NULL WHERE via = $peer";
+        command.Parameters.AddWithValue("$peer", peer);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
     /// Merges records from a peer in one write: the clock is read, the merge decides, and its outcome lands, or none
     /// of it does. A refused merge changes nothing. A record this PC can't write waits in sync_held, or is skipped
     /// when it can't be read, and the rest still lands; <paramref name="log"/> hears of each, by table and uid only.
