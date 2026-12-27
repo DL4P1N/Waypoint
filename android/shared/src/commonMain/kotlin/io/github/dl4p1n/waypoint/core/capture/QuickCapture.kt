@@ -860,10 +860,11 @@ object QuickCapture {
     if (date != null && recurrence == null && work.take(beforeDay) != null) deadline = true
 
     // "reply to sam by end of day" is due today, and in "by friday eod" it says nothing more than the day does.
+    // In "end of day report" the words are the thing's name.
     if (date != null) {
       work.text = endOfThatDay.replace(work.text) { it.groupValues[1] + " " }
     } else if (recurrence == null) {
-      work.takeDay(endOfDay)?.let { m ->
+      work.takeDay(endOfDay) { m, _, after -> m.groupValues[1].isNotEmpty() || dayCanEnd.containsMatchIn(after) }?.let { m ->
         date = today
         if (m.groupValues[1].isNotEmpty()) deadline = true
       }

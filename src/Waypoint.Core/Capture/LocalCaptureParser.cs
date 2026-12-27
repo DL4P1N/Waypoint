@@ -942,11 +942,12 @@ public static class LocalCaptureParser
         }
 
         // "reply to sam by end of day" is due today, and in "by friday eod" it says nothing more than the day does.
+        // In "end of day report" the words are the thing's name.
         if (date is not null)
         {
             work.Take(EndOfThatDay);
         }
-        else if (recurrence is null && work.TakeDay(EndOfDay) is { } endOfDay)
+        else if (recurrence is null && work.TakeDay(EndOfDay, (match, _, after) => match.Groups[1].Length > 0 || DayCanEnd.IsMatch(after)) is { } endOfDay)
         {
             date = today;
             deadline |= endOfDay.Groups[1].Length > 0;
