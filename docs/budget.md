@@ -19,11 +19,11 @@ Each category is weekly or monthly; new ones are monthly. A weekly budget is the
 
 ## Pay and "can I afford this?"
 
-Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget shows what's expected, what's due before payday, and how low checking gets. If you're paid hourly, enter your hourly pay under Work hours in Settings and paychecks are estimated from your shifts. Until you do, each paycheck is the amount you gave.
+Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget shows what's expected, what's due before payday, and how low checking gets. If you're paid hourly, enter your hourly pay under Work hours in Settings and paychecks are estimated from your shifts. Until you do, each paycheck is the amount you gave. Type "I got paid" when a paycheck lands and checking goes up by it until the bank's own deposit takes its place. Typed on the day checking's balance was set, it counts when it was typed after the balance; set the balance again and the balance is taken to have it.
 
 Ask **"can I spend $65?"** to see what a purchase does to checking before the next paycheck, and whether checking stays above the **checking minimum** ($150).
 
-**+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast, and "Can I afford this?" on that card says when the purchase would come out. Until a card has one, a bill charged to it counts against checking on the day it's due. Leave a field empty to keep what's there; 0 clears a day.
+**+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast (nothing leaves, and nothing comes in, for a card the bank owes you money on), and "Can I afford this?" on that card says when the purchase would come out. Until a card has one, a bill charged to it counts against checking on the day it's due. Leave a field empty to keep what's there; 0 clears a day.
 
 ## Wait list
 
