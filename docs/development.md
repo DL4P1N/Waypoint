@@ -30,6 +30,7 @@
 | `assets/icon`, `tools/IconGen` | `waypoint.svg`, the one source for the PC and Android icons, and the tool that draws them ([assets/icon/README.md](../assets/icon/README.md)) |
 | `scripts/` | The live sync interop test and the screenshot scripts |
 | `install.ps1` | The PC installer ([pc.md](pc.md#installing-and-updating)) |
+| `uninstall.ps1` | Removes what the installer put there ([pc.md](pc.md#uninstalling)) |
 
 ## PC
 

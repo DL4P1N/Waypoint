@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.core.suggest
 
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.session.Session
+import io.github.dl4p1n.waypoint.suggest.Busy
 import java.time.LocalDateTime
 import kotlinx.datetime.toKotlinLocalDateTime
 import io.github.dl4p1n.waypoint.suggest.SuggestionCard as SharedCard
@@ -52,9 +53,11 @@ object SuggestionCard {
     habits: SuggestionHabits,
     session: Session?,
     bedtime: LocalDateTime? = null,
+    others: List<Busy> = emptyList(),
+    quiet: Set<Long> = emptySet(),
   ): SuggestionShown {
     val items = SuggestItems(open)
-    val shown = SharedCard.shown(items.shared, now.toKotlinLocalDateTime(), skipped, declined, habits.toShared(), sessionGoing = session != null, bedtime = bedtime?.toKotlinLocalDateTime())
+    val shown = SharedCard.shown(items.shared, now.toKotlinLocalDateTime(), skipped, declined, habits.toShared(), sessionGoing = session != null, bedtime = bedtime?.toKotlinLocalDateTime(), others = others, quiet = quiet)
     return SuggestionShown(shown.pick?.let { NextActionPick(items.itemOf(it.item), it.reason) }, shown.busyLine, shown.showsStart, session)
   }
 

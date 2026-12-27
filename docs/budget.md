@@ -37,6 +37,16 @@ The Overview's **Worth a look** says what's going on and what would help: a cate
 
 **Import card or bank CSV...**, in the tray or on Budget, adds purchases from an export and opens Purchases, which says how many still need a category. Grocery store purchases go in Groceries. Which bank an export belongs to comes from the [bank profiles](settings.md#bank-profiles). When a card is linked through [bank sync](#bank-sync-with-teller) under another name, a card file could be for either, so the PC asks which card it's for, and files that share purchases with that card go there from then on. The phones and Discord can't ask, so they say so and add nothing. Money is never read from email.
 
+A file needs a line of column names with a date, a description, and either an **Amount** column or one column each for money out and in (**Debit** and **Credit**, **Withdrawals** and **Deposits**, **Money out** and **Money in**, or **Paid out** and **Paid in**). Lines about the account can come first, the cells can be split by commas, semicolons or tabs, and amounts can have a dollar sign, thousands commas, a minus before or after, or parentheses. When amounts have no sign, a column that says **Debit** or **Credit** on each row gives the direction.
+
+A file read wrongly would be worse than one refused, so these add nothing and say why:
+
+- dates with the day first (31/12), or, between semicolons, dates that could be either way round
+- a comma for the cents (12,34)
+- a card file whose amounts are mostly money coming in, which means purchases are written as minus amounts. A file with the rewards card's [type column](settings.md#bank-profiles) is read that way round.
+- money out and money in columns beside a running balance, unless it's your checking account's export by its column names (`csvHeaders` in the [bank profiles](settings.md#bank-profiles))
+- a Debit or Credit column with both plus and minus amounts, or a checking export whose amount column can't be told
+
 On a purchase's menu, **Change category** moves that one purchase and nothing else. **Change category for every Corner Market** moves all of that merchant's purchases, says how many moved (deleted ones move too but aren't counted), and places later ones too, with **Undo** to put each purchase and the merchant back as they were. It's the same as typing "Corner Market was groceries", which has its **Undo** under the reply in Ask. A taught name only matches where a word starts, so teaching "Art" leaves "Smart Mart" alone.
 
 A card payment in a card's own export lowers checking straight away as well as paying down the card (rewards and statement credits don't). When a checking export later brings the same payment, its row takes the stand-in's place, so the money only leaves checking once. A transfer to savings in a checking export raises the first savings account.

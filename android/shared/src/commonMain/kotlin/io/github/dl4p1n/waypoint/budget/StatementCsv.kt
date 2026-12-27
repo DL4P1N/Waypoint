@@ -4,10 +4,8 @@ import io.github.dl4p1n.waypoint.core.budget.RestaurantPurchases
 import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
-import kotlinx.datetime.minus
 
 /** A bank file's bytes as text, read as the PC's File.ReadAllText reads them. */
 object StatementText {
@@ -130,22 +128,22 @@ object StatementCsv {
    * the header's number of cells, or one whose later lines would each make a whole row on their own, is taken as a
    * stray quote: that line is read on its own and marked broken. Blank records are left out.
    */
-  fun records(csv: String): List<CsvRecord> {
+  fun records(csv: String, delimiter: Char = ','): List<CsvRecord> {
     val lines = csv.split('\n')
     var columns: Int? = null
     var start = 0
     val records = ArrayList<CsvRecord>()
     while (start < lines.size) {
-      var parsed = parseRecord(lines, start, MAX_QUOTED_LINES + 1)
+      var parsed = parseRecord(lines, start, MAX_QUOTED_LINES + 1, delimiter)
       var broken = false
       val used = parsed.used
       if (used > 1) {
         val count = columns
         val strays = !parsed.closed || (
-          count != null && (parsed.cells.size != count || (start + 1 until start + used).any { i -> lines[i].count { it == ',' } >= count - 1 })
+          count != null && (parsed.cells.size != count || (start + 1 until start + used).any { i -> lines[i].count { it == delimiter } >= count - 1 })
           )
         if (strays) {
-          parsed = parseRecord(lines, start, 1).copy(used = 1)
+          parsed = parseRecord(lines, start, 1, delimiter).copy(used = 1)
           broken = true
         }
       }
@@ -157,12 +155,12 @@ object StatementCsv {
     return records
   }
 
-  /** A file's data rows, without its header, each marked if its line was broken. */
-  fun dataRecords(csv: String): List<CsvRecord> = records(csv).drop(1)
+  /** One line's cells. */
+  fun cells(line: String, delimiter: Char): List<String> = parseRecord(listOf(line), 0, 1, delimiter).cells
 
   private data class Parsed(val cells: List<String>, val used: Int, val closed: Boolean)
 
-  private fun parseRecord(lines: List<String>, start: Int, maxLines: Int): Parsed {
+  private fun parseRecord(lines: List<String>, start: Int, maxLines: Int, delimiter: Char): Parsed {
     val cells = ArrayList<String>()
     val cell = StringBuilder()
     var quoted = false
@@ -198,7 +196,7 @@ object StatementCsv {
             quoted = true
             cellWasQuoted = true
           }
-          character == ',' -> {
+          character == delimiter -> {
             cells += cell.toString()
             cell.setLength(0)
             cellWasQuoted = false
@@ -247,7 +245,9 @@ object StatementCsv {
    * 28 either way, more than decimal holds, or an amount past [Cents.MAX] is null, so its row counts as unreadable.
    */
   fun readAmount(cell: String): Decimal? {
-    val text = cell.replace("$", "").replace(",", "").replace("¤", "").trim()
+    // A comma for the cents would read a hundred times over once the commas are taken out.
+    if (StatementShape.centsComma.containsMatchIn(cell.trim())) return null
+    val text = cell.replace(signThenDollar, "$1").replace("$", "").replace(",", "").replace("¤", "").trim()
     val match = amountPattern.matchEntire(text) ?: return null
     val (open, lead, number, exponent, trail, close) = match.destructured
     if (open.isEmpty() != close.isEmpty()) return null
@@ -260,6 +260,9 @@ object StatementCsv {
     return if (negative) value.negate() else value
   }
 
+  /** A sign with the dollar sign after it, as in "- $12.00". */
+  private val signThenDollar = Regex("""([-+])\s*\$\s*""")
+
   private val iso = Regex("""^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:T\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$""")
   private val numeric = Regex("""^(\d{1,4})([/.-])(\d{1,2})(?:\2(\d{1,4}))?$""")
 
@@ -271,7 +274,7 @@ object StatementCsv {
    * can't be read.
    */
   fun readDate(cell: String, today: LocalDate): LocalDate? {
-    val text = cell.trim().replace(timeAfterDate, "")
+    val text = withoutTime(cell)
     iso.matchEntire(text)?.let { m ->
       return on(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].ifEmpty { "1" }.toInt())
     }
@@ -308,12 +311,14 @@ object StatementCsv {
     }
     val m = month ?: return null
     if (numbers.size > 2) return null
-    val year = numbers.firstOrNull { it.length >= 3 }
-    val rest = numbers - listOfNotNull(year).toSet()
+    val written = numbers.firstOrNull { it.length >= 3 }
+    val rest = numbers - listOfNotNull(written).toSet()
+    // A long run of digits is no year, and one too long for a number at all must not end the whole import.
+    val year = written?.let { it.toIntOrNull()?.takeIf { value -> value <= MAX_YEAR } ?: return null }
     return when {
       numbers.isEmpty() -> null
-      year != null && rest.isEmpty() -> on(year.toInt(), m, 1)
-      year != null && rest.size == 1 && rest[0].length <= 2 -> on(year.toInt(), m, rest[0].toInt())
+      year != null && rest.isEmpty() -> on(year, m, 1)
+      year != null && rest.size == 1 && rest[0].length <= 2 -> on(year, m, rest[0].toInt())
       year == null && numbers.size == 1 -> withoutYear(m, numbers[0].toInt(), today)
       year == null && numbers.size == 2 -> on(year(numbers[1]) ?: return null, m, numbers[0].toInt())
       else -> null
@@ -332,14 +337,20 @@ object StatementCsv {
     }
   }
 
+  /** The last year .NET takes. */
+  private const val MAX_YEAR = 9999
+
+  fun withoutTime(cell: String): String = cell.trim().replace(timeAfterDate, "")
+
   private val timeAfterDate = Regex("""\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$""")
 
   /** How far ahead a date with no year may be and still be this year's. */
   private const val DAYS_AHEAD = 7
 
+  /** The year is picked first and the date made in it, so February 29 is never moved to the 28th. */
   private fun withoutYear(month: Int, day: Int, today: LocalDate): LocalDate? {
-    val thisYear = on(today.year, month, day) ?: return null
-    return if (today.daysUntil(thisYear) > DAYS_AHEAD) thisYear.minus(1, DateTimeUnit.YEAR) else thisYear
+    val thisYear = on(today.year, month, day)
+    return if (thisYear != null && today.daysUntil(thisYear) <= DAYS_AHEAD) thisYear else on(today.year - 1, month, day)
   }
 
   private fun on(year: Int, month: Int, day: Int): LocalDate? =
@@ -367,10 +378,21 @@ object CardExports {
   /** A rewards or statement credit in a card's export. It lowers the card like a payment, but no money left checking for it. */
   fun isCardCredit(text: String): Boolean = (profiles().cards.flatMap { it.creditDescriptors } + "STATEMENT CREDIT").any { text.contains(it, ignoreCase = true) }
 
+  /** How a payment is often cut short, read only in files whose columns say the direction. */
+  private val shortPayment = Regex("""\b(?:PYMT|PMT)\b""", RegexOption.IGNORE_CASE)
+
+  fun isReversal(text: String): Boolean = reversal.containsMatchIn(text)
+
+  private const val BANK_ACCOUNT_EXPORT =
+    "That looks like a bank account export, not a card's, so nothing was imported from it. If it's your checking account, put two of its column names in checking's csvHeaders in bank-profiles.json."
+
+  private const val OTHER_WAY_ROUND =
+    "Most amounts in that file look like money coming in, so I can't tell purchases from refunds. Nothing was imported from it."
+
   private val reversal = Regex("""\b(?:RETURN(?:ED)?|REVERS(?:AL|ED|E))\b""", RegexOption.IGNORE_CASE)
 
   /** The purchase date column's possible names, lower case: the card profiles' own, then the usual one. */
-  private fun dateHeaders(): List<String> =
+  internal fun dateHeaders(): List<String> =
     (profiles().cards.flatMap { it.csvDateHeaders }.map { it.trim().lowercase() }.filter { it.isNotEmpty() } + "transaction date").distinct()
 
   /** The restaurant names card issuers use, which RestaurantPurchases.IsBankRestaurant reads too. */
@@ -394,9 +416,7 @@ object CardExports {
 
   private fun hasTypeColumn(headers: List<String>): Boolean = profiles().rewardsTypeColumn.trim().lowercase() in headers
 
-  private fun headers(csv: String): List<String> = headerNames(StatementCsv.records(csv).firstOrNull()?.cells ?: emptyList())
-
-  private fun headerNames(cells: List<String>): List<String> = cells.map { it.trim().trim('﻿').lowercase() }
+  private fun headers(csv: String): List<String> = StatementShape.of(csv).headers
 
   private fun find(headers: List<String>, vararg names: String): Int = names.map { headers.indexOf(it) }.firstOrNull { it >= 0 } ?: -1
 
@@ -405,21 +425,27 @@ object CardExports {
    * [StatementProblem] for an empty file or one without the columns.
    */
   fun read(csv: String, today: LocalDate): CardExport {
-    val records = StatementCsv.records(csv)
-    if (records.isEmpty()) throw StatementProblem("That file is empty.")
-    val headers = headerNames(records[0].cells)
+    val shape = StatementShape.of(csv)
+    if (shape.isEmpty) throw StatementProblem("That file is empty.")
+    val headers = shape.headers
     val date = find(headers, *(dateHeaders() + "date").toTypedArray())
     val description = find(headers, "description", "name", "merchant")
     val amount = find(headers, "amount")
     val category = find(headers, "category")
-    if (date < 0 || description < 0 || amount < 0) throw StatementProblem("That CSV doesn't have date, description, and amount columns.")
+    if (date < 0 || description < 0 || (amount < 0 && !shape.hasPair)) {
+      throw StatementProblem("That CSV doesn't have date, description, and amount columns.")
+    }
+    // A running balance beside money out and money in is a bank account, where a deposit isn't a refund.
+    if (amount < 0 && headers.any { "balance" in it || "running bal" in it }) throw StatementProblem(BANK_ACCOUNT_EXPORT)
 
-    val negativeIsSpending = hasTypeColumn(headers)
+    val amounts = shape.amounts(StatementShape.Columns(date, description, amount))
+    val negativeIsSpending = amounts.bankSigned || hasTypeColumn(headers)
     val purchases = ArrayList<ImportedTransaction>()
     val payments = ArrayList<ImportedTransaction>()
     var unreadable = 0
-    for (record in records.drop(1)) {
-      val read = StatementCsv.readRow(record, date, amount, description, today)
+    var paymentsAsPurchases = 0
+    for (record in amounts.rows) {
+      val read = StatementCsv.readRow(record, date, amounts.amount, description, today)
       when (read.kind) {
         StatementCsv.RowRead.Skip -> continue
         StatementCsv.RowRead.Unreadable -> {
@@ -436,12 +462,21 @@ object CardExports {
       // Payment wording only counts on money coming in, in the file's own sign convention. A payment sent back puts
       // the balance back up without being spending.
       val isCredit = if (negativeIsSpending) cents > 0 else cents < 0
-      if (isNotSpending(text) && (isCredit || reversal.containsMatchIn(text))) {
+      val paying = isNotSpending(text) || (amounts.bankSigned && shortPayment.containsMatchIn(text))
+      if (paying && (isCredit || isReversal(text))) {
         payments += ImportedTransaction(day, text, if (isCredit) kotlin.math.abs(cents) else -kotlin.math.abs(cents))
         continue
       }
+      if (paying) paymentsAsPurchases++
       val bank = if (category >= 0 && category < cells.size) cells[category].trim() else null
       purchases += ImportedTransaction(day, text, if (negativeIsSpending) -cents else cents, null, suggestedCategories(bank), RestaurantPurchases.isBankRestaurant(bank))
+    }
+    // Purchases are positive by here, whatever the file's way round. Mostly money coming in, or a payment that reads
+    // as a purchase, says the file goes the other way, and every purchase would be taken for a refund.
+    val comingIn = purchases.count { it.amountCents < 0 }
+    val goingOut = purchases.count { it.amountCents > 0 }
+    if (!amounts.bankSigned && ((comingIn >= 3 && comingIn > 2 * goingOut) || (paymentsAsPurchases > 0 && comingIn > goingOut - paymentsAsPurchases))) {
+      throw StatementProblem(OTHER_WAY_ROUND)
     }
     return CardExport(purchases, payments, unreadable)
   }
@@ -457,25 +492,34 @@ object CheckingExports {
   /** The account checking rows are kept under, from the checking profile. */
   val checkingAccount: String get() = profiles().checkingName
 
-  fun isChecking(csv: String): Boolean {
-    val first = csv.split('\n')[0]
-    return profiles().checkingCsvHeaders.all { first.contains(it, ignoreCase = true) }
-  }
+  fun isChecking(csv: String): Boolean = hasHeaders(csv.split('\n')[0]) || hasHeaders(StatementShape.of(csv).headerLine)
+
+  /** Whether a line has all the checking profile's column names. */
+  internal fun hasHeaders(line: String): Boolean = profiles().checkingCsvHeaders.all { line.contains(it, ignoreCase = true) }
 
   /** A checking export's rows, and how many couldn't be read (no date or amount), so those are counted. */
   fun read(csv: String, today: LocalDate): Pair<List<CheckingRow>, Int> {
     val prefix = profiles().purchasePrefixPattern ?: throw StatementProblem(PATTERN_PROBLEM)
     profiles().referenceSuffixPattern ?: throw StatementProblem(PATTERN_PROBLEM)
+    val shape = StatementShape.of(csv)
+    val columns = shape.checkingColumns()
+    val amounts = shape.amounts(columns)
     val rows = ArrayList<CheckingRow>()
     var unreadable = 0
-    for (record in StatementCsv.dataRecords(csv)) {
-      // Date, details, then amount. Totals and summary lines are passed over without counting as unreadable.
-      val read = StatementCsv.readRow(record, 0, 2, 1, today)
+    for (record in amounts.rows) {
+      // Totals and summary lines are passed over without counting as unreadable.
+      val read = StatementCsv.readRow(record, columns.date, amounts.amount, columns.text, today)
       when (read.kind) {
-        StatementCsv.RowRead.Transaction -> rows += classify(read.day!!, record.cells[1].trim(), StatementCsv.cents(read.value!!), prefix)
+        StatementCsv.RowRead.Transaction -> rows += classify(read.day!!, record.cells[columns.text].trim(), StatementCsv.cents(read.value!!), prefix)
         StatementCsv.RowRead.Unreadable -> unreadable++
         StatementCsv.RowRead.Skip -> Unit
       }
+    }
+    // With nothing going out and card purchases coming in, the file leaves the minus off what was spent.
+    if (!amounts.bankSigned && rows.all { it.cents >= 0 } &&
+      rows.count { it.cents > 0 && isPurchase(it.description, prefix) && !CardExports.isReversal(it.description) } >= 2
+    ) {
+      throw StatementProblem("Card purchases show as money coming in in that file, so I can't tell which way its amounts go. Nothing was imported from it.")
     }
     return rows to unreadable
   }

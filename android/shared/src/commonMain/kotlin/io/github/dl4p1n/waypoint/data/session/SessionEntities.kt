@@ -90,6 +90,13 @@ interface SessionDao {
   @Query("SELECT MIN(prompt_at) FROM activation_sessions WHERE prompt_at IS NOT NULL AND status IN ('Active', 'Paused')")
   suspend fun nextPrompt(): String?
 
+  /**
+   * The session [nextPrompt]'s check-in belongs to. It may be one put aside by starting something else, not the one
+   * going now.
+   */
+  @Query("SELECT * FROM activation_sessions WHERE prompt_at IS NOT NULL AND status IN ('Active', 'Paused') ORDER BY prompt_at, id DESC LIMIT 1")
+  suspend fun nextPrompted(): SessionEntity?
+
   @Query("SELECT * FROM activation_sessions WHERE status = :status ORDER BY id DESC LIMIT 1")
   fun observeNewest(status: String): Flow<SessionEntity?>
 

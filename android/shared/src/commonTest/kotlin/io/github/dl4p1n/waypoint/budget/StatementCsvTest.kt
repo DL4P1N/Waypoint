@@ -45,6 +45,25 @@ class StatementCsvTest {
     for ((text, date) in cases) assertEquals(LocalDate.parse(date), StatementCsv.readDate(text, january), text)
   }
 
+  /** The same cases as the PC's CsvDatesTests. */
+  @Test
+  fun february_29_without_a_year_is_that_day_or_nothing_never_the_28th() {
+    for (cell in listOf("2/29", "Feb 29", "29-Feb")) {
+      assertNull(StatementCsv.readDate(cell, LocalDate(2028, 1, 3)), cell)
+      assertEquals(LocalDate(2028, 2, 29), StatementCsv.readDate(cell, LocalDate(2028, 2, 25)), cell)
+      assertEquals(LocalDate(2028, 2, 29), StatementCsv.readDate(cell, LocalDate(2029, 1, 10)), cell)
+      assertNull(StatementCsv.readDate(cell, LocalDate(2027, 3, 1)), cell)
+    }
+  }
+
+  /** The same cases as the PC's CsvDatesTests. */
+  @Test
+  fun a_year_too_long_to_be_one_is_an_unreadable_date_not_a_crash() {
+    for (text in listOf("Dec 999999999999", "Dec 9, 999999999999", "999999999999 Dec 9", "Dec 99999", "Dec 9, 10000")) {
+      assertNull(StatementCsv.readDate(text, today), text)
+    }
+  }
+
   @Test
   fun amounts_read_as_dotnet_reads_them_and_round_halves_to_even() {
     val cases = mapOf(

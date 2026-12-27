@@ -243,14 +243,28 @@ internal static partial class OneRequest
             || (early.Date is null && early.Recurs is null)
             || Bare(text).SequenceEqual(Bare(early.Title))
             || !Is(text, early.Title)
-            || LocalCaptureParser.Parse(text, day.AddDays(1).AddMinutes(-1)) is not LocalCaptureResult.Added { Capture: var late })
+            || LocalCaptureParser.Parse(text, day.AddDays(1).AddMinutes(-1)) is not LocalCaptureResult.Added)
         {
             return null;
         }
 
         return (early.Kind == ItemKind.Deadline ? When.Due
-            : early.Recurs is null && early.Date == DateOnly.FromDateTime(day) && late.Date > early.Date ? When.Time
+            : early.Recurs is null && IsTimeAlone(text) ? When.Time
             : When.Day, early.Time is not null);
+    }
+
+    /// <summary>
+    /// Whether a part's day is only the next time its time comes round. Midnight has gone by at both readings, so it
+    /// would look like a day of its own: noon is read in its place.
+    /// </summary>
+    private static bool IsTimeAlone(string text)
+    {
+        var day = new DateTime(2026, 1, 5);
+        var probe = AtMidnight().Replace(text, "noon");
+        return LocalCaptureParser.Parse(probe, day.AddMinutes(1)) is LocalCaptureResult.Added { Capture: var early }
+            && LocalCaptureParser.Parse(probe, day.AddDays(1).AddMinutes(-1)) is LocalCaptureResult.Added { Capture: var late }
+            && early.Date == DateOnly.FromDateTime(day)
+            && late.Date > early.Date;
     }
 
     /// <summary>The line with <see cref="Taken"/> for each run of words the title hasn't, or null when the two can't be matched up.</summary>
@@ -375,6 +389,10 @@ internal static partial class OneRequest
     /// <summary>The same places, and "but", for finding the first thing in a message that can't be told apart.</summary>
     [GeneratedRegex(@"(?:(?<!\b(?:dr|mr|mrs|ms|prof|st|ave|ch|pg|pp|no|vs|etc|jr|sr|apt|dept|[a-z]))[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus|but)\s+)*|\s+(?:and|also|plus|but)\s+(?:(?:also|then)\s+)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LooseCuts();
+
+    /// <summary>A time that has gone by whenever in a day it's read: midnight, however it's written.</summary>
+    [GeneratedRegex(@"\bmidnight\b|\b12(?::0[01])?\s*a\.?m\b\.?|\b0?0:0[01]\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AtMidnight();
 
     [GeneratedRegex(@"^remind\s+me\s+to\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RemindMeTo();

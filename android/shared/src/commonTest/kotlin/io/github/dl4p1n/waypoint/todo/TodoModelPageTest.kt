@@ -109,6 +109,17 @@ class TodoModelPageTest {
   }
 
   @Test
+  fun each_thing_in_a_line_that_holds_several_is_filed_under_the_filter_thats_open() = withPage { page ->
+    page.store.add(ItemEntity(kind = "Task", title = "Made-up laundry"))
+    assertNull(page.model.createFilter("Work"))
+    page.state { it.filter?.name == "Work" }
+
+    page.settled { page.model.add("dentist friday 3pm and gym saturday at 9am") }
+    val both = page.state { page.titles(it).size == 2 }
+    assertEquals(setOf("Dentist", "Gym"), page.titles(both).toSet())
+  }
+
+  @Test
   fun the_filter_picked_last_and_hide_done_come_back_on_the_next_launch() = withPage { page ->
     page.store.add(ItemEntity(kind = "Task", title = "Made-up laundry"))
     assertNull(page.model.createFilter("Work"))

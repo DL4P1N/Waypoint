@@ -970,6 +970,295 @@
     "wait_list": [],
     "questions": []
    }
+  },
+  {
+   "name": "card_file_with_columns_for_money_out_and_in",
+   "about": "Lines about the account before the column names, a column each for money out and in, a payment cut short to PYMT, a refund, a quoted name over two lines and a totals row.",
+   "today": "2026-03-20",
+   "files": [
+    "contoso-debit-credit.csv"
+   ],
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 200000,
+      "updated_on": "2026-03-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-03-01",
+      "limit_cents": 200000,
+      "close_day": 28,
+      "autopay_day": 20,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ]
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget.",
+    "purchases": [
+     [
+      "2026-03-02",
+      "PINECREST GROCER",
+      4218,
+      "Buffer",
+      "Contoso Card",
+      "Contoso Card|2026-03-02|PINECREST GROCER|4218|1"
+     ],
+     [
+      "2026-03-04",
+      "PINECREST GROCER RETURN",
+      -500,
+      "Buffer",
+      "Contoso Card",
+      "Contoso Card|2026-03-04|PINECREST GROCER RETURN|-500|1"
+     ],
+     [
+      "2026-03-05",
+      "MAPLE HARDWARE\nMAIN ST",
+      6107,
+      "Buffer",
+      "Contoso Card",
+      "Contoso Card|2026-03-05|MAPLE HARDWARE\nMAIN ST|6107|1"
+     ]
+    ],
+    "matches": [],
+    "checking": [
+     [
+      "alert|Contoso Card|export|2026-03-03|ONLINE PYMT THANK YOU|10000|1",
+      "2026-03-03",
+      "ONLINE PYMT THANK YOU",
+      -10000
+     ]
+    ],
+    "card_payments": [
+     [
+      "Contoso Card|2026-03-03|ONLINE PYMT THANK YOU|10000|1",
+      "Contoso Card",
+      "2026-03-03",
+      10000
+     ]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_export_between_semicolons",
+   "about": "A checking export with its cells split by semicolons, lines about the account first, and columns for money out and in.",
+   "today": "2026-03-20",
+   "files": [
+    "northwind-semicolons.csv"
+   ],
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 200000,
+      "updated_on": "2026-03-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-03-01",
+      "limit_cents": 200000,
+      "close_day": 28,
+      "autopay_day": 20,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget.",
+    "purchases": [
+     [
+      "2026-03-13",
+      "BLUE KETTLE CAFE",
+      675,
+      "",
+      "Northwind Bank checking",
+      "checking|2026-03-13|CARD PURCHASE 03/12 BLUE KETTLE CAFE REF 1234567890|-675"
+     ]
+    ],
+    "matches": [],
+    "checking": [
+     [
+      "2026-03-13|CARD PURCHASE 03/12 BLUE KETTLE CAFE REF 1234567890|-675|1",
+      "2026-03-13",
+      "CARD PURCHASE 03/12 BLUE KETTLE CAFE REF 1234567890",
+      -675
+     ],
+     [
+      "2026-03-14|FABRIKAM INV TRANSFER|-10000|1",
+      "2026-03-14",
+      "FABRIKAM INV TRANSFER",
+      -10000
+     ],
+     [
+      "2026-03-15|PAYROLL MADE UP CO|90000|1",
+      "2026-03-15",
+      "PAYROLL MADE UP CO",
+      90000
+     ]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_export_with_columns_in_other_places",
+   "about": "A checking export that says DEBIT or CREDIT first, so its date, description and amount are found by their names.",
+   "today": "2026-03-20",
+   "files": [
+    "northwind-columns-moved.csv"
+   ],
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 200000,
+      "updated_on": "2026-03-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-03-01",
+      "limit_cents": 200000,
+      "close_day": 28,
+      "autopay_day": 20,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget.",
+    "purchases": [
+     [
+      "2026-03-02",
+      "BLUE KETTLE CAFE",
+      675,
+      "",
+      "Northwind Bank checking",
+      "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"
+     ]
+    ],
+    "matches": [],
+    "checking": [
+     [
+      "2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675|1",
+      "2026-03-02",
+      "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890",
+      -675
+     ],
+     [
+      "2026-03-03|LUCERNE CARD PAYMENT|-12000|1",
+      "2026-03-03",
+      "LUCERNE CARD PAYMENT",
+      -12000
+     ],
+     [
+      "2026-03-04|PAYROLL MADE UP CO|90000|1",
+      "2026-03-04",
+      "PAYROLL MADE UP CO",
+      90000
+     ]
+    ],
+    "card_payments": [
+     [
+      "Lucerne Card|2026-03-03|LUCERNE CARD PAYMENT|12000|1",
+      "Lucerne Card",
+      "2026-03-03",
+      12000
+     ]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "files_that_would_be_read_wrongly",
+   "about": "Dates with the day first, a comma for the cents, purchases written as minus amounts, and an account's export that isn't checking: each is refused with its reason.",
+   "today": "2026-03-20",
+   "files": [
+    "day-first.csv",
+    "comma-cents.csv",
+    "minus-purchases.csv",
+    "account-not-card.csv"
+   ],
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 200000,
+      "updated_on": "2026-03-01",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 30000,
+      "updated_on": "2026-03-01",
+      "limit_cents": 200000,
+      "close_day": 28,
+      "autopay_day": 20,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ]
+   },
+   "expected": {
+    "reply": "Couldn't import that file. The dates in that file put the day first, and I read the month first, so nothing was imported from it. The amounts in that file use a comma for the cents, which I can't read, so nothing was imported from it. Most amounts in that file look like money coming in, so I can't tell purchases from refunds. Nothing was imported from it. That looks like a bank account export, not a card's, so nothing was imported from it. If it's your checking account, put two of its column names in checking's csvHeaders in bank-profiles.json.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
   }
  ]
 }

@@ -23,6 +23,9 @@ object CaptureWords {
   /** For "move dentist from 2 to 3pm", which changes something already there rather than adding to it. */
   const val MOVE_HINT = "To change a day or time, open the item and set it there."
 
+  /** Said when a line kept as one item may hold more than one thing, each with its own day or time. */
+  const val MAYBE_SEVERAL = "This may be more than one thing. It has the first one's day and time."
+
   /**
    * What quick capture says it made: "Added Call the bank to To do, with no date", "..., for Fri, Nov 14 at 3:00 PM",
    * "..., due Fri, Nov 14" for a deadline, and "..., every week, for Mon, Nov 16 at 9:00 AM" for one that repeats.

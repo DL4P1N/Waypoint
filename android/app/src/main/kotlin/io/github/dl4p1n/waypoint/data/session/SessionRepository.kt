@@ -148,7 +148,7 @@ class SessionRepository(
   suspend fun takeDuePrompt(): SessionPrompt? {
     val now = clock.now()
     return db.withTransaction {
-      val session = (sessions.newest(SessionStatus.Active.name) ?: sessions.newest(SessionStatus.Paused.name))?.toSession()
+      val session = sessions.nextPrompted()?.toSession()
       if (session?.promptAt == null || session.promptAt.isAfter(now)) return@withTransaction null
       val (cleared, prompt) = SessionMachine.takePrompt(session, now)
       save(cleared)

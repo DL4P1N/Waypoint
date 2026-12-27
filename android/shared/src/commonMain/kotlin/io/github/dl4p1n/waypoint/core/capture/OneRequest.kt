@@ -64,6 +64,8 @@ internal object OneRequest {
 
   /** Where one thing may end and the next begin. "But" isn't one, since what follows it changes what came before. */
   private val cuts = rx("""(?:[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus)\s+)*|\s+(?:and|also|plus)\s+(?:(?:also|then)\s+)*""")
+  /** As [cuts], with "but", for [firstOfSeveral], which only picks what to keep and cuts nothing up. */
+  private val looseCuts = rx("""(?:[.!]+\s+|\s*[,;]\s*|\s*\n\s*)(?:(?:and|also|then|plus|but)\s+)*|\s+(?:and|also|plus|but)\s+(?:(?:also|then)\s+)*""")
   private val remindMeTo = rx("""^remind\s+me\s+to\b""")
 
   /** A part that is a time with am or pm and nothing else: "8pm", "at 8:30 pm". */
@@ -74,6 +76,9 @@ internal object OneRequest {
   /** A part that starts with a time, before any thing is named. */
   private val timeFirst = rx("""^(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|noon\b|midnight\b)""")
   private val timeSaid = rx("""\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)""")
+
+  /** A time that has gone by whenever in a day it's read: midnight, however it's written. */
+  private val atMidnight = rx("""\bmidnight\b|\b12(?::0[01])?\s*a\.?m\b\.?|\b0?0:0[01]\b""")
 
   /** "No wait, saturday" takes back something said before it. */
   private val takenBack = rx("""\b(?:actually|instead|wait|sorry|nope|no|never\s*mind|scratch|not|cancel)\b|n['\u2019]t\b""")
@@ -222,6 +227,25 @@ internal object OneRequest {
     return if (mixed && (lastTime > firstDay || parts.any { it.said == Said.Day && (it.timed || !startsItsOwn(it.text)) })) null else parts.map { it.text }
   }
 
+  /**
+   * The first thing of a line that holds several which each say when, though it can't be cut up: "dentist friday at 3"
+   * of "dentist friday at 3 and gym at 5". Null when there's no such place to cut, as in "rock and roll concert
+   * saturday at 8pm", where only the whole of it says when.
+   */
+  fun firstOfSeveral(typed: String): String? {
+    for ((end, start) in cutsIn(typed, looseCuts)) {
+      val first = typed.substring(0, end).trim()
+      val rest = typed.substring(start).trim()
+      if (first.isNotEmpty() && rest.isNotEmpty() && saysWhen(first)) return first.takeIf { saysWhen(rest) }
+    }
+    return null
+  }
+
+  private fun saysWhen(text: String): Boolean {
+    val read = (QuickCapture.parse(text, early) as? CaptureResult.Added)?.capture ?: return false
+    return read.date != null || read.time != null || read.recurrence != null || read.repeatMinutes != null
+  }
+
   /** The text with the one time said in it changed to [time], or null when it says none or several. */
   private fun atTime(text: String, time: String): String? {
     val said = timeSaid.findAll(text).toList()
@@ -255,18 +279,29 @@ internal object OneRequest {
   private fun stands(text: String): Pair<Said, Boolean>? {
     val first = (QuickCapture.parse(text, early) as? CaptureResult.Added)?.capture ?: return null
     if ((first.date == null && first.recurrence == null) || bare(text) == bare(first.title) || !isOne(text, first.title)) return null
-    val second = (QuickCapture.parse(text, late) as? CaptureResult.Added)?.capture ?: return null
+    if (QuickCapture.parse(text, late) !is CaptureResult.Added) return null
     val said =
       when {
         first.kind == ItemKind.Deadline -> Said.Due
-        first.recurrence == null && first.date == early.date && second.date.let { it != null && it > early.date } -> Said.Time
+        first.recurrence == null && isTimeAlone(text) -> Said.Time
         else -> Said.Day
       }
     return said to (first.time != null)
   }
 
+  /**
+   * Whether a part's day is only the next time its time comes round. Midnight has gone by at both readings, so it would
+   * look like a day of its own: noon is read in its place.
+   */
+  private fun isTimeAlone(text: String): Boolean {
+    val probe = atMidnight.replace(text, "noon")
+    val first = (QuickCapture.parse(probe, early) as? CaptureResult.Added)?.capture?.date
+    val second = (QuickCapture.parse(probe, late) as? CaptureResult.Added)?.capture?.date
+    return first == early.date && second != null && second > early.date
+  }
+
   /** Every place a message could be cut, in order. A stop after "Dr." isn't one. */
-  private fun cutsIn(typed: String): List<Pair<Int, Int>> {
+  private fun cutsIn(typed: String, cuts: Regex = this.cuts): List<Pair<Int, Int>> {
     val found = mutableListOf<Pair<Int, Int>>()
     var at = 0
     while (at <= typed.length) {

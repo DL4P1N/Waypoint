@@ -104,13 +104,13 @@ public static partial class CsvImport
             .Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Wording for a payment sent back, such as one returned unpaid or reversed.</summary>
-    private static bool IsReversal(string text) => Reversal().IsMatch(text);
+    internal static bool IsReversal(string text) => Reversal().IsMatch(text);
 
     [GeneratedRegex(@"\b(?:RETURN(?:ED)?|REVERS(?:AL|ED|E))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Reversal();
 
     /// <summary>The purchase date column's possible names, lower case: the card profiles' own, then the usual ones.</summary>
-    private static string[] DateHeaders() =>
+    internal static string[] DateHeaders() =>
         BankProfiles.Current.Cards.SelectMany(card => card.CsvDateHeaders).Select(header => header.Trim().ToLowerInvariant())
             .Where(header => header.Length > 0).Append("transaction date").Distinct().ToArray();
 
@@ -145,10 +145,7 @@ public static partial class CsvImport
         headers.Contains(BankProfiles.Current.RewardsCard.TypeColumn.Trim().ToLowerInvariant());
 
     /// <summary>The first record's cells, trimmed and lower case.</summary>
-    private static List<string> Headers(string csv) => HeaderNames(Records(csv).FirstOrDefault()?.Cells ?? []);
-
-    private static List<string> HeaderNames(List<string> cells) =>
-        cells.Select(header => header.Trim().Trim('\uFEFF').ToLowerInvariant()).ToList();
+    private static List<string> Headers(string csv) => StatementShape.Of(csv).Headers;
 
     /// <summary>A bank or card export, which the import reads, rather than a CSV that's just a file.</summary>
     public static bool IsStatement(string csv) => CheckingImport.IsChecking(csv) || IsCardExport(csv) || PaymentAppImport.IsExport(csv);
@@ -159,9 +156,10 @@ public static partial class CsvImport
     /// <summary>Only a real card export is imported. Any other CSV with a date and an amount is just a file.</summary>
     public static bool IsCardExport(string csv)
     {
-        var headers = Headers(csv);
+        var shape = StatementShape.Of(csv);
+        var headers = shape.Headers;
         return Find(headers, "description", "name", "merchant") >= 0
-            && Find(headers, "amount") >= 0
+            && (Find(headers, "amount") >= 0 || shape.HasPair)
             && (HasTypeColumn(headers) || Find(headers, DateHeaders()) >= 0);
     }
 
@@ -179,31 +177,39 @@ public static partial class CsvImport
     /// </summary>
     public static CardExport Read(string csv)
     {
-        var records = Records(csv).ToList();
-        if (records.Count == 0)
+        var shape = StatementShape.Of(csv);
+        if (shape.IsEmpty)
         {
             // Said outright, so an empty export isn't mistaken for one whose purchases were all counted already.
             throw new FormatException("That file is empty.");
         }
 
-        var headers = HeaderNames(records[0].Cells);
+        var headers = shape.Headers;
         var date = Find(headers, [.. DateHeaders(), "date"]);
         var description = Find(headers, "description", "name", "merchant");
         var amount = Find(headers, "amount");
         var category = Find(headers, "category");
-        if (date < 0 || description < 0 || amount < 0)
+        if (date < 0 || description < 0 || (amount < 0 && !shape.HasPair))
         {
             throw new FormatException("That CSV doesn't have date, description, and amount columns.");
         }
 
-        var negativeIsSpending = HasTypeColumn(headers);
+        // A running balance beside money out and money in is a bank account, where a deposit isn't a refund.
+        if (amount < 0 && headers.Any(header => header.Contains("balance") || header.Contains("running bal")))
+        {
+            throw new FormatException(BankAccountExport);
+        }
+
+        var (rows, amountColumn, bankSigned) = shape.Amounts(date, description, amount);
+        var negativeIsSpending = bankSigned || HasTypeColumn(headers);
         var transactions = new List<ImportedTransaction>();
         var payments = new List<ImportedTransaction>();
         var unreadable = 0;
+        var paymentsAsPurchases = 0;
 
-        foreach (var record in records.Skip(1))
+        foreach (var record in rows)
         {
-            switch (ReadRow(record, date, amount, description, out var day, out var value))
+            switch (ReadRow(record, date, amountColumn, description, out var day, out var value))
             {
                 case RowRead.Skip:
                     continue;
@@ -222,10 +228,16 @@ public static partial class CsvImport
             // PAYMENT is still a purchase. A payment sent back, such as one returned unpaid, puts the balance back up
             // without being spending.
             var isCredit = negativeIsSpending ? cents > 0 : cents < 0;
-            if (IsNotSpending(text) && (isCredit || IsReversal(text)))
+            var paying = IsNotSpending(text) || (bankSigned && ShortPayment().IsMatch(text));
+            if (paying && (isCredit || IsReversal(text)))
             {
                 payments.Add(new ImportedTransaction(day, text, isCredit ? Math.Abs(cents) : -Math.Abs(cents)));
                 continue;
+            }
+
+            if (paying)
+            {
+                paymentsAsPurchases++;
             }
 
             var bank = category >= 0 && category < cells.Count ? cells[category].Trim() : null;
@@ -233,8 +245,27 @@ public static partial class CsvImport
             transactions.Add(new ImportedTransaction(day, text, negativeIsSpending ? -cents : cents, null, suggested, RestaurantPurchases.IsBankRestaurant(bank)));
         }
 
+        // Purchases are positive by here, whatever the file's way round. Mostly money coming in, or a payment that
+        // reads as a purchase, says the file goes the other way, and every purchase would be taken for a refund.
+        var comingIn = transactions.Count(transaction => transaction.AmountCents < 0);
+        var goingOut = transactions.Count(transaction => transaction.AmountCents > 0);
+        if (!bankSigned && ((comingIn >= 3 && comingIn > 2 * goingOut) || (paymentsAsPurchases > 0 && comingIn > goingOut - paymentsAsPurchases)))
+        {
+            throw new FormatException(OtherWayRound);
+        }
+
         return new CardExport(transactions, payments, unreadable);
     }
+
+    private const string BankAccountExport =
+        "That looks like a bank account export, not a card's, so nothing was imported from it. If it's your checking account, put two of its column names in checking's csvHeaders in bank-profiles.json.";
+
+    private const string OtherWayRound =
+        "Most amounts in that file look like money coming in, so I can't tell purchases from refunds. Nothing was imported from it.";
+
+    /// <summary>How a payment is often cut short, read only in files whose columns say the direction.</summary>
+    [GeneratedRegex(@"\b(?:PYMT|PMT)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ShortPayment();
 
     /// <summary>What a data row turned out to be.</summary>
     internal enum RowRead
@@ -277,6 +308,8 @@ public static partial class CsvImport
 
     private static readonly Regex TimeAfterDate = new(@"\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AP]M)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex TwentyNine = new(@"(?<!\d)29(?!\d)", RegexOptions.CultureInvariant);
+
     /// <summary>How far ahead a date with no year may be and still be this year's.</summary>
     private const int DaysAhead = 7;
 
@@ -287,40 +320,53 @@ public static partial class CsvImport
     /// </summary>
     internal static bool TryReadDate(string cell, DateOnly today, out DateOnly day)
     {
-        var text = TimeAfterDate.Replace(cell.Trim(), "");
-        if (!DateOnly.TryParse(text, CultureInfo.InvariantCulture, out day))
-        {
-            return false;
-        }
+        var text = WithoutTime(cell);
 
         // "12/30" and "Dec 30" have no year, and .NET gives them the current one. "12/30/26" and "Dec 30 26" have one.
         var numbers = Regex.Matches(text, @"\d+");
         var named = text.Any(char.IsAsciiLetter);
-        if (numbers.All(number => number.Length <= 2) && numbers.Count == (named ? 1 : 2))
-        {
-            // .NET takes "30-Dec" for December 2030, so the number beside a month's name is taken as the day here.
-            var dayOfMonth = named ? int.Parse(numbers[0].Value, CultureInfo.InvariantCulture) : day.Day;
-            if (dayOfMonth < 1 || dayOfMonth > DateTime.DaysInMonth(today.Year, day.Month))
-            {
-                return false;
-            }
+        var yearless = numbers.All(number => number.Length <= 2) && numbers.Count == (named ? 1 : 2);
 
-            day = new DateOnly(today.Year, day.Month, dayOfMonth);
-            day = day > today.AddDays(DaysAhead) ? day.AddYears(-1) : day;
+        // For the same reason .NET refuses February 29 with no year outside a leap year, so the 28th is read for its month.
+        if (!DateOnly.TryParse(text, CultureInfo.InvariantCulture, out day)
+            && !(yearless && DateOnly.TryParse(TwentyNine.Replace(text, "28"), CultureInfo.InvariantCulture, out day)))
+        {
+            return false;
         }
 
-        return true;
+        if (!yearless)
+        {
+            return true;
+        }
+
+        // .NET takes "30-Dec" for December 2030, so the number beside a month's name is taken as the day here.
+        var dayOfMonth = int.Parse(numbers[named ? 0 : 1].Value, CultureInfo.InvariantCulture);
+        var month = day.Month;
+        DateOnly? In(int year) => dayOfMonth >= 1 && dayOfMonth <= DateTime.DaysInMonth(year, month) ? new DateOnly(year, month, dayOfMonth) : null;
+
+        // The year is picked first and the date made in it, so February 29 is never moved to the 28th.
+        var found = In(today.Year) is { } thisYear && thisYear <= today.AddDays(DaysAhead) ? thisYear : In(today.Year - 1);
+        day = found ?? default;
+        return found is not null;
     }
 
-    /// <summary>A cell's amount in dollars. One past a trillion dollars, or with an exponent past 28, can't be read.</summary>
-    internal static bool TryReadAmount(string cell, out decimal value) =>
-        Cents.TryParse(cell.Replace("$", "").Replace(",", ""), NumberStyles.Any, out value) && Cents.Of(value, MidpointRounding.ToEven) is not null;
+    internal static string WithoutTime(string cell) => TimeAfterDate.Replace(cell.Trim(), "");
 
-    /// <summary>A file's data rows split into cells, without its header.</summary>
-    public static IEnumerable<List<string>> Rows(string csv) => DataRecords(csv).Select(record => record.Cells);
+    /// <summary>A sign with the dollar sign after it, as in "- $12.00".</summary>
+    [GeneratedRegex(@"([-+])\s*\$\s*")]
+    private static partial Regex SignThenDollar();
 
-    /// <summary>A file's data rows, without its header, each marked if its line was broken.</summary>
-    internal static IEnumerable<CsvRecord> DataRecords(string csv) => Records(csv).Skip(1);
+    /// <summary>
+    /// A cell's amount in dollars. One past a trillion dollars, or with an exponent past 28, can't be read, and nor
+    /// can one with a comma for the cents, which would read a hundred times over.
+    /// </summary>
+    internal static bool TryReadAmount(string cell, out decimal value)
+    {
+        value = 0;
+        return !StatementShape.CommaForCents().IsMatch(cell.Trim())
+            && Cents.TryParse(SignThenDollar().Replace(cell, "$1").Replace("$", "").Replace(",", ""), NumberStyles.Any, out value)
+            && Cents.Of(value, MidpointRounding.ToEven) is not null;
+    }
 
     private static int Find(List<string> headers, params string[] names) =>
         names.Select(name => headers.IndexOf(name)).FirstOrDefault(index => index >= 0, -1);
@@ -339,19 +385,19 @@ public static partial class CsvImport
     /// whole row on their own, is taken as a stray quote: that line is read on its own and marked broken, and reading
     /// carries on from the next line. Blank records are left out.
     /// </summary>
-    private static IEnumerable<CsvRecord> Records(string csv)
+    internal static IEnumerable<CsvRecord> Records(string csv, char delimiter = ',')
     {
         var lines = csv.Split('\n');
         int? columns = null;
         var start = 0;
         while (start < lines.Length)
         {
-            var (cells, used, closed) = ParseRecord(lines, start, MaxQuotedLines + 1);
+            var (cells, used, closed) = ParseRecord(lines, start, MaxQuotedLines + 1, delimiter);
             var broken = false;
             if (used > 1 && (!closed
-                || (columns is { } count && (cells.Count != count || lines.Skip(start + 1).Take(used - 1).Any(line => line.Count(c => c == ',') >= count - 1)))))
+                || (columns is { } count && (cells.Count != count || lines.Skip(start + 1).Take(used - 1).Any(line => line.Count(c => c == delimiter) >= count - 1)))))
             {
-                (cells, _, _) = ParseRecord(lines, start, 1);
+                (cells, _, _) = ParseRecord(lines, start, 1, delimiter);
                 used = 1;
                 broken = true;
             }
@@ -367,11 +413,14 @@ public static partial class CsvImport
         }
     }
 
+    /// <summary>One line's cells.</summary>
+    internal static List<string> Cells(string line, char delimiter) => ParseRecord([line], 0, 1, delimiter).Cells;
+
     /// <summary>
     /// One record from <paramref name="start"/>, over at most <paramref name="maxLines"/> lines. Closed is false when
     /// a quoted cell was still open where it had to stop.
     /// </summary>
-    private static (List<string> Cells, int Used, bool Closed) ParseRecord(string[] lines, int start, int maxLines)
+    private static (List<string> Cells, int Used, bool Closed) ParseRecord(string[] lines, int start, int maxLines, char delimiter)
     {
         var cells = new List<string>();
         var cell = new StringBuilder();
@@ -412,18 +461,21 @@ public static partial class CsvImport
                 }
 
                 justClosed = false;
+                if (character == delimiter)
+                {
+                    cells.Add(cell.ToString());
+                    cell.Clear();
+                    cellWasQuoted = false;
+                    quotedLength = 0;
+                    continue;
+                }
+
                 switch (character)
                 {
                     case '"' when !cellWasQuoted && cell.ToString().Trim().Length == 0:
                         cell.Clear();
                         quoted = true;
                         cellWasQuoted = true;
-                        break;
-                    case ',':
-                        cells.Add(cell.ToString());
-                        cell.Clear();
-                        cellWasQuoted = false;
-                        quotedLength = 0;
                         break;
                     case '\r':
                         break;
