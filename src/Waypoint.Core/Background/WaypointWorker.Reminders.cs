@@ -23,21 +23,33 @@ public sealed partial class WaypointWorker
             return;
         }
 
-        // One message per class, so acknowledging here stops the tracker's repeats.
-        _classAlerts.Acknowledge(alert.Class);
-        bool first;
+        // One message per class, so acknowledging here stops the tracker's repeats. It counts as said only once it has
+        // gone out: if something fails before that, the tracker offers it again a couple of minutes later.
+        var key = ClassAlertTracker.Key(alert.Class);
+        bool said;
         lock (_leaveAlertsSent)
         {
-            first = _leaveAlertsSent.Add(ClassAlertTracker.Key(alert.Class));
+            said = _leaveAlertsSent.Contains(key);
         }
 
-        // Kept in the database too, so a restart before it starts doesn't say it again.
-        if (first && _database.GetPreference(LastLeaveAlertKey) != ClassAlertTracker.Key(alert.Class))
+        if (said || _database.GetPreference(LastLeaveAlertKey) == key)
         {
-            _database.SetPreference(LastLeaveAlertKey, ClassAlertTracker.Key(alert.Class));
-            var gone = alert.Class.Meeting;
-            _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
+            _classAlerts.Acknowledge(alert.Class);
+            return;
         }
+
+        var gone = alert.Class.Meeting;
+        _ = NotifyAsync("Time to leave", string.IsNullOrWhiteSpace(gone.Room) ? gone.Course : $"{gone.Course}, {gone.Room.Trim()}", CardTone.Urgent);
+        lock (_leaveAlertsSent)
+        {
+            _leaveAlertsSent.Add(key);
+        }
+
+        _classAlerts.Acknowledge(alert.Class);
+
+        // Kept in the database too, so a restart before it starts doesn't say it again. Written after it has gone out,
+        // so a database another program is holding can't cost the alert itself.
+        _database.SetPreference(LastLeaveAlertKey, key);
     }
 
     private void CheckReminders()
