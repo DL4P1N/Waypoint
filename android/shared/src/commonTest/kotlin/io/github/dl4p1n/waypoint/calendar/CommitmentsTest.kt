@@ -55,11 +55,12 @@ class CommitmentsTest {
     val tuesday = monday.days(1)
     // The series is written in UTC: 9:00 in Chicago is 15:00Z in December. Monday's meeting was moved to Tuesday at 8.
     val moved = lectureAt(2, at(tuesday, 8), "20261207T150000Z")
-    val all = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T150000Z"), moved, lectureAt(3, at(monday.days(7), 9), "20261214T150000Z")))
+    val events = listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T150000Z"), moved, lectureAt(3, at(monday.days(7), 9), "20261214T150000Z"))
+    val all = commitments(listOf(lecture), events)
 
     assertEquals(emptyList(), all.on(monday))
     // The same feed under a second calendar link has the moved meeting twice. It's still one class.
-    val twice = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T150000Z"), moved, moved.copy(ref = "calendar:12", series = "2:cs220")))
+    val twice = commitments(listOf(lecture), events.flatMap { listOf(it, it.copy(ref = it.ref + "0", series = "2:cs220")) })
     assertEquals(listOf("entry-1"), twice.on(tuesday).map { it.entryId })
     val only = all.on(tuesday).single()
     assertEquals(Triple("CS 220 Lecture", at(tuesday, 8), "entry-1"), Triple(only.title, only.start, only.entryId))
