@@ -78,6 +78,9 @@ fun localNow(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.curr
  *   none in the background refresh), for a launch that checks whether sync is what goes wrong.
  * - `-waypointBackground <name>`: show this background (`black`, `graphite`, `midnight`, `light`, `sepia`) for this
  *   run, without saving it, as if picked in Settings, Look.
+ * - `-waypointCalendarLink <address>`: add this calendar link as if it were pasted into Settings, Calendar links
+ *   (which turns Read calendar links on and reads it once), into whatever database is there. The address is never
+ *   written to the log or the startup file.
  * - `-waypointStartupFile`: write each startup step to `startup.txt` in the app's Documents folder (StartupSteps), for CI
  *   to print when the app stops. Without it release launches write no file; the steps still go to the log.
  */
@@ -105,6 +108,7 @@ data class LaunchOptions(
   val background: String? = null,
   val doseDemo: Boolean = false,
   val edit: String? = null,
+  val calendarLink: SecretText? = null,
 ) {
   /** The page to open on: the one asked for, Settings for pairing, or Home. */
   val startPage: Page get() = page?.let(Page::named) ?: if (pair) Page.Settings else Page.Home
@@ -134,6 +138,7 @@ data class LaunchOptions(
     const val BACKGROUND = "-waypointBackground"
     const val DOSE_DEMO = "-waypointDoseDemo"
     const val EDIT = "-waypointEdit"
+    const val CALENDAR_LINK = "-waypointCalendarLink"
 
     fun read(arguments: List<String>): LaunchOptions =
       LaunchOptions(
@@ -160,11 +165,17 @@ data class LaunchOptions(
         background = arguments.valueOf(BACKGROUND),
         doseDemo = DOSE_DEMO in arguments,
         edit = arguments.valueOf(EDIT),
+        calendarLink = arguments.valueOf(CALENDAR_LINK)?.let(::SecretText),
       )
 
     /** The argument after [name], when there is one and it isn't blank. */
     private fun List<String>.valueOf(name: String): String? = indexOf(name).takeIf { it >= 0 }?.let { getOrNull(it + 1) }?.takeIf { it.isNotBlank() }
   }
+}
+
+/** Text that mustn't be written down, such as a calendar link: printing it, or the options it's in, shows only that it was given. */
+class SecretText(val value: String) {
+  override fun toString(): String = "(given)"
 }
 
 /** Puts in the made-up lists a test launch asked for. */

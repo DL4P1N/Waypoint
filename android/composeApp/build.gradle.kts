@@ -9,9 +9,12 @@ plugins {
 
 // The calendar rules shared with the PC and the Android app (shared/calendar/runtime/rules.json), written into a
 // small Kotlin file, so the iPhone reads the very same file without a copy to keep in step or a resource to load.
-// Week needs its course code rule to tell a regular class from the same class in a calendar.
+// Week needs its course code rule to tell a regular class from the same class in a calendar. Reading a calendar link
+// needs the Windows time zone names beside it (windows-zones.json), written into the same file.
 abstract class GenerateCalendarRules : DefaultTask() {
   @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE) abstract val rules: RegularFileProperty
+
+  @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE) abstract val zones: RegularFileProperty
 
   @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
@@ -19,9 +22,10 @@ abstract class GenerateCalendarRules : DefaultTask() {
   fun write() {
     val file = outputDir.get().asFile.resolve("io/github/dl4p1n/waypoint/composeapp/week/CalendarRulesFile.kt")
     file.parentFile.mkdirs()
-    val text = rules.get().asFile.readText()
-    val quoted =
+    fun quote(text: String) =
       "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\r", "").replace("\n", "\\n").replace("\t", "\\t") + "\""
+    val quoted = quote(rules.get().asFile.readText())
+    val quotedZones = quote(zones.get().asFile.readText())
     file.writeText(
       """
       |// Written by :composeApp:generateCalendarRules from shared/calendar/runtime/rules.json. Do not edit.
@@ -30,6 +34,9 @@ abstract class GenerateCalendarRules : DefaultTask() {
       |internal object CalendarRulesFile {
       |  /** shared/calendar/runtime/rules.json, word for word. */
       |  const val RULES_JSON: String = $quoted
+      |
+      |  /** shared/calendar/runtime/windows-zones.json, word for word. */
+      |  const val ZONES_JSON: String = $quotedZones
       |}
       |"""
         .trimMargin()
@@ -40,6 +47,7 @@ abstract class GenerateCalendarRules : DefaultTask() {
 val generateCalendarRules =
   tasks.register<GenerateCalendarRules>("generateCalendarRules") {
     rules.set(rootDir.resolve("../shared/calendar/runtime/rules.json"))
+    zones.set(rootDir.resolve("../shared/calendar/runtime/windows-zones.json"))
     outputDir.set(layout.buildDirectory.dir("generated/calendarRules/kotlin"))
   }
 

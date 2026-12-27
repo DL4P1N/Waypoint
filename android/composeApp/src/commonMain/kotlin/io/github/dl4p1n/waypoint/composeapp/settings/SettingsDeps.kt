@@ -44,7 +44,8 @@ class SyncAccess(
  * and summaries (the shared [EveningStore], on the same database), Backup ([backup], none where it can't be offered), and the app's [version]. [afterEveningChange] runs after work hours or a
  * summary switch change, so the notifications planned from them can be made again. [startPairing] opens Pair with
  * your PC the first time Settings shows (a test launch's screenshot). [leave] is Time to leave's minutes to get there for
- * each calendar and regular class, which the notifications follow as soon as they're saved.
+ * each calendar and regular class, which the notifications follow as soon as they're saved. [calendars] is Calendar
+ * links: the links this phone reads itself, and each calendar's options.
  */
 class SettingsDeps(
   val sync: SyncAccess,
@@ -55,6 +56,7 @@ class SettingsDeps(
   val look: LookChoice? = null,
   val leave: LeaveSettings? = null,
   val backup: BackupAccess? = null,
+  val calendars: CalendarAccess? = null,
 ) {
   private var pairAskedFor = startPairing
 

@@ -26,6 +26,14 @@ import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.LeaveSettings
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.calendar.SyncedEvents
+import io.github.dl4p1n.waypoint.calendar.links.CalendarFetcher
+import io.github.dl4p1n.waypoint.calendar.links.CalendarFollow
+import io.github.dl4p1n.waypoint.calendar.links.CalendarLinkReader
+import io.github.dl4p1n.waypoint.calendar.links.FileLinkStore
+import io.github.dl4p1n.waypoint.composeapp.settings.CalendarAccess
+import io.github.dl4p1n.waypoint.core.calendar.WindowsZones
+import io.github.dl4p1n.waypoint.sync.engine.fileTextStorage
+import io.github.dl4p1n.waypoint.sync.engine.iosSyncFolder
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -158,8 +166,28 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** What is this? and Remind me before for a calendar event's series, on Week and To do, synced to the PC and Android. */
   val corrections = SeriesCorrections(db, calendarRules, ::localNow, afterChange = { requestRefill() })
 
-  // The iPhone reads no calendar links: its events are the PC's, which sync brings ([bringInEvents]).
-  private val events = SyncedEvents(db, corrections, { Clock.System.now() }, TimeZone::currentSystemDefault)
+  /**
+   * Calendar links this phone reads itself (Settings, Calendar links), as Android does: only the addresses the user
+   * pasted, only while Read calendar links is on, an hour apart at most. The links are kept in a file of their own
+   * that's in no backup, never in the database, so they never sync and are never logged. A typed item that stands in
+   * for an event follows it to a new day through To do's own save, which plans its reminders again.
+   */
+  val calendarLinks: CalendarLinkReader =
+    CalendarLinkReader(
+      db,
+      FileLinkStore(fileTextStorage(calendarLinksFile())),
+      CalendarFetcher(UrlSessionHttp()),
+      calendarRules,
+      WindowsZones.fromJson(CalendarRulesFile.ZONES_JSON),
+      corrections,
+      { Clock.System.now() },
+      TimeZone::currentSystemDefault,
+      itemMoved = { id, date -> todoStore.find(id)?.let { todoStore.update(it.copy(dueDate = date.toString())) } },
+      afterChange = { matchEvents() },
+    )
+
+  // The events of a calendar with no link here are the PC's, which sync brings ([bringInEvents]).
+  private val events = SyncedEvents(db, corrections, { Clock.System.now() }, TimeZone::currentSystemDefault, readHere = { calendarLinks.readHere() })
   private val matches = EventMatches(db, CalendarMatching(EventGuesser(calendarRules)), ::localNow, TimeZone::currentSystemDefault)
   private val weekStore = WeekStore(db, calendarRules, ::localNow, TimeZone::currentSystemDefault, sendDone = events::sendDone)
   val week = WeekModel(weekStore, scope, pickedFilterId = WeekPicks.filterId(prefs))
@@ -213,7 +241,11 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
         // Items finished or deleted on the PC: their reminders leave the phone's list now, as Android cancels them.
         if (summary.itemsClosed.isNotEmpty()) runCatching { refill.clearClosed() }.onFailure { CrashLog.record("Clearing finished reminders failed", it) }
         // The PC's calendar events go in first, so the notifications (a background refresh's too) are set with them.
-        if (summary.written.any { it.substringBefore('/') in SyncedEvents.TABLES }) bringInEvents()
+        if (summary.written.any { it.substringBefore('/') in SyncedEvents.TABLES }) {
+          bringInEvents()
+          // A calendar this phone reads itself is typed again by what came (its Usually, a correction), as on Android.
+          guarded("Applying synced calendar changes failed") { calendarLinks.afterSync(summary.written) }
+        }
         requestRefill()
       },
       pairingChanged = { scope.launch { scheduleBackgroundRefresh() } },
@@ -246,6 +278,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
       leave = LeaveSettings(db),
       backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick, forgetPicked = backupFiles::forgetPicked),
+      calendars = CalendarAccess(calendarLinks, scope, afterChange = { requestRefill() }),
     )
 
   private val center = IosNotificationCenter()
@@ -279,6 +312,8 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     if (!launch.noSync) addRefreshJob("sync") { sync.syncIfPaired() }
     // The day's copy too: an app that is only ever resumed never starts again, and starting was its one chance.
     if (!launch.demo) addRefreshJob("daily backup") { backups.backUpIfDue() }
+    // Calendar links that are due, while Read calendar links is on. With it off this makes no connection.
+    addRefreshJob("calendar links") { readCalendars() }
     StartupSteps.step("registering the background refresh")
     registerBackgroundRefresh()
     watchAppState()
@@ -298,6 +333,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       scope.launch { step("the PC's calendar events") { events.changes().conflate().collect { bringInEvents() } } }
       scope.launch { step("matching typed items to calendar events") { db.invalidationTracker.createFlow("items").conflate().collect { matchEvents() } } }
       scope.launch { watchMidnight() }
+      scope.launch { step("calendar links") { startCalendars() } }
       for (ignored in refills) {
         // Many changes in a row (a sync, a demo) set the list once.
         delay(REFILL_PAUSE_MILLIS)
@@ -315,6 +351,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             bedtime.refresh()
             // The day's copy, when today has none yet: the app can stay in memory for days without starting again.
             if (!launch.demo) backups.backUpIfDue()
+            readCalendars()
           }
           // Back after midnight: Budget and Home's money read the new day now, not at the next minute's look.
           budget.checkDay()
@@ -411,6 +448,25 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     guarded("Bringing in the PC's calendar events failed") { events.refresh() }
     matchEvents()
   }
+
+  /**
+   * Calendar links when the app starts: links of calendars deleted for good are forgotten, a test launch's link is
+   * added as if pasted, what's due is read, and To do says when a read moved a typed item with its event (with Undo).
+   */
+  private suspend fun startCalendars() {
+    guarded("Forgetting deleted calendars' links failed") { calendarLinks.forgetDeleted() }
+    launch.calendarLink?.let { link ->
+      val reply = runCatching { calendarLinks.addLink(link.value) }.getOrNull()
+      StartupSteps.step("the test launch's calendar link: ${if (reply?.ok == true) "added" else "not added"}")
+    }
+    scope.launch {
+      calendarLinks.follows.collect { follows -> todo.say(CalendarFollow.message(follows, localNow().date)) { calendarLinks.keepDates(follows) } }
+    }
+    readCalendars()
+  }
+
+  /** Reads the calendar links that are due. Nothing is fetched while Read calendar links is off. */
+  private suspend fun readCalendars() = guarded("Reading calendar links failed") { calendarLinks.refresh() }
 
   /** A typed item and a calendar event that are the same show once, as the typed item, as on Android. */
   private suspend fun matchEvents() = guarded("Matching typed items to calendar events failed") { matches.matchTypedItems() }
@@ -622,6 +678,9 @@ internal class NotificationDelegate(private val phone: WaypointPhone) : NSObject
     phone.respond(didReceiveNotificationResponse, withCompletionHandler)
   }
 }
+
+/** Where the calendar links are kept: Application Support/Calendars, beside sync's folder, which fileTextStorage keeps out of backups. */
+private fun calendarLinksFile(): String = iosSyncFolder().substringBeforeLast('/') + "/Calendars/calendar-links.json"
 
 /** A demo launch starts from nothing: the database file and SQLite's side files go. */
 @OptIn(ExperimentalForeignApi::class)

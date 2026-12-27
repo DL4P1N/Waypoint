@@ -28,7 +28,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 
 /**
- * The PC's calendar events on a phone that reads no calendar links itself (the iPhone). Sync brings them and keeps them
+ * The PC's calendar events on the iPhone, for the calendars it has no link for itself. Sync brings them and keeps them
  * whole in sync_held, since Android reads its own links and has no place for the PC's (sync/schema.json,
  * calendar_events). [refresh] puts them in calendar_occurrences, the table every page, reminder and summary reads, as
  * the PC shows them: moved to the day the user gave, without the canceled ones, and typed by the synced corrections
@@ -36,9 +36,17 @@ import kotlinx.serialization.json.intOrNull
  * with the next sync.
  *
  * Android never makes one of these: there, a calendar read fills the table. A phone that never paired has nothing to
- * bring in, so its table is left as it is.
+ * bring in, so its table is left as it is. So is every calendar this phone reads from a link of its own ([readHere],
+ * their uids): its occurrences are that read's (links.CalendarLinkReader), and nothing here adds to them or takes them
+ * away.
  */
-class SyncedEvents(private val db: WaypointDatabase, private val corrections: SeriesCorrections, private val now: () -> Instant, private val zone: () -> TimeZone) {
+class SyncedEvents(
+  private val db: WaypointDatabase,
+  private val corrections: SeriesCorrections,
+  private val now: () -> Instant,
+  private val zone: () -> TimeZone,
+  private val readHere: () -> Set<String> = { emptySet() },
+) {
   /** Says when [refresh] is worth running: at once, then after a sync, a restore or Done changed what's kept. */
   fun changes(): Flow<Set<String>> = db.invalidationTracker.createFlow("sync_held", "calendars", "calendar_type_rules")
 
@@ -52,13 +60,16 @@ class SyncedEvents(private val db: WaypointDatabase, private val corrections: Se
         val sql = PooledSql(this)
         if (RoomSyncStore.clock(sql) == null) return@immediateTransaction false
         val dao = db.calendars()
-        val calendars = sql.rows("SELECT id, uid FROM calendars").associate { it["uid"] as String to it["id"] as Long }
+        val own = readHere()
+        val all = sql.rows("SELECT id, uid FROM calendars").associate { it["uid"] as String to it["id"] as Long }
+        val calendars = all.filterKeys { it !in own }
+        val ownIds = all.filterKeys { it in own }.values.toSet()
         val zone = zone()
         val arrived =
           kept(sql).sortedBy { SyncJson.newest(it) }.mapNotNull { record -> runCatching { row(record, calendars, zone) }.getOrNull() }
             // Two PCs can hold the same event under two uids: the one changed last is it.
             .associateBy { it.key }
-        val had = sql.rows("SELECT DISTINCT calendar_id FROM calendar_occurrences").flatMap { dao.occurrencesOf(it["calendar_id"] as Long) }.associateBy { it.key }
+        val had = sql.rows("SELECT DISTINCT calendar_id FROM calendar_occurrences").map { it["calendar_id"] as Long }.filter { it !in ownIds }.flatMap { dao.occurrencesOf(it) }.associateBy { it.key }
         val wanted = arrived.values.groupBy { it.calendarId }.flatMap { (calendarId, rows) -> corrections.typed(calendarId, rows) }.map { row -> had[row.key]?.let { row.inPlaceOf(it) } ?: row }
 
         val gone = had.filterKeys { it !in arrived }.values.map { it.id }

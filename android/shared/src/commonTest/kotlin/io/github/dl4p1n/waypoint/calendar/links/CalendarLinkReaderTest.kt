@@ -1,0 +1,283 @@
+package io.github.dl4p1n.waypoint.calendar.links
+
+import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
+import io.github.dl4p1n.waypoint.calendar.SyncedEvents
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
+import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.calendar.SharedFiles
+import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.calendar.CalendarEntity
+import io.github.dl4p1n.waypoint.sync.engine.MemorySyncIdentity
+import io.github.dl4p1n.waypoint.sync.engine.MemoryTextStorage
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting
+import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.one
+import io.github.dl4p1n.waypoint.sync.engine.VectorSchema
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.first
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+/**
+ * Calendar links on the iPhone: adding one reads it and keeps it only when that worked, a later read keeps done marks
+ * and takes away what's gone, nothing is fetched with the switch off, and the link itself never reaches the database.
+ * Made-up calendar and link; Dec 8 2026 is a Tuesday, and the phone is in Chicago.
+ */
+class CalendarLinkReaderTest {
+  private val start = Instant.parse("2026-12-08T16:05:00Z")
+  private val zone = TimeZone.of("America/Chicago")
+  private val link = "https://calendar.example.com/made-up/secret-key-1234/basic.ics"
+
+  private fun event(uid: String, title: String, day: String, time: String? = "150000") =
+    "BEGIN:VEVENT\r\nUID:$uid\r\nSUMMARY:$title\r\n" + (if (time == null) "DTSTART;VALUE=DATE:$day\r\n" else "DTSTART;TZID=America/Chicago:${day}T$time\r\nDTEND;TZID=America/Chicago:${day}T160000\r\n") + "END:VEVENT\r\n"
+
+  private fun calendar(vararg events: String, name: String? = "Made-up club") =
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + (name?.let { "X-WR-CALNAME:$it\r\n" } ?: "") + events.joinToString("") + "END:VCALENDAR\r\n"
+
+  /** The made-up web: what the link gives back now, and every address asked for. */
+  private class Web(var body: String?) : CalendarHttp {
+    val asked = mutableListOf<String>()
+
+    override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Int): HttpAnswer {
+      asked += url
+      return body?.let { HttpAnswer(200, emptyMap(), it.encodeToByteArray()) } ?: HttpAnswer(404, emptyMap(), null)
+    }
+  }
+
+  private class Parts(val db: WaypointDatabase, val web: Web, val store: MemoryLinkStore, val reader: CalendarLinkReader, val corrections: SeriesCorrections, val clock: Clock)
+
+  private class Clock(var now: Instant)
+
+  private fun withReader(body: String?, readLinks: Boolean = false, block: suspend Parts.() -> Unit) = SyncDbTesting.withDatabase { db ->
+    val clock = Clock(start)
+    val web = Web(body)
+    val store = MemoryLinkStore(readLinks)
+    val corrections = SeriesCorrections(db, SharedFiles.rules, { clock.now.toLocalDateTime(zone) })
+    val reader = CalendarLinkReader(db, store, CalendarFetcher(web), SharedFiles.rules, SharedFiles.windowsZones, corrections, { clock.now }, { zone })
+    Parts(db, web, store, reader, corrections, clock).block()
+  }
+
+  private suspend fun Parts.titles(calendarId: Long) = db.calendars().occurrencesOf(calendarId).map { it.title }.sorted()
+
+  @Test
+  fun adding_a_link_reads_it_and_keeps_the_link_out_of_the_database() = withReader(calendar(event("a", "Book club", "20261210"), event("b", "Made-up fair", "20261212", time = null))) {
+    val reply = reader.addLink("  webcal://calendar.example.com/made-up/secret-key-1234/basic.ics ")
+    assertTrue(reply.ok)
+    assertEquals("Added Made-up club with 2 events. Waypoint reads it again every hour.", reply.text)
+    assertTrue(reader.readLinks, "Adding a link turns reading on")
+
+    val shown = reader.observeCalendars().first().single()
+    assertEquals(listOf<Any?>("Made-up club", "calendar.example.com", true, "Read at 10:05 AM. 2 events."), listOf(shown.info.name, shown.info.host, shown.readHere, shown.status))
+    assertEquals(listOf("Book club", "Made-up fair"), titles(shown.info.id))
+    val club = db.calendars().occurrencesOf(shown.info.id).first { it.title == "Book club" }
+    assertEquals(listOf<Any?>("2026-12-10", "2026-12-10T21:00:00Z", false), listOf(club.date, club.startAt, club.allDay))
+
+    // The link is a secret: only the store has it, by the calendar's uid.
+    assertEquals(link, store.link(shown.info.uid))
+    assertEquals(setOf(shown.info.uid), reader.readHere())
+    for (table in listOf("calendars", "calendar_reads", "calendar_occurrences")) {
+      val columns = db.one("SELECT group_concat(name, ' || ') FROM pragma_table_info('$table')")!!.split(" || ").joinToString(" || ") { "ifnull(\"$it\", '')" }
+      assertEquals("0", db.one("SELECT count(*) FROM $table WHERE ($columns) LIKE '%secret-key%'"), table)
+    }
+    assertFalse(reply.text.contains("secret-key"))
+
+    assertEquals(CalendarLinks.ALREADY_ADDED, reader.addLink(link).text)
+  }
+
+  @Test
+  fun a_link_that_does_not_work_is_not_kept() = withReader(null) {
+    assertEquals(CalendarLinks.NO_LINK, reader.addLink("  ").text)
+    assertEquals(CalendarLinks.NOT_A_LINK, reader.addLink("http://calendar.example.com/a.ics").text)
+    assertTrue(web.asked.isEmpty(), "Nothing that isn't an https link is asked for")
+
+    val missing = reader.addLink(link)
+    assertFalse(missing.ok)
+    assertEquals("Couldn't read that link: the link was not found (404). Check it and try again.", missing.text)
+    web.body = "<html>Sign in</html>"
+    assertFalse(reader.addLink(link).ok)
+    assertTrue(db.calendars().active().isEmpty())
+    assertTrue(store.links.isEmpty())
+  }
+
+  @Test
+  fun a_later_read_keeps_done_marks_takes_away_what_is_gone_and_waits_an_hour() = withReader(calendar(event("a", "Book club", "20261210"), event("b", "Quiz", "20261211"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    val club = db.calendars().occurrencesOf(id).first { it.title == "Book club" }
+    db.calendars().setDone(club.id, true, "2026-12-08T10:06:00")
+
+    // Not due yet: nothing is asked for.
+    clock.now = start + 30.minutes
+    assertEquals(0, reader.refresh())
+    assertEquals(1, web.asked.size)
+
+    web.body = calendar(event("a", "Book club (moved)", "20261214"), event("c", "Paper 2", "20261215"))
+    clock.now = start + 1.hours
+    assertEquals(1, reader.refresh())
+    assertEquals(listOf("Book club (moved)", "Paper 2"), titles(id))
+    val moved = db.calendars().occurrencesOf(id).first { it.eventUid == "a" }
+    assertEquals(listOf<Any?>(club.id, true, "2026-12-14"), listOf(moved.id, moved.done, moved.date))
+    assertEquals("Read at 11:05 AM. 2 events.", reader.observeCalendars().first().single().status)
+
+    // A failed read keeps what the last one left and says why, without the link.
+    web.body = null
+    clock.now = start + 2.hours
+    assertEquals(1, reader.refresh())
+    assertEquals(listOf("Book club (moved)", "Paper 2"), titles(id))
+    val status = reader.observeCalendars().first().single().status
+    assertEquals("Couldn't read it at 12:05 PM: the link was not found (404). Waypoint keeps what it had and tries again at 1:05 PM.", status)
+
+    // Refresh now reads it whether it's due or not.
+    web.body = calendar(event("c", "Paper 2", "20261215"))
+    assertEquals(1, reader.refresh(force = true, only = id))
+    assertEquals(listOf("Paper 2"), titles(id))
+  }
+
+  @Test
+  fun nothing_is_fetched_with_the_switch_off_or_for_a_calendar_with_no_link_here() = withReader(calendar(event("a", "Book club", "20261210"))) {
+    reader.addLink(link)
+    val asked = web.asked.size
+    // One the PC added: this phone has no link for it.
+    val pcs = db.calendars().insert(CalendarEntity(name = "Made-up school", host = "school.example.org", position = 1, addedAt = "2026-11-01T09:00:00", uid = "5c000000-0000-4000-8000-000000000001"))
+    clock.now = start + 3.hours
+    reader.readLinks = false
+    assertEquals(0, reader.refresh(force = true))
+    assertEquals(asked, web.asked.size)
+
+    reader.readLinks = true
+    assertEquals(1, reader.refresh(force = true))
+    assertEquals(listOf(link), web.asked.drop(asked))
+    val rows = reader.observeCalendars().first()
+    assertEquals(listOf(true, false), rows.map { it.readHere })
+    assertEquals(CalendarLinks.FROM_PC, rows.first { it.info.id == pcs }.status)
+  }
+
+  @Test
+  fun options_are_saved_and_a_new_usually_types_the_events_again() = withReader(calendar(event("a", "Made-up thing", "20261210"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    assertEquals(CalendarLinks.NO_NAME, reader.saveOptions(id, " ", null, "", true, false).text)
+    assertEquals(CalendarCorrections.TRAVEL_PROBLEM, reader.saveOptions(id, "Club", null, "999", true, false).text)
+
+    val reply = reader.saveOptions(id, " Club nights ", EventType.Appointment, "15", reminders = false, leaveAlerts = true)
+    assertEquals(CalendarCorrections.saved("Club nights"), reply.text)
+    val row = db.calendars().find(id)!!
+    assertEquals(listOf<Any?>("Club nights", "Appointment", 15, false, true), listOf(row.name, row.usually, row.travelMinutes, row.reminders, row.leaveAlerts))
+    assertEquals(2, web.asked.size, "A new Usually reads the calendar again")
+    assertEquals("Appointment", db.calendars().occurrencesOf(id).single().type)
+  }
+
+  @Test
+  fun deleting_a_calendar_can_be_undone_and_its_link_goes_at_the_next_start() = withReader(calendar(event("a", "Book club", "20261210"))) {
+    reader.addLink(link)
+    val row = db.calendars().active().single()
+    val reply = reader.deleteCalendar(row.id)
+    assertEquals("Deleted Made-up club and its events.", reply.text)
+    assertTrue(reader.observeCalendars().first().isEmpty())
+    assertNotNull(reply.undo).invoke()
+    assertEquals(listOf(true), reader.observeCalendars().first().map { it.readHere })
+
+    reader.deleteCalendar(row.id)
+    reader.forgetDeleted()
+    assertNull(store.link(row.uid))
+    clock.now = start + 5.hours
+    assertEquals(0, reader.refresh(force = true))
+  }
+
+  @Test
+  fun a_typed_item_follows_its_event_to_a_new_day_and_undo_keeps_it_where_it_was() = withReader(calendar(event("a", "Paper 2", "20261210"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    val item = db.items().insert(ItemEntity(kind = "Deadline", title = "Paper 2", dueDate = "2026-12-10", createdAt = "2026-12-01T09:00:00"))
+    db.calendars().setMatch(db.calendars().occurrencesOf(id).single().id, item)
+
+    web.body = calendar(event("a", "Paper 2", "20261214"))
+    clock.now = start + 1.hours
+    reader.refresh()
+    assertEquals("2026-12-14", db.items().find(item)!!.dueDate)
+    val follows = listOf(FollowedItem(item, "Paper 2", LocalDate(2026, 12, 10), LocalDate(2026, 12, 14), "Made-up club"))
+    assertEquals("Moved Paper 2 to Monday, as Made-up club says.", CalendarFollow.message(follows, LocalDate(2026, 12, 8)))
+
+    reader.keepDates(follows)
+    assertEquals("2026-12-10", db.items().find(item)!!.dueDate)
+    web.body = calendar(event("a", "Paper 2", "20261216"))
+    clock.now = start + 2.hours
+    reader.refresh()
+    assertEquals("2026-12-10", db.items().find(item)!!.dueDate, "After Undo the item keeps its own date")
+  }
+
+  @Test
+  fun the_pcs_events_coming_in_leave_this_phones_own_calendar_alone() = SyncDbTesting.withDatabase { db ->
+    val sync = RoomSyncStore(db, VectorSchema.schema, MemorySyncIdentity("77d0e1aa2b3c4d5e8f60718293a4b5c6"), zone = { zone })
+    sync.turnOn(start)
+    val store = MemoryLinkStore(false)
+    val corrections = SeriesCorrections(db, SharedFiles.rules, { start.toLocalDateTime(zone) })
+    val web = Web(calendar(event("a", "Book club", "20261210")))
+    val reader = CalendarLinkReader(db, store, CalendarFetcher(web), SharedFiles.rules, SharedFiles.windowsZones, corrections, { start }, { zone })
+    reader.addLink(link)
+    val own = db.calendars().active().single()
+    // Left from a calendar the PC read, whose events are no longer kept: those go, as before.
+    val pcs = db.calendars().insert(CalendarEntity(name = "Made-up school", host = "school.example.org", position = 1, addedAt = "2026-11-01T09:00:00"))
+    db.calendars().insertOccurrences(listOf(db.calendars().occurrencesOf(own.id).single().copy(id = 0, calendarId = pcs, title = "Old quiz")))
+
+    val events = SyncedEvents(db, corrections, { start }, { zone }, readHere = reader::readHere)
+    assertTrue(events.refresh())
+    assertEquals(listOf("Book club"), db.calendars().occurrencesOf(own.id).map { it.title })
+    assertTrue(db.calendars().occurrencesOf(pcs).isEmpty())
+  }
+
+  @Test
+  fun the_links_file_keeps_the_switch_and_the_links_and_a_broken_one_reads_as_off() {
+    val file = MemoryTextStorage()
+    val first = FileLinkStore(file)
+    assertFalse(first.readLinks)
+    assertNull(file.read(), "Nothing is written until something changes")
+    first.readLinks = true
+    first.save("uid-1", link)
+    first.save("uid-2", "https://calendar.example.org/other.ics")
+    first.forget("uid-2")
+
+    val again = FileLinkStore(file)
+    assertTrue(again.readLinks)
+    assertEquals(link, again.link("uid-1"))
+    assertEquals(setOf("uid-1"), again.uids())
+
+    val broken = FileLinkStore(MemoryTextStorage("not json"))
+    assertFalse(broken.readLinks)
+    assertTrue(broken.uids().isEmpty())
+
+    // There but not readable yet (before the first unlock): nothing is fetched, nothing is written over it, and it's
+    // read once it can be.
+    val locked = LockedStorage(file.read()!!)
+    val early = FileLinkStore(locked)
+    assertFalse(early.readLinks)
+    early.save("uid-3", "https://calendar.example.org/third.ics")
+    early.readLinks = false
+    assertEquals(0, locked.writes)
+    locked.readable = true
+    assertTrue(early.readLinks)
+    assertEquals(setOf("uid-1"), early.uids())
+  }
+
+  private class LockedStorage(private val text: String) : io.github.dl4p1n.waypoint.sync.engine.TextStorage {
+    var readable = false
+    var writes = 0
+    override val exists = true
+
+    override fun read(): String? = text.takeIf { readable }
+
+    override fun write(text: String) {
+      writes++
+    }
+  }
+}

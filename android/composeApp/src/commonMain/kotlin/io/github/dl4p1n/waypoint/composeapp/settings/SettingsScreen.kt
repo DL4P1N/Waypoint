@@ -70,12 +70,13 @@ object SettingsWords {
 /**
  * Settings on the iPhone: Android's sections that have a place here, in Android's order. Look (the background and
  * accent, as on Android), Work hours (the shared
- * EveningStore, used by bedtime and pay straight away), Time to leave (minutes to get there for each calendar and
+ * EveningStore, used by bedtime and pay straight away), Calendar links (the links this phone reads itself, with each
+ * calendar's options, as Android's Settings, Schedule), Time to leave (minutes to get there for each calendar and
  * regular class, Android's per-calendar options), a link to Bedtime's own settings, the morning and Sunday
  * summaries (this phone's switches), Sync with your PC, Backup (Android's file, so a backup moves between the phones),
- * and About. Android's card sound, Schedule, Feedback and its calendar links aren't here: iOS plays notification
- * sounds itself, calendars come from the PC through sync, and the iPhone has no This didn't help. Pair with your PC
- * slides in over the page and back out on ←.
+ * and About. Android's card sound, regular schedule editor and Feedback aren't here: iOS plays notification sounds
+ * itself, the regular schedule comes from the PC or Android through sync, and the iPhone has no This didn't help.
+ * Pair with your PC slides in over the page and back out on ←.
  */
 @Composable
 fun SettingsScreen(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -> Unit) {
@@ -113,6 +114,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
         PageTitle(SettingsWords.TITLE)
         deps.look?.let { LookSection(it) }
         WorkSection(evening, deps.afterEveningChange, today, shiftDate, onPickDate = { pickingDate = true })
+        deps.calendars?.let { CalendarSection(it) }
         deps.leave?.let { LeaveSection(it) }
         BedtimeLink { openPage(Page.Bedtime) }
         SummariesSection(evening, deps.afterEveningChange)
