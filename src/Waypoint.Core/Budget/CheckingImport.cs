@@ -30,31 +30,41 @@ public static class CheckingImport
     public static bool IsSavingsTransfer(string description) =>
         BankProfiles.Current.Checking.SavingsDescriptors.Any(text => text.Trim().Length > 0 && description.Contains(text, StringComparison.OrdinalIgnoreCase));
 
-    public static bool IsChecking(string csv)
-    {
-        var first = csv.Split('\n')[0];
-        return BankProfiles.Current.Checking.CsvHeaders.All(header => first.Contains(header, StringComparison.OrdinalIgnoreCase));
-    }
+    public static bool IsChecking(string csv) => HasHeaders(csv.Split('\n')[0]) || HasHeaders(StatementShape.Of(csv).HeaderLine);
+
+    /// <summary>Whether a line has all the checking profile's column names.</summary>
+    internal static bool HasHeaders(string line) =>
+        BankProfiles.Current.Checking.CsvHeaders.All(header => line.Contains(header, StringComparison.OrdinalIgnoreCase));
 
     public static IReadOnlyList<CheckingRow> Parse(string csv) => Read(csv).Rows;
 
     /// <summary>A checking export's rows, and how many couldn't be read (no date or amount), so those are counted.</summary>
     public static (IReadOnlyList<CheckingRow> Rows, int Unreadable) Read(string csv)
     {
+        var shape = StatementShape.Of(csv);
+        var (date, text, amount) = shape.CheckingColumns();
+        var (records, amountColumn, bankSigned) = shape.Amounts(date, text, amount);
         var rows = new List<CheckingRow>();
         var unreadable = 0;
-        foreach (var record in CsvImport.DataRecords(csv))
+        foreach (var record in records)
         {
-            // Date, details, then amount. Totals and summary lines are passed over without counting as unreadable.
-            switch (CsvImport.ReadRow(record, 0, 2, 1, out var day, out var value))
+            // Totals and summary lines are passed over without counting as unreadable.
+            switch (CsvImport.ReadRow(record, date, amountColumn, text, out var day, out var value))
             {
                 case CsvImport.RowRead.Transaction:
-                    rows.Add(Classify(day, record.Cells[1].Trim(), Cents.Of(value, MidpointRounding.ToEven)!.Value));
+                    rows.Add(Classify(day, record.Cells[text].Trim(), Cents.Of(value, MidpointRounding.ToEven)!.Value));
                     break;
                 case CsvImport.RowRead.Unreadable:
                     unreadable++;
                     break;
             }
+        }
+
+        // With nothing going out and card purchases coming in, the file leaves the minus off what was spent.
+        if (!bankSigned && rows.All(row => row.Cents >= 0)
+            && rows.Count(row => row.Cents > 0 && IsPurchase(row.Description) && !CsvImport.IsReversal(row.Description)) >= 2)
+        {
+            throw new FormatException("Card purchases show as money coming in in that file, so I can't tell which way its amounts go. Nothing was imported from it.");
         }
 
         return (rows, unreadable);

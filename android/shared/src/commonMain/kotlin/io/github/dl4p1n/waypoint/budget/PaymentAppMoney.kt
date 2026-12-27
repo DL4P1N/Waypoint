@@ -218,6 +218,7 @@ object PaymentAppExports {
     val app = profiles()
     val records = StatementCsv.records(csv)
     val (at, columns) = findHeader(records.take(HEADER_SEARCH_RECORDS)) ?: return emptyList<PaymentAppRepayment>() to 0
+    StatementShape.assertDates(records.drop(at + 1).map { if (cell(it.cells, columns.id).isNotEmpty()) cell(it.cells, columns.date) else "" })
     val money = ArrayList<PaymentAppRepayment>()
     var unreadable = 0
     for (record in records.drop(at + 1)) {

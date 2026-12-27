@@ -28,6 +28,7 @@ public static class PaymentAppImport
         }
 
         var (at, columns) = header;
+        StatementShape.AssertDates(records.Skip(at + 1).Select(record => Cell(record.Cells, columns.Id).Length > 0 ? Cell(record.Cells, columns.Date) : ""));
         var money = new List<PaymentAppRepayment>();
         var unreadable = 0;
         foreach (var record in records.Skip(at + 1))
