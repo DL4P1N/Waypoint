@@ -78,6 +78,8 @@ public sealed partial class WaypointDatabase
                     return new OpReply("What date is your next payday?", true);
                 }
 
+                // Saved back as the form showed it, the date is this schedule's own payday, so the weekday stays.
+                anchor = current is { Anchor: not null } && current.Pattern == kind && IsOwnPayday(current, anchor.Value) ? current.Anchor : anchor;
                 dayNumbers = [];
                 break;
             case "twice_monthly":
@@ -91,7 +93,11 @@ public sealed partial class WaypointDatabase
                 break;
             case "monthly":
                 kind = PayPattern.MonthDays;
-                dayNumbers = dayNumbers.Length == 1 ? dayNumbers : anchor is { } first ? [first.Day] : [];
+                // The 29th the form shows in February for a payday on the 31st is still the 31st.
+                dayNumbers = dayNumbers.Length == 1 ? dayNumbers
+                    : anchor is not { } first ? []
+                    : current is { Pattern: PayPattern.MonthDays, Days.Length: 1 } && IsOwnPayday(current, first) ? current.Days
+                    : [first.Day];
                 if (dayNumbers.Length != 1)
                 {
                     return new OpReply("Which day of the month do you get paid?", true);
@@ -121,6 +127,16 @@ public sealed partial class WaypointDatabase
         var today = DateOnly.FromDateTime(DateTime.Now);
         return new OpReply($"{item.Label} is now {Briefing.Money(amount)} {Cadence(item)}, next expected {ShortDate(BudgetMath.NextOccurrence(item, today) ?? today)}");
     }
+
+    /// <summary>
+    /// Whether a date is one of this schedule's own paydays as the pay form shows them: where a payday lands once it has
+    /// moved earlier for a weekend or a bank holiday, or a monthly one's usual day, which is the last day of a month too
+    /// short for it. Only a date the person changed is anything else, and only that moves the schedule. The pay
+    /// calendar doesn't count, since saving the schedule clears it.
+    /// </summary>
+    private static bool IsOwnPayday(ScheduledItem pay, DateOnly date) =>
+        BudgetMath.Falls(pay with { Dates = null }, date)
+        || (pay is { Pattern: PayPattern.MonthDays, Days.Length: 1 } && BudgetMath.OnDay(date.Year, date.Month, pay.Days[0]) == date);
 
     public OpReply SetPayAmount(long? cents)
     {

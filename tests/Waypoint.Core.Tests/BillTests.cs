@@ -75,6 +75,32 @@ public sealed class BillTests : IDisposable
         Assert.Equal(new DateOnly(2026, 11, 11), BudgetMath.NextOccurrence(bill, new DateOnly(2026, 11, 5)));
     }
 
+    [Theory]
+    [InlineData("weekly")]
+    [InlineData("biweekly")]
+    public void A_bill_with_a_first_due_date_ahead_isnt_due_before_it(string howOften)
+    {
+        // Added on Monday Nov 2, first due Wednesday Nov 18: the Wednesdays before that aren't charged.
+        var reply = Say("Bus pass", 10000, howOften: howOften, at: new DateTime(2026, 11, 18));
+
+        var bill = Assert.Single(_database.GetBills());
+        Assert.Contains("next due Nov 18", reply.Text);
+        Assert.Equal(new DateOnly(2026, 11, 18), BudgetMath.NextOccurrence(bill, Today));
+        Assert.False(BudgetMath.Falls(bill, new DateOnly(2026, 11, 4)));
+        var flows = BudgetMath.Flows(Today, 30, [bill], []);
+        Assert.Equal(new DateOnly(2026, 11, 18), flows[0].Date);
+        Assert.Equal(howOften == "weekly" ? 3 : 2, flows.Count);
+    }
+
+    [Fact]
+    public void A_payday_before_its_anchor_still_counts()
+    {
+        // Pay schedules are read backwards from their anchor too, for paychecks already received.
+        var pay = new ScheduledItem("Paycheck", 85000, [], false, PayPattern.Biweekly, new DateOnly(2026, 11, 20));
+
+        Assert.True(BudgetMath.Falls(pay, new DateOnly(2026, 11, 6)));
+    }
+
     [Fact]
     public void A_bill_on_a_card_names_the_card_and_an_unknown_card_is_asked_about()
     {

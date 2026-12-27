@@ -44,6 +44,29 @@ public sealed class BudgetPeriodTests : IDisposable
     }
 
     [Fact]
+    public void A_refund_in_a_monthly_category_adds_nothing_to_the_week()
+    {
+        // $40.00 back in Wants this week, with nothing else spent: the week is Groceries' $66.00, not $106.00.
+        var details = BudgetReport.Categories(new DateOnly(2026, 11, 1), Today,
+            [new BudgetCategory("Groceries", 28600, BudgetPeriod.Week), new BudgetCategory("Wants", 10000)],
+            [new SpendingRow(Today, "Megamart refund", -4000, "Wants", false, 0)]);
+
+        Assert.Equal(6600, BudgetReport.LeftThisWeek(details));
+        Assert.Equal(14000, BudgetReport.LeftThisMonth(details));
+    }
+
+    [Fact]
+    public void A_refund_in_a_category_with_no_cap_adds_nothing_to_the_week_or_the_month()
+    {
+        var details = BudgetReport.Categories(new DateOnly(2026, 11, 1), Today,
+            [new BudgetCategory("Groceries", 28600, BudgetPeriod.Week), new BudgetCategory("Wants", 10000)],
+            [new SpendingRow(Today, "Made up shop refund", -2500, "Gifts", false, 0)]);
+
+        Assert.Equal(6600, BudgetReport.LeftThisWeek(details));
+        Assert.Equal(10000, BudgetReport.LeftThisMonth(details));
+    }
+
+    [Fact]
     public void An_over_monthly_cap_needs_attention_and_a_weekly_one_only_on_its_week()
     {
         var report = BudgetReport.Build(Today,
