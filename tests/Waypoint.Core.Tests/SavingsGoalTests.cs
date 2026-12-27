@@ -228,7 +228,10 @@ public sealed class SavingsGoalTests : IDisposable
     {
         Say(AssistantOpKind.SavingsGoalSet, 50000);
 
-        Assert.Contains("don't have a savings or cushion balance", Say(AssistantOpKind.SavingsGoalShow).Text);
+        var said = Say(AssistantOpKind.SavingsGoalShow).Text;
+        Assert.Contains("don't have a savings or cushion balance", said);
+        // The + Savings goal form says this too, with AI off, when a sentence would only become a to-do.
+        Assert.Contains("Add one with + on Budget, then Set a balance, or with AI on", said);
     }
 
     [Fact]

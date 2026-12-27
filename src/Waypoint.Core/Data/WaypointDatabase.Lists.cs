@@ -650,7 +650,7 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>"my packing list" and "packing" are the same list.</summary>
-    private static string CleanName(string name)
+    internal static string CleanName(string name)
     {
         var clean = name.Trim();
         foreach (var prefix in new[] { "my ", "the " })
@@ -664,5 +664,5 @@ public sealed partial class WaypointDatabase
         return clean.EndsWith(" list", StringComparison.OrdinalIgnoreCase) ? clean[..^5].TrimEnd() : clean;
     }
 
-    private static bool IsShopping(string name) => Same(CleanName(name), ShoppingList);
+    internal static bool IsShopping(string name) => Same(CleanName(name), ShoppingList);
 }

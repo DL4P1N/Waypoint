@@ -36,7 +36,7 @@ Ask **"can I spend $65?"** to see what a purchase does to checking before the ne
 
 ## Wait list
 
-"I want headphones for $80" parks a purchase for 48 hours ("make the wait list 24 hours" changes that; a wait can be up to a year). When the wait is over, its card has **Bought it** and **Let it go**.
+"I want headphones for $80" parks a purchase for 48 hours. It works with AI off too when it's written just like that ("I want", the thing, "for" and a price with a $ at the end), and the reply has **Undo**. A line that may be about something else, such as "I want to save $500", is left alone. With AI on, "make the wait list 24 hours" changes the wait, which can be up to a year. When the wait is over, its card has **Bought it** and **Let it go**.
 
 ## Worth a look
 

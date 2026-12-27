@@ -1081,18 +1081,19 @@ public partial class ItemsWindow : Window
     /// list, Budget's purchases, or the note. Several things on Shopping or in Budget share one link. Each merchant in
     /// <paramref name="moved"/> gets an Undo, as its Change category does on Budget.
     /// </summary>
-    public void ShowReply(string text, IReadOnlyList<StoredItem> made, IReadOnlyList<MerchantMove>? moved = null) =>
+    public void ShowReply(string text, IReadOnlyList<StoredItem> made, IReadOnlyList<MerchantMove>? moved = null, Func<string>? undo = null) =>
         AddToChat(new ChatRow(text, ChatKind.Reply,
         [
             .. ReplyLinks(made).Select(item => new ChatLink(LinkLabel(item), () => Reveal(item))),
-            .. (moved ?? []).Select(move => UndoLink(move, moved!.Count == 1 ? "Undo" : $"Undo {move.Merchant}")),
+            .. (moved ?? []).Select(move => UndoLink(moved!.Count == 1 ? "Undo" : $"Undo {move.Merchant}", async () => (await _askWork.Run(() => _budget.UndoCategorizeMerchant(move))).Text)),
+            .. undo is null ? [] : new[] { UndoLink("Undo", () => _askWork.Run(undo)) },
         ]));
 
     /// <summary>
-    /// Puts a merchant's purchases back where they were, once. A second click says it's done, since the merchant may have
-    /// been moved there again on purpose since.
+    /// Takes back what a reply did, once, and says what that was. A second click says it again, since the same thing may
+    /// have been done again on purpose since.
     /// </summary>
-    private ChatLink UndoLink(MerchantMove move, string label)
+    private ChatLink UndoLink(string label, Func<System.Threading.Tasks.Task<string>> takeBack)
     {
         string? done = null;
         return new ChatLink(label, async () =>
@@ -1103,7 +1104,7 @@ public partial class ItemsWindow : Window
                 return;
             }
 
-            done = (await _askWork.Run(() => _budget.UndoCategorizeMerchant(move))).Text;
+            done = await takeBack();
             ShowNotice(done);
             OnDataChanged();
         });

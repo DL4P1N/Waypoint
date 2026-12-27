@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.lists
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.ListCapture
 import io.github.dl4p1n.waypoint.core.ListEdit
 import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
@@ -130,6 +131,18 @@ class ListsStore(private val db: WaypointDatabase, private val now: () -> LocalD
       val back = finished.map { ListEntry(it.id, stored.name, it.text) }
       ListAdded(stored.name, added, Lists.added(stored.name, added.map { it.text }, back.map { it.text }), back)
     }
+  }
+
+  /** A To do line that goes on a list. A "buy milk" line says so the way the PC's capture reply does. */
+  suspend fun addFromCapture(capture: ListCapture): ListAdded {
+    val added = addToList(capture.list, capture.entries)
+    return if (capture.buying) added.copy(message = Lists.addedToShopping(added.added.map { it.text })) else added
+  }
+
+  /** Undo for a list add from To do: takes off what it put on, and checks again what it put back. */
+  suspend fun undoAdd(added: ListAdded) {
+    for (entry in added.added) deleteEntry(entry)
+    for (entry in added.back) setDone(entry, true)
   }
 
   /** Checks or unchecks one entry. A Shopping item's check is its Done, which leaves the list and goes in History. */

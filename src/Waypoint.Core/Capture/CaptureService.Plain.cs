@@ -1,4 +1,5 @@
 using Waypoint.Core.Budget;
+using Waypoint.Core.Data;
 using Waypoint.Core.Notes;
 using Waypoint.Core.Remote;
 using Waypoint.Core.Schedule;
@@ -71,7 +72,19 @@ public sealed partial class CaptureService
             return;
         }
 
+        if (LocalCaptureExtras.ReadListAdd(capture.Text, database.GetListNames()) is { } add)
+        {
+            FinishDoing(capture, round, write => AddToList(write, add, capture));
+            return;
+        }
+
         var writtenAt = capture.CreatedAt.ToLocalTime().DateTime;
+        if (LocalCaptureExtras.ReadWant(capture.Text) is { } want)
+        {
+            FinishDoing(capture, round, write => Park(write, want, writtenAt));
+            return;
+        }
+
         var reading = LocalCaptureExtras.Read(capture.Text, writtenAt);
         if (reading.Kind == LocalReadingKind.Question)
         {
@@ -116,6 +129,86 @@ public sealed partial class CaptureService
             ? LocalCaptureExtras.AsOne(reading.Item!, capture.Text, writtenAt)
             : (LocalCaptureExtras.WithAllWords(reading.Item!, capture.Text), null);
         FinishPlain(capture, round, [Ready(one.Item, capture, writtenAt)], [], hint ?? (asksToChange ? ChangeNeedsAi : one.Hint));
+    }
+
+    /// <summary>Puts a line's entries on its list, noting what it added and what it put back for Undo.</summary>
+    private (string Answer, CaptureUndo? Undo) AddToList(WaypointDatabase write, ListAddRequest add, PendingCapture capture)
+    {
+        var before = write.GetListEntries(add.List);
+        var said = write.AddToList(add.List, add.Entries, capture.Id, Now);
+        var after = write.GetListEntries(add.List);
+        var added = after.Where(entry => before.All(was => was.Id != entry.Id)).ToList();
+        var back = after.Where(entry => !entry.Done && before.Any(was => was.Id == entry.Id && was.Done)).ToList();
+        return (said, added.Count + back.Count > 0 ? new CaptureUndo(added, back) : null);
+    }
+
+    /// <summary>Puts a purchase on the wait list for the usual wait, said as the Budget page's form says it.</summary>
+    private static (string Answer, CaptureUndo? Undo) Park(WaypointDatabase write, WantRequest want, DateTime writtenAt)
+    {
+        var hours = Math.Min(write.GetDefaultWaitHours(), BudgetMath.MaxWaitHours);
+        var id = write.AddWaitItem(want.Name, want.Cents, writtenAt, hours);
+        return ($"{want.Name} is on the wait list for {hours} hours", new CaptureUndo([], [], id));
+    }
+
+    /// <summary>
+    /// Takes back what a line read without AI did: takes off what it put on a list, checks again what it put back, and
+    /// takes its purchase off the wait list. Says what it took back.
+    /// </summary>
+    public string Undo(CaptureUndo undo)
+    {
+        var said = database.InOneWrite(write =>
+        {
+            if (undo.WaitItem is { } wait)
+            {
+                return write.RemoveWaitItem(wait) is { } name ? $"Took {name} off the wait list" : "That's already off the wait list";
+            }
+
+            // Only what's still open is touched, so something bought or checked off since stays in History.
+            var lines = new List<string>();
+            var off = StillOpen(write, undo.Added);
+            foreach (var entry in off)
+            {
+                write.DeleteEntry(entry, Now);
+            }
+
+            if (off.Count > 0)
+            {
+                lines.Add($"Took {string.Join(", ", off.Select(entry => entry.Text))} off {off[0].List}");
+            }
+
+            var again = StillOpen(write, undo.Back);
+            foreach (var entry in again)
+            {
+                write.SetEntryDone(entry, true, Now);
+            }
+
+            if (again.Count > 0)
+            {
+                lines.Add($"{string.Join(", ", again.Select(entry => entry.Text))} {(again.Count == 1 ? "is" : "are")} checked off on {again[0].List} again");
+            }
+
+            return lines.Count > 0 ? string.Join(". ", lines) : "That's already been changed, so nothing was taken back.";
+        });
+        Changed?.Invoke();
+        return said;
+    }
+
+    private static List<ListEntry> StillOpen(WaypointDatabase write, IReadOnlyList<ListEntry> entries) =>
+        entries.Count == 0 ? [] : write.GetListEntries(entries[0].List).Where(entry => !entry.Done && entries.Any(was => was.Id == entry.Id)).ToList();
+
+    /// <summary>Does what a line asked and finishes its capture as one write, then says so.</summary>
+    private void FinishDoing(PendingCapture capture, SortRound round, Func<WaypointDatabase, (string Answer, CaptureUndo? Undo)> act)
+    {
+        var outcome = database.InOneWrite(write =>
+        {
+            var (answer, undo) = act(write);
+            write.CompleteCapture(capture.Id, []);
+            var finished = new CaptureOutcome([], [], answer, Origin: capture.Origin, Undo: undo);
+            Keep(write, capture, finished);
+            return finished;
+        });
+        Forget(capture.Id);
+        AnnouncePlain(capture, outcome, round);
     }
 
     /// <summary>

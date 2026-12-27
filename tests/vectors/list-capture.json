@@ -1,0 +1,25 @@
+{
+  "about": "\"add X to LIST\" lines that go on a list with no AI, for the PC (LocalCaptureExtras.ReadListAdd) and the phones (ListCaptureRules). list null means the line isn't one, so it's read as anything else is.",
+  "lists": ["Packing", "Morning routine"],
+  "cases": [
+    { "in": "add milk to shopping", "list": "Shopping", "entries": ["milk"] },
+    { "in": "Add milk to my shopping list", "list": "Shopping", "entries": ["milk"] },
+    { "in": "add milk to the Shopping list.", "list": "Shopping", "entries": ["milk"] },
+    { "in": "  add   oat milk   to  shopping!  ", "list": "Shopping", "entries": ["oat milk"] },
+    { "in": "add milk, eggs to shopping", "list": "Shopping", "entries": ["milk", "eggs"] },
+    { "in": "add milk, eggs, and bread to shopping", "list": "Shopping", "entries": ["milk", "eggs", "bread"] },
+    { "in": "add mac and cheese to shopping", "list": "Shopping", "entries": ["mac and cheese"] },
+    { "in": "add socks to packing", "list": "Packing", "entries": ["socks"] },
+    { "in": "add stretch to my morning routine list", "list": "Morning routine", "entries": ["stretch"] },
+    { "in": "add a trip to the lake map to packing", "list": "Packing", "entries": ["a trip to the lake map"] },
+    { "in": "add notes to the report", "list": null },
+    { "in": "add socks to camping", "list": null },
+    { "in": "add milk to shopping tomorrow", "list": null },
+    { "in": "add milk to shopping?", "list": null },
+    { "in": "add to shopping", "list": null },
+    { "in": "add , to shopping", "list": null },
+    { "in": "add milk", "list": null },
+    { "in": "please add milk to shopping", "list": null },
+    { "in": "remind me to add milk to shopping", "list": null }
+  ]
+}

@@ -800,17 +800,31 @@ public sealed partial class WaypointDatabase
         return items;
     }
 
-    public void AddWaitItem(string description, long priceCents, DateTime now, int hours = BudgetMath.WaitHours, string? reason = null)
+    /// <summary>Returns the new row's ID, for an Undo.</summary>
+    public long AddWaitItem(string description, long priceCents, DateTime now, int hours = BudgetMath.WaitHours, string? reason = null)
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO wait_list (description, price_cents, added_at, hours, reason) VALUES ($description, $price, $added, $hours, $reason)";
+        command.CommandText = "INSERT INTO wait_list (description, price_cents, added_at, hours, reason) VALUES ($description, $price, $added, $hours, $reason) RETURNING id";
         command.Parameters.AddWithValue("$hours", hours);
         command.Parameters.AddWithValue("$reason", (object?)reason ?? DBNull.Value);
         command.Parameters.AddWithValue("$description", description);
         command.Parameters.AddWithValue("$price", priceCents);
         command.Parameters.AddWithValue("$added", FormatReminder(now));
-        command.ExecuteNonQuery();
+        return (long)command.ExecuteScalar()!;
+    }
+
+    /// <summary>
+    /// Undo for one just parked: it goes without a decision, so it doesn't count as bought or let go. Null when it has
+    /// been decided or removed since.
+    /// </summary>
+    public string? RemoveWaitItem(long id)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM wait_list WHERE id = $id AND decision IS NULL RETURNING description";
+        command.Parameters.AddWithValue("$id", id);
+        return command.ExecuteScalar() as string;
     }
 
     public IReadOnlyList<OtherIncome> GetOtherIncome(int year)

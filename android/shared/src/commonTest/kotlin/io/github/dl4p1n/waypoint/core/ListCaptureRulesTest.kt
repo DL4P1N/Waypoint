@@ -1,17 +1,37 @@
 package io.github.dl4p1n.waypoint.core
 
-import java.time.LocalDate
-import java.time.LocalDateTime
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import io.github.dl4p1n.waypoint.testing.RepoFiles
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Which To do lines go on a list, by rule, where the PC's sorter decides with Claude. Fixed clock: Mon Nov 2, 2026, 10:00. */
 class ListCaptureRulesTest {
-  private val now: LocalDateTime = LocalDate.of(2026, 11, 2).atTime(10, 0)
+  private val now = LocalDateTime(2026, 11, 2, 10, 0)
   private val lists = listOf("Packing", "Morning routine")
 
   private fun read(text: String) = ListCaptureRules.read(text, lists, now)
+
+  /** The cases the PC's LocalCaptureExtras.ReadListAdd reads too. */
+  @Test
+  fun every_shared_case_reads_as_expected() {
+    val root = Json.parseToJsonElement(RepoFiles.text("tests/vectors/list-capture.json")).jsonObject
+    val shared = root.getValue("lists").jsonArray.map { it.jsonPrimitive.content }
+    for (case in root.getValue("cases").jsonArray.map { it.jsonObject }) {
+      val typed = case.getValue("in").jsonPrimitive.content
+      val expected =
+        case.getValue("list").takeUnless { it is JsonNull }?.let { list ->
+          ListCapture(list.jsonPrimitive.content, case.getValue("entries").jsonArray.map { it.jsonPrimitive.content })
+        }
+      assertEquals(expected, ListCaptureRules.read(typed, shared, now), typed)
+    }
+  }
 
   @Test
   fun buy_puts_it_on_shopping() {

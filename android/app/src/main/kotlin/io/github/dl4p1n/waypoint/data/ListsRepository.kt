@@ -94,10 +94,7 @@ class ListsRepository(private val db: WaypointDatabase, private val todo: TodoRe
   suspend fun addToList(list: String, entries: List<String>): ListAdded = shared.addToList(list, entries)
 
   /** A To do line that goes on a list. A "buy milk" line says so the way the PC's capture reply does. */
-  suspend fun addFromCapture(capture: ListCapture): ListAdded {
-    val added = addToList(capture.list, capture.entries)
-    return if (capture.buying) added.copy(message = Lists.addedToShopping(added.added.map { it.text })) else added
-  }
+  suspend fun addFromCapture(capture: ListCapture): ListAdded = shared.addFromCapture(capture)
 
   /** Undo for a list add from To do: takes off what it put on, and checks again what it put back. */
   suspend fun undoAdd(added: ListAdded) {

@@ -161,7 +161,13 @@ public sealed record CaptureResult(
 /// What actually happened to a capture, for the reply. Moved is each merchant whose purchases it moved to a category, for
 /// the reply's Undo. It isn't kept if Waypoint closes before the reply goes out.
 /// </summary>
-public sealed record CaptureOutcome(IReadOnlyList<SortedItem> Items, IReadOnlyList<AppliedChange> Changes, string? Answer, long? MonthlyBudgetCents = null, CaptureOrigin Origin = CaptureOrigin.App, IReadOnlyList<string>? BudgetReplies = null, IReadOnlyList<string>? OpReplies = null, ActivationSession? Activation = null, long? CaptureId = null, IReadOnlyList<Budget.MerchantMove>? Moved = null);
+public sealed record CaptureOutcome(IReadOnlyList<SortedItem> Items, IReadOnlyList<AppliedChange> Changes, string? Answer, long? MonthlyBudgetCents = null, CaptureOrigin Origin = CaptureOrigin.App, IReadOnlyList<string>? BudgetReplies = null, IReadOnlyList<string>? OpReplies = null, ActivationSession? Activation = null, long? CaptureId = null, IReadOnlyList<Budget.MerchantMove>? Moved = null, CaptureUndo? Undo = null);
+
+/// <summary>
+/// What a line read without AI put on a list (added, and checked off things it put back) or on the wait list, for the
+/// Undo under its reply (<see cref="CaptureService.Undo"/>).
+/// </summary>
+public sealed record CaptureUndo(IReadOnlyList<ListEntry> Added, IReadOnlyList<ListEntry> Back, long? WaitItem = null);
 
 /// <summary>What the sorter can see when reading a capture. About is the one item a row's Break down is for.</summary>
 public sealed record AssistantContext(

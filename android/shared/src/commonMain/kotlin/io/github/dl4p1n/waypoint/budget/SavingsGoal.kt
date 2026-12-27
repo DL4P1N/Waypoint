@@ -96,7 +96,7 @@ object SavingsPlan {
       status.perMonthCents != null -> lines += "About ${BudgetText.money(status.perMonthCents)} a month keeps it on track."
       else -> lines += "${BudgetText.money(status.leftCents)} to go."
     }
-    if (!status.hasSavingsAccount) lines += "I don't have a savings or cushion balance to measure it by yet. Set one, such as \"cushion is at \$200\"."
+    if (!status.hasSavingsAccount) lines += "I don't have a savings or cushion balance to measure it by yet. Add one with + on Budget, then Set a balance."
     return lines.joinToString(" ")
   }
 

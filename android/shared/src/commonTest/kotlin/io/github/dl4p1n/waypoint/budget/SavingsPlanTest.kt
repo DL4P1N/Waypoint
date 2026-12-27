@@ -80,6 +80,8 @@ class SavingsPlanTest {
 
     assertFalse(status.hasSavingsAccount)
     assertTrue(SavingsPlan.describe(status, today).contains("don't have a savings or cushion balance"))
+    // The phones read no sentences about money, so it points to the + form.
+    assertTrue(SavingsPlan.describe(status, today).endsWith("Add one with + on Budget, then Set a balance."))
   }
 
   @Test

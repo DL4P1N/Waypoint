@@ -343,6 +343,33 @@ public sealed class SortStatusTests
         window.Hide();
     });
 
+    [Fact]
+    public void A_reply_that_can_be_taken_back_has_an_undo_that_runs_once() => Ui.Run(ui =>
+    {
+        var taken = 0;
+        var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { })
+        {
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+        };
+        window.Show();
+        window.ShowReply("Added socks to Packing", [], undo: () => $"Took socks off Packing ({++taken})");
+        ui.Pump();
+        var chat = UiTest.Named<ItemsControl>(window, "Chat");
+        var undo = Assert.Single(UiTest.Descendants<Button>(chat));
+        Assert.Equal("Undo", UiTest.Descendants<TextBlock>(undo).First().Text);
+
+        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+        ui.Pump();
+        undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+        ui.Pump();
+
+        Assert.Equal(1, taken);
+        Assert.Equal("Took socks off Packing (1)", UiTest.Prop<string>(chat.Items[^1]!, "Text"));
+        window.Hide();
+    });
+
     private static void PointAt(Button button) => UiTest.PointAt(button);
 
     /// <summary>A link's color set on the button or the words inside it can't turn as it's pointed at, so it's only ever a style's.</summary>

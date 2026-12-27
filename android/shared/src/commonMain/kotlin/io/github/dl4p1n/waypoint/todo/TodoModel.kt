@@ -5,6 +5,7 @@ import io.github.dl4p1n.waypoint.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.calendar.CorrectionReply
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.ListCaptureRules
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.capture.Capture
 import io.github.dl4p1n.waypoint.core.capture.CaptureResult
@@ -21,6 +22,7 @@ import io.github.dl4p1n.waypoint.filters.FilterStore
 import io.github.dl4p1n.waypoint.filters.StandIn
 import io.github.dl4p1n.waypoint.filters.TodoFilter
 import io.github.dl4p1n.waypoint.filters.TodoFilters
+import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.waiting.Waiting
 import io.github.dl4p1n.waypoint.waiting.WaitingOn
 import io.github.dl4p1n.waypoint.waiting.WaitingStore
@@ -137,7 +139,8 @@ data class TodoState(
  * With [filters], the page has the PC's filters (All, each calendar and its course groups, Personal and the user's
  * own) and Move to filter; with [waiting], the Waiting on entry, and a row waiting on someone stays off the page
  * until its follow-up day. The search, picking several rows and a row's full text need neither. Hide done and the
- * filter picked are remembered in [prefs].
+ * filter picked are remembered in [prefs]. With [lists], a line such as "add milk to shopping" or "buy milk" goes on a
+ * list ([ListCaptureRules]), as on Android.
  */
 class TodoModel(
   private val store: TodoStore,
@@ -147,8 +150,13 @@ class TodoModel(
   private val filters: FilterStore? = null,
   private val waiting: WaitingStore? = null,
   private val prefs: KeyValues? = null,
+  private val lists: ListsStore? = null,
   private val today: () -> LocalDate,
 ) {
+  /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
+  internal val listNames: StateFlow<List<String>>? =
+    lists?.observe()?.map { all -> all.map { it.name } }?.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
   private val hideDone = MutableStateFlow(prefs?.getBoolean(TodoPrefs.HIDE_DONE) ?: false)
   private val bar = MutableStateFlow<TodoBar?>(null)
 
@@ -275,6 +283,15 @@ class TodoModel(
   }
 
   private fun addLine(text: String): Boolean {
+    if (lists != null) {
+      ListCaptureRules.read(text, listNames?.value.orEmpty(), store.now())?.let { toList ->
+        scope.launch {
+          val added = lists.addFromCapture(toList)
+          say(added.message, if (added.changed) ({ lists.undoAdd(added) }) else null)
+        }
+        return true
+      }
+    }
     // Something added while one of the user's own filters is open is filed there, so it lands where it's looked for.
     val filed = state.value.filter?.takeIf { it.source == FilterSource.Custom }?.id
     suspend fun put(capture: Capture) = store.add(capture).also { if (filed != null) filters?.file(it.id, filed) }
