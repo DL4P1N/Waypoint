@@ -51,7 +51,7 @@ To try the installer itself, give it a folder of its own with `-InstallRoot <fol
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-It asks a running Waypoint to close the usual way, then removes what the installer put there: the program files in `%LOCALAPPDATA%\Programs\Waypoint` and its `versions`, the Start Menu shortcut, and the **Start with Windows** entry. Anything else you keep in that folder stays. A shortcut or sign-in entry that starts a copy somewhere else stays too, and if the folder doesn't look like a Waypoint install, nothing is changed. If something has a file open, such as an AI app using `waypoint-mcp.exe`, it says which; close it and run the script again.
+It asks a running Waypoint to close the usual way, then removes what the installer put there: the program files in `%LOCALAPPDATA%\Programs\Waypoint` and its `versions`, the Start Menu shortcut, and the **Start with Windows** entry. Anything else you keep in that folder stays. A shortcut or sign-in entry that starts a copy somewhere else stays too, and if the folder doesn't look like a Waypoint install, nothing is changed. If something has a file open, such as an AI app using `waypoint-mcp.exe`, it says which; close it and run the script again. If you used **Add to Claude Desktop**, take Waypoint's entry out of Claude Desktop's settings yourself, since the installer didn't add it.
 
 Your data is never removed, even when it's inside the install folder. It's in `%LOCALAPPDATA%\Waypoint`, or the folder you set as `WAYPOINT_DATA_DIR`, and the script says where. To delete it for good, delete that folder yourself. Without it, installing again starts fresh.
 
