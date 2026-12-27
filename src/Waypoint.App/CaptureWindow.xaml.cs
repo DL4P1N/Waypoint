@@ -22,7 +22,32 @@ public partial class CaptureWindow : Window
         Show();
         Activate();
         Input.Focus();
-        Input.SelectAll();
+
+        // Words that couldn't be saved aren't selected, so typing doesn't write over them.
+        if (Problem.Visibility != Visibility.Visible)
+        {
+            Input.SelectAll();
+        }
+    }
+
+    /// <summary>
+    /// Puts back words that couldn't be saved, ahead of anything typed since, and says so. A window already put away
+    /// comes back without taking the keyboard from whatever is being typed in by now.
+    /// </summary>
+    public void GiveBack(string text)
+    {
+        Input.Text = Input.Text.Trim().Length == 0 ? text : $"{text}\n{Input.Text}";
+        Input.CaretIndex = Input.Text.Length;
+        Problem.Visibility = Visibility.Visible;
+        if (IsVisible)
+        {
+            return;
+        }
+
+        var activated = ShowActivated;
+        ShowActivated = false;
+        Show();
+        ShowActivated = activated;
     }
 
     private void OnInputKeyDown(object sender, KeyEventArgs e)
@@ -37,6 +62,7 @@ public partial class CaptureWindow : Window
             e.Handled = true;
             var text = Input.Text;
             Input.Clear();
+            Problem.Visibility = Visibility.Collapsed;
             Hide();
             _submitted(text);
         }

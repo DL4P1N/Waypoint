@@ -154,7 +154,7 @@ public partial class App : System.Windows.Application
         _bedtimeSchedule = _worker.BedtimeSchedule;
         var fileBedtime = _worker.FileBedtime;
         _captures = _worker.Captures;
-        _captureWindow = new CaptureWindow(OnCaptureSubmitted, OnFilesDropped);
+        _captureWindow = new CaptureWindow(text => Submit(text, words => _captureWindow.GiveBack(words)), OnFilesDropped);
 
         // Notes are written by the chosen AI. Each is asked for as it's made, so with AI off, or Notes or Practice
         // questions unticked, they're made from the files' own text and the notes' headings instead.
@@ -165,7 +165,7 @@ public partial class App : System.Windows.Application
         // Files sent in Discord's notes channel make notes the same way.
         _worker.NoteFiles = notes;
 
-        _itemsWindow = new ItemsWindow(_database, OnCaptureSubmitted, ImportCsv, OnFilesDropped, notes: notes)
+        _itemsWindow = new ItemsWindow(_database, text => Submit(text, words => _itemsWindow.GiveBack(words)), ImportCsv, OnFilesDropped, notes: notes)
         {
             Classes = _schedule,
             CardUpFor = item => _cardsUp.Contains(ItemRef.Format(item)),

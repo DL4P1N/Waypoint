@@ -137,7 +137,7 @@ public partial class App
         _askItem = new Forms.ToolStripMenuItem("Ask Waypoint...", null, (_, _) => _captureWindow.ShowForCapture());
         menu.Items.Add(_askItem);
         menu.Items.Add("Open Waypoint", null, (_, _) => OpenFromTray(_itemsWindow, aboutToDo: false));
-        menu.Items.Add(NextStepQuestion, null, (_, _) => OnCaptureSubmitted(NextStepQuestion));
+        menu.Items.Add(NextStepQuestion, null, (_, _) => Submit(NextStepQuestion, words => _itemsWindow.GiveBack(words)));
         // The same form as To do's Save my spot, so it works without sorting. Opened once the menu has closed, like Pair.
         menu.Items.Add("Save my spot...", null, (_, _) => Dispatcher.BeginInvoke(_itemsWindow.OpenSaveSpot));
 

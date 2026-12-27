@@ -77,6 +77,12 @@ public partial class App
             _posted?.RunLeft();
             return true;
         },
+        // Something typed that's still waiting to be saved goes in first.
+        async limit =>
+        {
+            var saving = _captureSaves.Pending;
+            return await System.Threading.Tasks.Task.WhenAny(saving, System.Threading.Tasks.Task.Delay(limit)) == saving;
+        },
         limit => _captures.StopAsync(limit),
 
         // Transcription goes before the worker's work, so work waiting on a transcription can end.
@@ -188,6 +194,8 @@ public partial class App
             _restoring = true;
             StopTimers();
             StopPhoneSync();
+            // Something typed that's still waiting to be saved is given its full wait before closing goes on.
+            _captureSaves.Pending.Wait(TimeSpan.FromSeconds(35));
         },
         HideTray = () =>
         {
