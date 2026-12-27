@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.notes
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -11,7 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -148,8 +149,8 @@ class NotesScreenTest {
 
     compose.onNodeWithTag(NoteEditorTags.line(0)).performClick()
     compose.onNodeWithTag(NoteEditorTags.line(0)).assertIsFocused()
-    // The toolbar scrolls sideways on a phone, as the PC's wraps.
-    compose.onNodeWithTag(NoteToolbarTags.tool("Checklist")).performScrollTo().performClick()
+    // Pressed through its action, not a tap at a spot: the keyboard can still be sliding the toolbar up.
+    compose.onNodeWithTag(NoteToolbarTags.tool("Checklist")).performSemanticsAction(SemanticsActions.OnClick)
 
     compose.waitUntil(5_000) { viewModel.editor!!.markdown == "- [ ] Charge the phone" }
     compose.waitUntil(5_000) { body(id) == "- [ ] Charge the phone" }
