@@ -53,6 +53,18 @@ class SessionCheckInTest {
   }
 
   @Test
+  fun two_sessions_check_ins_are_two_notifications() {
+    // The essay's trial, then the laundry's a minute later, which put the essay aside. Both are unread at 4:04.
+    val essay = SessionMachine.trial(session.copy(id = 7), started).session
+    val laundry = SessionMachine.trial(session.copy(id = 8, itemId = 2, taskTitle = "Made-up laundry"), started.plusMinutes(1)).session
+    val first = SessionMachine.takePrompt(essay, started.plusMinutes(4)).second!!
+    val second = SessionMachine.takePrompt(laundry, started.plusMinutes(4)).second!!
+
+    assertEquals(listOf(7L, 8L), listOf(first.sessionId, second.sessionId))
+    assertEquals(listOf("session-7", "session-8"), listOf(SessionCheckIn.tagOf(first), SessionCheckIn.tagOf(second)))
+  }
+
+  @Test
   fun one_that_cannot_show_is_kept_and_goes_out_once_notifications_are_back() = runTest {
     allowed = false
     now = started.plusMinutes(2)

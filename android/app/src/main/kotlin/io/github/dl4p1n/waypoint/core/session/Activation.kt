@@ -97,8 +97,8 @@ internal fun SharedSession.toApp() =
 /** One of a task's own steps, in the order they were added. */
 typealias Step = io.github.dl4p1n.waypoint.sessions.Step
 
-/** A message a session has waiting, such as the end of a trial. */
-data class SessionPrompt(val headline: String, val text: String)
+/** A message a session has waiting, such as the end of a trial. [sessionId] is whose it is, so each session's notification is its own. */
+data class SessionPrompt(val headline: String, val text: String, val sessionId: Long = 0)
 
 /** The check-in as the session card's own line, for when no notification can say it: "Two minutes are up." */
 fun SessionPrompt.onCard(): String = "$headline."
@@ -181,7 +181,7 @@ object SessionMachine {
   /** The trial's end, once. A trial that's long past has nothing left to say. */
   fun takePrompt(session: Session, now: LocalDateTime): Pair<Session, SessionPrompt?> {
     val (cleared, prompt) = SharedMachine.takePrompt(session.toShared(), now.k)
-    return cleared.toApp() to prompt?.let { SessionPrompt(it.headline, it.text) }
+    return cleared.toApp() to prompt?.let { SessionPrompt(it.headline, it.text, session.id) }
   }
 
   /**

@@ -177,7 +177,7 @@ class ReminderNotifier(
     )
   }
 
-  /** The check-in when two minutes are up. Tapping it opens the session card. */
+  /** The check-in when two minutes are up, one notification for each session. Tapping it opens the session card. */
   fun sessionPrompt(prompt: SessionPrompt) {
     if (!allowed()) return
     val open =
@@ -189,6 +189,7 @@ class ReminderNotifier(
       )
     try {
       manager.notify(
+        SessionCheckIn.tagOf(prompt),
         SESSION_NOTIFICATION,
         NotificationCompat.Builder(context, CHANNEL_SESSIONS)
           .setSmallIcon(R.drawable.ic_notification)

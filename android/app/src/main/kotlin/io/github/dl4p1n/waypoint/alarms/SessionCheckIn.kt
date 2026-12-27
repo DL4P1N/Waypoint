@@ -24,4 +24,12 @@ class SessionCheckIn(private val canShow: () -> Boolean, private val take: suspe
    * off at once, over and over.
    */
   fun nextAt(due: LocalDateTime?, now: LocalDateTime): LocalDateTime? = due?.takeIf { canShow() || it > now }
+
+  companion object {
+    /**
+     * The notification tag for a session's check-in. Two sessions can each have one waiting (one was put aside by
+     * starting the other), and with one tag for all the second would take the first one's place unread.
+     */
+    fun tagOf(prompt: SessionPrompt): String = "session-${prompt.sessionId}"
+  }
 }
