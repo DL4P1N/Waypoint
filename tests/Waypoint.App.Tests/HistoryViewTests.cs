@@ -101,18 +101,18 @@ public sealed class HistoryViewTests
         var field = typeof(HistoryView).GetField("_focusAfter", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
 
         // Drawn again with nothing changed, so the rows weren't rebuilt: a fresh wish waits, an old one is let go.
-        field.SetValue(view, ((int, DateTime)?)(0, DateTime.UtcNow));
+        field.SetValue(view, ((string?, int, DateTime)?)(null, 0, DateTime.UtcNow));
         view.Refresh();
         Assert.NotNull(field.GetValue(view));
 
-        field.SetValue(view, ((int, DateTime)?)(0, DateTime.UtcNow - HistoryView.FocusAfterFor));
+        field.SetValue(view, ((string?, int, DateTime)?)(null, 0, DateTime.UtcNow - HistoryView.FocusAfterFor));
         view.Refresh();
         Assert.Null(field.GetValue(view));
 
         // An old one met by a rebuild is let go too, without moving the keyboard.
         var search = UiTest.Named<TextBox>(UiTest.Named<NestedColumn>(view, "Column"), "SearchBox");
         ui.Focus(search);
-        field.SetValue(view, ((int, DateTime)?)(0, DateTime.UtcNow - HistoryView.FocusAfterFor));
+        field.SetValue(view, ((string?, int, DateTime)?)(null, 0, DateTime.UtcNow - HistoryView.FocusAfterFor));
         var other = ui.Database.AddByHand(new HandAddedItem(ItemKind.Task, "pay rent", DateOnly.FromDateTime(DateTime.Now)), DateTime.Now).Item!;
         ui.Database.SetDone(other, true);
         view.Refresh();
