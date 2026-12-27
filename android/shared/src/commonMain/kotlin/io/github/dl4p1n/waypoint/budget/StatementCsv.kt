@@ -340,7 +340,13 @@ object StatementCsv {
   /** The last year .NET takes. */
   private const val MAX_YEAR = 9999
 
-  fun withoutTime(cell: String): String = cell.trim().replace(timeAfterDate, "")
+  /** A date cell without a time after it, and without spaces around the marks in a date of numbers ("03 / 02 / 2026"). */
+  fun withoutTime(cell: String): String {
+    val text = cell.trim().replace(timeAfterDate, "")
+    return if (spacedNumbers.matches(text)) text.replace(" ", "") else text
+  }
+
+  private val spacedNumbers = Regex("""[0-9]{1,4} *([/.-]) *[0-9]{1,2}(?: *\1 *[0-9]{1,4})?""")
 
   private val timeAfterDate = Regex("""\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$""")
 
@@ -377,6 +383,9 @@ object CardExports {
 
   /** A rewards or statement credit in a card's export. It lowers the card like a payment, but no money left checking for it. */
   fun isCardCredit(text: String): Boolean = (profiles().cards.flatMap { it.creditDescriptors } + "STATEMENT CREDIT").any { text.contains(it, ignoreCase = true) }
+
+  /** Money back that says so is no sign of the file going the other way. */
+  private val saysRefund = Regex("""\b(?:REFUND(?:ED)?|RETURN(?:ED)?)\b""", RegexOption.IGNORE_CASE)
 
   /** How a payment is often cut short, read only in files whose columns say the direction. */
   private val shortPayment = Regex("""\b(?:PYMT|PMT)\b""", RegexOption.IGNORE_CASE)
@@ -436,7 +445,7 @@ object CardExports {
       throw StatementProblem("That CSV doesn't have date, description, and amount columns.")
     }
     // A running balance beside money out and money in is a bank account, where a deposit isn't a refund.
-    if (amount < 0 && headers.any { "balance" in it || "running bal" in it }) throw StatementProblem(BANK_ACCOUNT_EXPORT)
+    if (shape.hasPair && headers.any { "balance" in it || "running bal" in it }) throw StatementProblem(BANK_ACCOUNT_EXPORT)
 
     val amounts = shape.amounts(StatementShape.Columns(date, description, amount))
     val negativeIsSpending = amounts.bankSigned || hasTypeColumn(headers)
@@ -474,8 +483,9 @@ object CardExports {
     // Purchases are positive by here, whatever the file's way round. Mostly money coming in, or a payment that reads
     // as a purchase, says the file goes the other way, and every purchase would be taken for a refund.
     val comingIn = purchases.count { it.amountCents < 0 }
+    val unexplained = purchases.count { it.amountCents < 0 && !saysRefund.containsMatchIn(it.description) }
     val goingOut = purchases.count { it.amountCents > 0 }
-    if (!amounts.bankSigned && ((comingIn >= 3 && comingIn > 2 * goingOut) || (paymentsAsPurchases > 0 && comingIn > goingOut - paymentsAsPurchases))) {
+    if (!amounts.bankSigned && ((comingIn >= 3 && comingIn > 2 * goingOut) || (paymentsAsPurchases > 0 && unexplained > goingOut - paymentsAsPurchases))) {
       throw StatementProblem(OTHER_WAY_ROUND)
     }
     return CardExport(purchases, payments, unreadable)

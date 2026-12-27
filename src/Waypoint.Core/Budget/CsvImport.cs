@@ -195,7 +195,7 @@ public static partial class CsvImport
         }
 
         // A running balance beside money out and money in is a bank account, where a deposit isn't a refund.
-        if (amount < 0 && headers.Any(header => header.Contains("balance") || header.Contains("running bal")))
+        if (shape.HasPair && headers.Any(header => header.Contains("balance") || header.Contains("running bal")))
         {
             throw new FormatException(BankAccountExport);
         }
@@ -248,8 +248,9 @@ public static partial class CsvImport
         // Purchases are positive by here, whatever the file's way round. Mostly money coming in, or a payment that
         // reads as a purchase, says the file goes the other way, and every purchase would be taken for a refund.
         var comingIn = transactions.Count(transaction => transaction.AmountCents < 0);
+        var unexplained = transactions.Count(transaction => transaction.AmountCents < 0 && !SaysRefund().IsMatch(transaction.Description));
         var goingOut = transactions.Count(transaction => transaction.AmountCents > 0);
-        if (!bankSigned && ((comingIn >= 3 && comingIn > 2 * goingOut) || (paymentsAsPurchases > 0 && comingIn > goingOut - paymentsAsPurchases)))
+        if (!bankSigned && ((comingIn >= 3 && comingIn > 2 * goingOut) || (paymentsAsPurchases > 0 && unexplained > goingOut - paymentsAsPurchases)))
         {
             throw new FormatException(OtherWayRound);
         }
@@ -262,6 +263,10 @@ public static partial class CsvImport
 
     private const string OtherWayRound =
         "Most amounts in that file look like money coming in, so I can't tell purchases from refunds. Nothing was imported from it.";
+
+    /// <summary>Money back that says so is no sign of the file going the other way.</summary>
+    [GeneratedRegex(@"\b(?:REFUND(?:ED)?|RETURN(?:ED)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SaysRefund();
 
     /// <summary>How a payment is often cut short, read only in files whose columns say the direction.</summary>
     [GeneratedRegex(@"\b(?:PYMT|PMT)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -350,7 +355,15 @@ public static partial class CsvImport
         return found is not null;
     }
 
-    internal static string WithoutTime(string cell) => TimeAfterDate.Replace(cell.Trim(), "");
+    /// <summary>A date cell without a time after it, and without spaces around the marks in a date of numbers ("03 / 02 / 2026").</summary>
+    internal static string WithoutTime(string cell)
+    {
+        var text = TimeAfterDate.Replace(cell.Trim(), "");
+        return SpacedNumbers().IsMatch(text) ? text.Replace(" ", "") : text;
+    }
+
+    [GeneratedRegex(@"^[0-9]{1,4} *([/.-]) *[0-9]{1,2}(?: *\1 *[0-9]{1,4})?$")]
+    private static partial Regex SpacedNumbers();
 
     /// <summary>A sign with the dollar sign after it, as in "- $12.00".</summary>
     [GeneratedRegex(@"([-+])\s*\$\s*")]

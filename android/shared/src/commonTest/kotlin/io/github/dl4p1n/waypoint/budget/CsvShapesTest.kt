@@ -137,6 +137,21 @@ class CsvShapesTest {
   }
 
   @Test
+  fun more_files_that_were_nearly_read_wrongly() {
+    assertContains(refused("Date,Details,Reference,Value,Balance\n03/02/2026,CORNER SHOP,55501,-10.00,990.00\n"), "which column")
+    assertEquals(
+      "03-02 STREAMCO AUTOPAY 1299; 03-03 CORNER SHOP REFUND -999",
+      purchases("Transaction Date,Description,Amount\n03/02/2026,STREAMCO AUTOPAY,12.99\n03/03/2026,CORNER SHOP REFUND,-9.99\n"),
+    )
+    assertContains(refused("Transaction Date,Description,Amount,Debit,Credit,Balance\n03/02/2026,PAYCHECK,900.00,,900.00,1900.00\n"), "bank account export")
+    val credits = card("Transaction Date,Description,Direction,Amount\n03/02/2026,ONLINE PAYMENT,CREDIT,150.00\n")
+    assertEquals(emptyList(), credits.purchases)
+    assertEquals(listOf(15000L), credits.payments.map { it.amountCents })
+    assertContains(refused("Transaction Date;Description;Amount\n03 / 02 / 2026;CORNER SHOP;10.00\n"), "put the day or the month first")
+    assertEquals("03-02 CORNER SHOP 1000", purchases("Transaction Date,Description,Amount\n03 / 02 / 2026,CORNER SHOP,10.00\n"))
+  }
+
+  @Test
   fun files_whose_amounts_go_the_other_way_are_refused() {
     val head = "Transaction Date,Description,Amount\n"
     assertContains(refused(head + "03/02/2026,CORNER SHOP,-10.00\n03/03/2026,CORNER CAFE,-4.00\n03/04/2026,BOOKS,-8.00\n"), "money coming in")

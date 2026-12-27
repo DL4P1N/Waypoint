@@ -22,6 +22,9 @@ internal sealed partial class StatementShape
     private static readonly string[] DateNames = ["date", "posting date", "posted date", "transaction date", "posted"];
     private static readonly string[] DescriptionNames = ["description", "payee", "transaction details", "details", "name", "merchant", "memo"];
 
+    /// <summary>The names of a column that says which way each amount goes.</summary>
+    private static readonly string[] DirectionNames = ["direction", "debit/credit", "credit/debit", "dr/cr", "cr/dr", "transaction type"];
+
     /// <summary>The names of a column for money out and the column for money in beside it.</summary>
     private static readonly (string Out, string In)[] Pairs =
     [
@@ -111,7 +114,7 @@ internal sealed partial class StatementShape
             return (date, text, amount);
         }
 
-        if (third.Contains("balance") || Pairs.Any(pair => third == pair.Out || third == pair.In))
+        if (third.Contains("balance") || (!third.Contains("amount") && NotMoney().IsMatch(third)) || Pairs.Any(pair => third == pair.Out || third == pair.In))
         {
             throw new FormatException(NoAmountColumn);
         }
@@ -197,7 +200,8 @@ internal sealed partial class StatementShape
 
     /// <summary>
     /// The column that says which way each amount goes, when the amounts have no sign of their own: every row says
-    /// debit or credit there, some say debit, and no amount is written as a minus.
+    /// debit or credit there, some say debit (or the column is named for the direction, since a column of only credits
+    /// could be a kind of card), and no amount is written as a minus.
     /// </summary>
     private int? Indicator(List<CsvRecord> dated, int date, int text, int amount)
     {
@@ -210,7 +214,8 @@ internal sealed partial class StatementShape
         for (var column = 0; column < Headers.Count; column++)
         {
             if (column != date && column != text && column != amount
-                && rows.All(row => IsDebit(Cell(row, column)) || IsCredit(Cell(row, column))) && rows.Any(row => IsDebit(Cell(row, column))))
+                && rows.All(row => IsDebit(Cell(row, column)) || IsCredit(Cell(row, column)))
+                && (DirectionNames.Contains(Headers[column]) || rows.Any(row => IsDebit(Cell(row, column)))))
             {
                 return column;
             }
@@ -251,6 +256,10 @@ internal sealed partial class StatementShape
             throw new FormatException(UnclearDates);
         }
     }
+
+    /// <summary>A column whose name says it holds something other than money, such as a reference number.</summary>
+    [GeneratedRegex(@"\b(?:ref|reference|number|no|id|code|type|category|check)\b|#")]
+    private static partial Regex NotMoney();
 
     /// <summary>A date of numbers that doesn't start with the year.</summary>
     [GeneratedRegex(@"^([0-9]{1,2})([/.-])([0-9]{1,2})(?:\2[0-9]{2,4})?$")]

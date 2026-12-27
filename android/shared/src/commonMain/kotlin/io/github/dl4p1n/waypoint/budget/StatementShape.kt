@@ -47,7 +47,7 @@ internal class StatementShape private constructor(
     if (amount < 0 && hasPair) return Columns(date, text, -1)
     val third = headers.getOrElse(2) { "" }
     if (amount >= 0 && amount != 2 && "amount" !in third) return Columns(date, text, amount)
-    if ("balance" in third || pairs.any { third == it.first || third == it.second }) throw StatementProblem(NO_AMOUNT_COLUMN)
+    if ("balance" in third || ("amount" !in third && notMoney.containsMatchIn(third)) || pairs.any { third == it.first || third == it.second }) throw StatementProblem(NO_AMOUNT_COLUMN)
     return Columns(0, 1, 2)
   }
 
@@ -109,14 +109,16 @@ internal class StatementShape private constructor(
 
   /**
    * The column that says which way each amount goes, when the amounts have no sign of their own: every row says debit
-   * or credit there, some say debit, and no amount is written as a minus.
+   * or credit there, some say debit (or the column is named for the direction, since a column of only credits could be
+   * a kind of card), and no amount is written as a minus.
    */
   private fun indicator(dated: List<CsvRecord>, date: Int, text: Int, amount: Int): Int? {
     val used = dated.filter { cell(it, amount).isNotEmpty() }
     if (used.isEmpty() || used.any { '-' in cell(it, amount) || '(' in cell(it, amount) }) return null
     return headers.indices.firstOrNull { column ->
       column != date && column != text && column != amount &&
-        used.all { isDebit(cell(it, column)) || isCredit(cell(it, column)) } && used.any { isDebit(cell(it, column)) }
+        used.all { isDebit(cell(it, column)) || isCredit(cell(it, column)) } &&
+        (headers[column] in directionNames || used.any { isDebit(cell(it, column)) })
     }
   }
 
@@ -132,6 +134,12 @@ internal class StatementShape private constructor(
     private val delimiters = charArrayOf(',', ';', '\t')
     private val dateNames = listOf("date", "posting date", "posted date", "transaction date", "posted")
     private val descriptionNames = listOf("description", "payee", "transaction details", "details", "name", "merchant", "memo")
+
+    /** The names of a column that says which way each amount goes. */
+    private val directionNames = listOf("direction", "debit/credit", "credit/debit", "dr/cr", "cr/dr", "transaction type")
+
+    /** A column whose name says it holds something other than money, such as a reference number. */
+    private val notMoney = Regex("""\b(?:ref|reference|number|no|id|code|type|category|check)\b|#""")
 
     /** The names of a column for money out and the column for money in beside it. */
     private val pairs = listOf(

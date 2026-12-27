@@ -171,6 +171,7 @@ public sealed class CsvShapesTests
     [Theory]
     [InlineData("Date,Details,Balance,Value\n03/02/2026,CORNER SHOP,990.00,-10.00\n")]
     [InlineData("Date,Details,Debit,Balance\n03/02/2026,CORNER SHOP,10.00,990.00\n")]
+    [InlineData("Date,Details,Reference,Value,Balance\n03/02/2026,CORNER SHOP,55501,-10.00,990.00\n")]
     public void A_checking_file_whose_amounts_cant_be_told_is_refused(string csv)
     {
         Assert.Contains("which column", Refused(csv));
@@ -196,6 +197,35 @@ public sealed class CsvShapesTests
 
         // A refund or two on their own still read, and so does a payment among ordinary purchases.
         Assert.Equal("03-02 CORNER SHOP -1000", Purchases(head + "03/02/2026,CORNER SHOP,-10.00\n03/03/2026,ONLINE PAYMENT,-100.00\n"));
+    }
+
+    [Fact]
+    public void A_refund_beside_a_shop_that_sounds_like_a_payment_still_reads()
+    {
+        Assert.Equal(
+            "03-02 STREAMCO AUTOPAY 1299; 03-03 CORNER SHOP REFUND -999",
+            Purchases("Transaction Date,Description,Amount\n03/02/2026,STREAMCO AUTOPAY,12.99\n03/03/2026,CORNER SHOP REFUND,-9.99\n"));
+    }
+
+    [Fact]
+    public void An_account_with_an_amount_beside_its_debit_and_credit_isnt_read_as_a_card()
+    {
+        Assert.Contains("bank account export", Refused("Transaction Date,Description,Amount,Debit,Credit,Balance\n03/02/2026,PAYCHECK,900.00,,900.00,1900.00\n"));
+    }
+
+    [Fact]
+    public void A_direction_column_counts_when_every_row_is_a_credit()
+    {
+        var export = CsvImport.Read("Transaction Date,Description,Direction,Amount\n03/02/2026,ONLINE PAYMENT,CREDIT,150.00\n");
+        Assert.Empty(export.Purchases);
+        Assert.Equal(15000, Assert.Single(export.Payments).AmountCents);
+    }
+
+    [Fact]
+    public void Spaces_in_a_date_of_numbers_change_nothing()
+    {
+        Assert.Contains("put the day or the month first", Refused("Transaction Date;Description;Amount\n03 / 02 / 2026;CORNER SHOP;10.00\n"));
+        Assert.Equal("03-02 CORNER SHOP 1000", Purchases("Transaction Date,Description,Amount\n03 / 02 / 2026,CORNER SHOP,10.00\n"));
     }
 
     [Fact]
