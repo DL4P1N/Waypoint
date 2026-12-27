@@ -1,8 +1,5 @@
 package io.github.dl4p1n.waypoint.ui.todo
 
-import io.github.dl4p1n.waypoint.ui.common.Appear
-import io.github.dl4p1n.waypoint.ui.common.AppearWith
-import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,10 +28,15 @@ import io.github.dl4p1n.waypoint.core.suggest.SuggestionCard
 import io.github.dl4p1n.waypoint.core.suggest.SuggestionShown
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.suggest.SuggestionStore
+import io.github.dl4p1n.waypoint.suggest.SuggestionAround
+import io.github.dl4p1n.waypoint.ui.common.Appear
+import io.github.dl4p1n.waypoint.ui.common.AppearWith
+import io.github.dl4p1n.waypoint.ui.common.CalmChange
 import io.github.dl4p1n.waypoint.ui.common.LinkButton
 import io.github.dl4p1n.waypoint.ui.common.PageMargins
 import io.github.dl4p1n.waypoint.ui.common.SecondaryButton
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import java.time.LocalDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,9 +45,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toKotlinLocalDate
 
 /** Test tags for the suggestion card and the buttons under it. */
 object SuggestionTags {
@@ -78,6 +82,7 @@ class SuggestionViewModel(
   private val bus: MessageBus,
   private val session: suspend () -> Session?,
   private val tickMillis: Long = 60_000L,
+  private val around: SuggestionAround? = null,
 ) : ViewModel() {
   private val refresh = MutableStateFlow(0)
   private val ticks = flow {
@@ -89,10 +94,10 @@ class SuggestionViewModel(
 
   /** What shows: worked out again when an item changes, every minute, and after Not now or coming back to To do. */
   val shown: StateFlow<SuggestionShown?> =
-    combine(repository.observeList(), ticks, refresh) { items, _, _ -> items }
+    combine(repository.observeList(), ticks, refresh, around?.changes() ?: flowOf(emptySet<String>())) { items, _, _, _ -> items }
       .mapLatest { items ->
         val now = repository.now()
-        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session())
+        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session(), quiet = quiet(now))
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -133,7 +138,13 @@ class SuggestionViewModel(
       starter.start(pick.item.id, SuggestionCard.ENERGY_METHOD)
     }
 
-  private suspend fun open(): List<Item> = repository.observeList().first().filter { !it.done && !it.canceled }
+  /** What the buttons can pick: everything open but what's waiting on someone. */
+  private suspend fun open(): List<Item> {
+    val quiet = quiet(repository.now())
+    return repository.observeList().first().filter { !it.done && !it.canceled && it.id !in quiet }
+  }
+
+  private suspend fun quiet(now: LocalDateTime): Set<Long> = around?.quiet(now.toLocalDate().toKotlinLocalDate()).orEmpty()
 
   /** The same "nothing to pick" twice in a row says nothing new, so the second press stays quiet. */
   private fun nothing() {

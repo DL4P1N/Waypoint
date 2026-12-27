@@ -50,6 +50,7 @@ import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
 import io.github.dl4p1n.waypoint.sessions.SessionModel
 import io.github.dl4p1n.waypoint.sessions.SessionStore
 import io.github.dl4p1n.waypoint.suggest.ItemRefs
+import io.github.dl4p1n.waypoint.suggest.SuggestionAround
 import io.github.dl4p1n.waypoint.suggest.SuggestionModel
 import io.github.dl4p1n.waypoint.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.spots.SpotModel
@@ -263,7 +264,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val sessions = SessionModel(sessionStore, scope, ::localNow, say = { todo.say(it) })
 
   /** The suggestion at the top of To do, with I have 15 minutes and Low energy. */
-  val suggestion = SuggestionModel(todoStore, suggestionStore, sessions, scope, say = { todo.say(it) })
+  val suggestion = SuggestionModel(todoStore, suggestionStore, sessions, SuggestionAround(db, evening::shiftsOn), scope, say = { todo.say(it) })
 
   /**
    * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync

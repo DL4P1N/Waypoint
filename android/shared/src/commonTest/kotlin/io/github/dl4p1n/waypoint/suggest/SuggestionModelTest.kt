@@ -4,7 +4,10 @@ import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
+import io.github.dl4p1n.waypoint.data.extras.WaitingOnEntity
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.evening.WeeklyHours
+import io.github.dl4p1n.waypoint.evening.Work
 import io.github.dl4p1n.waypoint.sessions.Activation
 import io.github.dl4p1n.waypoint.sessions.Session
 import io.github.dl4p1n.waypoint.sessions.SessionModel
@@ -14,6 +17,7 @@ import io.github.dl4p1n.waypoint.todo.TodoStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 
 /**
  * The suggestion at the top of the iPhone's To do, put together as the app does: the suggestion, its store and the
@@ -121,6 +126,22 @@ class SuggestionModelTest {
   }
 
   @Test
+  fun what_waits_on_someone_isnt_suggested_until_its_follow_up_day() = withModel {
+    val refund = task("Refund for the made-up headphones", "2026-11-09")
+    db.waiting().insert(WaitingOnEntity(itemId = refund, who = "the made-up shop", since = "2026-11-02T09:00:00", followUpOn = "2026-11-16"))
+
+    assertNull(shown { true }.pick)
+    model.rowStart().join()
+    model.energy(EnergyLevel.FifteenMinutes).join()
+    assertNull(sessionStore.current())
+    assertEquals(listOf(Activation.NOTHING_TO_PICK), said)
+
+    // The follow-up day changes, and it's back without anything else changing.
+    db.waiting().update(db.waiting().find(refund)!!.copy(followUpOn = "2026-11-09"))
+    assertEquals(refund, shown { it.pick != null }.pick?.item?.id)
+  }
+
+  @Test
   fun with_nothing_to_pick_it_says_so_once() = withModel {
     model.energy(EnergyLevel.FifteenMinutes).join()
     model.energy(EnergyLevel.LowEnergy).join()
@@ -167,7 +188,8 @@ class SuggestionModelTest {
         val sessionStore = SessionStore(db, { now }, finish = { todo.finish(it) }, onPause = { id, at -> store.decline(ItemRefs.of(id), at) })
         val sessions = SessionModel(sessionStore, scope, { now })
         // No ticking: the clock here only moves when a test moves it.
-        val model = SuggestionModel(todo, store, sessions, scope, say = { said += it }, tickMillis = 0)
+        val around = SuggestionAround(db, shifts = { day -> Work.shiftsOn(day, db.evening().weekly().map { WeeklyHours(Work.WEEK.first { d -> Work.dayName(d) == it.day }, LocalTime.parse(it.startTime), LocalTime.parse(it.endTime)) }, emptyList(), 0) })
+        val model = SuggestionModel(todo, store, sessions, around, scope, say = { said += it }, tickMillis = 0)
         // Something is always watching, as the page is.
         scope.launch { model.state.collect {} }
         try {

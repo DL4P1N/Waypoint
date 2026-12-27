@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.dl4p1n.waypoint.suggest.SuggestionAround
 import io.github.dl4p1n.waypoint.Edit
 import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.capture.CaptureActivity
@@ -67,7 +68,9 @@ fun TodoPage() {
         calendar = app.calendarHooks(),
       )
     }
-  val suggestion = viewModel { SuggestionViewModel(app.repository, app.suggestion, app.messages, session = { app.sessions.active() }) }
+  val suggestion = viewModel {
+    SuggestionViewModel(app.repository, app.suggestion, app.messages, session = { app.sessions.active() }, around = SuggestionAround(app.database, app.evening::shiftsOn))
+  }
   val context = LocalContext.current
   val starter = SessionStarter { id, method -> Sessions.start(context, id, method = method) }
   val paused by remember { app.sessions.observePausedItem() }.collectAsStateWithLifecycle(null)
