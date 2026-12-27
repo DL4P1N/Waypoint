@@ -178,9 +178,29 @@ public sealed class SyncSessionTests
         pushOnly.Handle(TestPhone.Bye());
         Assert.False(reports[^1].Interrupted);
 
-        // A login alone, as an ask that ran out of time leaves behind.
+        Assert.False(reports[^1].OnlyAsked);
+
+        // A login alone, as an ask that ran out of time leaves behind. It isn't cut off, and it isn't a sync either.
         LoggedIn(state, Phone, SyncListenerTests.PhoneKey).End();
         Assert.False(reports[^1].Interrupted);
+        Assert.True(reports[^1].OnlyAsked);
+
+        // The last page was made but writing it failed, so it never went: that sync didn't finish.
+        var lost = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        Assert.False(lost.Handle(TestPhone.Pull(epoch, 0, 500)).Answer!["more"]!.GetValue<bool>());
+        lost.AnswerLost();
+        lost.End();
+        Assert.True(reports[^1].Interrupted);
+        Assert.Equal(0, reports[^1].Sent);
+        Assert.False(reports[^1].OnlyAsked);
+
+        // A lost answer to anything else changes nothing: the bye's own answer isn't part of the sync.
+        var done = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);
+        Assert.False(done.Handle(TestPhone.Pull(epoch, 0, 500)).Answer!["more"]!.GetValue<bool>());
+        done.Handle(TestPhone.Bye());
+        done.AnswerLost();
+        Assert.False(reports[^1].Interrupted);
+        Assert.Equal(2, reports[^1].Sent);
 
         // A removed phone cut off mid-push is refused, not cut off.
         var removed = LoggedIn(state, Phone, SyncListenerTests.PhoneKey);

@@ -109,9 +109,13 @@ class TodoRepository(
     return item
   }
 
-  /** Undoes the item's latest close. A repeating item gets back the date and reminders it had. */
-  suspend fun reopen(id: Long): Boolean {
-    val reopened = db.withTransaction { items.find(id)?.toItem()?.let { reopenIn(it, clock.now()) } ?: false }
+  /**
+   * Undoes the item's latest close. A repeating item gets back the date and reminders it had. History gives the row it
+   * was asked about ([close]): when that's no longer the latest close, say a later day's came by sync while its menu
+   * was open, nothing is undone.
+   */
+  suspend fun reopen(id: Long, close: Long? = null): Boolean {
+    val reopened = db.withTransaction { items.find(id)?.toItem()?.let { reopenIn(it, clock.now(), close) } ?: false }
     sync.rearm()
     return reopened
   }
@@ -361,8 +365,9 @@ class TodoRepository(
     reminders.insertAll(outcome.reminders.map { ReminderEntity.of(item.id, it) })
   }
 
-  private suspend fun reopenIn(item: Item, now: LocalDateTime): Boolean {
+  private suspend fun reopenIn(item: Item, now: LocalDateTime, close: Long? = null): Boolean {
     val entry = history.latestClose(item.id)
+    if (close != null && entry?.id != close) return false
     if (!item.done && entry?.nextDueDate == null) return false
 
     var reopened = item.copy(done = false, doneAt = null, canceled = false)
@@ -371,8 +376,9 @@ class TodoRepository(
       items.update(ItemEntity.of(reopened))
       reminders.deleteForItem(item.id)
       reminders.insertAll(HistoryEntity.decode(entry.reminders).map { ReminderEntity.of(item.id, it) })
-      // Undoing a dose's Took it takes back the time it kept, so the record stays right.
-      if (item.dose) entry.dueDate?.let { db.doses().forget(item.id, it) }
+      // Undoing a dose's Took it takes back the time it kept, so the record stays right. Whether it's a dose now
+      // doesn't matter: the mark is that day's, and would come back as taken if it were made a dose again.
+      entry.dueDate?.let { db.doses().forget(item.id, it) }
     } else {
       items.update(ItemEntity.of(reopened))
       reminders.dropMissed(item.id, Formats.storeMoment(now)!!)

@@ -399,6 +399,39 @@ public sealed class ActivationTests : IDisposable
     }
 
     [Fact]
+    public void A_put_aside_task_thats_since_finished_gives_no_check_in_and_the_next_one_still_comes()
+    {
+        var essay = AddItem("Essay");
+        Start(essay, "Open the course site");
+        _database.ApplySessionWord(SessionWord.Did, Now);
+        _database.ApplySessionWord(SessionWord.Trial, Now);
+
+        // Laundry is started a minute later, which puts Essay aside, and gets its own two minutes.
+        var later = Now.AddMinutes(1);
+        _database.StartActivation(ItemRef.Format(AddItem("Laundry")), "Carry the basket down", [], Activation.TypedMethod, later);
+        _database.ApplySessionWord(SessionWord.Did, later);
+        _database.ApplySessionWord(SessionWord.Trial, later);
+
+        // Essay is checked off in To do before its two minutes are up.
+        _database.SetDone(essay, true);
+
+        Assert.Null(_database.TakeDuePrompt(Now.AddMinutes(2).AddSeconds(30)));
+        Assert.Equal("Two minutes are up", _database.TakeDuePrompt(Now.AddMinutes(4))!.Headline);
+        Assert.Null(_database.TakeDuePrompt(Now.AddMinutes(5)));
+    }
+
+    [Fact]
+    public void A_put_aside_task_thats_still_open_keeps_its_check_in()
+    {
+        Start(AddItem("Essay"), "Open the course site");
+        _database.ApplySessionWord(SessionWord.Did, Now);
+        _database.ApplySessionWord(SessionWord.Trial, Now);
+        _database.StartActivation(ItemRef.Format(AddItem("Laundry")), "Carry the basket down", [], Activation.TypedMethod, Now.AddMinutes(1));
+
+        Assert.Equal("Two minutes are up", _database.TakeDuePrompt(Now.AddMinutes(2).AddSeconds(30))!.Headline);
+    }
+
+    [Fact]
     public void A_trial_missed_while_the_pc_was_off_stays_quiet()
     {
         Start(AddItem("Paper #2"), "Open the course site");

@@ -236,7 +236,16 @@ public sealed class SyncListener(SyncListenerState state, X509Certificate2 certi
                 {
                     using var writing = CancellationTokenSource.CreateLinkedTokenSource(whole.Token);
                     writing.CancelAfter(_options.Idle);
-                    await SyncFrames.WriteAsync(stream, step.Answer, writing.Token).ConfigureAwait(false);
+                    try
+                    {
+                        await SyncFrames.WriteAsync(stream, step.Answer, writing.Token).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // The answer didn't go. A last page of a pull that failed here isn't a finished sync.
+                        session.AnswerLost();
+                        throw;
+                    }
                 }
 
                 if (step.Close)

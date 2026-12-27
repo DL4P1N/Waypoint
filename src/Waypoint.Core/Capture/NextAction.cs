@@ -152,8 +152,11 @@ public static class NextAction
                 continue;
             }
 
+            // A calendar event To do lists has its own end, as the phones use. Only one with no end gets the usual hour.
             var starts = dueAt.LocalDateTime;
-            var ends = endOf?.Invoke(item) is { } end ? DateOnly.FromDateTime(starts).ToDateTime(end) : starts.Add(DefaultEventLength);
+            var ends = endOf?.Invoke(item) is { } end ? DateOnly.FromDateTime(starts).ToDateTime(end)
+                : item.Source == ItemSource.Calendar && item.EndsAt?.LocalDateTime is { } real && real > starts ? real
+                : starts.Add(DefaultEventLength);
             if (ends <= starts)
             {
                 ends = ends.AddDays(1);

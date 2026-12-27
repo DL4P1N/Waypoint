@@ -56,6 +56,12 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
 
     /// <summary>The last page sent was the feed's last, so the device has everything from here.</summary>
     private bool _pullEnded;
+
+    /// <summary>How many records the answer just given holds, when it's a page of a pull. Null for any other answer.</summary>
+    private int? _pageOut;
+
+    /// <summary>This session paired its device, so it counts as the device's first sync even before anything is sent.</summary>
+    private bool _paired;
     private bool _saidBye;
     private int _merged;
     private int _sent;
@@ -79,6 +85,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         SessionStep step;
+        _pageOut = null;
         try
         {
             step = _stage == Stage.LoggedIn && NoLongerMember() is { } why ? Refused(why) : (Text(message, "type"), _stage) switch
@@ -110,6 +117,22 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
     }
 
     /// <summary>
+    /// The answer just given never reached the device: writing it failed. A page of a pull that didn't arrive wasn't
+    /// sent, so a last page lost this way leaves the sync cut off, not finished.
+    /// </summary>
+    public void AnswerLost()
+    {
+        if (_stage == Stage.Closed || _pageOut is not { } records)
+        {
+            return;
+        }
+
+        _sent -= records;
+        _pullEnded = false;
+        _pageOut = null;
+    }
+
+    /// <summary>
     /// Ends the session: pages staged before the last one are dropped, so the next session starts again from the same
     /// cursor. Safe to call more than once.
     /// </summary>
@@ -135,7 +158,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
             _holdsStaging = false;
         }
 
-        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused, _clockFixed, interrupted));
+        state.RaiseEnded(new SyncSessionReport(_device, _merged, _sent, _clockApart, _refused, _clockFixed, interrupted, OnlyAsked: !_exchanging && !_paired));
     }
 
     private SessionStep Pair(JsonObject message)
@@ -193,6 +216,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         _stage = Stage.Paired;
+        _paired = true;
         return SessionStep.Reply(new JsonObject
         {
             ["type"] = "paired",
@@ -399,6 +423,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         _sent += page.Records.Count;
+        _pageOut = page.Records.Count;
         _exchanging = true;
         _pullMore = page.More;
         _pullEnded = !page.More;

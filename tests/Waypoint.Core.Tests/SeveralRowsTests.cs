@@ -61,6 +61,41 @@ public sealed class SeveralRowsTests : IDisposable
     }
 
     [Fact]
+    public void Undoing_several_finished_leaves_a_dose_taken_earlier_alone()
+    {
+        var pill = Store(new SortedItem(ItemKind.Reminder, "Made up vitamin", Today, null, new TimeOnly(8, 0), Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true));
+        Assert.True(_database.TakeDose(pill, DateTime.Now).Recorded);
+        var errand = Store(new SortedItem(ItemKind.Task, "errand", Today, null));
+
+        // The dose's row is tomorrow's now. Marking it with the errand records nothing for it.
+        var result = SeveralRows.Finish(_database, [Find("Made up vitamin"), errand]);
+
+        Assert.Equal(1, result.Changed);
+        result.Undo!();
+
+        Assert.True(IsOpen("errand"));
+        Assert.Equal(Today, Assert.Single(Assert.Single(_database.GetDoses()).Taken).DueOn);
+        Assert.Equal(Today.AddDays(1), Find("Made up vitamin").DueDate);
+    }
+
+    [Fact]
+    public void Several_finished_with_a_dose_marks_it_taken_and_leaves_it_out_of_undo()
+    {
+        var pill = Store(new SortedItem(ItemKind.Reminder, "Made up vitamin", Today, null, new TimeOnly(8, 0), Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true));
+        var errand = Store(new SortedItem(ItemKind.Task, "errand", Today, null));
+
+        var result = SeveralRows.Finish(_database, [pill, errand]);
+
+        Assert.Equal(2, result.Changed);
+        result.Undo!();
+        Assert.True(IsOpen("errand"));
+        Assert.Single(Assert.Single(_database.GetDoses()).Taken);
+
+        // Only doses, so there's nothing for Undo to put back.
+        Assert.Null(SeveralRows.Finish(_database, [Find("Made up vitamin")]).Undo);
+    }
+
+    [Fact]
     public void Dropping_several_and_undoing_puts_them_all_back()
     {
         var paper = Store(new SortedItem(ItemKind.Task, "paper", Today.AddDays(-3), null));

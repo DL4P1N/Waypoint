@@ -144,15 +144,33 @@ class SessionRepository(
     return reply
   }
 
-  /** The trial's end, once, for a notification. */
+  /**
+   * The trial's end, once, for a notification. A session put aside by starting something else whose task has been
+   * checked off or removed since has nothing left to say: its check-in is cleared without a word, and the next one due
+   * is looked at.
+   */
   suspend fun takeDuePrompt(): SessionPrompt? {
     val now = clock.now()
     return db.withTransaction {
-      val session = sessions.nextPrompted()?.toSession()
-      if (session?.promptAt == null || session.promptAt.isAfter(now)) return@withTransaction null
-      val (cleared, prompt) = SessionMachine.takePrompt(session, now)
-      save(cleared)
-      prompt
+      val going = sessions.newest(SessionStatus.Active.name)
+      var said: SessionPrompt? = null
+      var looking = true
+      while (looking) {
+        val row = sessions.nextPrompted()
+        val session = row?.toSession()
+        if (session?.promptAt == null || session.promptAt.isAfter(now)) {
+          looking = false
+        } else {
+          val (cleared, prompt) = SessionMachine.takePrompt(session, now)
+          save(cleared)
+          val taskClosed = row.id != going?.id && row.itemId?.let { openItem(it) == null } == true
+          if (!taskClosed) {
+            said = prompt
+            looking = false
+          }
+        }
+      }
+      said
     }
   }
 

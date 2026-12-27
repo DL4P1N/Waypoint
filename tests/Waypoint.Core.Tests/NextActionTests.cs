@@ -402,6 +402,18 @@ public sealed class NextActionTests
     }
 
     [Fact]
+    public void A_listed_feed_event_is_busy_until_its_own_end()
+    {
+        var dentist = Item("Dentist", ItemKind.Event, 0, new TimeOnly(10, 0), ItemSource.Calendar);
+        var starts = dentist.DueAt!.Value;
+
+        // Twenty minutes, two hours, and one with no end, which gets the usual hour.
+        Assert.Equal(starts.LocalDateTime.AddMinutes(20), Assert.Single(NextAction.Commitments(Now, null, [], [dentist with { EndsAt = starts.AddMinutes(20) }])).Ends);
+        Assert.Equal(starts.LocalDateTime.AddHours(2), Assert.Single(NextAction.Commitments(Now, null, [], [dentist with { EndsAt = starts.AddHours(2) }])).Ends);
+        Assert.Equal(starts.LocalDateTime.AddHours(1), Assert.Single(NextAction.Commitments(Now, null, [], [dentist])).Ends);
+    }
+
+    [Fact]
     public void Skipped_refs_last_only_for_the_day()
     {
         var stored = NextAction.AddSkipped(null, Today, "item:3");

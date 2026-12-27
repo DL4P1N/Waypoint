@@ -316,6 +316,84 @@ public sealed class DoseTests : IDisposable
     }
 
     [Fact]
+    public void Undoing_the_delete_of_an_occurrence_moved_earlier_leaves_the_day_before_it_taken()
+    {
+        var dose = StoreDose("Vitamin D");
+        _database.TakeDose(dose, At(Today, 8, 5));
+        _database.SetDose(Reload(dose), false);
+        Assert.True(_database.RescheduleItem(Reload(dose), Today.AddDays(-1), null, At(Today, 9, 0)).Applied);
+        var moved = Reload(dose);
+        Assert.True(_database.ChangeItem(new ItemChange(ItemSource.Capture, dose.Id, ChangeAction.Cancel), At(Today, 9, 5)).Applied);
+
+        // The cancel is for the day the occurrence is usually on, as its Done would be.
+        Assert.Equal(Today.AddDays(1).ToString("yyyy-MM-dd"), Scalar("SELECT usual_date FROM item_history WHERE action = 'Canceled'"));
+
+        _database.SetDone(moved, false);
+
+        Assert.Equal(Today.AddDays(-1), Reload(dose).DueDate);
+        Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM dose_taken"));
+        Assert.Equal(Today.ToString("yyyy-MM-dd"), Scalar("SELECT due_on FROM dose_taken"));
+    }
+
+    [Fact]
+    public void A_last_Done_with_no_date_is_the_one_Undo_takes_back_not_an_older_day()
+    {
+        _database.CompleteCapture(_database.AddCapture("Made up stretch"), [new SortedItem(ItemKind.Reminder, "Made up stretch", Today, null, Recurs: new Recurrence(RecurrenceUnit.Day))]);
+        var task = _database.GetOpenItems().Single(item => item.Title == "Made up stretch");
+        _database.SetDone(task, true);
+        Assert.Equal(Today.AddDays(1), Reload(task).DueDate);
+
+        // On the phone: Repeat, None and No date, which comes by sync.
+        Scalar($"UPDATE items SET recurrence = NULL, due_date = NULL WHERE id = {task.Id}");
+        _database.SetDone(Reload(task), true);
+
+        var history = _database.GetHistory().Where(entry => entry.ItemId == task.Id).ToList();
+        var last = history.Single(entry => entry.DueDate is null);
+        var first = history.Single(entry => entry.DueDate == Today);
+        Assert.Equal([last.Id], _database.ReopenableEntries(history));
+        Assert.True(_database.CanReopen(last));
+        Assert.False(_database.CanReopen(first));
+        Assert.False(_database.ReopenEntry(first));
+
+        Assert.True(_database.ReopenEntry(last));
+        Assert.Null(Reload(task).DueDate);
+    }
+
+    [Fact]
+    public void A_late_Took_it_marks_the_days_Past_that_stands_not_one_since_undone()
+    {
+        var yesterday = Today.AddDays(-1);
+        var dose = StoreDose("Made up allergy pill", yesterday, new TimeOnly(22, 0));
+        _database.MoveOnPastDoses(At(Today, 0, 2));
+        var standing = (long)Scalar("SELECT id FROM item_history WHERE action = 'Past'")!;
+
+        // A second Past for that day that was undone on a phone, written later by sync so its number is greater.
+        var undone = (long)Scalar($"""
+            INSERT INTO item_history (happened_at, action, source, item_id, kind, title, due_date, next_due_date)
+            SELECT '{yesterday:yyyy-MM-dd}T23:00:00', action, source, item_id, kind, title, due_date, next_due_date FROM item_history WHERE id = {standing}
+            RETURNING id
+            """)!;
+        Scalar($"""
+            INSERT INTO item_history (happened_at, action, source, item_id, kind, title, due_date, undoes_id)
+            SELECT '{yesterday:yyyy-MM-dd}T23:05:00', 'Reopened', source, item_id, kind, title, due_date, {undone} FROM item_history WHERE id = {standing}
+            """);
+
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 0, 20)).Recorded);
+
+        Assert.Equal("Done", Scalar($"SELECT action FROM item_history WHERE id = {standing}"));
+        Assert.Equal("Past", Scalar($"SELECT action FROM item_history WHERE id = {undone}"));
+    }
+
+    private object? Scalar(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
+    }
+
+    [Fact]
     public void Skip_lets_the_day_go_and_Not_now_comes_back_once()
     {
         var skipped = StoreDose("Allergy pill", time: new TimeOnly(22, 0));

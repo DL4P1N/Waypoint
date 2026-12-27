@@ -129,11 +129,13 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
 
   /**
    * Undoes the item's latest Done. A repeating item gets back the date and reminders it had; anything else is open
-   * again, with any reminder that came due meanwhile dropped. Null when there's nothing to undo.
+   * again, with any reminder that came due meanwhile dropped. Null when there's nothing to undo. History gives the
+   * row it was asked about ([close]): when that's no longer the latest close, say a later day's came by sync while
+   * its menu was open, nothing is undone.
    */
-  suspend fun reopen(id: Long): ItemEntity? = write {
+  suspend fun reopen(id: Long, close: Long? = null): ItemEntity? = write {
     val item = items.find(id) ?: return@write null
-    if (reopenIn(item, now())) item else null
+    if (reopenIn(item, now(), close)) item else null
   }
 
   /** A new title. The body, a long capture's whole text, goes, since the title is now the user's own. */
@@ -348,8 +350,9 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
    * Opens a closed item again, or takes back a repeating item's move to its next date, logged as Reopened and undoing
    * its latest close. False when it's open and never moved on, so there's nothing to undo.
    */
-  private suspend fun reopenIn(item: ItemEntity, at: LocalDateTime): Boolean {
+  private suspend fun reopenIn(item: ItemEntity, at: LocalDateTime, close: Long? = null): Boolean {
     val entry = history.latestClose(item.id)
+    if (close != null && entry?.id != close) return false
     if (!item.done && entry?.nextDueDate == null) return false
 
     val reopened = item.copy(done = false, doneAt = null, canceled = false)
@@ -357,8 +360,9 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
       items.update(reopened.copy(dueDate = entry.dueDate, usualDate = entry.usualDate))
       reminders.deleteForItem(item.id)
       reminders.insertAll(HistoryReminders.decode(entry.reminders).map { reminderRow(item.id, it) })
-      // Undoing a dose's Took it takes back the time it kept, so the record stays right.
-      if (item.dose) entry.dueDate?.let { db.doses().forget(item.id, it) }
+      // Undoing a dose's Took it takes back the time it kept, so the record stays right. Whether it's a dose now
+      // doesn't matter: the mark is that day's, and would come back as taken if it were made a dose again.
+      entry.dueDate?.let { db.doses().forget(item.id, it) }
     } else {
       items.update(reopened)
       reminders.dropMissed(item.id, StoredForms.storeMoment(at)!!)

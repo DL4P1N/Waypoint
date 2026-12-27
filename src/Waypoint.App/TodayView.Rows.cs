@@ -565,7 +565,7 @@ public partial class TodayView
             {
                 if (await Try(() => SeveralRows.Finish(_database, items), "FinishSeveral") is (true, { } finished))
                 {
-                    Several(finished, $"Marked {count} done.");
+                    Several(finished, finished.Changed == 0 ? "Already marked taken." : $"Marked {finished.Changed} done.");
                 }
             }),
             RowAction.Reschedule => new RowMenuEntry($"Reschedule {count}", Children:

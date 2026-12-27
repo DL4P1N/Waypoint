@@ -505,6 +505,14 @@ public sealed class SyncViewTests : IDisposable
         Assert.StartsWith("Made up phone · Synced ", Row().Label);
         Assert.Equal(SyncWords.CutOff("Made up phone"), Row().Note);
 
+        // The phone gets in to ring a reminder or ask whether the PC is in use, and leaves. That isn't a sync: the
+        // time and the note stay as they were.
+        var ask = new SyncSession(sync.Service!.State);
+        Assert.Equal("welcome", ask.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        ask.Handle(new JsonObject { ["type"] = "bye" });
+        Assert.Equal(syncedAt, sync.SeenOf(PhoneId).At);
+        Assert.Equal(SyncWords.CutOff("Made up phone"), Row().Note);
+
         // What it says outlasts a restart, as the time does.
         Assert.True(sync.SeenOf(PhoneId).CutOff);
         Wait(ui, sync.StopAsync());
