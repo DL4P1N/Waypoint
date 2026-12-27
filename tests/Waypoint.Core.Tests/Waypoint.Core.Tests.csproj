@@ -27,6 +27,8 @@
     <None Include="..\..\shared\evening\**\*" LinkBase="shared\evening" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shared backgrounds and accents, also read by the phone tests. -->
     <None Include="..\..\shared\look\**\*" LinkBase="shared\look" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The shared suggestion cases, also read by the phone tests. -->
+    <None Include="..\..\shared\suggest\**\*" LinkBase="shared\suggest" CopyToOutputDirectory="PreserveNewest" />
     <None Include="CalendarFixtures\*.ics" CopyToOutputDirectory="PreserveNewest" />
     <None Include="QrGolden.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -49,6 +49,9 @@ import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
 import io.github.dl4p1n.waypoint.sessions.SessionModel
 import io.github.dl4p1n.waypoint.sessions.SessionStore
+import io.github.dl4p1n.waypoint.suggest.ItemRefs
+import io.github.dl4p1n.waypoint.suggest.SuggestionModel
+import io.github.dl4p1n.waypoint.suggest.SuggestionStore
 import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.spots.SpotStore
 import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
@@ -247,8 +250,23 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** Save my spot. Saving one checks it off tonight's list, and quiets tonight's reminder to. */
   val spots = SpotModel(spotStore, scope, saved = { bedtime.refresh() })
 
-  /** Start sessions: Start now on a To do row, and the card on Home and To do. Did it on a step is To do's own Done. */
-  val sessions = SessionModel(SessionStore(db, ::localNow, finish = { id -> todoStore.finish(id); requestRefill() }), scope, ::localNow, say = { todo.say(it) })
+  /** What's been passed on for today or for now, and what's been learned, for To do's suggestion. */
+  private val suggestionStore = SuggestionStore(db, prefs)
+
+  /**
+   * Start sessions: Start now on a To do row, and the card on Home and To do. Did it on a step is To do's own Done.
+   * Pausing one says "not now" to its task, so the suggestion leaves it be for a quarter of an hour.
+   */
+  val sessions =
+    SessionModel(
+      SessionStore(db, ::localNow, finish = { id -> todoStore.finish(id); requestRefill() }, onPause = { id, now -> suggestionStore.decline(ItemRefs.of(id), now) }),
+      scope,
+      ::localNow,
+      say = { todo.say(it) },
+    )
+
+  /** The suggestion at the top of To do, with I have 15 minutes and Low energy. */
+  val suggestion = SuggestionModel(todoStore, suggestionStore, sessions, scope, say = { todo.say(it) })
 
   /**
    * PC sync (see [IosSync]): a job on the background refresh, which is asked for every 15 minutes while paired. A sync
@@ -375,6 +393,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
             takeWidgetChecks()
             bedtime.refresh()
             sessions.refresh()
+            suggestion.refresh()
             // The day's copy, when today has none yet: the app can stay in memory for days without starting again.
             if (!launch.demo) backups.backUpIfDue()
             readCalendars()

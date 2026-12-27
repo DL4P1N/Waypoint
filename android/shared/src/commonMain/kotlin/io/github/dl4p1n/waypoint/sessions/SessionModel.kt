@@ -28,8 +28,8 @@ class SessionModel(private val store: SessionStore, private val scope: Coroutine
     scope.launch { store.changes().collect { refresh() } }
   }
 
-  /** Start now on an item, or Start with a tiny step. */
-  fun start(itemId: Long, tinyStep: Boolean = false) = act { store.start(itemId, tinyStep) }
+  /** Start now on an item, or Start with a tiny step. [method] says where it was started from, as the PC keeps it. */
+  fun start(itemId: Long, tinyStep: Boolean = false, method: String = Activation.TODO_METHOD) = act { store.start(itemId, tinyStep, method) }
 
   fun didIt() = act { store.didIt() }
 

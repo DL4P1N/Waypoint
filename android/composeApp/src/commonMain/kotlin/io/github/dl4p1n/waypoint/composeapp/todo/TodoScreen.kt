@@ -80,6 +80,7 @@ import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 import io.github.dl4p1n.waypoint.composeapp.sessions.SessionCard
 import io.github.dl4p1n.waypoint.sessions.SessionModel
 import io.github.dl4p1n.waypoint.sessions.SessionStatus
+import io.github.dl4p1n.waypoint.suggest.SuggestionModel
 import io.github.dl4p1n.waypoint.composeapp.ui.ActionMenu
 import io.github.dl4p1n.waypoint.composeapp.ui.CenterDialog
 import io.github.dl4p1n.waypoint.composeapp.ui.BarNote
@@ -156,12 +157,20 @@ import kotlinx.datetime.LocalTime
  * The calendars' events are rows here too, with the ⋯ of their own Android has ([EventMenu]): their name and date come
  * from the calendar, so they aren't renamed, edited, deleted or picked here.
  *
- * [onSaveSpot] opens Save my spot, whose button sits under the figures as it does under Android's suggestion.
- * [onFilter] hears each filter picked, so Week can show the same one. With [sessions], the ⋯ has Start now and Start
- * with a tiny step, and the session card sits over the filters.
+ * [suggestion] is what to do next, at the top as on Android ([SuggestionArea]); [onSaveSpot] opens Save my spot, whose
+ * button is the last of the suggestion's row. [onFilter] hears each filter picked, so Week can show the same one. With
+ * [sessions], the ⋯ has Start now and Start with a tiny step, and the session card sits over the suggestion.
  */
 @Composable
-fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null, onSaveSpot: (() -> Unit)? = null, onFilter: (TodoFilter?) -> Unit = {}, sessions: SessionModel? = null) {
+fun TodoScreen(
+  model: TodoModel,
+  topBar: PageBar,
+  waiting: WaitingModel? = null,
+  onSaveSpot: (() -> Unit)? = null,
+  onFilter: (TodoFilter?) -> Unit = {},
+  sessions: SessionModel? = null,
+  suggestion: SuggestionModel? = null,
+) {
   val state by model.state.collectAsState()
   val waitState = waiting?.state?.collectAsState()?.value
   val waits = waitState?.byItem ?: state.waiting
@@ -174,6 +183,8 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
   var dayFor by remember { mutableStateOf<DayAsk?>(null) }
   var newFilter by remember { mutableStateOf(false) }
   var filterMenuFor by remember { mutableStateOf<TodoFilter?>(null) }
+  // Coming back to To do: the time has moved on, and what was passed on a while ago may be up for offer again.
+  LaunchedEffect(suggestion) { suggestion?.refresh() }
   val copy = waiting?.let { rememberCopyFollowUp(it) }
   // One bar at a time: the newest news, To do's or Waiting on's, closes the other.
   LaunchedEffect(waitState?.bar) { if (waitState?.bar != null) model.closeBar() }
@@ -218,12 +229,15 @@ fun TodoScreen(model: TodoModel, topBar: PageBar, waiting: WaitingModel? = null,
       LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") { Changing(state.title) { PageTitle(it) } }
         if (state.loaded) item(key = "figures") { Figures(figures(state, now, state.listed), calmItem().padding(top = 14.dp)) }
-        if (state.loaded && onSaveSpot != null) {
+        if (sessions != null) item(key = "session") { SessionCard(sessions) }
+        // The suggestion and its buttons, Save my spot among them; without one, Save my spot is on its own.
+        if (state.loaded && suggestion != null) {
+          item(key = "suggestion") { SuggestionArea(suggestion, onSaveSpot, calmItem()) }
+        } else if (state.loaded && onSaveSpot != null) {
           item(key = "save-spot") {
             Row(calmItem().padding(start = PageMargins.Start, end = PageMargins.End, top = 12.dp)) { OutlinedButton(SavedSpots.TITLE, onSaveSpot, small = true) }
           }
         }
-        if (sessions != null) item(key = "session") { SessionCard(sessions) }
         if (state.filters.size > 1) {
           item(key = "filters") {
             FilterRow(state, calmItem(), onPick = pickFilter, onWaiting = model::pickWaiting, onNew = { newFilter = true }, onMenu = { filterMenuFor = it })

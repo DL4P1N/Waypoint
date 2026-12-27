@@ -94,6 +94,7 @@ import io.github.dl4p1n.waypoint.composeapp.sessions.SessionCard
 import io.github.dl4p1n.waypoint.composeapp.spots.SaveSpotScreen
 import io.github.dl4p1n.waypoint.composeapp.todo.TodoScreen
 import io.github.dl4p1n.waypoint.sessions.SessionModel
+import io.github.dl4p1n.waypoint.suggest.SuggestionModel
 import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.composeapp.week.WeekScreen
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
@@ -140,7 +141,7 @@ import io.github.dl4p1n.waypoint.week.WeekModel
  * the Settings page reads and changes: sync, work hours and the summaries. [budget] is Budget's model:
  * the bar's Budget button gets its red dot while a payment app payment needs an answer, Home glances at it, and a
  * purchase Find found opens on Budget's Purchases. [spots] is Save my spot's form, opened from To do and tonight's
- * list. [statementPicker] is the phone's file picker for Budget's bank file
+ * list. [suggestion] is what To do suggests next, with I have 15 minutes and Low energy. [statementPicker] is the phone's file picker for Budget's bank file
  * import.
  */
 @Composable
@@ -166,6 +167,7 @@ fun WaypointApp(
   commitments: ((LocalDate) -> Flow<Commitments>)? = null,
   spots: SpotModel? = null,
   sessions: SessionModel? = null,
+  suggestion: SuggestionModel? = null,
 ) {
   WaypointTheme(settings.look) {
     var page by remember { mutableStateOf(startPage) }
@@ -352,6 +354,7 @@ fun WaypointApp(
             findFrom = findFrom,
             spots = spots,
             sessions = sessions,
+            suggestion = suggestion,
           )
         }
         // Home, To do, Week and Budget are one pager, swiped between; a page from More fades up over it, sliding a
@@ -503,6 +506,7 @@ private fun PageContent(
   findFrom: Page,
   spots: SpotModel?,
   sessions: SessionModel?,
+  suggestion: SuggestionModel?,
 ) {
   // What was saved shows on the bar of the page the form was opened from.
   val saveSpot: (((String) -> Unit) -> (() -> Unit)?) = { say -> spots?.let { model -> { model.open(say) } } }
@@ -520,7 +524,7 @@ private fun PageContent(
         commitments = commitments,
         session = sessions?.let { model -> { SessionCard(model) } },
       )
-    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) }, onFilter = week::pickFilter, sessions = sessions)
+    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) }, onFilter = week::pickFilter, sessions = sessions, suggestion = suggestion)
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo, corrections = corrections)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
