@@ -53,6 +53,9 @@ public partial class WeekView : UserControl
         UndatedLine.SizeChanged += (_, _) => FitHeader();
     }
 
+    /// <summary>The least the day names and what is under them get, when even the title wraps ("Dec 27 to Jan 2, 2027").</summary>
+    private const double HeaderLeast = 60;
+
     /// <summary>The least the hours are left with, about three of them.</summary>
     public const double HoursLeast = 130;
 
@@ -64,7 +67,7 @@ public partial class WeekView : UserControl
     {
         var others = WeekButtons.ActualHeight + WeekButtons.Margin.Top + WeekButtons.Margin.Bottom
             + (UndatedLine.IsVisible ? UndatedLine.ActualHeight + UndatedLine.Margin.Top + UndatedLine.Margin.Bottom : 0);
-        HeaderScroll.MaxHeight = Math.Max(64, ActualHeight - others - HoursLeast);
+        HeaderScroll.MaxHeight = Math.Max(HeaderLeast, ActualHeight - others - HoursLeast);
     }
 
     /// <summary>The week moved, so the page should build it again.</summary>
