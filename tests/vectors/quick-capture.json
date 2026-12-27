@@ -759,6 +759,12 @@
     { "in": "by friday eod finish audit", "kind": "Deadline", "title": "Finish audit", "date": "2026-11-06" },
     { "in": "eod friday timesheet", "kind": "Task", "title": "Timesheet", "date": "2026-11-06" },
     { "in": "please pick up the cake at 4", "kind": "Reminder", "title": "Pick up the cake", "date": "2026-11-02", "time": "16:00" },
+    { "in": "meeting yesterday at 3", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14.", "why": "It used to be set for 3:00 today, with yesterday left in the title." },
+    { "in": "gym yesterday at 6pm", "hint": "Try a day like today, tomorrow, friday, 11/14, or 2026-11-14." },
+    { "in": "email jo about yesterday at 5pm", "kind": "Reminder", "title": "Email jo about yesterday", "date": "2026-11-02", "time": "17:00", "why": "Here yesterday is what it's about." },
+    { "in": "go over yesterday's quiz at 5pm", "kind": "Reminder", "title": "Go over yesterday's quiz", "date": "2026-11-02", "time": "17:00" },
+    { "in": "practice from 4 to 6 on mondays", "hint": "Try a repeat like every friday, every other week, or the 1st of each month.", "why": "It used to be added with no date and nothing said." },
+    { "in": "practice from 4:30-6 on mondays", "hint": "Try a repeat like every friday, every other week, or the 1st of each month." },
     { "in": "please", "kind": "Task", "title": "Please" }
   ]
 }
