@@ -21,7 +21,8 @@ import kotlinx.datetime.toLocalDateTime
 
 /*
  * The Android app's core/calendar/CalendarReminders.kt, ported to kotlinx-datetime for both phones, in its own package
- * so it never clashes with Android's copy. Same timing, words and keys.
+ * so it never clashes with Android's copy. Same timing and words. Android's keys also name the Remind me before choice,
+ * since it keeps what it has shown; the iPhone sets only what's still ahead, so a new choice just replaces the old one.
  */
 
 /**

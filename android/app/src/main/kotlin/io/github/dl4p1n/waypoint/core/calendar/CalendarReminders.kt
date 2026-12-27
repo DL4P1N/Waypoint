@@ -39,8 +39,14 @@ object CalendarReminders {
   val EXAM_LEADS: List<Duration> = listOf(Duration.ofDays(1), Duration.ofMinutes(45))
   val APPOINTMENT_LEAD: Duration = Duration.ofMinutes(30)
 
-  /** The number in a Remind me before reminder's key, apart from the type's own. */
+  /**
+   * The number in a Remind me before reminder's key, apart from the type's own. The choice follows it ("9-60"), so a
+   * new choice rings after an earlier one has. Keys kept by versions before that end in the number alone.
+   */
   private const val CHOSEN = 9
+
+  /** In what was sent, after an event's [CHOSEN]: a Remind me before rang by this moment, so one set for no later than it doesn't. */
+  private const val BY = " by "
 
   /** Whether an occurrence may get reminders at all. */
   fun reminds(o: StoredOccurrence, calendar: CalendarInfo?, threshold: Int): Boolean {
@@ -70,7 +76,7 @@ object CalendarReminders {
     val eveningAt = date.minusDays(1).atTime(EVENING_BEFORE).atZone(zone).toInstant()
     val time = start?.let { Formats.time(it.toLocalTime()) }
     val ref = "${StoredOccurrence.REF_PREFIX}${o.id}@${due.toInstant()}"
-    fun r(n: Int, at: Instant, text: String, gotIt: Boolean) = CalendarReminder(o.id, "$ref/$n", at, due.toInstant(), o.title, text, gotIt)
+    fun r(n: Any, at: Instant, text: String, gotIt: Boolean) = CalendarReminder(o.id, "$ref/$n", at, due.toInstant(), o.title, text, gotIt)
     val chosen = o.remindBefore
     val planned =
       if (chosen != null) {
@@ -82,7 +88,7 @@ object CalendarReminders {
             evening -> if (time != null) "Tomorrow at $time" else "Tomorrow"
             else -> "Starts at $time"
           }
-        listOf(r(CHOSEN, at, text, true))
+        listOf(r("$CHOSEN-${if (evening) "evening" else chosen}", at, text, true))
       } else when (o.type) {
         EventType.Deadline -> listOf(r(0, eveningAt, if (time != null) "Due tomorrow at $time" else "Due tomorrow", false))
         EventType.Exam -> {
@@ -116,7 +122,25 @@ object CalendarReminders {
       .filter { !it.at.isAfter(now) && it.until.isAfter(now) }
       .groupBy { it.group }
       .mapNotNull { (_, list) -> list.maxByOrNull { it.at } }
-      .filter { it.key !in sent }
+      .filter { it.key !in sent && !passed(it, sent) }
+
+  private fun isChosen(r: CalendarReminder) = r.key.startsWith("${r.group}/$CHOSEN-")
+
+  /** A choice whose time had come by the time another choice rang for its event: there's nothing left for it to say. */
+  private fun passed(r: CalendarReminder, sent: Set<String>): Boolean {
+    val mark = "${r.group}/$CHOSEN$BY"
+    return isChosen(r) && sent.any { it.startsWith(mark) && !r.at.isAfter(Instant.parse(it.removePrefix(mark))) }
+  }
+
+  /** What was sent, with [shown] at [now] added. */
+  fun withShown(sent: Set<String>, shown: List<CalendarReminder>, now: Instant): Set<String> =
+    sent + shown.map { it.key } + shown.filter(::isChosen).map { "${it.group}/$CHOSEN$BY$now" }
+
+  /**
+   * What an earlier version kept as sent. Its key for a Remind me before didn't say which choice rang, only that one
+   * had by [now], so any choice set for before then counts as rung and a later one still rings.
+   */
+  fun upgraded(sent: Set<String>, now: Instant): Set<String> = sent.map { if (it.endsWith("/$CHOSEN")) "$it$BY$now" else it }.toSet()
 
   /** When the next reminder after [now] is due, for the alarm. */
   fun nextAt(reminders: List<CalendarReminder>, now: Instant, sent: Set<String>): Instant? =

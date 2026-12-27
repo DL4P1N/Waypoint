@@ -98,4 +98,44 @@ class CalendarRemindersTest {
     assertEquals(plan[1].at, CalendarReminders.nextAt(plan, at(day.minusDays(1), 10, 0), setOf(plan[0].key)))
     assertEquals(plan[0].group, plan[1].group)
   }
+
+  private fun chosen(minutes: Int) = CalendarReminders.plan(event(EventType.Event, "Book club").copy(remindBefore = minutes), calendar, zone, threshold)
+
+  @Test
+  fun a_new_remind_me_before_rings_once_after_another_choice_rang_and_the_same_choice_never_twice() {
+    val hour = chosen(60)
+    val quarter = chosen(15)
+    val shown = CalendarReminders.due(hour, at(day, 9), emptySet())
+    assertEquals(1, shown.size)
+    var sent = CalendarReminders.withShown(emptySet(), shown, at(day, 9))
+    assertEquals(emptyList<Any>(), CalendarReminders.due(hour, at(day, 9, 5), sent))
+
+    // At 9:10 it's made 15 minutes: that rings at 9:45, once.
+    assertEquals(at(day, 9, 45), CalendarReminders.nextAt(quarter, at(day, 9, 10), sent))
+    assertEquals(emptyList<Any>(), CalendarReminders.due(quarter, at(day, 9, 10), sent))
+    val again = CalendarReminders.due(quarter, at(day, 9, 45), sent)
+    assertEquals(1, again.size)
+    sent = CalendarReminders.withShown(sent, again, at(day, 9, 45))
+    assertEquals(emptyList<Any>(), CalendarReminders.due(quarter, at(day, 9, 46), sent))
+
+    // Back to an hour, or to the evening before, whose times have been: nothing.
+    assertEquals(emptyList<Any>(), CalendarReminders.due(hour, at(day, 9, 50), sent))
+    assertEquals(emptyList<Any>(), CalendarReminders.due(chosen(-1), at(day, 9, 50), sent))
+  }
+
+  @Test
+  fun what_an_earlier_version_sent_never_rings_again_after_the_update_and_a_new_choice_does() {
+    val hour = chosen(60)
+    val exam = CalendarReminders.plan(event(EventType.Exam, "Final", id = 2), calendar, zone, threshold)
+    // The key it kept said only that a Remind me before rang.
+    val old = setOf("${hour.single().group}/9", exam[1].key)
+    val sent = CalendarReminders.upgraded(old, at(day, 9, 20))
+    assertEquals(sent, CalendarReminders.upgraded(sent, at(day, 9, 30)))
+    assertEquals(emptyList<Any>(), CalendarReminders.due(hour + exam, at(day, 9, 20), sent))
+    assertEquals(at(day, 9, 45), CalendarReminders.nextAt(chosen(15), at(day, 9, 20), sent))
+    assertEquals(1, CalendarReminders.due(chosen(15), at(day, 9, 45), sent).size)
+    // The app keeps two days of them by the start in each.
+    val start = at(day, 10).toString()
+    for (key in sent + CalendarReminders.withShown(emptySet(), hour, at(day, 9))) assertEquals(start, key.substringAfter('@').substringBefore('/'))
+  }
 }

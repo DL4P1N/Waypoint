@@ -418,13 +418,14 @@ class WaypointApp : Application() {
   /** Shows any calendar reminder by type that's due (plan 2.7), once each. */
   private suspend fun calendarReminders() {
     val now = Instant.now()
-    val sent = calendarSent.getStringSet(SENT, emptySet()).orEmpty()
+    val stored = calendarSent.getStringSet(SENT, emptySet()).orEmpty()
+    val sent = CalendarReminders.upgraded(stored, now)
     val due = CalendarReminders.due(schedule.remindersNow(), now, sent)
     due.forEach { notifier.calendarReminder(it) }
-    if (due.isNotEmpty()) {
+    if (due.isNotEmpty() || sent != stored) {
       // Keys name a start time, so only the last two days' are worth keeping.
       val cutoff = now.minus(Duration.ofDays(2)).toString()
-      val kept = (sent + due.map { it.key }).filter { it.substringAfter('@').substringBefore('/') >= cutoff }.toSet()
+      val kept = CalendarReminders.withShown(sent, due, now).filter { it.substringAfter('@').substringBefore('/') >= cutoff }.toSet()
       calendarSent.edit().putStringSet(SENT, kept).apply()
     }
   }
