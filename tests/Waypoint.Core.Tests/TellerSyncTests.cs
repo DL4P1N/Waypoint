@@ -314,6 +314,43 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tip_added_when_a_typed_purchase_posts_shows_in_spending_and_keeps_what_was_paid_back()
+    {
+        SetUp();
+        var day = new DateOnly(2026, 11, 18);
+        _database.CompleteCapture(_database.AddCapture("bistro 40"), [new SortedItem(ItemKind.Expense, "Bistro", day, 4000)]);
+        var typed = Assert.Single(Spending());
+        _database.RecordRepayment(typed.Id, 1000);
+        Card_("txn_1", "2026-11-18", "-40.00", "BRIGHTWATER BISTRO", "pending");
+        await Link();
+        Assert.Equal(4000, Assert.Single(Spending()).AmountCents);
+
+        // It posts with an $8.00 tip. The typed purchase is the one that's counted, so the tip goes on it.
+        _cardTransactions.Clear();
+        Card_("txn_1", "2026-11-19", "-48.00", "BRIGHTWATER BISTRO");
+        await _sync.SyncAsync();
+
+        var row = Assert.Single(Spending());
+        Assert.Equal((typed.Id, 4800L, 1000L, typed.Category, "Bistro"), (row.Id, row.AmountCents, row.ReimbursedCents, row.Category, row.Title));
+    }
+
+    [Fact]
+    public async Task A_tip_goes_on_an_alert_row_the_bank_row_was_matched_with()
+    {
+        SetUp();
+        var day = new DateOnly(2026, 11, 18);
+        _database.ImportTransactions(Card, [new(day, "BRIGHTWATER BISTRO", 4000, "AAMkAD-madeup-message-1")]);
+        Card_("txn_1", "2026-11-18", "-40.00", "BRIGHTWATER BISTRO", "pending");
+        await Link();
+
+        _cardTransactions.Clear();
+        Card_("txn_1", "2026-11-19", "-48.00", "BRIGHTWATER BISTRO");
+        await _sync.SyncAsync();
+
+        Assert.Equal(4800, Assert.Single(Spending()).AmountCents);
+    }
+
+    [Fact]
     public async Task A_pending_charge_that_posts_under_a_new_id_is_moved_over_not_added_again()
     {
         SetUp();
