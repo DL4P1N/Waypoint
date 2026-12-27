@@ -38,7 +38,8 @@ internal object MarkdownBlocks {
 
   private val atx = Regex("^ {0,3}(#{1,6})(?:[ \t]|$)")
   private val fence = Regex("^( {0,3})(`{3,}|~{3,})(.*)$")
-  private val rule = Regex("^ {0,3}([-*_])(?:[ \t]*\\1){2,}[ \t]*$")
+  /** A rule: three or more of one of - * _, with only spaces between, up to three spaces in. */
+  private fun isRule(text: String): Boolean = MarkdownLines.oneMarkLine(text, "-*_", least = 3, indent = 3)
   private val setext = Regex("^ {0,3}(?:=+|-+)[ \t]*$")
   private val item = Regex("^( {0,3})([-*+]|(\\d{1,9})([.)]))(?=[ \t]|$)")
   private val definition =
@@ -181,7 +182,7 @@ internal object MarkdownBlocks {
         out.add(Heading(lines[i].index, heading.groupValues[1].length))
         return i + 1
       }
-      if (rule.matches(text)) {
+      if (isRule(text)) {
         out.add(Rule(lines[i].index))
         return i + 1
       }
@@ -231,7 +232,7 @@ internal object MarkdownBlocks {
     /** True when the line starts a block that ends a paragraph above it. */
     fun interrupts(text: String): Boolean {
       if (indent(text) >= 4) return false
-      if (atx.containsMatchIn(text) || rule.matches(text) || text.trimStart(' ').startsWith('>')) return true
+      if (atx.containsMatchIn(text) || isRule(text) || text.trimStart(' ').startsWith('>')) return true
       fence.find(text)?.let { if (!(it.groupValues[2][0] == '`' && it.groupValues[3].contains('`'))) return true }
       val html = htmlKind(text)
       if (html in 1..6) return true
@@ -267,7 +268,7 @@ internal object MarkdownBlocks {
     /** A line that can't carry on a paragraph lazily, outside the container it's written in. */
     private fun startsBlock(text: String): Boolean =
       indent(text) < 4 &&
-        (atx.containsMatchIn(text) || rule.matches(text) || fence.containsMatchIn(text) || marker(text) != null ||
+        (atx.containsMatchIn(text) || isRule(text) || fence.containsMatchIn(text) || marker(text) != null ||
           text.trimStart(' ').startsWith('>') || htmlKind(text) != 0)
 
     /**
@@ -279,7 +280,7 @@ internal object MarkdownBlocks {
       while (true) {
         if (isBlank(rest)) return false
         if (!startsBlock(rest)) return true
-        if (rule.matches(rest)) return false
+        if (isRule(rest)) return false
         val found = marker(rest)
         val quoted = rest.trimStart(' ')
         rest =
@@ -336,7 +337,7 @@ internal object MarkdownBlocks {
         while (k < lines.size && isBlank(lines[k].text)) k++
         if (k >= lines.size) return finish(items, first, out, last + 1)
         val next = marker(lines[k].text)
-        if (next == null || rule.matches(lines[k].text) || next.ordered != first.ordered ||
+        if (next == null || isRule(lines[k].text) || next.ordered != first.ordered ||
           (first.ordered && next.delimiter != first.delimiter) || (!first.ordered && next.bullet != first.bullet)
         ) {
           return finish(items, first, out, last + 1)

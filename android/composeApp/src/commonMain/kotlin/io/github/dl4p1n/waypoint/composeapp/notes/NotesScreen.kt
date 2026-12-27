@@ -57,6 +57,7 @@ import io.github.dl4p1n.waypoint.composeapp.ui.TitleAndDetail
 import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.focusOutline
+import io.github.dl4p1n.waypoint.core.SmartPunctuation
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.core.notes.NoteDoc
 import io.github.dl4p1n.waypoint.core.session.SavedSpots
@@ -415,7 +416,7 @@ private fun NoteListPage(model: NotesModel, ui: NotesState, place: Place, bar: N
   val search by model.search.collectAsState()
   val folder = (place as? Place.Folder)?.let { ui.folder(it.id) }
   val rows = remember(ui, place, matches) { model.rows(ui, place, matches) }
-  val total = remember(ui, place) { model.rows(ui, place, null).size }
+  val total = remember(ui, place) { NoteRows.count(ui, place) }
   Column(Modifier.fillMaxSize()) {
     BackTopBar(NoteWords.NOTES, model::back, description = "Back to Notes") {
       OutlinedButton("New note", { model.newNote() }, small = true)
@@ -613,7 +614,7 @@ private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> 
   val style = WaypointTheme.type.pageTitle.copy(color = colors.text)
   BasicTextField(
     value = title,
-    onValueChange = onChange,
+    onValueChange = { typed -> onChange(SmartPunctuation.straightQuotes(typed)) },
     textStyle = style,
     singleLine = true,
     cursorBrush = SolidColor(colors.text),

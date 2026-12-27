@@ -207,7 +207,8 @@ private struct LockScreenUpNext: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .upNextBackground(.clear)
+        // The lock screen's rectangle has no room to give away: the margin is for the home screen.
+        .upNextBackground(.clear, margin: 0)
     }
 }
 
@@ -215,11 +216,11 @@ extension View {
     /// The widget's background: WidgetKit's container background from iOS 17 (which also keeps the system's margins),
     /// or a plain fill with Waypoint's own margin on iOS 16.
     @ViewBuilder
-    func upNextBackground(_ color: Color) -> some View {
+    func upNextBackground(_ color: Color, margin: CGFloat = 14) -> some View {
         if #available(iOS 17.0, *) {
             self.containerBackground(color, for: .widget)
         } else {
-            self.padding(14).background(color)
+            self.padding(margin).background(color)
         }
     }
 }
@@ -234,7 +235,8 @@ enum WidgetFonts {
 
     static func font(_ size: CGFloat, semibold isSemibold: Bool = false) -> Font {
         if let name = isSemibold ? semibold : regular {
-            return .custom(name, size: size)
+            // A fixed size: the rows are fitted to the widget, and at a larger iOS text size the last ones were cut.
+            return .custom(name, fixedSize: size)
         }
         return .system(size: size, weight: isSemibold ? .semibold : .regular)
     }

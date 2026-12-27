@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
 import platform.Foundation.NSURL
@@ -29,7 +30,8 @@ import platform.posix.memcpy
  * opens over. One picker at a time: a second tap while one is open, or while its files are being read, does nothing.
  */
 class DocumentStatementPicker(private val host: () -> UIViewController?) : StatementPicker {
-  private val scope = MainScope()
+  // With the app's handler: a file that can't be read is written to the crash log, and doesn't close the app.
+  private val scope = MainScope() + CrashLog.handler
 
   // UIKit keeps only a weak hold on its delegate, so the open picker's is kept here until it's done.
   private var delegate: Delegate? = null

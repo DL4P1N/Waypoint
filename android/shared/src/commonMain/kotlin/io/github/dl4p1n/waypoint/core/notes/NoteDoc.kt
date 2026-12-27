@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.core.notes
 
+import io.github.dl4p1n.waypoint.core.SmartPunctuation
+
 /**
  * One line of the editor: a lasting [id] for the screen, its record, and its formatted text. A line is never changed
  * in place; an edit makes a new one with the same id, so the screen keeps its place and undo can put the old one back.
@@ -419,9 +421,9 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
   fun replace(index: Int, start: Int, end: Int, inserted: String) {
     if (index !in all.indices) return
     val line = all[index]
-    val text = inserted.replace("\r\n", "\n").replace('\r', '\n')
     val from = start.coerceIn(0, line.text.length)
     val to = end.coerceIn(from, line.text.length)
+    val text = asTyped(index, from, to, inserted.replace("\r\n", "\n").replace('\r', '\n'))
     when {
       raw -> typeRaw(index, from, to, text)
       line.info.kind == LineKind.Code -> typeCode(index, from, to, text)
@@ -433,6 +435,19 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
       text.contains('\n') -> paste(index, from, to, text)
       else -> type(index, from, to, text)
     }
+  }
+
+  /**
+   * The iPhone keyboard's curly quotes and long dash put back as typed where they'd spoil the note: in Show Markdown,
+   * in code, and for hyphens on a line of their own, which are a rule in the making.
+   */
+  private fun asTyped(index: Int, start: Int, end: Int, text: String): String {
+    val line = all[index]
+    val replaced = line.text.substring(start, end)
+    if (SmartPunctuation.asTyped(replaced, text) == text) return text
+    val verbatim = raw || line.info.kind == LineKind.Code || line.info.kind.isTextLike && styleAt(index, start, end).code
+    val rule = SmartPunctuation.isDashes(replaced, text) && line.text.substring(0, start).isBlank() && line.text.substring(end).isBlank()
+    return if (verbatim || rule) SmartPunctuation.asTyped(replaced, text) else text
   }
 
   /** Typing in Show Markdown: plain text, and a new line splits the line. */
@@ -948,25 +963,41 @@ class NoteDoc(markdown: String, val raw: Boolean = false) {
       }
     }
 
-    private data class Trigger(val start: Int, val open: Int, val content: Int, val close: Int, val mark: InlineMark)
+    internal data class Trigger(val start: Int, val open: Int, val content: Int, val close: Int, val mark: InlineMark)
 
-    private const val WORD = "\\p{L}\\p{N}_"
+    private fun isWord(c: Char): Boolean =
+      c == '_' ||
+        c.isLetter() ||
+        c.category.let { it == CharCategory.DECIMAL_DIGIT_NUMBER || it == CharCategory.LETTER_NUMBER || it == CharCategory.OTHER_NUMBER }
 
-    private val inlineTriggers =
-      listOf(
-        Triple(Regex("(?<![*\\\\])\\*\\*(?<t>[^*\\s](?:[^*]*[^*\\s])?)\\*\\*$"), InlineMark.Bold, 2),
-        Triple(Regex("(?<![~\\\\])~~(?<t>[^~\\s](?:[^~]*[^~\\s])?)~~$"), InlineMark.Strike, 2),
-        Triple(Regex("(?<![*\\\\$WORD])\\*(?<t>[^*\\s](?:[^*]*[^*\\s])?)\\*$"), InlineMark.Italic, 1),
-        Triple(Regex("(?<![_\\\\$WORD])_(?<t>[^_\\s](?:[^_]*[^_\\s])?)_$"), InlineMark.Italic, 1),
-        Triple(Regex("(?<![`\\\\])`(?<t>[^`]+)`$"), InlineMark.Code, 1),
-      )
+    /**
+     * The pair of marks that the last typed character closes: "**bold**", "~~struck~~", "*italic*", "_italic_" or
+     * "`code`" at the end of [text], with words between that don't start or end on a space. A mark after a backslash,
+     * or a single one inside a word ("snake_case_"), isn't one. It reads back from the end by hand: as patterns with a
+     * look behind, each typed mark cost the iPhone the line's length squared and stalled typing on a long paragraph.
+     */
+    internal fun inlineTrigger(text: String): Trigger? =
+      closedPair(text, '*', 2, InlineMark.Bold, inWord = true)
+        ?: closedPair(text, '~', 2, InlineMark.Strike, inWord = true)
+        ?: closedPair(text, '*', 1, InlineMark.Italic, inWord = false)
+        ?: closedPair(text, '_', 1, InlineMark.Italic, inWord = false)
+        ?: closedPair(text, '`', 1, InlineMark.Code, inWord = true)
 
-    private fun inlineTrigger(text: String): Trigger? {
-      for ((pattern, mark, marks) in inlineTriggers) {
-        val match = pattern.find(text) ?: continue
-        return Trigger(match.range.first, marks, match.groups["t"]!!.value.length, marks, mark)
+    private fun closedPair(text: String, mark: Char, marks: Int, style: InlineMark, inWord: Boolean): Trigger? {
+      val end = text.length - marks
+      if (end < marks + 1) return null
+      for (i in end until text.length) if (text[i] != mark) return null
+      // The words between hold no mark of their own, so they start just after the last one before the closing marks.
+      val last = text.lastIndexOf(mark, end - 1)
+      val start = last - marks + 1
+      if (start < 0 || last + 1 == end) return null
+      for (i in start..last) if (text[i] != mark) return null
+      if (style != InlineMark.Code && (text[last + 1].isWhitespace() || text[end - 1].isWhitespace())) return null
+      if (start > 0) {
+        val before = text[start - 1]
+        if (before == mark || before == '\\' || !inWord && isWord(before)) return null
       }
-      return null
+      return Trigger(start, marks, end - last - 1, marks, style)
     }
 
     /** Only web and mail addresses become links, so a note can never hold one that runs something. */

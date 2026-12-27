@@ -76,15 +76,15 @@ To update, install a newer `Waypoint.ipa` the same way. SideStore may add a suff
 
 ## Getting around
 
-The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **More**. A page's name shows briefly when you tap its icon or slide along the bar, and you can swipe between the first four pages. A small red dot on Budget means a payment needs an answer. **More** opens a sheet with Find, Waiting on, Bedtime, Lists, Notes, History, and Settings, with counts beside them.
+The bottom bar has icons for **Home**, **To do**, **Week**, **Budget**, and **More**. A page's name shows briefly when you tap its icon or slide along the bar, and you can swipe between the first four pages. A small red dot on Budget means a payment needs an answer. **More** opens a sheet with Find, Waiting on, Bedtime, Lists, Notes, History, and Settings, with counts beside them. On the iPhone, a swipe in from the left edge goes back from a page with ←, and closes an open sheet or More.
 
 **The keyboard on the iPhone**: while it's up the bottom bar steps aside, and a strip over the keyboard has **Done**, which puts it away. That's the only key for it on the number pads. A tap beside the box does the same, and so does the keyboard's own Done or Search key. A box that takes one line after another (quick capture, a list's Add, a step) keeps the keyboard up while you add; press its key on the empty box, or Done, when you're finished. **Save** on Bedtime and in Settings puts the keyboard away too, so what it says back isn't under it. Find opens with the keyboard up, so it has **←** back to the page you came from.
 
 **Home** opens first: a greeting, what's left today and anything overdue, the next class, shift, or timed item (with "leave by" when it has one), Up next for the coming week, Money, Tonight on nights before an early start, Shopping, and the latest note.
 
-**Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone. **Text size** is there too (Small, Normal, Large, or Extra large): it multiplies the phone's own text size, and each device keeps its own.
+**Look**: five backgrounds (Black, Graphite, Midnight, Light, and Sepia) and five accents, under Settings, Look. The pick syncs with the PC and the other phone. **Text size** is there too (Small, Normal, Large, or Extra large): it multiplies the phone's own text size, and each device keeps its own. On the iPhone the two together stop at twice the usual size. The iPhone widget stays one size.
 
-Both apps work with TalkBack or VoiceOver and larger text. Both also follow the system's reduced-motion setting.
+Both apps work with TalkBack or VoiceOver and larger text. With VoiceOver, an open sheet is read before the page under it, and the two-finger scrub closes it. Both also follow the system's reduced-motion setting.
 
 ## The pages
 
@@ -100,7 +100,7 @@ The pages work like the PC's, with the same words.
 - **Budget** has the PC's sections (Overview, Balances, Purchases, Until payday, Spending review, Monthly summary, and Waiting purchases), the **+** forms, "Can I afford this?", the [payment app questions](budget.md#payment-app-money), and **Import card or bank CSV...** for a file on the phone. The phones never talk to a bank: bank rows come from the PC through sync. An amount can be typed with a point or a comma before the cents ("12.50" or "12,50"), which is what a number pad offers where the region writes decimals with a comma; the same goes for hourly pay and Hours of sleep. An amount that could be two, such as "1,250" (one thousand two hundred and fifty, or one and a quarter), isn't guessed: the form says both and how to type each, and saves nothing until it's clear.
 - **Waiting on** lists every wait, follow-ups first, with Copy follow-up draft, Still waiting, and Not waiting anymore.
 - **Lists** has Shopping first, then your lists in their order. Check off, edit, drag to reorder, and **Start over**.
-- **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
+- **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type. The iPhone keyboard's curly quotes go in straight in titles and search boxes, so the same words are found on every device. In a note they stay curly, except in code and in Show Markdown.
 - **History**, with its views and search; unchecking a row puts the item back.
 - **Find** searches To do, calendar events, lists, notes, History, and purchases at once. A To do item opens in Edit. A calendar event is found once: under To do when To do lists it now, and otherwise under **Week** as its next time, so a weekly class is one line. Tapping one opens Week on its day.
 - **Bedtime** shows tonight's bed time and wind-down list, with Save my spot, Not now, and Skip tonight (the last two for this phone only), and holds the bedtime settings. **Bedtime reminders** there turns every bedtime notification off or on, on the PC and paired phones too. It only ever sends notifications; nothing is locked. An iPhone sets its notifications ahead, so when the switch is turned off on another device, it takes effect there once Waypoint has synced on that iPhone.

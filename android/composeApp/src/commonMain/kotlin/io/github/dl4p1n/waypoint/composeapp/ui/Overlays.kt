@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
 
@@ -236,7 +238,10 @@ private fun <T : Any> BoxScope.OverlayLayer(
       onDispose { count.open-- }
     }
   }
-  Box(Modifier.matchParentSize()) {
+  // The left-edge swipe, and VoiceOver's two-finger scrub, close it as a tap on the scrim does.
+  GoesBack(enabled = open, onBack = onClose)
+  // VoiceOver reads what's open before the page it's over, and the panel before the scrim's Close.
+  Box(Modifier.matchParentSize().then(if (open) Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f } else Modifier)) {
     AnimatedVisibility(open, Modifier.fillMaxSize().ignoringTaps(!open), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
       Box(
         Modifier.fillMaxSize()
@@ -245,9 +250,27 @@ private fun <T : Any> BoxScope.OverlayLayer(
           .semantics { contentDescription = closeLabel }
       )
     }
-    AnimatedVisibility(open, Modifier.align(alignment).ignoringTaps(!open), enter = enter, exit = exit) { kept.value?.let { panel(it) } }
+    AnimatedVisibility(open, Modifier.align(alignment).ignoringTaps(!open).semantics { isTraversalGroup = true; traversalIndex = -1f }, enter = enter, exit = exit) {
+      kept.value?.let { panel(it) }
+    }
   }
 }
+
+/**
+ * Going back the iPhone's ways while [enabled]: a swipe in from the left edge, and VoiceOver's two-finger scrub, do
+ * [onBack]. Compose only listens for either while something asks for them. The last one asked for wins, so a sheet
+ * open over a page with a back button closes first.
+ */
+@Composable
+fun GoesBack(enabled: Boolean = true, onBack: () -> Unit) {
+  LocalBackWay.current(enabled, onBack)
+}
+
+/**
+ * What [GoesBack] asks: Compose's back handler, which only the iPhone's side of the app can reach, so
+ * MainViewController gives it. Without one, nothing listens.
+ */
+val LocalBackWay = staticCompositionLocalOf<@Composable (enabled: Boolean, onBack: () -> Unit) -> Unit> { { _, _ -> } }
 
 private class KeptValue<T : Any> {
   var value: T? = null

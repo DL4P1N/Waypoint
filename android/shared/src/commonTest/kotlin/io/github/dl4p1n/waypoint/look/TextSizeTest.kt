@@ -34,4 +34,18 @@ class TextSizeTest {
   fun it_is_not_one_of_the_looks_synced_preferences() {
     assertFalse(TextSize.KEY in LookSync.KEYS)
   }
+
+  @Test
+  fun the_pick_and_the_phones_own_size_together_stop_at_twice_the_size() {
+    // At the phone's usual sizes the pick is what it says.
+    for (size in TextSize.entries) assertEquals(size.scale, size.onPhone(1f))
+    assertEquals(1.3f, TextSize.ExtraLarge.onPhone(1.5f))
+    // At the iPhone's largest accessibility size, 1.8, the two together stop at 2.
+    assertEquals(2f, 1.8f * TextSize.ExtraLarge.onPhone(1.8f), 0.001f)
+    assertEquals(2f, 1.8f * TextSize.Large.onPhone(1.8f), 0.001f)
+    // Smaller still makes it smaller, Normal leaves it alone, and the phone's own size is never cut.
+    assertEquals(0.9f, TextSize.Small.onPhone(1.8f))
+    assertEquals(1f, TextSize.Normal.onPhone(1.8f))
+    assertEquals(1f, TextSize.ExtraLarge.onPhone(2.5f))
+  }
 }

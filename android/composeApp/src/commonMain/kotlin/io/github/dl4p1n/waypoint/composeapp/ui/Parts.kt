@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.core.SmartPunctuation
 import io.github.dl4p1n.waypoint.nav.ActionKey
 import io.github.dl4p1n.waypoint.nav.KeyboardWay
 
@@ -153,6 +154,8 @@ fun PageTopBar(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
 /** A page opened over another: ← and, quiet, where it goes back to ("All lists"). */
 @Composable
 fun BackTopBar(to: String, onBack: () -> Unit, description: String = "Back to $to", trailing: @Composable RowScope.() -> Unit = {}) {
+  // A swipe in from the left edge goes back too, as ← does.
+  GoesBack(onBack = onBack)
   TopBar(lead = { SquareButton(description, onBack) { BackGlyph() } }, label = to, labelColor = WaypointTheme.colors.quiet, trailing = trailing)
 }
 
@@ -449,7 +452,8 @@ fun Input(
   var focused by remember { mutableStateOf(false) }
   BasicTextField(
     value = value,
-    onValueChange = onValueChange,
+    // The iPhone keyboard's curly quotes go in straight, as the PC and Android type them, so a search finds them.
+    onValueChange = { typed -> onValueChange(typed.copy(text = SmartPunctuation.straightQuotes(typed.text))) },
     singleLine = singleLine,
     maxLines = maxLines,
     textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
@@ -478,7 +482,7 @@ fun Input(
   var focused by remember { mutableStateOf(false) }
   BasicTextField(
     value = value,
-    onValueChange = onValueChange,
+    onValueChange = { typed -> onValueChange(SmartPunctuation.straightQuotes(typed)) },
     singleLine = true,
     textStyle = WaypointTheme.type.bodyLarge.copy(color = colors.text),
     cursorBrush = SolidColor(colors.text),

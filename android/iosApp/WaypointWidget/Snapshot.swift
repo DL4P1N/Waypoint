@@ -140,18 +140,16 @@ struct ShownRow: Hashable {
 }
 
 enum SnapshotDays {
-    private static let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone.current
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    /// "2026-12-16" to the start of that day here.
+    /// "2026-12-16" to the start of that day here. The time zone is read each time, so the days stay right after
+    /// the phone changes zone while the widget is still running.
     static func parse(_ text: String) -> Date? {
-        formatter.date(from: text).map { Calendar.current.startOfDay(for: $0) }
+        let parts = text.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2],
+              (1...12).contains(month), (1...31).contains(day)
+        else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Calendar.current.timeZone
+        return calendar.date(from: DateComponents(year: year, month: month, day: day)).map { Calendar.current.startOfDay(for: $0) }
     }
 }
 
