@@ -128,6 +128,24 @@ public sealed class BillTests : IDisposable
     }
 
     [Fact]
+    public void A_card_in_credit_is_never_income_or_the_payday()
+    {
+        // A refund left Contoso Card $25.00 in credit. Its autopay on the 5th takes nothing, and pays nothing in.
+        BudgetAccount[] cards = [new("Contoso Card", AccountKind.Card, -2500, Today, AutopayDay: 5)];
+        ScheduledItem[] schedule = [Paycheck, new("Rent", -40000, [8])];
+
+        Assert.DoesNotContain(BudgetMath.Flows(Today, BudgetMath.ForecastDays, schedule, cards), flow => flow.IsCard);
+        var outlook = BudgetMath.UntilPayday(50000, Today, schedule, cards);
+        Assert.Equal(new DateOnly(2026, 11, 10), outlook.Payday!.Date);
+        Assert.Equal((10000L, new DateOnly(2026, 11, 8)), (outlook.LowestCents, outlook.LowestOn));
+        Assert.Equal("Rent", Assert.Single(outlook.Bills).Label);
+
+        // A bill charged to it is paid from the credit first.
+        ScheduledItem[] charged = [Paycheck, new("Phone", -4000, [3], Account: "Contoso Card")];
+        Assert.Equal(-1500, Assert.Single(BudgetMath.Flows(Today, 5, charged, cards)).Cents);
+    }
+
+    [Fact]
     public void Until_payday_and_lowest_ahead_include_bills()
     {
         SeedChecking();

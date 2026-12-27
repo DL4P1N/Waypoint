@@ -101,7 +101,9 @@ object BudgetMath {
 
       // Only the next autopay is known, since later statements haven't happened yet.
       for (card in unpaid.filter { onDay(day.year, day.monthValue, it.autopayDay!!) == day }) {
-        flows += CashFlow(day, "${card.name} autopay", -(card.balanceCents + chargedOn(card.name)), true)
+        // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
+        val owed = card.balanceCents + chargedOn(card.name)
+        if (owed > 0) flows += CashFlow(day, "${card.name} autopay", -owed, true)
         unpaid.remove(card)
       }
     }
@@ -157,7 +159,7 @@ object BudgetMath {
   /** The bills and low point before the next expected paycheck lands. */
   fun untilPayday(startCents: Long, today: LocalDate, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): PaydayOutlook {
     val flows = flows(today, FORECAST_DAYS, items, cards, received)
-    val payday = flows.firstOrNull { it.cents > 0 }
+    val payday = flows.firstOrNull { it.cents > 0 && !it.isCard }
     val before = flows.filter { payday == null || it.date < payday.date }
 
     var balance = startCents

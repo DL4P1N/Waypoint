@@ -297,7 +297,12 @@ public static class BudgetMath
             // Only the next autopay is known, since later statements haven't happened yet.
             foreach (var card in unpaid.Where(card => OnDay(day.Year, day.Month, card.AutopayDay!.Value) == day).ToList())
             {
-                flows.Add(new CashFlow(day, $"{card.Name} autopay", -(card.BalanceCents + charged.GetValueOrDefault(card.Name)), true));
+                // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
+                if (card.BalanceCents + charged.GetValueOrDefault(card.Name) is > 0 and var owed)
+                {
+                    flows.Add(new CashFlow(day, $"{card.Name} autopay", -owed, true));
+                }
+
                 unpaid.Remove(card);
             }
         }
@@ -384,7 +389,7 @@ public static class BudgetMath
     public static PaydayOutlook UntilPayday(long startCents, DateOnly today, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
     {
         var flows = Flows(today, ForecastDays, items, cards, received);
-        var payday = flows.FirstOrDefault(flow => flow.Cents > 0);
+        var payday = flows.FirstOrDefault(flow => flow.Cents > 0 && !flow.IsCard);
         var before = flows.Where(flow => payday is null || flow.Date < payday.Date).ToList();
 
         var balance = startCents;
