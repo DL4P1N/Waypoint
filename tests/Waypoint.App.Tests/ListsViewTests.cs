@@ -404,9 +404,10 @@ public sealed class ListsViewTests
         var page = Make(ui);
         var empty = UiTest.Named<TextBlock>(page.View, "Empty");
 
-        // Shopping is empty, and says how to add to it from here or from Ask.
+        // Shopping is empty, and says how to add to it from here or from Ask, in words Ask takes with AI off too.
         Assert.Equal(Visibility.Visible, empty.Visibility);
-        Assert.Equal("Nothing on this list yet. Type below to add something, or say \"add milk to shopping\" in Ask.", empty.Text);
+        Assert.Equal("Nothing on this list yet. Type below to add something, or say \"buy milk\" in Ask.", empty.Text);
+        Assert.Equal("Nothing on this list yet. Type below to add something.", ListsView.EmptyText("Packing"));
 
         // The box follows the entries, which sit in their group panel, in the same scrolling panel, not docked at the
         // bottom of the page.
