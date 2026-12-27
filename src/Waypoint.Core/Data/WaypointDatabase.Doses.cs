@@ -15,6 +15,9 @@ public sealed partial class WaypointDatabase
     {
         AddColumnIfMissing("items", "dose", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing("sent_reminders", "due_on", "TEXT");
+
+        // The day the one Not now brings back was pressed for. Kept on this PC only: sync does not carry it.
+        AddColumnIfMissing("reminders", "due_on", "TEXT");
         Execute("""
             CREATE TABLE IF NOT EXISTS dose_taken (
                 item_id INTEGER NOT NULL REFERENCES items(id),
@@ -46,9 +49,7 @@ public sealed partial class WaypointDatabase
         if (reminder is not null)
         {
             using var clear = connection.CreateCommand();
-            clear.CommandText = "DELETE FROM reminders WHERE id = $id AND item_id = $item";
-            clear.Parameters.AddWithValue("$id", reminder.Id);
-            clear.Parameters.AddWithValue("$item", itemId);
+            clear.CommandText = $"DELETE FROM reminders WHERE {TheCardsReminder(clear, reminder)}";
             clear.ExecuteNonQuery();
         }
 
@@ -94,18 +95,23 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// A dose left unanswered moves on once its day is over, the same as a repeating reminder that went past, so a
-    /// missed day is simply gone. Today's still comes if today has one. Old taken times are pruned here too.
+    /// A dose left unanswered moves on once its day is over, the same as a repeating reminder that went past. It leaves
+    /// what looking every midnight would have, as the phones' DoseStore.catchUp does: each day that went by gets its own
+    /// Past in History, so a late Took it, or a card still up for one of them, counts for that day and never uses up the
+    /// next. Today's still comes if today has one. Days further back than taken times are kept
+    /// (<see cref="Doses.KeepDays"/>) aren't written out one by one: after a long time away the dose goes from the day
+    /// it was left on straight to the first day inside that month. Old taken times are pruned here too.
     /// </summary>
     public void MoveOnPastDoses(DateTime now)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+        var today = DateOnly.FromDateTime(now);
         var past = new List<StoredItem>();
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"SELECT {ItemColumns} FROM items WHERE dose = 1 AND done = 0 AND canceled = 0 AND recurrence IS NOT NULL AND due_date < $today";
-            command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -113,9 +119,23 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        foreach (var item in past)
+        var kept = today.AddDays(-Doses.KeepDays);
+        foreach (var late in past)
         {
-            SettleQuietly(connection, item, () => Finish(connection, item, now, HistoryAction.Past, keepToday: true));
+            var item = late;
+            while (item.DueDate is { } due && due < today)
+            {
+                // The midnight that ended this day, or the one that started the month still kept, whichever is later.
+                var asOf = (due.AddDays(1) < kept ? kept : due.AddDays(1)).ToDateTime(TimeOnly.MinValue);
+                var from = item;
+                SettleQuietly(connection, from, () => Finish(connection, from, now, HistoryAction.Past, keepToday: true, asOf: asOf));
+                if (FindItem(connection, ItemSource.Capture, item.Id) is not { Dose: true, Recurs: not null, DueDate: { } next } moved || next <= due)
+                {
+                    break;
+                }
+
+                item = moved;
+            }
         }
 
         PruneDoses(connection, now);
@@ -146,10 +166,20 @@ public sealed partial class WaypointDatabase
         var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
         var early = dueOn is null ? EarlyDay(connection, item, time, today, now) : null;
         var day = dueOn ?? early ?? LateNight(connection, item, today, now) ?? (current <= today ? current : today);
-        if (dueOn is null && early is null && current > today && ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
+        if (dueOn is null && early is null && current > today)
         {
             // Already taken today, and the reminder has moved on to the next one.
-            return new DoseReply(Doses.AlreadyTaken(latest, now), false);
+            if (ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
+            {
+                return new DoseReply(Doses.AlreadyTaken(latest, now), false);
+            }
+
+            // Or taken last night, with the next one not until tomorrow or later (every other day): a second press just
+            // after midnight is still about last night's, and never a mark for a day that has no dose.
+            if (Doses.AskedNight(time, now) is { } lastNight && TakenOn(connection, item.Id, lastNight) is { } then)
+            {
+                return new DoseReply(Doses.AlreadyTaken(new DoseTaken(lastNight, then), now), false);
+            }
         }
 
         if (TakenOn(connection, item.Id, day) is { } at)
@@ -219,18 +249,26 @@ public sealed partial class WaypointDatabase
             : Doses.Marked(item.Title, now, day);
     }
 
-    /// <summary>The one Not now was bringing back for a day that's over goes once that day is answered. The next dose's stay.</summary>
+    /// <summary>
+    /// The one Not now was bringing back for a day that's over goes once that day is answered. The next dose's stay,
+    /// and so does a Not now pressed for the dose still waiting, such as on a reminder set an hour ahead of it. One with
+    /// no day of its own goes by the same rule as its card (<see cref="Doses.CardDay"/>).
+    /// </summary>
     private static void DropLateNotNow(SqliteConnection connection, StoredItem item)
     {
-        if (item.DueAt is not { } due)
+        if (item.DueAt is not { } due || item.DueDate is not { } day)
         {
             return;
         }
 
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM reminders WHERE item_id = $item AND follow_up = 1 AND remind_at < $due";
+        command.CommandText = """
+            DELETE FROM reminders WHERE item_id = $item AND follow_up = 1
+              AND CASE WHEN due_on IS NOT NULL THEN due_on < $day ELSE remind_at <= $early END
+            """;
         command.Parameters.AddWithValue("$item", item.Id);
-        command.Parameters.AddWithValue("$due", FormatReminder(due.DateTime));
+        command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$early", FormatReminder(due.DateTime - Doses.EarlyTakeWindow));
         command.ExecuteNonQuery();
     }
 
@@ -308,7 +346,7 @@ public sealed partial class WaypointDatabase
         // Once only: the card that comes back has no Not now.
         if (reminder?.IsFollowUp != true)
         {
-            AddFollowUp(connection, item, TransitionAssist.FollowUpAt(now));
+            AddFollowUp(connection, item, TransitionAssist.FollowUpAt(now), dueOn);
         }
 
         return $"Back once in {TransitionAssist.FollowUpMinutes} minutes: {item.Title}";

@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 /**
  * Ports the pure TransferCheck cases of the PC's TransferCheckTests.cs. The phone has no bank profiles, so where the
@@ -265,5 +266,58 @@ class TransferCheckTest {
     assertEquals("Not seen yet", TransferCheck.stateText(TransferState.Missed))
     assertEquals("Not seen yet", TransferCheck.stateText(TransferState.NotSeenYet))
     assertEquals("Confirmed", TransferCheck.stateText(TransferState.Confirmed))
+  }
+
+  // ---- Seen early: the forecast, as the PC's TransferCheckTests ----
+
+  private val zone = TimeZone.of("America/Denver")
+
+  private fun forecast(data: BudgetData, day: LocalDate): List<CashFlow> =
+    BudgetMath.flows(day, 45, BudgetBook(data, zone, null).forecastSchedule(day), emptyList(), emptyList())
+
+  private fun toSavingsRow(day: LocalDate, id: Long = 1) = CheckingActivityRow("northwind|$day|$id", day.toString(), "TRANSFER TO NORTHWIND SAVINGS", -10000, id)
+
+  @Test
+  fun a_transfer_seen_leaving_early_is_out_of_the_forecast_once() {
+    // $100.00 to savings on the 3rd. Jan 3 is a Sunday, so it was sent on Dec 31, and the checking export shows it.
+    val schedule = listOf(ScheduleRow(1, "Savings transfer", -10000, "3", addedOn = "2026-09-01"))
+    val day = LocalDate(2026, 12, 31)
+    val third = LocalDate(2027, 1, 3)
+
+    // Not seen, it's still expected.
+    assertTrue(forecast(BudgetData(schedule = schedule), day).any { it.date == third && it.cents == -10000L })
+
+    val seen = BudgetData(schedule = schedule, checkingActivity = listOf(toSavingsRow(day)))
+    val flows = forecast(seen, day)
+    assertFalse(flows.any { it.date == third })
+    assertEquals(1, flows.count { it.label == "Savings transfer" && it.date == LocalDate(2027, 2, 3) })
+
+    // Once the 3rd has passed the same row confirms it, and February's is still expected once.
+    val after = LocalDate(2027, 1, 4)
+    assertEquals(listOf(LocalDate(2027, 2, 3)), forecast(seen, after).filter { it.label == "Savings transfer" }.map { it.date })
+  }
+
+  @Test
+  fun one_early_transfer_takes_only_one_date_out_of_the_forecast() {
+    // Weekly on Mondays: the one row seen on Saturday Jan 2 stands for Monday Jan 4, and Jan 11 is still expected.
+    val data = BudgetData(
+      schedule = listOf(ScheduleRow(1, "Savings transfer", -10000, "", pattern = "Weekly", anchor = "2026-12-28", addedOn = "2026-12-29")),
+      checkingActivity = listOf(toSavingsRow(LocalDate(2027, 1, 2))),
+    )
+
+    val dates = forecast(data, LocalDate(2027, 1, 2)).map { it.date }.filter { it <= LocalDate(2027, 1, 18) }
+
+    assertEquals(listOf(LocalDate(2027, 1, 11), LocalDate(2027, 1, 18)), dates)
+  }
+
+  @Test
+  fun a_row_that_confirmed_a_past_transfer_doesnt_stand_for_the_next_one_too() {
+    // Twice a month, on the 28th and the 31st: the row on Dec 29 is the 28th's, so the 31st is still expected.
+    val data = BudgetData(
+      schedule = listOf(ScheduleRow(1, "Savings transfer", -10000, "28,31", addedOn = "2026-09-01")),
+      checkingActivity = listOf(toSavingsRow(LocalDate(2026, 12, 29))),
+    )
+
+    assertTrue(forecast(data, LocalDate(2026, 12, 30)).any { it.date == LocalDate(2026, 12, 31) && it.cents == -10000L })
   }
 }

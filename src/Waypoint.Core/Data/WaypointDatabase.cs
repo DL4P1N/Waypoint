@@ -260,7 +260,8 @@ public sealed partial class WaypointDatabase
     /// anyone saying it was done.
     /// </summary>
     /// <param name="keepToday">Moves an earlier day's on to today's, if today has one, even once today's time has passed.</param>
-    private static void Finish(SqliteConnection connection, StoredItem item, DateTime now, HistoryAction action = HistoryAction.Done, bool keepToday = false)
+    /// <param name="asOf">When the day was over, if that was before <paramref name="now"/>: the next date counts from then, so catching up afterwards stops on each day between.</param>
+    private static void Finish(SqliteConnection connection, StoredItem item, DateTime now, HistoryAction action = HistoryAction.Done, bool keepToday = false, DateTime? asOf = null)
     {
         ForgetAfterThis(connection, item.Source, item.Id);
         if (item.Recurs is not { } recurs)
@@ -270,12 +271,12 @@ public sealed partial class WaypointDatabase
             return;
         }
 
-        var today = DateOnly.FromDateTime(now);
+        var today = DateOnly.FromDateTime(asOf ?? now);
         var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
 
         // Finishing yesterday's late doesn't use up today's, if today's hasn't come yet.
         var isOverdue = item.DueDate < today;
-        var todayIsAhead = isOverdue && now < ReminderPlan.DueMoment(today, time);
+        var todayIsAhead = isOverdue && (asOf ?? now) < ReminderPlan.DueMoment(today, time);
         var usual = ReadUsualDate(connection, item.Id);
         var next = recurs.Next(usual ?? item.DueDate ?? today, todayIsAhead || (keepToday && isOverdue) ? today.AddDays(-1) : today);
 

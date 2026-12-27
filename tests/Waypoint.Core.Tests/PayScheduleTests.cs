@@ -172,6 +172,59 @@ public sealed class PayScheduleTests : IDisposable
         command.ExecuteNonQuery();
     }
 
+    private ScheduledItem SaveFormUnchanged(DateOnly today, long cents)
+    {
+        var form = _database.GetPayScheduleForm(today)!;
+        _database.SetPaySchedule(form.Pattern, [], cents, form.Next!.Value.ToDateTime(TimeOnly.MinValue));
+        return _database.GetSchedule().Single(item => item.AmountCents > 0);
+    }
+
+    [Theory]
+    [InlineData(PayPattern.Biweekly, "2027-01-08")]
+    [InlineData(PayPattern.Weekly, "2026-12-31")]
+    public void Saving_the_pay_form_with_only_a_new_amount_keeps_paydays_on_their_weekday(PayPattern pattern, string after)
+    {
+        // Fridays from Dec 11. Christmas is a Friday, so the form shows Thursday Dec 24 as the next payday.
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [], true, pattern, new DateOnly(2026, 12, 11)));
+        var today = new DateOnly(2026, 12, 20);
+        Assert.Equal(new DateOnly(2026, 12, 24), _database.GetPayScheduleForm(today)!.Next);
+
+        var pay = SaveFormUnchanged(today, 90000);
+
+        Assert.Equal(90000, pay.AmountCents);
+        Assert.Equal(DayOfWeek.Friday, pay.Anchor!.Value.DayOfWeek);
+        Assert.Equal(new DateOnly(2026, 12, 24), BudgetMath.NextOccurrence(pay, today));
+        // The one after is a Friday again, except that New Year's Day moves a weekly one to Thursday Dec 31.
+        Assert.Equal(DateOnly.Parse(after), BudgetMath.NextOccurrence(pay, new DateOnly(2026, 12, 26)));
+    }
+
+    [Fact]
+    public void Saving_the_pay_form_in_a_short_month_keeps_the_31st()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [31], true));
+        var today = new DateOnly(2028, 2, 10);
+        Assert.Equal(new DateOnly(2028, 2, 29), _database.GetPayScheduleForm(today)!.Next);
+
+        var pay = SaveFormUnchanged(today, 90000);
+
+        Assert.Equal([31], pay.Days);
+        Assert.Equal(new DateOnly(2028, 3, 31), BudgetMath.NextOccurrence(pay, new DateOnly(2028, 3, 1)));
+    }
+
+    [Fact]
+    public void A_payday_the_person_changed_becomes_the_new_schedule()
+    {
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [], true, PayPattern.Biweekly, new DateOnly(2026, 12, 11)));
+
+        // Moved to Wednesdays, and a monthly one moved from the 31st to the 28th.
+        _database.SetPaySchedule("biweekly", [], null, new DateTime(2026, 12, 23));
+        Assert.Equal(new DateOnly(2026, 12, 23), _database.GetSchedule().Single().Anchor);
+
+        _database.SetPaySchedule("monthly", [], null, new DateTime(2027, 1, 31));
+        _database.SetPaySchedule("monthly", [], null, new DateTime(2027, 2, 27));
+        Assert.Equal([27], _database.GetSchedule().Single().Days);
+    }
+
     [Fact]
     public void Changing_the_amount_keeps_the_schedule()
     {
@@ -271,6 +324,55 @@ public sealed class PayScheduleTests : IDisposable
 
         Assert.False(Assert.Single(_database.GetPayDeposits()).Typed);
         Assert.Equal(135000, _database.GetCurrentAccounts(after).Single(account => account.Kind == AccountKind.Checking).BalanceCents);
+    }
+
+    private long CheckingOn(DateOnly day) => _database.GetCurrentAccounts(day).Single(account => account.Kind == AccountKind.Checking).BalanceCents;
+
+    [Fact]
+    public void A_paycheck_typed_before_payday_and_deposited_after_it_counts_once()
+    {
+        // Typed two days before the 10th, deposited two days after: each within three days of payday, four apart.
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday.AddDays(-2));
+        Assert.Equal(135000, CheckingOn(payday.AddDays(4)));
+
+        _database.ImportChecking([Deposit(payday.AddDays(2), 85000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((false, 85000L, payday.AddDays(2)), (deposit.Typed, deposit.Cents, deposit.ReceivedOn));
+        Assert.Equal(135000, CheckingOn(payday.AddDays(4)));
+    }
+
+    [Fact]
+    public void A_second_real_deposit_near_payday_takes_nothing_away()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday.AddDays(-2));
+        _database.ImportChecking([Deposit(payday.AddDays(-1), 85000)]);
+        Assert.Equal(135000, CheckingOn(payday.AddDays(4)));
+
+        // The same amount again two days after payday is other money: the payday keeps its deposit, and both count.
+        _database.ImportChecking([Deposit(payday.AddDays(2), 85000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((false, payday.AddDays(-1)), (deposit.Typed, deposit.ReceivedOn));
+        Assert.Equal(220000, CheckingOn(payday.AddDays(4)));
+    }
+
+    [Fact]
+    public void Money_received_under_a_name_doesnt_hide_a_bill_with_the_same_name()
+    {
+        // A $500.00 deposit expected as "Rent" came in early, and a $1,000.00 bill called Rent is due the same day.
+        var due = new DateOnly(2026, 11, 4);
+        var bill = new ScheduledItem("Rent", -100000, [4]);
+        var received = new[] { new PayDeposit("Rent", due, Today.AddDays(1), 50000, false) };
+
+        var flow = Assert.Single(BudgetMath.Flows(Today, 3, [bill], [], received));
+
+        Assert.Equal((due, -100000L), (flow.Date, flow.Cents));
+        Assert.Equal(due, BudgetMath.NextOccurrence(bill, Today, received));
     }
 
     [Fact]

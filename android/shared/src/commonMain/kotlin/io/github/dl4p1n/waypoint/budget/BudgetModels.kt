@@ -69,6 +69,8 @@ data class ScheduledItem(
   val dates: List<LocalDate>? = null,
   val account: String? = null,
   val amounts: Map<LocalDate, Long>? = null,
+  /** Dates of a transfer already seen leaving checking ahead of time, which the forecast leaves out. */
+  val sent: Set<LocalDate>? = null,
 ) {
   val isBill: Boolean get() = amountCents < 0
 

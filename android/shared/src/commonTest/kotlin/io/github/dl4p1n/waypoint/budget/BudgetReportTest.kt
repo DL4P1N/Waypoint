@@ -286,6 +286,20 @@ class BudgetReportTest {
     assertEquals(10000L, BudgetReport.leftThisMonth(details))
   }
 
+  @Test
+  fun a_refund_in_a_category_with_no_weekly_cap_adds_nothing_to_the_week() {
+    val categories = listOf(BudgetCategory("Groceries", 28600, BudgetPeriod.Week), BudgetCategory("Wants", 10000))
+    // $40.00 back in Wants this week, with nothing else spent: the week is Groceries' $66.00, not $106.00.
+    val monthly = BudgetReport.categories(LocalDate(2026, 11, 1), today, categories, listOf(row(today, "Megamart refund", -4000, "Wants")))
+    assertEquals(6600L, BudgetReport.leftThisWeek(monthly))
+    assertEquals(14000L, BudgetReport.leftThisMonth(monthly))
+
+    // And one in a category with no cap at all adds nothing to the week or the month.
+    val loose = BudgetReport.categories(LocalDate(2026, 11, 1), today, categories, listOf(row(today, "Made up shop refund", -2500, "Gifts")))
+    assertEquals(6600L, BudgetReport.leftThisWeek(loose))
+    assertEquals(10000L, BudgetReport.leftThisMonth(loose))
+  }
+
   // Wait list, coming up and other income
 
   @Test

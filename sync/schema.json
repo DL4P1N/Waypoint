@@ -240,7 +240,7 @@
             { "name": "message", "type": "text" },
             { "name": "follow_up", "type": "bool", "default": false } ],
           "android_local_rows": { "came_back": 1, "note": "A card swiped away that comes back once is this phone's own: it's left out of the list, and applying a schedule group leaves it alone." },
-          "never_sent": { "pc": ["id"], "android": ["id", "came_back", "due_on", "uid", "changed_at"] } },
+          "never_sent": { "pc": ["id", "due_on"], "android": ["id", "came_back", "due_on", "uid", "changed_at"] } },
         { "name": "waiting_on", "field": "waiting", "parent_key": { "pc": "item_id", "android": "item_id" }, "single": true,
           "element": [
             { "name": "who", "type": "text", "required": true },

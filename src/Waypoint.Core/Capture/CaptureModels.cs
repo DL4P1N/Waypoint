@@ -48,7 +48,8 @@ public sealed record PlannedReminder(DateTime At, string? Message);
 /// A pop-up that's ready to show. RepeatMinutes is set if it keeps coming back until the item is done.
 /// IsFollowUp is set on the one that comes back after "10 more minutes", which doesn't offer more time again.
 /// </summary>
-public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null)
+/// <param name="DueOn">For the one Not now brings back on a dose, the day it was pressed for, kept with the reminder on this PC.</param>
+public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null, DateOnly? DueOn = null)
 {
     /// <summary>
     /// A nudge for a calendar's deadline, which waits out the quiet part of the night. An exam or appointment doesn't:
@@ -57,13 +58,15 @@ public sealed record DueReminder(long Id, StoredItem Item, string? Message, int?
     public bool WaitsOutTheNight => Item is { Source: ItemSource.Calendar, Kind: ItemKind.Deadline };
 
     /// <summary>
-    /// The day a dose's card is for, or null when it isn't a dose. One that Not now brings back just after midnight is
-    /// for the night before, though the dose itself has moved on to its next day.
+    /// The day a dose's card is for, or null when it isn't a dose. One that Not now brings back is for the day Not now
+    /// was pressed for (<see cref="DueOn"/>): just after midnight that's the night before, though the dose itself has
+    /// moved on to its next day. One with no day of its own, which a sync leaves, goes by <see cref="Doses.CardDay"/>.
     /// </summary>
     public DateOnly? DoseDay =>
         Item is not { Dose: true, Recurs: not null, DueDate: { } day } ? null
-        : IsFollowUp && Item.DueAt is { } due && DateTime.TryParse(RemindAt, System.Globalization.CultureInfo.InvariantCulture, out var at) && at < due.DateTime
-            ? DateOnly.FromDateTime(at).AddDays(-1)
+        : IsFollowUp && DueOn is { } kept ? kept
+        : DateTime.TryParse(RemindAt, System.Globalization.CultureInfo.InvariantCulture, out var at)
+            ? Doses.CardDay(day, Item.DueAt is { } due ? TimeOnly.FromDateTime(due.DateTime) : null, IsFollowUp, at)
             : day;
 }
 

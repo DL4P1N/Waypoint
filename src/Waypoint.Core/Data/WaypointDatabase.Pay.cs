@@ -43,7 +43,8 @@ public sealed partial class WaypointDatabase
     /// The schedule plus any open recurring item that already carries an amount, at its next date. A to-do with the
     /// same name as a bill on the schedule is that bill, so it isn't counted twice. Once an hourly rate is set, the main
     /// paycheck is estimated from the shifts in each pay period, and keeps its flat amount for a period with none.
-    /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck.
+    /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck. A transfer already seen
+    /// leaving checking ahead of its date is left out for that date, since the balance is already down by it.
     /// </summary>
     public IReadOnlyList<ScheduledItem> GetForecastSchedule(DateOnly? today = null)
     {
@@ -51,8 +52,12 @@ public sealed partial class WaypointDatabase
         var saved = GetSchedule();
         var main = MainPaycheck(saved);
         var rate = GetHourlyRate();
+        var sent = saved.Any(TransferCheck.Watches)
+            ? TransferCheck.SeenEarly(day, saved, GetScheduleAddedOn(), GetTransferSightings(day.AddDays(-TransferCheck.LookBackDays - 7)))
+            : new Dictionary<long, IReadOnlySet<DateOnly>>();
         var schedule = saved
             .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, GetShifts) : item)
+            .Select(item => sent.TryGetValue(item.Id, out var dates) ? item with { Sent = dates } : item)
             .ToList();
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var bills = GetOpenItems()
@@ -78,6 +83,8 @@ public sealed partial class WaypointDatabase
                     return new OpReply("What date is your next payday?", true);
                 }
 
+                // Saved back as the form showed it, the date is this schedule's own payday, so the weekday stays.
+                anchor = current is { Anchor: not null } && current.Pattern == kind && IsOwnPayday(current, anchor.Value) ? current.Anchor : anchor;
                 dayNumbers = [];
                 break;
             case "twice_monthly":
@@ -91,7 +98,11 @@ public sealed partial class WaypointDatabase
                 break;
             case "monthly":
                 kind = PayPattern.MonthDays;
-                dayNumbers = dayNumbers.Length == 1 ? dayNumbers : anchor is { } first ? [first.Day] : [];
+                // The 29th the form shows in February for a payday on the 31st is still the 31st.
+                dayNumbers = dayNumbers.Length == 1 ? dayNumbers
+                    : anchor is not { } first ? []
+                    : current is { Pattern: PayPattern.MonthDays, Days.Length: 1 } && IsOwnPayday(current, first) ? current.Days
+                    : [first.Day];
                 if (dayNumbers.Length != 1)
                 {
                     return new OpReply("Which day of the month do you get paid?", true);
@@ -121,6 +132,16 @@ public sealed partial class WaypointDatabase
         var today = DateOnly.FromDateTime(DateTime.Now);
         return new OpReply($"{item.Label} is now {Briefing.Money(amount)} {Cadence(item)}, next expected {ShortDate(BudgetMath.NextOccurrence(item, today) ?? today)}");
     }
+
+    /// <summary>
+    /// Whether a date is one of this schedule's own paydays as the pay form shows them: where a payday lands once it has
+    /// moved earlier for a weekend or a bank holiday, or a monthly one's usual day, which is the last day of a month too
+    /// short for it. Only a date the person changed is anything else, and only that moves the schedule. The pay
+    /// calendar doesn't count, since saving the schedule clears it.
+    /// </summary>
+    private static bool IsOwnPayday(ScheduledItem pay, DateOnly date) =>
+        BudgetMath.Falls(pay with { Dates = null }, date)
+        || (pay is { Pattern: PayPattern.MonthDays, Days.Length: 1 } && BudgetMath.OnDay(date.Year, date.Month, pay.Days[0]) == date);
 
     public OpReply SetPayAmount(long? cents)
     {
@@ -505,7 +526,10 @@ public sealed partial class WaypointDatabase
                 continue;
             }
 
-            if (found.Key is { } key)
+            // The payday may hold a typed paycheck this deposit didn't find by its own date: typed just before the
+            // payday and deposited just after, each is near the payday and too far from the other. It's that payday's
+            // paycheck all the same, so its typed stand-in leaves checking as the real one is kept, in this one write.
+            if ((found.Key ?? TypedKeyOf(connection, found.Label, found.Due)) is { } key)
             {
                 using var remove = connection.CreateCommand();
                 remove.CommandText = "DELETE FROM checking_activity WHERE import_key = $key";
@@ -572,6 +596,16 @@ public sealed partial class WaypointDatabase
         return reader.Read()
             ? (reader.GetString(0), DateOnly.Parse(reader.GetString(1), CultureInfo.InvariantCulture), reader.GetString(2), reader.GetInt64(3))
             : null;
+    }
+
+    /// <summary>The checking key of the typed paycheck kept for this payday, or null when it has none or a real deposit.</summary>
+    private static string? TypedKeyOf(SqliteConnection connection, string label, DateOnly due)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT typed_key FROM pay_deposits WHERE label = $label AND due_on = $due AND typed_key IS NOT NULL";
+        command.Parameters.AddWithValue("$label", label);
+        command.Parameters.AddWithValue("$due", due.ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() as string;
     }
 
     private static bool DepositKnown(SqliteConnection connection, string label, DateOnly due)

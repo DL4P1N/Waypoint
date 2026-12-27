@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.core.money.Cents
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import io.github.dl4p1n.waypoint.core.time.minusDays
+import io.github.dl4p1n.waypoint.core.time.monthValue
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -569,6 +570,8 @@ class BudgetOps(
       "weekly", "biweekly" -> {
         kind = if (pattern.trim().equals("weekly", ignoreCase = true)) PayPattern.Weekly else PayPattern.Biweekly
         if (anchor == null) return OpResult("What date is your next payday?", true)
+        // Saved back as the form showed it, the date is this schedule's own payday, so the weekday stays.
+        if (current?.anchor != null && current.pattern == kind && isOwnPayday(current, anchor)) anchor = current.anchor
         dayNumbers = emptyList()
       }
       "twice_monthly" -> {
@@ -578,7 +581,14 @@ class BudgetOps(
       }
       "monthly" -> {
         kind = PayPattern.MonthDays
-        dayNumbers = if (dayNumbers.size == 1) dayNumbers else anchor?.let { listOf(it.day) } ?: emptyList()
+        // The 29th the form shows in February for a payday on the 31st is still the 31st.
+        val first = anchor
+        dayNumbers = when {
+          dayNumbers.size == 1 -> dayNumbers
+          first == null -> emptyList()
+          current != null && current.pattern == PayPattern.MonthDays && current.days.size == 1 && isOwnPayday(current, first) -> current.days
+          else -> listOf(first.day)
+        }
         if (dayNumbers.size != 1) return OpResult("Which day of the month do you get paid?", true)
         anchor = null
       }
@@ -595,6 +605,16 @@ class BudgetOps(
     val due = BudgetMath.nextOccurrence(item, today) ?: today
     return OpResult(OpReply("${item.label} is now ${money(amount)} ${book.cadence(item)}, next expected ${BudgetText.short(due)}"), writes)
   }
+
+  /**
+   * Whether a date is one of this schedule's own paydays as the pay form shows them: where a payday lands once it has
+   * moved earlier for a weekend or a bank holiday, or a monthly one's usual day, which is the last day of a month too
+   * short for it. Only a date the person changed is anything else, and only that moves the schedule. The pay calendar
+   * doesn't count, since saving the schedule clears it. The PC's IsOwnPayday.
+   */
+  private fun isOwnPayday(pay: ScheduledItem, date: LocalDate): Boolean =
+    BudgetMath.falls(pay.copy(dates = null), date) ||
+      (pay.pattern == PayPattern.MonthDays && pay.days.size == 1 && BudgetMath.onDay(date.year, date.monthValue, pay.days[0]) == date)
 
   /** An irregular deposit, expected once. */
   fun addExpectedDeposit(name: String?, cents: Long?, at: LocalDate?): OpResult {

@@ -192,10 +192,24 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Moves a kept row over to the key it posted under, at the amount it posted for, such as a meal with the tip
-    /// added. Its date, name, and category stay as they were, and so does anything it was matched with.
+    /// added. Its date, name, and category stay as they were, and so does anything it was matched with. A purchase it
+    /// was matched with is the one spending counts, so that one takes the posted amount too, and keeps its own name,
+    /// category and what was paid back. One whose amount no longer equals the pending amount was changed by the
+    /// person since, and is left as they have it.
     /// </summary>
     private static void Rekey(SqliteConnection connection, string from, string to, long cents)
     {
+        using var counted = connection.CreateCommand();
+        counted.CommandText = """
+            UPDATE items SET amount_cents = $cents
+            WHERE kind = 'Expense' AND canceled = 0
+              AND id IN (SELECT item_id FROM import_matches WHERE import_key = $from)
+              AND amount_cents = (SELECT amount_cents FROM items WHERE import_key = $from)
+            """;
+        counted.Parameters.AddWithValue("$from", from);
+        counted.Parameters.AddWithValue("$cents", cents);
+        counted.ExecuteNonQuery();
+
         using var item = connection.CreateCommand();
         item.CommandText = "UPDATE items SET import_key = $to, amount_cents = $cents WHERE import_key = $from";
         item.Parameters.AddWithValue("$from", from);

@@ -81,6 +81,7 @@ public enum PayPattern
 /// bill whose card was taken off the budget does.
 /// Amounts are estimates for particular dates, such as a paycheck worked out from the shifts in its period,
 /// and AmountCents covers every other date.
+/// Sent are dates of a transfer already seen leaving checking ahead of time, which the forecast leaves out.
 /// </summary>
 public sealed record ScheduledItem(
     string Label,
@@ -92,7 +93,8 @@ public sealed record ScheduledItem(
     long Id = 0,
     IReadOnlyList<DateOnly>? Dates = null,
     string? Account = null,
-    IReadOnlyDictionary<DateOnly, long>? Amounts = null)
+    IReadOnlyDictionary<DateOnly, long>? Amounts = null,
+    IReadOnlySet<DateOnly>? Sent = null)
 {
     public bool IsBill => AmountCents < 0;
 
@@ -456,7 +458,9 @@ public static class BudgetMath
                 var cycle = item.Pattern == PayPattern.Weekly ? 7 : 14;
                 return item.Anchor is { } anchor && Enumerable.Range(0, LongestMove + 1)
                     .Select(offset => day.AddDays(offset))
-                    .Any(date => ((date.DayNumber - anchor.DayNumber) % cycle + cycle) % cycle == 0 && Moved(date, item) == day);
+                    .Any(date => ((date.DayNumber - anchor.DayNumber) % cycle + cycle) % cycle == 0 && Moved(date, item) == day
+                        // A bill starts on the date it was given as next due. A payday is counted back from its anchor too.
+                        && (!item.IsBill || date >= anchor));
             default:
                 var next = day.AddMonths(1);
                 return item.Days.Any(target => Moved(OnDay(day.Year, day.Month, target), item) == day || Moved(OnDay(next.Year, next.Month, target), item) == day);
@@ -498,8 +502,13 @@ public static class BudgetMath
         }
     }
 
+    /// <summary>
+    /// Whether money expected on a day already came, or a transfer due that day was already seen leaving checking.
+    /// Only income arrives: a bill that shares its name, such as Rent, is still to pay.
+    /// </summary>
     private static bool Arrived(ScheduledItem item, DateOnly day, IReadOnlyList<PayDeposit>? received) =>
-        received?.Any(deposit => deposit.Label == item.Label && (deposit.DueOn == day || CalendarMoved(item, deposit, day))) == true;
+        item.Sent?.Contains(day) == true
+        || (item.AmountCents > 0 && received?.Any(deposit => deposit.Label == item.Label && (deposit.DueOn == day || CalendarMoved(item, deposit, day))) == true);
 
     /// <summary>A deposit matched before a calendar came in may sit a few days off the calendar's date for it.</summary>
     private static bool CalendarMoved(ScheduledItem item, PayDeposit deposit, DateOnly day) =>
@@ -520,7 +529,7 @@ public static class BudgetMath
         return date;
     }
 
-    private static DateOnly OnDay(int year, int month, int day) =>
+    internal static DateOnly OnDay(int year, int month, int day) =>
         new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
 }
 
@@ -678,13 +687,13 @@ public static class BudgetReport
         }).ToList();
     }
 
-    /// <summary>What's left this week across the weekly categories.</summary>
+    /// <summary>What's left this week across the weekly categories. One with no weekly cap adds nothing, even when a refund puts its week below zero.</summary>
     public static long LeftThisWeek(IReadOnlyList<CategoryDetail> details) =>
-        details.Sum(detail => Math.Max((detail.WeekCapCents ?? 0) - (detail.WeekCents ?? 0), 0));
+        details.Sum(detail => detail.WeekCapCents is { } cap ? Math.Max(cap - (detail.WeekCents ?? 0), 0) : 0);
 
-    /// <summary>What's left this month across the monthly categories, which weekly ones never add to.</summary>
+    /// <summary>What's left this month across the monthly categories with a cap, which weekly ones never add to.</summary>
     public static long LeftThisMonth(IReadOnlyList<CategoryDetail> details) =>
-        details.Where(detail => detail.Period == BudgetPeriod.Month).Sum(detail => Math.Max((detail.CapCents ?? 0) - detail.MonthCents, 0));
+        details.Sum(detail => detail.Period == BudgetPeriod.Month && detail.CapCents is { } cap ? Math.Max(cap - detail.MonthCents, 0) : 0);
 
     /// <summary>Where the money went this month, biggest first.</summary>
     public static ReportSection TopMerchants(IReadOnlyList<CategoryDetail> details)

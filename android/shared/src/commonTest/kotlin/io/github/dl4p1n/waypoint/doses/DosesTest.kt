@@ -6,6 +6,7 @@ import io.github.dl4p1n.waypoint.core.plan.RepeatRules
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.ReminderEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -90,5 +91,27 @@ class DosesTest {
     // A morning dose, or one with no time of day: never.
     assertNull(Doses.earlyDay(dose.copy(dueDate = "2026-12-10"), at(23, 50)))
     assertNull(Doses.earlyDay(night.copy(dueTime = null), at(23, 50)))
+  }
+
+  @Test
+  fun a_follow_up_with_no_day_of_its_own_goes_by_how_near_the_dose_is() {
+    fun day(time: LocalTime, back: LocalDateTime, followUp: Boolean = true) = Doses.cardDay(today, time, followUp, back)
+    // Not now on a reminder set an hour ahead of a 10 AM dose comes back at 9:10 for today's. A sync leaves it with no
+    // day of its own, and it used to read as yesterday's.
+    assertEquals(today, day(LocalTime(10, 0), at(9, 10)))
+    assertEquals(today, day(LocalTime(10, 0), at(4, 1)))
+    // Six hours before or more, the dose has moved on since Not now was pressed: the night before.
+    assertEquals(today.minusDays(1), day(LocalTime(10, 0), at(4, 0)))
+    assertEquals(today.minusDays(1), day(LocalTime(23, 50), at(0, 3)))
+    assertEquals(today.minusDays(1), day(LocalTime(22, 0), at(0, 40)))
+    // After the dose's time, and anything that isn't a follow-up: the dose's own day.
+    assertEquals(today, day(LocalTime(22, 0), at(22, 10)))
+    assertEquals(today, day(LocalTime(10, 0), at(4, 0), followUp = false))
+
+    // The day this phone kept with the row comes first, whatever the clock says.
+    val early = dose.copy(dueTime = "05:00")
+    val back = ReminderEntity(itemId = 1, remindAt = "2026-12-09T00:05:00", followUp = true)
+    assertEquals(today, Doses.cardDay(early, back))
+    assertEquals(today.minusDays(1), Doses.cardDay(early, back.copy(dueOn = "2026-12-08")))
   }
 }

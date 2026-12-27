@@ -203,7 +203,8 @@ object BudgetMath {
         val cycle = if (item.pattern == PayPattern.Weekly) 7L else 14L
         val anchor = item.anchor ?: return false
         (0..LONGEST_MOVE).map { day.plusDays(it.toLong()) }
-          .any { date -> (date.toEpochDay() - anchor.toEpochDay()).mod(cycle) == 0L && moved(date, item) == day }
+          // A bill starts on the date it was given as next due. A payday is counted back from its anchor too.
+          .any { date -> (date.toEpochDay() - anchor.toEpochDay()).mod(cycle) == 0L && moved(date, item) == day && (!item.isBill || date >= anchor) }
       }
       PayPattern.MonthDays -> {
         val next = day.plusMonths(1)
@@ -235,8 +236,13 @@ object BudgetMath {
     }
   }
 
+  /**
+   * Whether money expected on a day already came, or a transfer due that day was already seen leaving checking.
+   * Only income arrives: a bill that shares its name, such as Rent, is still to pay.
+   */
   private fun arrived(item: ScheduledItem, day: LocalDate, received: List<PayDeposit>?): Boolean =
-    received?.any { it.label == item.label && (it.dueOn == day || calendarMoved(item, it, day)) } == true
+    item.sent?.contains(day) == true ||
+      (item.amountCents > 0 && received?.any { it.label == item.label && (it.dueOn == day || calendarMoved(item, it, day)) } == true)
 
   /** A deposit matched before a calendar came in may sit a few days off the calendar's date for it. */
   private fun calendarMoved(item: ScheduledItem, deposit: PayDeposit, day: LocalDate): Boolean {

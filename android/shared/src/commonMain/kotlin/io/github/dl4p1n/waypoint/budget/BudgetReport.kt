@@ -138,12 +138,12 @@ object BudgetReport {
     }
   }
 
-  /** What's left this week across the weekly categories. */
-  fun leftThisWeek(details: List<CategoryDetail>): Long = details.sumOf { maxOf((it.weekCapCents ?: 0) - (it.weekCents ?: 0), 0) }
+  /** What's left this week across the weekly categories. One with no weekly cap adds nothing, even when a refund puts its week below zero. */
+  fun leftThisWeek(details: List<CategoryDetail>): Long = details.sumOf { detail -> detail.weekCapCents?.let { maxOf(it - (detail.weekCents ?: 0), 0) } ?: 0 }
 
-  /** What's left this month across the monthly categories, which weekly ones never add to. */
+  /** What's left this month across the monthly categories with a cap, which weekly ones never add to. */
   fun leftThisMonth(details: List<CategoryDetail>): Long =
-    details.filter { it.period == BudgetPeriod.Month }.sumOf { maxOf((it.capCents ?: 0) - it.monthCents, 0) }
+    details.filter { it.period == BudgetPeriod.Month }.sumOf { detail -> detail.capCents?.let { maxOf(it - detail.monthCents, 0) } ?: 0 }
 
   /** The Overview's line under safe to spend: "$x left this week  ·  $y left this month". */
   fun heroNote(thisMonth: List<CategoryDetail>): String =

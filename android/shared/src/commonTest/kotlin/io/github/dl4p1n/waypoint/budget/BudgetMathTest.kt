@@ -164,6 +164,33 @@ class BudgetMathTest {
   }
 
   @Test
+  fun money_received_under_a_name_does_not_hide_a_bill_with_the_same_name() {
+    // A $500.00 deposit expected as "Rent" came in early, and a $1,000.00 bill called Rent is due the same day.
+    val due = LocalDate(2026, 11, 4)
+    val bill = ScheduledItem("Rent", -100000, listOf(4))
+    val received = listOf(PayDeposit("Rent", due, today.plusDays(1), 50000, false))
+
+    assertEquals(listOf(CashFlow(due, "Rent", -100000)), BudgetMath.flows(today, 3, listOf(bill), emptyList(), received))
+    assertEquals(due, BudgetMath.nextOccurrence(bill, today, received))
+  }
+
+  @Test
+  fun a_bill_with_a_first_due_date_ahead_is_not_due_before_it() {
+    // Added on Monday Nov 2, first due Wednesday Nov 18: the Wednesdays before that aren't charged.
+    val first = LocalDate(2026, 11, 18)
+    for ((pattern, count) in listOf(PayPattern.Weekly to 3, PayPattern.Biweekly to 2)) {
+      val bill = ScheduledItem("Bus pass", -10000, emptyList(), pattern = pattern, anchor = first)
+      assertFalse(BudgetMath.falls(bill, LocalDate(2026, 11, 4)))
+      assertEquals(first, BudgetMath.nextOccurrence(bill, today))
+      val flows = BudgetMath.flows(today, 30, listOf(bill), emptyList())
+      assertEquals(first, flows.first().date)
+      assertEquals(count, flows.size)
+    }
+    // Pay schedules are read backwards from their anchor too, for paychecks already received.
+    assertTrue(BudgetMath.falls(ScheduledItem("Paycheck", 85000, emptyList(), pattern = PayPattern.Biweekly, anchor = LocalDate(2026, 11, 20)), LocalDate(2026, 11, 6)))
+  }
+
+  @Test
   fun one_off_deposits_land_once_and_then_stop() {
     val day = LocalDate(2026, 11, 14)
     val item = ScheduledItem("Refund", 5000, emptyList(), pattern = PayPattern.Once, anchor = day)

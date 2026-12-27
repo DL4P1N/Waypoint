@@ -170,6 +170,33 @@
         { "at": "2026-12-14T23:50:00", "do": "took", "reply": "Already marked taken at 9:00 AM.", "recorded": false, "due": "2026-12-15", "taken": { "2026-12-14": "2026-12-14T09:00:00" } },
         { "at": "2026-12-15T00:10:00", "do": "took", "reply": "Made up drops: marked taken at 12:10 AM.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T09:00:00", "2026-12-15": "2026-12-15T00:10:00" } }
       ]
+    },
+    {
+      "name": "Off across two midnights: each missed night is kept, and last night's taken late leaves tonight's",
+      "why": "The PC used to go from Monday's straight to Wednesday's with nothing kept for Tuesday, so Took it at 12:40 AM on Wednesday was kept for Wednesday and tonight's reminder never came.",
+      "dose": { "title": "Made up evening pill", "time": "22:00", "every": "Day/1/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-16T00:40:00", "do": "took", "reply": "Made up evening pill: marked taken at 12:40 AM, for yesterday's dose.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-15": "2026-12-16T00:40:00" }, "history": { "2026-12-14": "Past", "2026-12-15": "Done" }, "reminders": ["2026-12-16T22:00:00"] },
+        { "at": "2026-12-16T00:41:00", "do": "took", "reply": "Already marked taken at 12:40 AM, for yesterday's dose.", "recorded": false, "due": "2026-12-16", "reminders": ["2026-12-16T22:00:00"] }
+      ]
+    },
+    {
+      "name": "Off for six weeks: last night is still one of the nights kept",
+      "why": "Only the last 30 nights are kept one by one after a long time away, and they are the newest 30. The phones used to keep the oldest 30 and skip the rest, last night among them, so a late Took it used up tonight's.",
+      "dose": { "title": "Made up evening pill", "time": "22:00", "every": "Day/1/", "first": "2026-11-02" },
+      "steps": [
+        { "at": "2026-12-16T00:40:00", "do": "took", "reply": "Made up evening pill: marked taken at 12:40 AM, for yesterday's dose.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-15": "2026-12-16T00:40:00" }, "reminders": ["2026-12-16T22:00:00"] }
+      ]
+    },
+    {
+      "name": "Every other day, pressed again just after midnight: nothing kept for the day between",
+      "why": "Monday's 10 PM dose was taken on time and the next is Wednesday's. A second press at 12:20 AM on Tuesday used to be kept for Tuesday, a day with no dose, as if two were taken two hours apart.",
+      "dose": { "title": "Made up evening pill", "time": "22:00", "every": "Day/2/", "first": "2026-12-14" },
+      "steps": [
+        { "at": "2026-12-14T22:05:00", "do": "took", "reply": "Made up evening pill: marked taken at 10:05 PM.", "recorded": true, "due": "2026-12-16" },
+        { "at": "2026-12-15T00:20:00", "do": "took", "reply": "Already marked taken yesterday at 10:05 PM.", "recorded": false, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T22:05:00" }, "reminders": ["2026-12-16T22:00:00"] },
+        { "at": "2026-12-15T04:05:00", "do": "took", "reply": "Made up evening pill: marked taken at 4:05 AM.", "recorded": true, "due": "2026-12-16", "taken": { "2026-12-14": "2026-12-14T22:05:00", "2026-12-15": "2026-12-15T04:05:00" }, "why": "Unchanged: more than six hours after, a press on a day with no dose is kept for the day it was made on, and Wednesday's still comes." }
+      ]
     }
   ]
 }

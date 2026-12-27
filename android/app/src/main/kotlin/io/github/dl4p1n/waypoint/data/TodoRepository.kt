@@ -298,9 +298,11 @@ class TodoRepository(
 
   /**
    * A notification's Not now: a plain reminder comes back once, after 10 minutes, as the follow-up (whose card has no
-   * Not now); one that keeps reminding comes back after its own repeat.
+   * Not now); one that keeps reminding comes back after its own repeat. [dueOn] is the day the card was for: a repeating
+   * item has already moved on by then, so the one that comes back keeps it, and Done on it is for that day and never
+   * uses up the next.
    */
-  suspend fun notNow(itemId: Long, reminderId: Long?): String? {
+  suspend fun notNow(itemId: Long, reminderId: Long?, dueOn: LocalDate? = null): String? {
     val now = clock.now()
     val reply =
       db.withTransaction {
@@ -311,7 +313,7 @@ class TodoRepository(
         if (existing != null) {
           if (item.repeatMinutes == null) reminders.moveAsFollowUp(existing.id, at) else reminders.move(existing.id, at)
         } else {
-          reminders.insert(ReminderEntity(itemId = itemId, remindAt = at, followUp = true))
+          reminders.insert(ReminderEntity(itemId = itemId, remindAt = at, followUp = true, dueOn = Formats.storeDate(dueOn)))
         }
         Messages.backIn(minutes, item.title)
       }

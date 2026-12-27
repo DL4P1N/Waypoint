@@ -107,7 +107,7 @@ class CardRepository(
           if (doseDay != null) doses.answer(card.itemId, doseDay, DoseAnswer.NotNow, card.followUp)
           else {
             openItem(card.itemId)?.let { suggestion.answered(it, ReminderAnswer.NotNow, now) }
-            todo.notNow(card.itemId, card.reminderId)
+            todo.notNow(card.itemId, card.reminderId, card.dueOn)
           }
         CardButton.GotIt -> null
         CardButton.Skip ->
