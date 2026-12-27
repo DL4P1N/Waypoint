@@ -41,7 +41,7 @@ public sealed class LongRowsTests
     }
 
     /// <summary>Notes with the made-up list picked in its column, as clicking it would, and nothing that waits its turn run yet.</summary>
-    private static (NotesView Notes, ListsView Lists, ItemsControl Entries) OpenList(UiTest ui)
+    private static (NotesView Notes, ListsView Lists, ItemsControl Entries) OpenList(UiTest ui, string list = Errands)
     {
         var notes = new NotesView();
         notes.Connect(ui.Database);
@@ -49,7 +49,7 @@ public sealed class LongRowsTests
         notes.Refresh(force: true);
         ui.Pump();
         var places = UiTest.Named<ListBox>(UiTest.Named<NestedColumn>(notes, "Column"), "Entries");
-        places.SelectedItem = places.Items.Cast<ColumnEntry>().Single(entry => entry.Key == "list:" + Errands);
+        places.SelectedItem = places.Items.Cast<ColumnEntry>().Single(entry => entry.Key == "list:" + list);
         var lists = UiTest.Named<ListsView>(notes, "ListsPanel");
         return (notes, lists, UiTest.Named<ItemsControl>(lists, "Entries"));
     }
@@ -192,6 +192,41 @@ public sealed class LongRowsTests
             Motion.Off = true;
         }
     });
+
+    [Fact]
+    public void Undo_while_a_checked_shopping_entry_folds_away_brings_it_back_unchecked() => Ui.Run(ui =>
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            return;
+        }
+
+        ui.Database.AddListEntry(WaypointDatabase.ShoppingList, "eggs", DateTime.Now);
+        ui.Database.AddListEntry(WaypointDatabase.ShoppingList, "milk", DateTime.Now.AddSeconds(1));
+        var (_, lists, entries) = OpenList(ui, WaypointDatabase.ShoppingList);
+        ui.Pump();
+        Motion.Off = false;
+        try
+        {
+            Box(entries, 0).IsChecked = true;
+            var undo = UiTest.Named<Button>(UiTest.Named<UndoBar>(lists, "Bar"), "UndoButton");
+            undo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, undo));
+            var started = DateTime.UtcNow;
+            ui.PumpUntil(() => DateTime.UtcNow - started > TimeSpan.FromMilliseconds(500), "the fold to finish");
+        }
+        finally
+        {
+            Motion.Off = true;
+        }
+
+        Assert.False(ui.Database.GetListEntries(WaypointDatabase.ShoppingList).Single(entry => entry.Text == "eggs").Done);
+        Assert.Equal(["eggs", "milk"], Texts(entries));
+        Assert.False(Box(entries, 0).IsChecked);
+    });
+
+
+
+
 
     private static HistoryView History(UiTest ui, int finished)
     {

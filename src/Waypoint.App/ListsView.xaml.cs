@@ -68,9 +68,6 @@ public partial class ListsView : UserControl
     /// </summary>
     private readonly Dictionary<long, (ListEntry Entry, bool Done)> _doneWanted = [];
 
-    /// <summary>Entries whose box was clicked since the rows were last drawn. They may look different from what's saved, so they're drawn again.</summary>
-    private readonly HashSet<long> _touched = [];
-
     /// <summary>No entry's row is shorter than this.</summary>
     private const double LeastRowHeight = 36;
 
@@ -294,11 +291,8 @@ public partial class ListsView : UserControl
         _entriesView = view;
 
         // A row that says what it said stays as it is, so adding or checking one entry of a long list draws that one.
-        // One whose box was just clicked is drawn again, so it shows what was saved and not what was clicked.
-        var touched = _touched.ToHashSet();
-        _touched.Clear();
         DrawnRows.Show(Entries, EntriesScroll, LeastRowHeight, entries.Select(entry => new EntryRow(entry)).ToList(),
-            (shown, row) => shown.LooksLike(row) && !touched.Contains(shown.Key), animate: sameView);
+            (shown, row) => shown.LooksLike(row), animate: sameView);
         if (otherList && IsVisible)
         {
             Motion.PageIn(this);
@@ -460,7 +454,9 @@ public partial class ListsView : UserControl
             return;
         }
 
-        _touched.Add(entry.Id);
+
+        // Its row is drawn again, so it shows what was saved and not what was clicked.
+        DrawnRows.Touch(Entries, box.DataContext);
         _doneWanted[entry.Id] = (entry, done);
         bool changed;
         try

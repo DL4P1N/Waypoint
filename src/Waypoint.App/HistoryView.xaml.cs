@@ -54,9 +54,6 @@ public partial class HistoryView : UserControl
     /// </summary>
     private (int Index, DateTime At)? _focusAfter;
 
-    /// <summary>Rows whose box was unchecked since the rows were last drawn, so they're drawn again whatever came of it.</summary>
-    private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
-
     /// <summary>No row is shorter than this.</summary>
     private const double LeastRowHeight = 40;
 
@@ -187,11 +184,8 @@ public partial class HistoryView : UserControl
         _shownView = view;
         _shownSearch = search;
 
-        // A row that says what it said stays as it is, so one more thing finished draws one row. One whose box was
-        // just unchecked is drawn again, so its box is back as it was if nothing was put back.
-        var touched = _touched.ToHashSet();
-        _touched.Clear();
-        DrawnRows.Show(Entries, Scroll, LeastRowHeight, rows, (shown, row) => shown.LooksLike(row) && !touched.Contains(shown.Key), animate: sameView, after: () =>
+        // A row that says what it said stays as it is, so one more thing finished draws one row.
+        DrawnRows.Show(Entries, Scroll, LeastRowHeight, rows, (shown, row) => shown.LooksLike(row), animate: sameView, after: () =>
         {
             if (_focusAfter is { } after)
             {
@@ -235,7 +229,8 @@ public partial class HistoryView : UserControl
     {
         if (((CheckBox)sender).DataContext is IRow touched)
         {
-            _touched.Add(touched.Key);
+            // It's drawn again, so its box is back as it was if nothing was put back.
+            DrawnRows.Touch(Entries, touched);
         }
 
         switch (((CheckBox)sender).DataContext)

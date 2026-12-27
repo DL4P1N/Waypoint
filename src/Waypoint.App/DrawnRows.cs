@@ -33,6 +33,9 @@ internal static class DrawnRows
         /// <summary>Whether a turn at drawing more rows is already waiting.</summary>
         public bool Waiting;
         public bool Watching;
+
+        /// <summary>The keys of rows whose control was changed by hand since they were drawn (<see cref="Touch"/>).</summary>
+        public readonly HashSet<object> Touched = [];
     }
 
     private static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
@@ -52,6 +55,12 @@ internal static class DrawnRows
 
     /// <summary>The rows on screen so far, for the tests to count.</summary>
     public static int Drawn(ItemsControl list) => StateOf(list).Shown.Count;
+
+    /// <summary>
+    /// Notes that a row's control may not show what its data says, such as a box just clicked, so the row is drawn
+    /// again when the list next changes rather than left as it is.
+    /// </summary>
+    public static void Touch(ItemsControl list, object row) => StateOf(list).Touched.Add(Motion.KeyOf(row));
 
     /// <summary>
     /// How many rows from the top it takes to fill a list down to the bottom of the screen, when it's scrolled to
@@ -74,8 +83,8 @@ internal static class DrawnRows
     /// </summary>
     /// <param name="leastRowHeight">No row is shorter than this, so that many rows to a screen is never too few.</param>
     /// <param name="same">
-    /// Whether a row on screen shows and does just what a new one with its key would, so it can stay. Anything about a
-    /// row that isn't in its data, such as a box ticked by hand, has to count here too.
+    /// Whether a row on screen shows and does just what a new one with its key would, so it can stay. Anything done to a
+    /// row's control that isn't in its data, such as a box ticked by hand, is for <see cref="Touch"/>.
     /// </param>
     /// <param name="animate">As for <see cref="Motion.Show"/>: false for another view, which just draws.</param>
     public static void Show<T>(ItemsControl list, ScrollViewer scroll, double leastRowHeight, IReadOnlyList<T> rows, Func<T, T, bool> same, bool animate = true, Action? after = null)
@@ -100,9 +109,13 @@ internal static class DrawnRows
             }
         }
 
-        var target = rows.Select(row => onScreen.TryGetValue(Motion.KeyOf(row), out var shown) && same(shown, row) ? (object)shown : row).ToList();
+        // Touched rows stay touched until these rows are really on screen. That can be a moment later, once other rows
+        // have folded away, and an Undo in that moment asks for the same rows again.
+        var touched = state.Touched.ToHashSet();
+        var target = rows.Select(row => Motion.KeyOf(row) is var key && onScreen.TryGetValue(key, out var shown) && !touched.Contains(key) && same(shown, row) ? (object)shown : row).ToList();
         Motion.Change(list, target, () =>
         {
+            state.Touched.ExceptWith(touched);
             state.Rows = target;
             var count = RowsToFill(scroll, scroll.VerticalOffset, leastRowHeight);
             var kept = new HashSet<object>(state.Shown, ReferenceEqualityComparer.Instance);
