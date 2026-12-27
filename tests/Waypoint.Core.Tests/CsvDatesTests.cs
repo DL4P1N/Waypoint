@@ -1,4 +1,6 @@
+using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
+using Waypoint.Core.Data;
 
 namespace Waypoint.Core.Tests;
 
@@ -67,4 +69,56 @@ public class CsvDatesTests
     [InlineData("12/27/2026 at 10:30")]
     public void What_is_not_a_date_is_still_not_read(string cell) =>
         Assert.False(CsvImport.TryReadDate(cell, new DateOnly(2026, 12, 27), out _));
+
+    [Theory]
+    [InlineData("Transaction Date,Description,Amount\n01/02,CORNER SHOP,25.00\n")]
+    [InlineData("Date,Details,Amount,Balance\n01/02,PURCHASE CORNER SHOP,-25.00,100.00\n")]
+    public void A_file_without_years_imported_again_after_New_Year_counts_once(string csv)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"waypoint-test-{Guid.NewGuid()}.db");
+        try
+        {
+            var database = new WaypointDatabase(path);
+            database.ImportStatement(csv, today: new DateOnly(2026, 12, 31));
+            var again = database.ImportStatement(csv, today: new DateOnly(2027, 1, 1));
+
+            Assert.Equal(0, again.Added);
+            var bought = Assert.Single(database.GetSpending(new DateOnly(2025, 1, 1), new DateOnly(2028, 1, 1)));
+            Assert.Equal(new DateOnly(2026, 1, 2), bought.Date);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    private static string Card(params string[] dates) => "Transaction Date,Description,Amount\n" + string.Concat(dates.Select(date => $"{date},CORNER SHOP,4.00\n"));
+
+    [Theory]
+    // A date still to come, read month first, that has already been when the day is first.
+    [InlineData("01/03/2026", "05/03/2026")]
+    // Rows in order only when the day is first.
+    [InlineData("03/01/2026", "11/01/2026", "02/02/2026", "01/03/2026")]
+    [InlineData("01/03/26", "02/02/26", "11/01/26", "03/01/26")]
+    public void Dates_that_can_only_put_the_day_first_are_refused(params string[] dates) =>
+        Assert.Contains("day first", Assert.Throws<FormatException>(() => CsvImport.Read(Card(dates), new DateOnly(2026, 3, 15))).Message);
+
+    [Theory]
+    [InlineData("DD/MM/YYYY")]
+    [InlineData("dd-mm-yy")]
+    public void A_file_that_says_the_day_is_first_is_refused(string stated) =>
+        Assert.Contains("day first", Assert.Throws<FormatException>(() =>
+            CsvImport.Read($"Dates are {stated}\n" + Card("01/02/2026"), new DateOnly(2026, 3, 15))).Message);
+
+    [Theory]
+    // Could be either, so it's read month first, as before.
+    [InlineData("01/02/2026", "02/02/2026")]
+    // Out of order both ways within one month.
+    [InlineData("03/05/2026", "03/02/2026", "03/09/2026")]
+    [InlineData("03/11/2026", "03/02/2026", "02/12/2026")]
+    // A later row shows the month is first, so nothing else is asked.
+    [InlineData("12/01/2026", "03/13/2026")]
+    public void Dates_that_may_put_the_month_first_are_still_read(params string[] dates) =>
+        Assert.Equal(dates.Length, CsvImport.Read(Card(dates), new DateOnly(2026, 3, 15)).Purchases.Count);
 }

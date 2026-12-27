@@ -32,8 +32,12 @@ internal sealed partial class StatementShape
         ("withdrawals", "deposits"), ("money out", "money in"), ("paid out", "paid in"),
     ];
 
-    private StatementShape(string text, string headerLine, char delimiter)
+    /// <summary>The column names' line and the lines about the account above it.</summary>
+    private readonly string _top;
+
+    private StatementShape(string text, string top, string headerLine, char delimiter)
     {
+        _top = top;
         HeaderLine = headerLine;
         Delimiter = delimiter;
         var records = CsvImport.Records(text, delimiter).ToList();
@@ -69,13 +73,13 @@ internal sealed partial class StatementShape
                     var cells = CsvImport.Cells(lines[at], delimiter);
                     if (cells.Count >= 3 && (known ? IsHeader(Names(cells)) : CheckingImport.HasHeaders(lines[at])))
                     {
-                        return new StatementShape(at == 0 ? csv : string.Join('\n', lines[at..]), lines[at], delimiter);
+                        return new StatementShape(at == 0 ? csv : string.Join('\n', lines[at..]), string.Join('\n', lines[..(at + 1)]), lines[at], delimiter);
                     }
                 }
             }
         }
 
-        return new StatementShape(csv, lines[0], ',');
+        return new StatementShape(csv, lines[0], lines[0], ',');
     }
 
     private static List<string> Names(List<string> cells) => cells.Select(cell => cell.Trim().Trim('\uFEFF').ToLowerInvariant()).ToList();
@@ -86,6 +90,14 @@ internal sealed partial class StatementShape
         && (names.Contains("amount") || FindPair(names) is not null);
 
     public int Find(IEnumerable<string> names) => names.Select(name => Headers.IndexOf(name)).FirstOrDefault(index => index >= 0, -1);
+
+    /// <summary>Every cell of the columns named for a date, or of the first column when none is.</summary>
+    public IEnumerable<string> DateCells()
+    {
+        var names = DateNames.Concat(CsvImport.DateHeaders()).ToList();
+        var columns = Enumerable.Range(0, Headers.Count).Where(column => names.Contains(Headers[column])).DefaultIfEmpty(0).ToList();
+        return Rows.SelectMany(row => columns.Select(column => Cell(row, column)));
+    }
 
     private static (int Out, int In)? FindPair(List<string> names) =>
         Pairs.Select(pair => (Out: names.IndexOf(pair.Out), In: names.IndexOf(pair.In)))
@@ -127,11 +139,11 @@ internal sealed partial class StatementShape
     /// the direction came from the columns, so money out is negative however the file's own numbers are signed. With
     /// an amount column of -1, the file has a column for money out and one for money in.
     /// </summary>
-    public (List<CsvRecord> Rows, int Amount, bool BankSigned) Amounts(int date, int text, int amount)
+    public (List<CsvRecord> Rows, int Amount, bool BankSigned) Amounts(int date, int text, int amount, DateOnly today)
     {
         var pair = amount < 0 ? FindPair(Headers) : null;
-        var dated = Rows.Where(row => !row.Broken && Cell(row, date).Any(char.IsAsciiDigit)).ToList();
-        AssertDates(dated.Select(row => Cell(row, date)), Delimiter);
+        var dated = Rows.Where(row => !row.Broken && Cell(row, date).Any(char.IsAsciiDigit) && !CsvImport.IsSummary(Cell(row, text))).ToList();
+        AssertDates(dated.Select(row => Cell(row, date)), Delimiter, today, _top);
         var amountColumns = pair is { } found ? [found.Out, found.In] : new[] { amount };
         if (dated.Any(row => amountColumns.Any(column => CommaForCents().IsMatch(Cell(row, column)))))
         {
@@ -146,7 +158,7 @@ internal sealed partial class StatementShape
         }
 
         return Indicator(dated, date, text, amount) is { } indicator
-            ? Appended(row => IsDebit(Cell(row, indicator)) && Cell(row, amount).Length > 0 ? "-" + Cell(row, amount).Trim('+', '$', ' ') : Cell(row, amount))
+            ? Appended(row => IsDebit(Cell(row, indicator)) && Cell(row, amount).Length > 0 ? "-" + Cell(row, amount).Trim('+', '$', '£', ' ') : Cell(row, amount))
             : (Rows, amount, false);
     }
 
@@ -190,7 +202,7 @@ internal sealed partial class StatementShape
             return "?";
         }
 
-        char[] signs = ['-', '+', '(', ')', '$', ' '];
+        char[] signs = ['-', '+', '(', ')', '$', '£', ' '];
         return left != 0 ? "-" + moneyOut.Trim(signs) : came != 0 ? moneyIn.Trim(signs) : "";
     }
 
@@ -226,11 +238,13 @@ internal sealed partial class StatementShape
 
     /// <summary>
     /// Refuses dates that put the day first, such as 31/12, since the ones before the 13th would read as other days.
-    /// Between semicolons, where the day often comes first, some date also has to show the month does.
+    /// Between semicolons, where the day often comes first, some date also has to show the month does. A file with no
+    /// number past 12 is read month first unless something shows the day is first (<see cref="ShowsDayFirst"/>), which
+    /// is looked for when <paramref name="today"/> is given.
     /// </summary>
-    public static void AssertDates(IEnumerable<string> cells, char delimiter = ',')
+    public static void AssertDates(IEnumerable<string> cells, char delimiter = ',', DateOnly? today = null, string top = "")
     {
-        var numeric = 0;
+        var numeric = new List<Match>();
         var monthShown = false;
         foreach (var cell in cells)
         {
@@ -247,22 +261,63 @@ internal sealed partial class StatementShape
                 throw new FormatException(DayFirst);
             }
 
-            numeric++;
+            numeric.Add(match);
             monthShown |= second > 12;
         }
 
-        if (delimiter == ';' && numeric > 0 && !monthShown)
+        if (delimiter == ';' && numeric.Count > 0 && !monthShown)
         {
             throw new FormatException(UnclearDates);
         }
+
+        if (!monthShown && numeric.Count > 0 && today is { } now && ShowsDayFirst(numeric, now, top))
+        {
+            throw new FormatException(DayFirst);
+        }
     }
+
+    /// <summary>
+    /// For dates that could be read either way: the file says the day is first ("DD/MM/YYYY") on or above its column
+    /// names, a date is still to come read month first and none is read day first, or three or more dates are in order
+    /// only when read day first.
+    /// </summary>
+    private static bool ShowsDayFirst(List<Match> dates, DateOnly today, string top)
+    {
+        if (SaysDayFirst().IsMatch(top))
+        {
+            return true;
+        }
+
+        var monthFirst = new List<DateOnly>();
+        var dayFirst = new List<DateOnly>();
+        foreach (var match in dates)
+        {
+            var year = match.Groups[4].Length > 0 ? $"/{match.Groups[4].Value}" : "";
+            if (CsvImport.TryReadDate(match.Value, today, out var one) && CsvImport.TryReadDate($"{match.Groups[3].Value}/{match.Groups[1].Value}{year}", today, out var other))
+            {
+                monthFirst.Add(one);
+                dayFirst.Add(other);
+            }
+        }
+
+        var latest = today.AddDays(CsvImport.DaysAhead);
+        return (monthFirst.Any(day => day > latest) && dayFirst.All(day => day <= latest))
+            || (monthFirst.Distinct().Count() >= 3 && !InOrder(monthFirst) && InOrder(dayFirst));
+    }
+
+    /// <summary>Oldest first or newest first all the way down.</summary>
+    private static bool InOrder(List<DateOnly> days) =>
+        days.SequenceEqual(days.Order()) || days.SequenceEqual(days.OrderDescending());
+
+    [GeneratedRegex(@"(?<![a-z])dd *[/.-] *mm(?: *[/.-] *(?:yy){1,2})?(?![a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SaysDayFirst();
 
     /// <summary>A column whose name says it holds something other than money, such as a reference number.</summary>
     [GeneratedRegex(@"\b(?:ref|reference|number|no|id|code|type|category|check)\b|#")]
     private static partial Regex NotMoney();
 
     /// <summary>A date of numbers that doesn't start with the year.</summary>
-    [GeneratedRegex(@"^([0-9]{1,2})([/.-])([0-9]{1,2})(?:\2[0-9]{2,4})?$")]
+    [GeneratedRegex(@"^([0-9]{1,2})([/.-])([0-9]{1,2})(?:\2([0-9]{2,4}))?$")]
     private static partial Regex NumericDate();
 
     /// <summary>A comma with one or two digits to the end of the number, as in 12,34 or 1.234,56.</summary>

@@ -106,6 +106,52 @@ class CsvShapesTest {
   }
 
   @Test
+  fun a_total_with_a_date_is_no_purchase() {
+    for (words in listOf("Total", "TOTALS:", "Total purchases", "Grand Total", "Total for period")) {
+      assertEquals("03-02 SHOP 1000", purchases("Date,Description,Amount\n03/02/2026,SHOP,10.00\n03/31/2026,$words,10.00\n"), words)
+    }
+    for (name in listOf("TOTAL WINE 123", "Total Fitness", "TOTAL 00123 MADE UP RD", "THE TOTAL LOOK")) {
+      assertEquals("03-02 $name 1000", purchases("Date,Description,Amount\n03/02/2026,$name,10.00\n"), name)
+    }
+  }
+
+  @Test
+  fun amounts_with_a_pound_sign_are_plain_numbers() {
+    for ((amount, cents) in listOf("£12.50" to 1250L, "£ 1,012.50" to 101250L, "-£12.50" to -1250L, "- £12.50" to -1250L, "£-12.50" to -1250L, "(£12.50)" to -1250L)) {
+      assertEquals(cents, StatementCsv.cents(StatementCsv.readAmount(amount)!!), amount)
+    }
+    assertEquals("03-02 SHOP 1000; 03-03 SHOP -500", purchases("Date,Description,Debit,Credit\n03/02/2026,SHOP,£10.00,\n03/03/2026,SHOP,,£5.00\n"))
+    assertEquals("03-02 SHOP 1000", purchases("Date,Description,Amount,Direction\n03/02/2026,SHOP,£10.00,DEBIT\n"))
+  }
+
+  @Test
+  fun dates_that_can_only_put_the_day_first_are_refused() {
+    val march = LocalDate(2026, 3, 15)
+    fun read(dates: List<String>, above: String = "") = BankProfiles.use(BankProfiles.NONE) {
+      CardExports.read(above + "Transaction Date,Description,Amount\n" + dates.joinToString("") { "$it,CORNER SHOP,4.00\n" }, march)
+    }
+    for (dates in listOf(
+      listOf("01/03/2026", "05/03/2026"),
+      listOf("03/01/2026", "11/01/2026", "02/02/2026", "01/03/2026"),
+      listOf("01/03/26", "02/02/26", "11/01/26", "03/01/26"),
+    )) {
+      assertContains(assertFailsWith<StatementProblem> { read(dates) }.message!!, "day first")
+    }
+    for (stated in listOf("DD/MM/YYYY", "dd-mm-yy")) {
+      assertContains(assertFailsWith<StatementProblem> { read(listOf("01/02/2026"), "Dates are $stated\n") }.message!!, "day first")
+    }
+    // Could be either, or shows the month is first, so it's read month first.
+    for (dates in listOf(
+      listOf("01/02/2026", "02/02/2026"),
+      listOf("03/05/2026", "03/02/2026", "03/09/2026"),
+      listOf("03/11/2026", "03/02/2026", "02/12/2026"),
+      listOf("12/01/2026", "03/13/2026"),
+    )) {
+      assertEquals(dates.size, read(dates).purchases.size, dates.toString())
+    }
+  }
+
+  @Test
   fun a_line_break_inside_quotes_and_a_totals_row() {
     val export = card("Transaction Date,Description,Amount\n03/02/2026,\"CORNER SHOP\nMAIN ST\",10.00\nTotal,,10.00\n,Total,10.00\n")
     assertEquals(listOf(1000L), export.purchases.map { it.amountCents })

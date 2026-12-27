@@ -6,7 +6,7 @@
   "files: made-up bank files in shared/budget/import, imported one after another in one go, as picking several files at once does. Each is read as",
   "File.ReadAllText reads it: a byte order mark says its encoding and isn't part of the text. The .gitattributes there keeps their bytes as written.",
   "profiles, when a case has it, is the text of a bank-profiles.json. A case without it is read with the PC's built-in profiles, which a phone uses until the PC sends its own.",
-  "today is only for a date in a file with no year; none of these files has one.",
+  "today is for a date in a file with no year, and for telling dates still to come.",
   "expected.reply is what each app says. purchases are every purchase with an import key, oldest first: [due_date, title, amount_cents, category, account, import_key].",
   "matches are [import_key, the matched purchase's import key or item-<id> for a typed one, typed], checking [import_key, posted_on, description, cents],",
   "card_payments [import_key, account, paid_on, cents], all sorted by import key; pay_deposits [label, due_on, received_on, cents, typed_key] by label and due date;",
@@ -1256,6 +1256,84 @@
     "checking": [],
     "card_payments": [],
     "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "pound_signs_and_dated_totals",
+   "about": "Amounts with a pound sign are read as plain numbers. Rows that only sum others up are no purchases, though they have a date, and a shop with total in its name is one.",
+   "today": "2026-03-20",
+   "files": ["pounds-and-totals.csv"],
+   "tables": {
+    "budget_categories": []
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget.",
+    "purchases": [
+     ["2026-03-02", "TOTAL FITNESS", 2000, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|TOTAL FITNESS|2000|1"],
+     ["2026-03-03", "CORNER SHOP", 101250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|CORNER SHOP|101250|1"],
+     ["2026-03-04", "BLUE KETTLE CAFE", -425, "", "Contoso Card", "Contoso Card|2026-03-04|BLUE KETTLE CAFE|-425|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "day_first_dates_are_refused_when_no_number_is_past_12",
+   "about": "Read month first, one file is only in order with the day first and the other has a date still to come. Neither is imported.",
+   "today": "2026-03-15",
+   "files": ["day-first-in-order.csv", "day-first-to-come.csv"],
+   "tables": {
+    "budget_categories": []
+   },
+   "expected": {
+    "reply": "Couldn't import that file. The dates in that file put the day first, and I read the month first, so nothing was imported from it.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "paycheck_typed_after_the_balance_was_set_that_day",
+   "about": "The balance is typed, then the paycheck the same day, then the export shows its deposit that day. The typed row stays in the deposit's place with the real amount, since the real row of the balance's own day isn't counted.",
+   "today": "2026-03-11",
+   "files": ["northwind-payday.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-04", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": "2026-03-04T09:00:00", "position": 1}
+    ],
+    "items": [],
+    "checking_activity": [
+     {"import_key": "typed|Paycheck|2026-03-06", "posted_on": "2026-03-04", "description": "Paycheck (typed 2026-03-04T10:00:00)", "cents": 115000}
+    ],
+    "budget_schedule": [
+     {"id": 1, "label": "Paycheck", "amount_cents": 120000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2026-03-06", "account": null, "added_on": "2026-02-01"}
+    ],
+    "pay_deposits": [
+     {"label": "Paycheck", "due_on": "2026-03-06", "received_on": "2026-03-04", "cents": 115000, "typed_key": "typed|Paycheck|2026-03-06"}
+    ]
+   },
+   "expected": {
+    "reply": "There was nothing to add from that file.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2026-03-04|PINECREST CLINIC PAYROLL|118000|1", "2026-03-04", "PINECREST CLINIC PAYROLL", 118000],
+     ["typed|Paycheck|2026-03-06", "2026-03-04", "Paycheck (typed 2026-03-04T10:00:00)", 118000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2026-03-06", "2026-03-04", 118000, null]
+    ],
     "wait_list": [],
     "questions": []
    }

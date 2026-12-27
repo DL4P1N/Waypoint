@@ -239,4 +239,41 @@ public sealed class CsvShapesTests
     {
         Assert.Contains("which way", Refused("Date,Details,Amount,Balance\n03/02/2026,CARD PURCHASE CORNER SHOP,10.00,990.00\n03/03/2026,CARD PURCHASE CORNER CAFE,4.00,986.00\n"));
     }
+
+    [Theory]
+    [InlineData("Total")]
+    [InlineData("TOTALS:")]
+    [InlineData("Total purchases")]
+    [InlineData("Grand Total")]
+    [InlineData("Total for period")]
+    public void A_total_with_a_date_is_no_purchase(string words) =>
+        Assert.Equal("03-02 SHOP 1000", Purchases($"Date,Description,Amount\n03/02/2026,SHOP,10.00\n03/31/2026,{words},10.00\n"));
+
+    [Theory]
+    [InlineData("TOTAL WINE 123")]
+    [InlineData("Total Fitness")]
+    [InlineData("TOTAL 00123 MADE UP RD")]
+    [InlineData("THE TOTAL LOOK")]
+    public void A_shop_with_total_in_its_name_is_still_a_purchase(string name) =>
+        Assert.Equal($"03-02 {name} 1000", Purchases($"Date,Description,Amount\n03/02/2026,{name},10.00\n"));
+
+    [Theory]
+    [InlineData("£12.50", 1250)]
+    [InlineData("£ 1,012.50", 101250)]
+    [InlineData("-£12.50", -1250)]
+    [InlineData("- £12.50", -1250)]
+    [InlineData("£-12.50", -1250)]
+    [InlineData("(£12.50)", -1250)]
+    public void Amounts_with_a_pound_sign_are_plain_numbers(string amount, long cents)
+    {
+        Assert.True(CsvImport.TryReadAmount(amount, out var value));
+        Assert.Equal(cents, (long)(value * 100));
+    }
+
+    [Fact]
+    public void Pound_signs_in_columns_for_money_out_and_in_and_beside_a_direction_column()
+    {
+        Assert.Equal("03-02 SHOP 1000; 03-03 SHOP -500", Purchases("Date,Description,Debit,Credit\n03/02/2026,SHOP,£10.00,\n03/03/2026,SHOP,,£5.00\n"));
+        Assert.Equal("03-02 SHOP 1000", Purchases("Date,Description,Amount,Direction\n03/02/2026,SHOP,£10.00,DEBIT\n"));
+    }
 }

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
@@ -12,12 +14,37 @@ public sealed partial class WaypointDatabase
     private const string PayCalendarNoticeKey = "pay_calendar_notice";
     private const int PayCalendarNoticeDays = 30;
 
+    /// <summary>The day each statement with a date without a year was first read, by the file's hash. Stays on this PC.</summary>
+    private const string ReadDaysKey = "statement_read_days";
+    private const int ReadDaysKept = 100;
+
     private static readonly TimeSpan PayProposalLife = TimeSpan.FromDays(7);
 
     /// <summary>Imports a card or checking export, skipping anything already counted.</summary>
     /// <param name="card">The card a card file is for, once the person said.</param>
+    /// <param name="today">The day the file is read on, for tests. Today otherwise.</param>
     /// <exception cref="CardFileUnclear">The file could be for more than one card, so nothing of it was kept.</exception>
-    public ImportResult ImportStatement(string csv, string? card = null)
+    public ImportResult ImportStatement(string csv, string? card = null, DateOnly? today = null)
+    {
+        // A date with no year is read as of the day its file was first imported, so the same file imported again after
+        // New Year gives the same dates, and nothing in it is counted twice.
+        var yearless = CsvImport.HasYearlessDates(csv) ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(csv))) : null;
+        var readDays = (GetPreference(ReadDaysKey) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var first = yearless is null ? null : readDays.FirstOrDefault(entry => entry.StartsWith($"{yearless}:", StringComparison.Ordinal));
+        var readOn = first is null
+            ? today ?? DateOnly.FromDateTime(DateTime.Now)
+            : DateOnly.ParseExact(first[(yearless!.Length + 1)..], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var result = ImportStatementOn(csv, card, readOn);
+        if (yearless is not null && first is null)
+        {
+            readDays.Add(string.Create(CultureInfo.InvariantCulture, $"{yearless}:{readOn:yyyy-MM-dd}"));
+            SetPreference(ReadDaysKey, string.Join(',', readDays.TakeLast(ReadDaysKept)));
+        }
+
+        return result;
+    }
+
+    private ImportResult ImportStatementOn(string csv, string? card, DateOnly readOn)
     {
         // The payment app's own export only brings money that came in, to ask what each was.
         if (PaymentAppImport.IsExport(csv))
@@ -32,13 +59,13 @@ public sealed partial class WaypointDatabase
 
         if (CheckingImport.IsChecking(csv))
         {
-            var (rows, unreadable) = CheckingImport.Read(csv);
+            var (rows, unreadable) = CheckingImport.Read(csv, readOn);
             return ImportChecking(rows) with { Unreadable = unreadable };
         }
 
         var profiles = BankProfiles.Current;
         var profileCard = CsvImport.IsTypeColumnExport(csv) ? profiles.RewardsCard.Name : profiles.Card.Name;
-        var export = CsvImport.Read(csv);
+        var export = CsvImport.Read(csv, readOn);
         var account = card ?? CardOf(profileCard, export.Purchases);
         var waiting = GetWaitList().ToList();
 
