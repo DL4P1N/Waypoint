@@ -212,6 +212,29 @@ object BudgetMath {
     }
   }
 
+  /**
+   * The day a payday is set for, before it moved earlier for a weekend or a bank holiday: the 15th for one paid on
+   * Friday the 13th. A day from a pay calendar, and one that didn't move, is itself.
+   */
+  fun setFor(item: ScheduledItem, payday: LocalDate): LocalDate {
+    val dates = item.dates
+    if (!item.earlierOnWeekend || (!dates.isNullOrEmpty() && payday >= dates.first() && payday <= dates.last())) return payday
+    return when (item.pattern) {
+      PayPattern.Once -> payday
+      PayPattern.Weekly, PayPattern.Biweekly -> {
+        val cycle = if (item.pattern == PayPattern.Weekly) 7L else 14L
+        val anchor = item.anchor ?: return payday
+        (0..LONGEST_MOVE).map { payday.plusDays(it.toLong()) }
+          .firstOrNull { date -> (date.toEpochDay() - anchor.toEpochDay()).mod(cycle) == 0L && moved(date, item) == payday } ?: payday
+      }
+      PayPattern.MonthDays -> {
+        val next = payday.plusMonths(1)
+        item.days.flatMap { target -> listOf(onDay(payday.year, payday.monthValue, target), onDay(next.year, next.monthValue, target)) }
+          .filter { date -> moved(date, item) == payday }.minOrNull() ?: payday
+      }
+    }
+  }
+
   private fun arrived(item: ScheduledItem, day: LocalDate, received: List<PayDeposit>?): Boolean =
     received?.any { it.label == item.label && (it.dueOn == day || calendarMoved(item, it, day)) } == true
 

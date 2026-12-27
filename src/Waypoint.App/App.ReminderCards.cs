@@ -214,7 +214,8 @@ public partial class App
             _worker.LateNightStopChoices,
             at => Say(_worker.StopLateNightAt(morning, at)),
             () => Say(_worker.StopLateNight(morning)),
-            () => !_restoring && _worker.LateNightIsCurrent(morning)))
+            () => !_restoring && _worker.LateNightIsCurrent(morning),
+            () => _worker.LateNightLater(morning)))
         {
             FeedbackKept = () => _database.AddFeedback(Feedback.LateNight, null, null, DateTime.Now),
             FeedbackNoted = (id, note) => _database.NoteFeedback(id, note),

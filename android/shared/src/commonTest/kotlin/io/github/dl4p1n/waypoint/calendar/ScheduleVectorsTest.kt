@@ -40,6 +40,7 @@ class ScheduleVectorsTest {
         ScheduleEntry(
           id = it.id.toString(), name = it.name, type = EventType.valueOf(it.type), days = it.days.map { day -> DayOfWeek.valueOf(day.uppercase()) }.toSet(),
           start = LocalTime.parse(it.start), end = LocalTime.parse(it.end), place = it.place, travelMinutes = it.travelMinutes, leaveAlerts = it.leaveAlerts, planNight = it.planNight,
+          skipDates = case.noClassDates.map { day -> LocalDate.parse(day) }.toSet(),
         )
       }
     val occurrences =
@@ -78,7 +79,7 @@ class ScheduleVectorsTest {
 
   @Serializable private data class ScheduleVectorFile(val version: Int, val timeZone: String, val note: String, val cases: List<ScheduleCase>)
 
-  @Serializable private data class ScheduleCase(val id: String, val note: String, val entries: List<VectorEntry>, val events: List<VectorEvent>, val days: List<VectorDay>)
+  @Serializable private data class ScheduleCase(val id: String, val note: String, val entries: List<VectorEntry>, val events: List<VectorEvent>, val days: List<VectorDay>, val noClassDates: List<String> = emptyList())
 
   @Serializable
   private data class VectorEntry(

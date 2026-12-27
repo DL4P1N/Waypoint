@@ -134,12 +134,15 @@ A regular schedule entry that a calendar also has counts once, as the calendar h
 `SameCommitment.cs` and the phones' `Commitments.kt` both run every case.
 
 - `timeZone`: the device's zone. Every time in the file is local wall clock in it.
-- `cases[]`: `id`, `note`, `entries[]`, `events[]` and `days[]`.
+- `cases[]`: `id`, `note`, `entries[]`, `events[]` and `days[]`, and for some `noClassDates[]`: days nothing typed
+  happens, on which a class the calendar moved there is still the typed class.
 - `entries[]`, the regular schedule: `id`, `name`, `type`, `days` (weekday names), `start`, `end`, `place`,
   `travelMinutes`, `leaveAlerts` (Time to leave) and `planNight` (Plan my night around it).
 - `events[]`, timed calendar events of any type but Deadline, none hidden: `id`, `title`, `group`, `place`, `type`,
   `start`, `end` (equal to `start` with no length), and its calendar's `calendarTravelMinutes` and
-  `calendarLeaveAlerts`.
+  `calendarLeaveAlerts`. A repeating event has `series`, and `original`: its occurrence key, when the series first
+  had it on the series' own clock. That's another time zone's clock for a calendar in one, and is then read by how
+  far the series' other keys are from their starts.
 - `days[]`: a `date` and `expect[]`, what the regular schedule gives that day in start order: each entry as typed
   (`event` null), or as the event standing in for it (`event` is its id). An entry the calendar canceled or moved that
   day isn't listed, and neither are calendar events that stand in for nothing.

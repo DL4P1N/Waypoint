@@ -418,6 +418,39 @@
       ]
     },
     {
+      "id": "moved-in-a-calendar-from-another-time-zone",
+      "note": "The calendar is an hour ahead (an Eastern calendar read in Central), and a key keeps the time on the calendar's own clock: its 9:00 lecture is the class typed at 8:00 here. Dec 7's meeting was moved to Tuesday at 10 here. The keys of the meetings that weren't moved are all an hour off, so the moved one's is read the same way: it was at 8:00 on Monday, the typed class, and Tuesday's lecture keeps the class's Time to leave.",
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "08:00", "end": "08:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-11-30T08:00:00", "end": "2026-11-30T08:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "cs220", "original": "2026-11-30T09:00:00" },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-12-08T10:00:00", "end": "2026-12-08T10:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "cs220", "original": "2026-12-07T09:00:00" },
+        { "id": 13, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-12-14T08:00:00", "end": "2026-12-14T08:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "cs220", "original": "2026-12-14T09:00:00" }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [] },
+        { "date": "2026-12-08", "expect": [ { "entry": 1, "event": 12, "title": "CS 220 Lecture", "start": "10:00", "end": "10:50", "place": "ABC 104", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
+      "id": "moved-onto-a-no-class-date",
+      "note": "Tuesday Dec 8 is a no-class date (noClassDates), and the calendar moved Monday's lecture onto it as a make-up class. Nothing typed happens that day, but the moved lecture is still the typed class, with its Time to leave.",
+      "noClassDates": ["2026-12-08"],
+      "entries": [
+        { "id": 1, "name": "CS 220", "type": "Class", "days": ["Monday"], "start": "09:00", "end": "09:50", "place": "ABC 100", "travelMinutes": 20, "leaveAlerts": true, "planNight": true }
+      ],
+      "events": [
+        { "id": 11, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-11-30T09:00:00", "end": "2026-11-30T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "cs220", "original": "2026-11-30T09:00:00" },
+        { "id": 12, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-12-08T08:00:00", "end": "2026-12-08T08:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "cs220", "original": "2026-12-07T09:00:00" },
+        { "id": 13, "title": "CS 220 Lecture", "group": null, "place": "ABC 104", "type": "Class", "start": "2026-12-14T09:00:00", "end": "2026-12-14T09:50:00", "calendarTravelMinutes": 0, "calendarLeaveAlerts": false, "series": "cs220", "original": "2026-12-14T09:00:00" }
+      ],
+      "days": [
+        { "date": "2026-12-07", "expect": [] },
+        { "date": "2026-12-08", "expect": [ { "entry": 1, "event": 12, "title": "CS 220 Lecture", "start": "08:00", "end": "08:50", "place": "ABC 104", "type": "Class", "leaveMinutes": 20, "planNight": true } ] }
+      ]
+    },
+    {
       "id": "moved-in-the-series-first-week",
       "note": "The series starts on Dec 7 and that first meeting was moved to Tuesday. The calendar has no earlier week, so it doesn't speak for Monday yet: the typed class shows on Monday as typed, and Tuesday's event stays the calendar's own, so the class isn't there twice with Time to leave.",
       "entries": [

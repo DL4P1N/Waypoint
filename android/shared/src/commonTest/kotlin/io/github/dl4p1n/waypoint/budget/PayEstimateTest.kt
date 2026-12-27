@@ -59,6 +59,12 @@ class PayEstimateTest {
   fun a_pay_period_closes_a_week_before_payday_and_starts_after_the_last_one_closed() {
     assertEquals(LocalDate(2026, 11, 4) to LocalDate(2026, 11, 18), PayEstimate.period(paycheck, LocalDate(2026, 11, 25)))
     assertNull(PayEstimate.period(paycheck.copy(pattern = PayPattern.Once, anchor = today), today))
+
+    // Oct 10 is a Saturday and Oct 25 a Sunday, so they're paid on Fridays Oct 9 and Oct 23. The periods still close a week before the 10th and the 25th.
+    assertEquals(LocalDate(2026, 10, 4) to LocalDate(2026, 10, 18), PayEstimate.period(paycheck, LocalDate(2026, 10, 23)))
+    assertEquals(LocalDate(2026, 10, 19) to LocalDate(2026, 11, 3), PayEstimate.period(paycheck, LocalDate(2026, 11, 10)))
+    val weekly = ScheduledItem("Paycheck", 85000, emptyList(), true, pattern = PayPattern.Weekly, anchor = LocalDate(2026, 10, 3))
+    assertEquals(LocalDate(2026, 10, 4) to LocalDate(2026, 10, 10), PayEstimate.period(weekly, LocalDate(2026, 10, 16)))
   }
 
   @Test

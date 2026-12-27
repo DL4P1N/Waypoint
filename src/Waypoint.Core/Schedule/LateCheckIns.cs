@@ -217,6 +217,22 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
         return "No more check-ins tonight.";
     }
 
+    /// <summary>
+    /// In 30 minutes on the PC card: the next check-in comes that long after the press, not after the card went up.
+    /// Nothing changes once the night is over, check-ins are off for it, or a Stop at time is set.
+    /// </summary>
+    public void Later(DateOnly morning, DateTime now)
+    {
+        lock (_gate)
+        {
+            if (IsCurrent(morning, now) && !log.WasSent(morning, BedtimeTask.LateCheckIns) && log.CheckInStopAt is null)
+            {
+                log.LastCheckIn = now.ToUniversalTime();
+                _mayHoldTimes = true;
+            }
+        }
+    }
+
     /// <summary>One card at the time picked, and none before it.</summary>
     public string StopAt(DateOnly morning, DateTime at, DateTime now)
     {

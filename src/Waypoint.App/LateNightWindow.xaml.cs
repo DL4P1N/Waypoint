@@ -15,7 +15,8 @@ namespace Waypoint.App;
 /// What a late-night card's buttons do. <paramref name="Done"/> checks off a wind-down step and gives the card as it is
 /// after that, or null once the night is over. <paramref name="SaveAndStop"/> ends the night's check-ins and opens Save
 /// my spot. <paramref name="StopChoices"/> are the times Stop at offers now. <paramref name="IsCurrent"/> is false once
-/// the night is over, when nothing on the card would work any more.
+/// the night is over, when nothing on the card would work any more. <paramref name="Later"/> puts the next check-in
+/// 30 minutes from now.
 /// </summary>
 public sealed record LateNightActions(
     Func<string, LateNightPrompt?> Done,
@@ -23,12 +24,13 @@ public sealed record LateNightActions(
     Func<IReadOnlyList<DateTime>> StopChoices,
     Action<DateTime> StopAt,
     Action NotTonight,
-    Func<bool> IsCurrent);
+    Func<bool> IsCurrent,
+    Action? Later = null);
 
 /// <summary>
 /// The corner card for a late-night check-in. Like a reminder card it doesn't take focus from what's running. It's
-/// only a check-in: closing it, or In 30 minutes, decides nothing, and the next comes as usual. It goes by itself once
-/// the night is over.
+/// only a check-in: closing it decides nothing, and the next comes as usual. In 30 minutes puts the next one 30
+/// minutes after the press. It goes by itself once the night is over.
 /// </summary>
 public partial class LateNightWindow : Window, ICornerCard
 {
@@ -52,12 +54,12 @@ public partial class LateNightWindow : Window, ICornerCard
         AutomationProperties.SetHelpText(this, CornerCards.KeyHint);
         Loaded += (_, _) => LiveRegion.Announce(Headline);
 
-        // The card stands on the corner, so when its buttons change it grows upward rather than off the screen.
+        // The card stands on the corner, so when its buttons change it grows upward rather than off the screen, and a card above it makes room.
         SizeChanged += (_, e) =>
         {
             if (IsLoaded && e.HeightChanged && e.PreviousSize.Height > 0)
             {
-                Top -= e.NewSize.Height - e.PreviousSize.Height;
+                CornerCards.Resized(this, e.NewSize.Height - e.PreviousSize.Height);
             }
         };
         KeyDown += (_, e) =>
@@ -122,7 +124,7 @@ public partial class LateNightWindow : Window, ICornerCard
         if (!prompt.StopTime)
         {
             buttons.Add((LateCheckIns.StopAtLabel, ShowStopChoices));
-            buttons.Add((Later, Close));
+            buttons.Add((Later, () => CloseThen(_actions.Later ?? (() => { }))));
             buttons.Add((LateCheckIns.NotTonight, () => CloseThen(_actions.NotTonight)));
         }
 

@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -290,12 +291,33 @@ class Commitments(
     return entries.firstOrNull { it.happensOn(from) && sameThing(it, from, was) && standIn(it, from, slotsOn[from].orEmpty()) == null && speaksFor(it, from) }
   }
 
-  /** When a repeating event's occurrence was first set for, from its key; null for a one-off or a whole-day event. */
-  private fun originalStart(slot: Commitment): Instant? {
+  /**
+   * When a repeating event's occurrence was first set for, from its key; null for a one-off or a whole-day event. A
+   * key without a Z is on the series' own clock, which is another time zone's when the calendar's is, so what the
+   * series' keys are [apart] from this zone is taken off.
+   */
+  private fun originalStart(slot: Commitment): Instant? = keyed(slot)?.let { key -> apart[slot.series]?.let { key - it } ?: key }
+
+  /** The key read as this zone's time, or as UTC with a Z. */
+  private fun keyed(slot: Commitment): Instant? {
     val found = OCCURRENCE_KEY.matchEntire(slot.occurrence ?: return null) ?: return null
     val (year, month, day, hour, minute, second) = found.destructured
     val local = runCatching { LocalDateTime(year.toInt(), month.toInt(), day.toInt(), hour.toInt(), minute.toInt(), second.toInt()) }.getOrNull() ?: return null
     return local.toInstant(if (found.groupValues[7].isNotEmpty()) TimeZone.UTC else zone)
+  }
+
+  /**
+   * How far each series' keys are from this zone's time (the PC's SameCommitment.OnThisClock). Nothing kept says
+   * which time zone a key is in, so it's told from the series: its occurrences that weren't moved are all as far from
+   * their keys, an hour for an Eastern calendar read in Central. It's the distance most of a series' occurrences
+   * share, two at least; with no two alike the keys are read as this zone's time.
+   */
+  private val apart: Map<String, Duration> by lazy {
+    slotsOn.values.flatten().filter { it.series != null }.groupBy { it.series!! }.mapNotNull { (series, slots) ->
+      val shared = slots.mapNotNull { slot -> keyed(slot)?.let { it - slot.start } }.groupingBy { it }.eachCount().filterValues { it >= 2 }
+      val most = shared.values.maxOrNull() ?: return@mapNotNull null
+      shared.filterValues { it == most }.keys.minBy { it.absoluteValue }.takeIf { it != Duration.ZERO }?.let { series to it }
+    }.toMap()
   }
 
   /** Whether [slot] is [entry] as it happens on [date]. The entry's own first and last day aren't looked at. */

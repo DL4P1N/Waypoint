@@ -27,7 +27,8 @@ public sealed class LateNightWindowTests
         () => LateCheckIns.StopAtChoices(Now),
         at => said.Add($"stop at {LateCheckIns.Clock(at)}"),
         () => said.Add("not tonight"),
-        current ?? (() => true)));
+        current ?? (() => true),
+        () => said.Add("later")));
 
     private static List<Button> Buttons(LateNightWindow card) => UiTest.Named<WrapPanel>(card, "Buttons").Children.OfType<Button>().ToList();
 
@@ -73,12 +74,14 @@ public sealed class LateNightWindowTests
     });
 
     [Fact]
-    public void In_30_minutes_and_Esc_decide_nothing_and_each_stop_button_does_its_own() => Ui.Run(_ =>
+    public void Esc_decides_nothing_In_30_minutes_counts_from_the_press_and_each_stop_button_does_its_own() => Ui.Run(_ =>
     {
         var said = new List<string>();
-        Press(Card(Prompt(), said), LateNightWindow.Later);
         Card(Prompt(), said).Dismiss();
         Assert.Empty(said);
+        Press(Card(Prompt(), said), LateNightWindow.Later);
+        Assert.Equal(["later"], said);
+        said.Clear();
 
         Press(Card(Prompt(), said), LateCheckIns.NotTonight);
         Press(Card(Prompt(), said), LateCheckIns.SaveAndStop);
@@ -124,6 +127,33 @@ public sealed class LateNightWindowTests
         Assert.NotEqual(height, card.ActualHeight);
         Assert.Equal(foot, card.Top + card.ActualHeight, 1.0);
         card.Close();
+    });
+
+    [Fact]
+    public void A_card_that_grows_back_does_not_cover_the_card_that_came_above_it() => Ui.Run(ui =>
+    {
+        var late = Card(Prompt(false, "Evening step", "Wind-down step"), []);
+        late.Show();
+        ui.Pump();
+        var foot = late.Top + late.ActualHeight;
+        Press(late, LateCheckIns.StopAtLabel);
+        ui.Pump();
+        var shorter = late.ActualHeight;
+
+        var item = ui.Database.AddByHand(new Waypoint.Core.Data.HandAddedItem(Waypoint.Core.Capture.ItemKind.Reminder, "Water the plants", DateOnly.FromDateTime(DateTime.Now)), DateTime.Now).Item!;
+        var above = new ReminderWindow(new Waypoint.Core.Capture.DueReminder(1, item, null, null), "Done", 10, () => { }, () => { });
+        above.Show();
+        ui.Pump();
+        Assert.Equal(late.Top - CornerCards.CardGap, above.Top + above.ActualHeight, 1.0);
+
+        Press(late, LateNightWindow.Back);
+        ui.Pump();
+
+        Assert.True(late.ActualHeight > shorter);
+        Assert.Equal(foot, late.Top + late.ActualHeight, 1.0);
+        Assert.Equal(late.Top - CornerCards.CardGap, above.Top + above.ActualHeight, 1.0);
+        above.Close();
+        late.Close();
     });
 
     /// <summary>With WAYPOINT_SCREENSHOTS set, a picture of the card for looking at.</summary>

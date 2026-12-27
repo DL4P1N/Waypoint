@@ -52,7 +52,7 @@ public class ScheduleVectorTests
         var slots = item.Events.Select(found => new CalendarSlot(found.Id, At(found.Start), At(found.End), found.Title, found.Group, found.Place, found.Type, Gone: found.Done, Series: found.Series,
             Original: found.Original is null ? null : At(found.Original),
             LeaveMinutes: found.CalendarLeaveAlerts && found.Type != EventType.Shift ? found.CalendarTravelMinutes : 0)).ToList();
-        var schedule = new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, entries, [])
+        var schedule = new ClassSchedule(DateOnly.MinValue, DateOnly.MaxValue, entries, [.. (item.NoClassDates ?? []).Select(day => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture))])
         {
             Calendar = (first, last) => slots.Where(slot => DateOnly.FromDateTime(slot.Start) >= first && DateOnly.FromDateTime(slot.Start) <= last).ToList(),
         };
@@ -100,7 +100,7 @@ public class ScheduleVectorTests
 
     internal sealed record ScheduleVectorFile(int Version, string TimeZone, string Note, List<ScheduleCase> Cases);
 
-    internal sealed record ScheduleCase(string Id, string Note, List<VectorEntry> Entries, List<VectorSlot> Events, List<VectorDay> Days);
+    internal sealed record ScheduleCase(string Id, string Note, List<VectorEntry> Entries, List<VectorSlot> Events, List<VectorDay> Days, List<string>? NoClassDates = null);
 
     internal sealed record VectorEntry(long Id, string Name, EventType Type, List<DayOfWeek> Days, string Start, string End, string? Place, int TravelMinutes, bool LeaveAlerts, bool PlanNight);
 

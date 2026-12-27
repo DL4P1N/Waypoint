@@ -97,6 +97,35 @@ public class LateCheckInsTests
     }
 
     [Fact]
+    public void In_30_minutes_counts_from_the_press_not_from_when_the_card_came()
+    {
+        var checkIns = CheckIns();
+        Assert.NotNull(checkIns.Check(Bedtime));
+
+        checkIns.Later(Morning, Bedtime.AddMinutes(25));
+
+        Assert.Null(checkIns.Check(Bedtime.AddMinutes(30)));
+        Assert.Null(checkIns.Check(Bedtime.AddMinutes(54)));
+        Assert.NotNull(checkIns.Check(Bedtime.AddMinutes(55)));
+    }
+
+    [Fact]
+    public void In_30_minutes_changes_nothing_once_a_stop_time_is_picked_or_the_night_is_off()
+    {
+        var checkIns = CheckIns();
+        Assert.NotNull(checkIns.Check(Bedtime));
+        checkIns.StopAt(Morning, Bedtime.AddMinutes(20), Bedtime.AddMinutes(1));
+        var before = _log.LastCheckIn;
+
+        checkIns.Later(Morning, Bedtime.AddMinutes(5));
+        Assert.Equal(before, _log.LastCheckIn);
+
+        checkIns.StopTonight(Morning, Bedtime.AddMinutes(6));
+        checkIns.Later(Morning, Bedtime.AddMinutes(7));
+        Assert.Null(_log.LastCheckIn);
+    }
+
+    [Fact]
     public void After_the_bedtime_reminder_the_first_comes_30_minutes_later()
     {
         _log.MarkSent(DateOnly.FromDateTime(Bedtime), BedtimeTask.Bed);

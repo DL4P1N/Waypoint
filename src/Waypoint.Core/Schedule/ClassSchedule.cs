@@ -206,18 +206,20 @@ public sealed record ClassSchedule
     /// A day's meetings in order, each as it really is that day: as typed, as the calendar event that stands in for
     /// it, or left out when the calendar canceled or moved it, or the user marked that event done or canceled.
     /// An event stands in once: a second meeting it also covers is left out. A meeting the calendar moved to this day
-    /// or this time is here as that event, with the meeting's own minutes to get there and Time to leave.
+    /// or this time is here as that event, with the meeting's own minutes to get there and Time to leave: also on a
+    /// no-class date or outside the term, where nothing is typed but the calendar put a make-up class.
     /// </summary>
     private static IReadOnlyList<ClassOccurrence> OnDay(Values values, DateOnly date, SlotBook? slots)
     {
-        if (date < values.TermStart || date > values.TermEnd || values.NoClassDates.Contains(date))
+        var typed = date >= values.TermStart && date <= values.TermEnd && !values.NoClassDates.Contains(date);
+        if (!typed && slots is null)
         {
             return [];
         }
 
         var found = new List<ClassOccurrence>();
         var used = new HashSet<long>();
-        foreach (var meeting in values.Meetings.Where(meeting => meeting.HappensOn(date)))
+        foreach (var meeting in values.Meetings.Where(meeting => typed && meeting.HappensOn(date)))
         {
             if (slots is null)
             {
@@ -324,7 +326,7 @@ public sealed record ClassSchedule
 
             var from = Add(date, -2 * Around);
             var to = Add(date, 2 * Around + Ahead);
-            var stretch = new Stretch(from, to, read(from, to).ToLookup(slot => DateOnly.FromDateTime(slot.Start)));
+            var stretch = new Stretch(from, to, SameCommitment.OnThisClock(read(from, to)).ToLookup(slot => DateOnly.FromDateTime(slot.Start)));
             _stretches = [stretch, .. stretches.Take(StretchesKept - 1)];
             return stretch.ByDay[date];
         }

@@ -141,6 +141,34 @@ public sealed class TextSizeTests
         window.Close();
     }));
 
+    [Fact]
+    public void A_size_picked_while_maximized_widens_the_window_once_it_is_restored() => Ui.Run(ui => Sized(ui, () =>
+    {
+        ui.Database.SetPreference("ask_hidden", "1");
+        var window = Main(ui);
+        window.Width = 800;
+        ui.Pump();
+        window.WindowState = WindowState.Maximized;
+        ui.Pump();
+        TextScaling.Apply(TextSizes.Find("extra_large"));
+        ui.Pump();
+
+        window.WindowState = WindowState.Normal;
+        ui.Pump();
+        Assert.True(window.MinWidth > 1000);
+        Assert.Equal(Math.Round(window.MinWidth), Math.Round(window.Width));
+        Assert.Equal(Math.Round(window.MinWidth), Math.Round(window.ActualWidth));
+
+        window.WindowState = WindowState.Maximized;
+        ui.Pump();
+        TextScaling.Apply(TextSizes.Normal);
+        ui.Pump();
+        window.WindowState = WindowState.Normal;
+        ui.Pump();
+        Assert.Equal(800, Math.Round(window.Width));
+        window.Close();
+    }));
+
     [Theory]
     [InlineData("small")]
     [InlineData("large")]

@@ -112,8 +112,10 @@ public static class SameCommitment
     }
 
     /// <summary>
-    /// When a repeating event's occurrence was first set for, local, from its key (<see cref="CalendarOccurrence.Occurrence"/>):
-    /// the series' own start that day, which a moved occurrence keeps. Null for a one-off or a whole-day event.
+    /// When a repeating event's occurrence was first set for, from its key (<see cref="CalendarOccurrence.Occurrence"/>):
+    /// the series' own start that day, which a moved occurrence keeps. Null for a one-off or a whole-day event. A key
+    /// with a Z is given in local time. One without is on the series' own clock, which is another time zone's when
+    /// the calendar's is: <see cref="OnThisClock"/> puts those right.
     /// </summary>
     public static DateTime? OriginalStart(string? occurrence)
     {
@@ -126,6 +128,32 @@ public static class SameCommitment
         return DateTime.TryParseExact(utc ? occurrence[..^1] : occurrence, "yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var read)
             ? utc ? DateTime.SpecifyKind(read, DateTimeKind.Utc).ToLocalTime() : read
             : null;
+    }
+
+    /// <summary>
+    /// The events with <see cref="CalendarSlot.Original"/> in local time. A key says when on the series' own clock,
+    /// and nothing kept says which time zone that is, so it's told from the series itself: its occurrences that
+    /// weren't moved are all as far from their keys, an hour for an Eastern calendar read in Central. The distance
+    /// most of a series' occurrences share, two at least, is taken off every key of that series. With no two alike
+    /// the keys are read as local time.
+    /// </summary>
+    public static IReadOnlyList<CalendarSlot> OnThisClock(IReadOnlyList<CalendarSlot> slots)
+    {
+        var apart = slots
+            .Where(slot => slot is { Series: not null, Original: not null })
+            .GroupBy(slot => slot.Series!, StringComparer.Ordinal)
+            .Select(series => (series.Key, Shared: series
+                .GroupBy(slot => slot.Original!.Value - slot.Start)
+                .Where(same => same.Count() >= 2)
+                .OrderByDescending(same => same.Count())
+                .ThenBy(same => same.Key.Duration())
+                .Select(same => (TimeSpan?)same.Key)
+                .FirstOrDefault()))
+            .Where(series => series.Shared is { } shared && shared != TimeSpan.Zero)
+            .ToDictionary(series => series.Key, series => series.Shared!.Value, StringComparer.Ordinal);
+        return apart.Count == 0
+            ? slots
+            : slots.Select(slot => slot is { Series: { } series, Original: { } original } && apart.TryGetValue(series, out var shared) ? slot with { Original = original - shared } : slot).ToList();
     }
 
     /// <summary>
