@@ -11,7 +11,29 @@ namespace Waypoint.Core.Data;
 public sealed partial class WaypointDatabase
 {
     /// <summary>What sync knew just before a restore copied the backup in.</summary>
-    private sealed record SyncBeforeRestore(string Device, HlcClock Clock, long Seq, List<(string Table, string Uid, string Born)> Live);
+    /// <param name="Uids">Per PC table, the uid each row had, by its row id, with what tells that row from another (<see cref="RowMark"/>).</param>
+    private sealed record SyncBeforeRestore(
+        string Device,
+        HlcClock Clock,
+        long Seq,
+        List<(string Table, string Uid, string Born)> Live,
+        Dictionary<string, List<(long Row, string Uid, string Mark)>> Uids);
+
+    /// <summary>
+    /// What a row keeps for life besides its row id, as SQL text: when it was made, and for an item its capture. A row
+    /// id can be given out again once the newest row is deleted, so a backup's row only takes the uid the same row id
+    /// has now when these agree too.
+    /// </summary>
+    private static string RowMark(SyncTableSpec table, string row)
+    {
+        var columns = table.Groups.Where(group => group.Name == "made").SelectMany(RowColumns).ToList();
+        if (table.Pc == "items")
+        {
+            columns.Add("capture_id");
+        }
+
+        return columns.Count == 0 ? "''" : string.Join(" || '|' || ", columns.Select(column => $"quote({row}.{column})"));
+    }
 
     private SyncBeforeRestore? ReadSyncBeforeRestore()
     {
@@ -31,7 +53,22 @@ public sealed partial class WaypointDatabase
             live.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
         }
 
-        return new SyncBeforeRestore(device, clock, seq, live);
+        reader.Close();
+
+        var uids = new Dictionary<string, List<(long, string, string)>>(StringComparer.Ordinal);
+        foreach (var table in PcSyncTables.Where(table => table.PcUidColumn is not null))
+        {
+            var rows = uids[table.Pc!] = [];
+            using var read = connection.CreateCommand();
+            read.CommandText = $"SELECT t.rowid, t.{table.PcUidColumn}, {RowMark(table, "t")} FROM {table.Pc} t WHERE t.{table.PcUidColumn} IS NOT NULL";
+            using var row = read.ExecuteReader();
+            while (row.Read())
+            {
+                rows.Add((row.GetInt64(0), row.GetString(1), row.GetString(2)));
+            }
+        }
+
+        return new SyncBeforeRestore(device, clock, seq, live, uids);
     }
 
     /// <summary>
@@ -50,6 +87,9 @@ public sealed partial class WaypointDatabase
         using var transaction = Begin(connection);
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var device = before?.Device ?? NewSyncDevice()[..8];
+        // A row the backup has no uid for (it's from before sync, or before its table synced) takes the uid the same
+        // row had here, before anything gives it a new one.
+        KeepUids(connection, before);
         if (!SyncIsOnIn(connection))
         {
             TurnSyncOn(connection, device, nowMs);
@@ -130,6 +170,59 @@ public sealed partial class WaypointDatabase
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// A backup from before sync was turned on has no uids, and one from before a table synced has none for its rows.
+    /// The phones already know those rows by the uids they were given here since. With new uids the old ones would be
+    /// sent as deleted, and a phone that changes one before it hears of the restore would bring it back beside the
+    /// restored copy (a change newer than a delete wins): the same thing twice. So each such row takes the uid the row
+    /// with its row id had before the restore, when it is still the same row (<see cref="RowMark"/>) and nothing in
+    /// the backup has that uid. The rest get new uids as before.
+    /// </summary>
+    private static void KeepUids(SqliteConnection connection, SyncBeforeRestore? before)
+    {
+        if (before is null)
+        {
+            return;
+        }
+
+        foreach (var table in PcSyncTables.Where(table => table.PcUidColumn is not null))
+        {
+            if (!before.Uids.TryGetValue(table.Pc!, out var rows) || rows.Count == 0)
+            {
+                continue;
+            }
+
+            var column = table.PcUidColumn!;
+            AddUidColumn(connection, table);
+            RunSql(connection, """
+                DROP TABLE IF EXISTS temp.uids_before;
+                CREATE TEMP TABLE uids_before (id INTEGER PRIMARY KEY, uid TEXT NOT NULL, mark TEXT NOT NULL);
+                """);
+            using (var insert = connection.CreateCommand())
+            {
+                insert.CommandText = "INSERT INTO temp.uids_before (id, uid, mark) VALUES ($id, $uid, $mark)";
+                var id = insert.Parameters.Add("$id", SqliteType.Integer);
+                var uid = insert.Parameters.Add("$uid", SqliteType.Text);
+                var mark = insert.Parameters.Add("$mark", SqliteType.Text);
+                foreach (var row in rows)
+                {
+                    id.Value = row.Row;
+                    uid.Value = row.Uid;
+                    mark.Value = row.Mark;
+                    insert.ExecuteNonQuery();
+                }
+            }
+
+            RunSql(connection, $"""
+                DELETE FROM temp.uids_before WHERE uid IN (SELECT {column} FROM {table.Pc} WHERE {column} IS NOT NULL);
+                UPDATE {table.Pc} SET {column} = (SELECT b.uid FROM temp.uids_before b WHERE b.id = {table.Pc}.rowid)
+                  WHERE {column} IS NULL
+                    AND EXISTS (SELECT 1 FROM temp.uids_before b WHERE b.id = {table.Pc}.rowid AND b.mark = {RowMark(table, table.Pc!)});
+                DROP TABLE temp.uids_before;
+                """);
+        }
     }
 
     /// <summary>

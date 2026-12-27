@@ -144,20 +144,38 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         var group = Base64Url.Decode(identity.Group)!;
+        var verifierText = Base64Url.Encode(verifier);
         var refusal = state.Pairing.Check(
             id,
             proof,
             state.Time.GetUtcNow().ToUnixTimeSeconds(),
             code => SyncCrypto.PhoneProof(code.Key, code.Id, code.Typed ? [] : group, state.Fingerprint, deviceBytes, verifier),
-            out var code);
+            device!,
+            verifierText,
+            out var code,
+            out var again);
         if (refusal is not null)
         {
             return Refused(refusal, failedLogin: true);
         }
 
-        var member = new SyncMember(device!, name.Length == 0 ? "Phone" : name, kind, Base64Url.Encode(verifier), [], [], null, Removed: false);
-        identity = state.Update(current => current with { Members = current.Members.With(member) });
-        state.RaisePaired(member);
+        if (again)
+        {
+            // The phone this code paired asks again, since the answer never reached it. It's answered again only
+            // while it's still the member that pairing made and hasn't logged in: nothing is added or changed.
+            if (identity.Members.Find(device!) is not { Removed: false } known || known.Verifier != verifierText || !identity.Unconfirmed.Contains(device!))
+            {
+                return Refused("used", failedLogin: true);
+            }
+        }
+        else
+        {
+            // A member from now on, with its key, but not shown as paired until its first hello: the answer below may
+            // never reach it, and then no phone holds this key.
+            var member = new SyncMember(device!, name.Length == 0 ? "Phone" : name, kind, verifierText, [], [], null, Removed: false);
+            identity = state.Update(current => current.WithUnconfirmed(member));
+        }
+
         _stage = Stage.Paired;
         return SessionStep.Reply(new JsonObject
         {
@@ -206,6 +224,13 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
             return Refused("unknown", failedLogin: true);
         }
 
+        // Its first login since it paired: the phone did get the answer to pair, so from here it shows as paired.
+        if (identity.Unconfirmed.Contains(device!))
+        {
+            identity = state.Update(current => current.Confirmed(device!));
+            state.RaisePaired(member);
+        }
+
         var now = NowMs;
         var apart = Math.Abs(clock.Value - now);
         if (apart > DayMs)
@@ -227,6 +252,12 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
 
         // A clock row still days ahead from when this PC's clock was wrong: stamped again before anything is sent.
         _clockFixed = state.Store.FixClockAhead(state.Time.GetUtcNow());
+
+        // How far this device has merged the feed here. Deleted records older than 400 days go once every paired
+        // device has them (2.6), so one that was away longer still hears of each delete.
+        state.Store.NoteMerged(device!, new SyncCursor(Text(yours, "epoch")!, Long(yours, "seq")!.Value));
+        state.Store.DropOldDeletes(state.Time.GetUtcNow(), identity.Members.Devices
+            .Where(other => other.Id != identity.Device && identity.HasLoggedIn(other.Id)).Select(other => other.Id).ToList());
 
         var cursor = state.Store.CursorFor(device!);
         var welcome = new JsonObject

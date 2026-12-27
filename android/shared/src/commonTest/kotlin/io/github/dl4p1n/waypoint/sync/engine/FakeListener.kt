@@ -73,7 +73,7 @@ class Counter {
  * its own tests on the same vectors. Every value is made up.
  */
 class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint("192.0.2.10", 5281)) {
-  class Pairing(val id: ByteArray, val key: ByteArray, val group: ByteArray, val expires: Long, var used: Boolean = false, var wrong: Int = 0)
+  class Pairing(val id: ByteArray, val key: ByteArray, val group: ByteArray, val expires: Long, var used: Boolean = false, var wrong: Int = 0, var pairedWith: Pair<String, String>? = null)
 
   class FeedEntry(val seq: Long, val via: String?, val record: SyncRecord)
 
@@ -87,6 +87,16 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
   @Volatile var members: Members = Members(3, device, listOf(Member(device, name, "pc", null, listOf(B64.encode(fingerprint)), listOf(endpoint.address), endpoint.port, false)))
   @Volatile var pairing: Pairing? = null
   @Volatile var closed = false
+
+  /** How many answers to pair get lost on the way: the listener takes the code, and the connection breaks before the phone hears. */
+  @Volatile var losePairedAnswers = 0
+
+  /** As a PC from before a phone could ask again: a used code is refused whoever asks. */
+  @Volatile var answersPairAgain = true
+
+  /** The connection breaks in place of the answer to this pull, counted from 1 over every session, once. */
+  @Volatile var cutAtPull: Int? = null
+  private var pulls = 0
 
   /** Takes connections and never says a word, not even the handshake. */
   @Volatile var silent = false
@@ -209,6 +219,10 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
             true
           }
           "pull" -> {
+            if (lock.locked { ++pulls } == cutAtPull) {
+              cutAtPull = null
+              return false
+            }
             val reset = m.text("epoch") != epoch
             val since = if (reset) 0 else m.long("since")!!
             val max = m.long("max")!!.toInt()
@@ -278,19 +292,26 @@ class FakeListener(val fingerprint: ByteArray, val endpoint: Endpoint = Endpoint
       private fun pair(m: JsonObject): Boolean {
         val code = pairing
         val id = B64.decode(m.text("pairing") ?: "")
-        if (code == null || id == null || !PairCrypto.same(id, code.id) || code.used) return refuse("used").let { false }
-        if (nowMs() / 1000 >= code.expires) return refuse("expired").let { false }
         val device = m.text("device")!!
         val verifier = B64.decode(m.text("verifier")!!)!!
+        // The phone the code paired may ask again with the same key, as the PC allows (docs/design/sync-design.md 2.3).
+        val again = code != null && code.used && answersPairAgain && code.pairedWith == device to B64.encode(verifier)
+        if (code == null || id == null || !PairCrypto.same(id, code.id) || (code.used && !again)) return refuse("used").let { false }
+        if (nowMs() / 1000 >= code.expires) return refuse("expired").let { false }
         val expected = PairCrypto.phoneProof(code.key, code.id, code.group, fingerprint, device, verifier)
         if (!PairCrypto.same(expected, B64.decode(m.text("proof")!!) ?: ByteArray(0))) {
-          code.wrong++
+          if (!code.used) code.wrong++
           if (code.wrong >= 5) code.used = true
           refuse("proof")
           return false
         }
         code.used = true
-        members = members.copy(version = members.version + 1, devices = members.devices.filter { it.id != device } + Member(device, m.text("name")!!, "phone", B64.encode(verifier), emptyList(), emptyList(), null, false))
+        code.pairedWith = device to B64.encode(verifier)
+        if (!again) members = members.copy(version = members.version + 1, devices = members.devices.filter { it.id != device } + Member(device, m.text("name")!!, "phone", B64.encode(verifier), emptyList(), emptyList(), null, false))
+        if (losePairedAnswers > 0) {
+          losePairedAnswers--
+          return false
+        }
         answer(
           buildJsonObject {
             put("type", "paired")

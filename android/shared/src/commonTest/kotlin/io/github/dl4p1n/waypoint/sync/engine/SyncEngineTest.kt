@@ -104,6 +104,52 @@ class SyncEngineTest {
     assertFalse(file.read()!!.contains(B64.encode(key)))
   }
 
+  private fun phonesOnThePc() = listener.members.devices.filter { it.kind == "phone" && !it.removed }
+
+  private fun pairMessages() = listener.heard.filter { (it["type"] as JsonPrimitive).content == "pair" }
+
+  @Test
+  fun a_pairing_whose_answer_is_lost_is_asked_again_as_the_same_device() = runBlocking<Unit> {
+    listener.losePairedAnswers = 1
+    val outcome = engine().pair(invite())
+    assertEquals(PairOutcome.Paired("Desk PC"), outcome)
+    assertEquals(PairState.PAIRED, engine().pairState())
+    val asked = pairMessages()
+    assertEquals(2, asked.size, "The pairing was asked again on a new connection")
+    assertEquals(asked[0]["device"], asked[1]["device"])
+    assertEquals(asked[0]["verifier"], asked[1]["verifier"])
+    assertEquals(listOf(identity.device), phonesOnThePc().map { it.id }, "The PC holds this phone once")
+    assertNotNull(identity.syncedAt)
+  }
+
+  @Test
+  fun a_pairing_that_never_hears_back_says_so_and_the_next_one_takes_its_place_on_the_pc() = runBlocking<Unit> {
+    val engine = engine()
+    listener.losePairedAnswers = 2
+    assertEquals(PairOutcome.Problem(SyncWords.UNREACHABLE), engine.pair(invite()))
+    assertEquals(PairState.UNPAIRED, engine.pairState())
+    assertEquals(0, paired)
+    val leftOnThePc = phonesOnThePc().single().id
+
+    // A new code on the PC: the phone pairs as the device the PC already took, so the PC holds it once.
+    assertEquals(PairOutcome.Paired("Desk PC"), engine.pair(invite()))
+    assertEquals(leftOnThePc, identity.device)
+    assertEquals(listOf(identity.device), phonesOnThePc().map { it.id })
+    assertEquals(1, paired)
+  }
+
+  @Test
+  fun a_pc_from_before_this_refuses_the_second_ask_and_a_new_code_still_pairs() = runBlocking<Unit> {
+    val engine = engine()
+    listener.answersPairAgain = false
+    listener.losePairedAnswers = 1
+    val first = engine.pair(invite())
+    assertTrue(first is PairOutcome.Problem, "The older PC says the code was used: $first")
+    assertEquals(PairState.UNPAIRED, engine.pairState())
+    assertEquals(PairOutcome.Paired("Desk PC"), engine.pair(invite()))
+    assertEquals(listOf(identity.device), phonesOnThePc().map { it.id })
+  }
+
   @Test
   fun a_sync_covers_the_changes_made_before_it_and_not_after() = runBlocking<Unit> {
     assertTrue(pair() is PairOutcome.Paired)
