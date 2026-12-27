@@ -48,10 +48,15 @@ if ($realInstall) {
 $exe = Join-Path $InstallRoot 'Waypoint.exe'
 $versionsDir = Join-Path $InstallRoot 'versions'
 $currentFile = Join-Path $InstallRoot 'current.txt'
+# There from the first thing removed to the last, so an uninstall that was stopped partway can be finished.
+$startedFile = Join-Path $InstallRoot 'uninstalling.txt'
+$resuming = Test-Path -LiteralPath $startedFile
 
-# An install has a version noted beside its versions folder. One from before versions were kept is this project's own
-# exe, which is built from a Waypoint.dll.
-$looksInstalled = ((Test-Path -LiteralPath $currentFile) -and (Test-Path -LiteralPath $versionsDir)) -or
+# An install has a note naming one of its versions, which has a Waypoint.exe. One from before versions were kept is this
+# project's own exe, which is built from a Waypoint.dll.
+$current = if (Test-Path -LiteralPath $currentFile) { "$(Get-Content -LiteralPath $currentFile -TotalCount 1)".Trim() }
+$looksInstalled = $resuming -or
+    ($current -match '^\d{8}-\d{6}-[\w.-]+$' -and (Test-Path -LiteralPath (Join-Path (Join-Path $versionsDir $current) 'Waypoint.exe'))) -or
     ((Test-Path -LiteralPath $exe) -and (Get-Item -LiteralPath $exe).VersionInfo.OriginalFilename -eq 'Waypoint.dll')
 # A refusal is written rather than thrown, so it reads as one plain line.
 function Stop-Uninstall([string]$why) {
@@ -61,6 +66,11 @@ function Stop-Uninstall([string]$why) {
 if (-not $looksInstalled) { Stop-Uninstall "$InstallRoot doesn't look like a Waypoint install, so nothing was changed." }
 try { Assert-DataApart $InstallRoot $dataFolder } catch { Stop-Uninstall "$_" }
 
+# The installer never makes versions a link, and removing through one would remove somewhere else.
+if ((Test-Path -LiteralPath $versionsDir) -and ((Get-Item -LiteralPath $versionsDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Stop-Uninstall "$versionsDir is a link to another folder, which the installer doesn't make, so nothing was changed."
+}
+
 $script:closeRefused = $false
 try {
     Stop-Installed
@@ -69,16 +79,33 @@ try {
 }
 
 $left = New-Object System.Collections.Generic.List[string]
+$realData = Get-RealPath $dataFolder
+Set-Content -LiteralPath $startedFile -Value 'Waypoint is being uninstalled. Run uninstall.ps1 again to finish.' -Encoding ASCII
+
+# Whether something is in the data folder, by its path or by where it really is.
+function Test-InData([string]$path) { (Test-Within $path $dataFolder) -or (Test-Within (Get-RealPath $path) $realData) }
+
+# The version folders the installer made: named for when they were built, with a Waypoint.exe in them unless they're
+# half made or an uninstall was stopped partway. Any other folder kept in versions isn't looked at.
+function Get-OwnVersions {
+    if (-not (Test-Path -LiteralPath $versionsDir)) { return }
+    Get-ChildItem -LiteralPath $versionsDir -Directory -Force | Where-Object {
+        $_.Name -match '^\d{8}-\d{6}-' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        ($resuming -or $_.Name -like '*.partial' -or (Test-Path -LiteralPath (Join-Path $_.FullName 'Waypoint.exe')))
+    }
+}
 
 # Removes one file the installer put there, unless it's in the data folder. One that can't be removed, such as
 # waypoint-mcp.exe while an AI app has it open, is remembered.
 function Remove-OwnFile([string]$path) {
-    if ((Test-Within $path $dataFolder) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-InData $path)) { return }
     try { Remove-Item -LiteralPath $path -Force } catch { $left.Add($path) }
 }
 
 # The files at the install root are the ones some version has, so anything else kept there stays.
-$ours = @('Waypoint.exe', 'Waypoint.previous.exe') + @(Get-VersionFiles)
+$ours = @('Waypoint.exe', 'Waypoint.previous.exe') + @(Get-OwnVersions | Where-Object { $_.Name -notlike '*.partial' } | ForEach-Object {
+    foreach ($relative in Get-RelativeFiles $_.FullName) { $relative; "$relative.new"; "$relative.old" }
+})
 $folders = New-Object System.Collections.Generic.HashSet[string]
 foreach ($relative in $ours) {
     Remove-OwnFile (Join-Path $InstallRoot $relative)
@@ -87,20 +114,18 @@ foreach ($relative in $ours) {
 
 # Folders that held those files, deepest first, once they're empty.
 function Remove-IfEmpty([string]$folder) {
-    if ((Test-Within $folder $dataFolder) -or -not (Test-Path -LiteralPath $folder -PathType Container)) { return }
+    if (-not (Test-Path -LiteralPath $folder -PathType Container) -or (Test-InData $folder)) { return }
     if (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1) { return }
     try { Remove-Item -LiteralPath $folder -Force } catch { $left.Add($folder) }
 }
 foreach ($relative in @($folders | Sort-Object Length -Descending)) { Remove-IfEmpty (Join-Path $InstallRoot $relative) }
 
-# The version folders, which are named for when they were built. The list of what to remove comes from them, so they
+# The version folders. The list of what to remove comes from them, so they
 # and the note of the current one stay until everything else is gone, and running this again can finish the job.
 if ($left.Count -eq 0 -and (Test-Path -LiteralPath $versionsDir)) {
-    Get-ChildItem -LiteralPath $versionsDir -Directory -Force |
-        Where-Object { $_.Name -match '^\d{8}-\d{6}' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
-        ForEach-Object {
-            try { Remove-Item -LiteralPath $_.FullName -Recurse -Force } catch { $left.Add($_.FullName) }
-        }
+    foreach ($version in @(Get-OwnVersions)) {
+        try { Remove-Item -LiteralPath $version.FullName -Recurse -Force } catch { $left.Add($version.FullName) }
+    }
     Remove-IfEmpty $versionsDir
 }
 
@@ -134,6 +159,7 @@ if ($RunKey) {
     }
 }
 
+if ($left.Count -eq 0) { Remove-OwnFile $startedFile }
 Remove-IfEmpty $InstallRoot
 
 if ($left.Count -gt 0) {

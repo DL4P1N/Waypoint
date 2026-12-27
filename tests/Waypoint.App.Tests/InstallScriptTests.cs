@@ -194,9 +194,12 @@ public sealed class InstallScriptTests : IDisposable
     {
         MakeInstalled(current: "20300101-000002-b", previous: null, "20300101-000001-a", "20300101-000003-c");
 
+        File.WriteAllText(Path.Combine(_root, "uninstalling.txt"), "made up");
+
         RunInstall("-Rollback");
 
         Assert.Equal("20300101-000001-a", File.ReadAllText(Path.Combine(_root, "current.txt")).Trim());
+        Assert.False(File.Exists(Path.Combine(_root, "uninstalling.txt")), "it's installed again, so nothing is half uninstalled");
     }
 
     [Fact]
@@ -211,6 +214,11 @@ public sealed class InstallScriptTests : IDisposable
 
         Assert.Equal("fine", Check(""));
         Assert.Equal("fine", Check("New-Item -ItemType Directory (Join-Path $root versions) | Out-Null"));
+
+        // What an uninstall that was stopped partway left.
+        Assert.Equal("fine", Check("Set-Content (Join-Path $root uninstalling.txt) 'made up'; Set-Content (Join-Path $root notes.txt) 'made up'"));
+        File.Delete(Path.Combine(_root, "uninstalling.txt"));
+        File.Delete(Path.Combine(_root, "notes.txt"));
 
         // Another program's Waypoint.exe, or only its files.
         var turnedDown = Check("Set-Content (Join-Path $root Waypoint.exe) 'made-up other program'");

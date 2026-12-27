@@ -38,6 +38,8 @@ $ErrorActionPreference = 'Stop'
 # so there a Waypoint.exe only counts when it's this one, which is built from a Waypoint.dll.
 function Assert-OwnFolder([string]$root, [string[]]$ownEntries, [bool]$checkExe, [string]$advice) {
     if (-not (Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath (Join-Path $root 'current.txt'))) { return }
+    # An uninstall that was stopped partway leaves this, and installing again is fine.
+    if (Test-Path -LiteralPath (Join-Path $root 'uninstalling.txt')) { return }
     if (-not (Get-ChildItem -LiteralPath $root -Force | Where-Object { $ownEntries -notcontains $_.Name } | Select-Object -First 1)) { return }
     $there = Join-Path $root 'Waypoint.exe'
     if ((Test-Path -LiteralPath $there) -and (-not $checkExe -or (Get-Item -LiteralPath $there).VersionInfo.OriginalFilename -eq 'Waypoint.dll')) { return }
@@ -56,10 +58,33 @@ function Get-DataFolder([string]$chosen, [string]$root) {
     [IO.Path]::GetFullPath([IO.Path]::Combine($root, $chosen)).TrimEnd('\')
 }
 
+# Where a path really is, with any junction or link along it followed, so a data folder reached through one is compared
+# by where its files are. A folder that only looks like a link, such as one OneDrive keeps, has no target and stays.
+function Get-RealPath([string]$path, [int]$depth = 0) {
+    $full = [IO.Path]::GetFullPath($path)
+    if ($depth -gt 20) { return $full }
+    $real = [IO.Path]::GetPathRoot($full)
+    $parts = @($full.Substring($real.Length).Split('\') | Where-Object { $_ })
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+        $next = Join-Path $real $parts[$i]
+        $item = Get-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue
+        $target = if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { @($item.Target)[0] }
+        if ($target) {
+            $rest = @($parts | Select-Object -Skip ($i + 1)) -join '\'
+            return Get-RealPath ([IO.Path]::Combine($real, $target, $rest)) ($depth + 1)
+        }
+        $real = $next
+    }
+    $real
+}
+
 # Installing replaces and removes files in the install folder, and old versions in versions\ are deleted whole, so the
 # data folder can't be either of those, or hold the install folder.
 function Assert-DataApart([string]$root, [string]$data) {
-    if (-not (Test-Within $root $data) -and -not (Test-Within $data (Join-Path $root 'versions'))) { return }
+    $versions = Join-Path $root 'versions'
+    $realData = Get-RealPath $data
+    if (-not (Test-Within $root $data) -and -not (Test-Within $data $versions) -and
+        -not (Test-Within (Get-RealPath $root) $realData) -and -not (Test-Within $realData (Get-RealPath $versions))) { return }
     throw "Your data folder, $data, can't be told apart from the program's files in $root, so nothing was changed. Move your data to a folder of its own, set WAYPOINT_DATA_DIR to it, and run this again."
 }
 
@@ -235,7 +260,11 @@ function Set-TextFile([string]$path, [string]$text) {
     Move-Item -LiteralPath $temporary -Destination $path -Force
 }
 
-function Set-Current([string]$name) { Set-TextFile $currentFile $name }
+function Set-Current([string]$name) {
+    Set-TextFile $currentFile $name
+    # Installed again, so there's no half-done uninstall to finish any more.
+    Remove-Item -LiteralPath (Join-Path $InstallRoot 'uninstalling.txt') -Force -ErrorAction SilentlyContinue
+}
 
 # Version folders, newest first. A half-made one (still .partial) isn't a version.
 function Get-Versions {

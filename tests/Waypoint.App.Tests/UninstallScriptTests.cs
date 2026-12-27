@@ -208,6 +208,90 @@ public sealed class UninstallScriptTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Things_kept_beside_the_versions_dont_make_files_elsewhere_look_like_the_installers()
+    {
+        MakeInstalled();
+        var mine = Write(_root, "notes.txt");
+        var kept = Write(_root, @"versions\keep\notes.txt");
+        var photos = Write(_root, @"versions\20301227-120000-personal\photo.jpg");
+
+        var (exitCode, output) = Uninstall();
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(new[] { mine, kept, photos }.Order(), Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Order());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("anything")]
+    [InlineData("20300101-000009-abc1234")]
+    public void A_note_that_names_no_version_there_isnt_an_install(string note)
+    {
+        var program = Write(_root, "Waypoint.exe");
+        Directory.CreateDirectory(Path.Combine(_root, "versions"));
+        File.WriteAllText(Path.Combine(_root, "current.txt"), note);
+
+        var (exitCode, output) = Uninstall();
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("nothing was changed", output);
+        Assert.True(File.Exists(program));
+        Assert.True(File.Exists(Path.Combine(_root, "current.txt")));
+    }
+
+    [Fact]
+    public void A_data_folder_that_leads_into_a_version_through_a_link_changes_nothing()
+    {
+        MakeInstalled();
+        var database = Write(_root, @"versions\20300101-000001-abc1234\data\waypoint.db");
+        MakeJunction(_data, Path.GetDirectoryName(database)!);
+
+        var (exitCode, output) = Uninstall();
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("nothing was changed", output);
+        Assert.True(File.Exists(database));
+        Assert.True(File.Exists(Exe));
+    }
+
+    [Fact]
+    public void A_data_folder_that_is_a_link_to_somewhere_else_stays_with_everything_in_it()
+    {
+        MakeInstalled();
+        var database = Write(Path.Combine(_folder, "elsewhere"), "waypoint.db");
+        MakeJunction(_data, Path.GetDirectoryName(database)!);
+
+        var (exitCode, output) = Uninstall();
+
+        Assert.True(exitCode == 0, output);
+        Assert.False(File.Exists(Exe));
+        Assert.True(File.Exists(Path.Combine(_data, "waypoint.db")));
+        Assert.True(File.Exists(database));
+    }
+
+    [Fact]
+    public void One_stopped_at_the_very_end_can_still_be_finished()
+    {
+        MakeInstalled();
+        using (File.Open(Path.Combine(_root, "current.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.NotEqual(0, Uninstall().ExitCode);
+            Assert.False(Directory.Exists(Path.Combine(_root, "versions")));
+        }
+
+        var (second, rest) = Uninstall();
+
+        Assert.True(second == 0, rest);
+        Assert.False(Directory.Exists(_root), rest);
+    }
+
+    private static void MakeJunction(string link, string target)
+    {
+        var (exitCode, output) = RunPowerShell("-Command", $"New-Item -ItemType Junction -Path '{link}' -Target '{target}' | Out-Null");
+        Assert.True(exitCode == 0, output);
+    }
+
     /// <summary>An install as install.ps1 leaves one after two updates, with a library in a folder of its own.</summary>
     private void MakeInstalled()
     {
