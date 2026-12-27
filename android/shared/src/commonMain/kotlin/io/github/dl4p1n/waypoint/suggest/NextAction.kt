@@ -156,10 +156,13 @@ object NextAction {
 
   private fun dueAt(item: SuggestItem): LocalDateTime? = item.dueDate?.let { date -> item.dueTime?.let { LocalDateTime(date, it) } }
 
-  private fun eventLabel(item: SuggestItem): String =
+  private fun eventLabel(item: SuggestItem): String = eventLabel(item.title, exam = item.kind == ItemKind.Exam)
+
+  /** What something to be at is called in the card's words. */
+  internal fun eventLabel(title: String, exam: Boolean): String =
     when {
-      item.kind == ItemKind.Exam -> "the exam"
-      item.title.length <= LONG_EVENT_TITLE -> item.title
+      exam -> "the exam"
+      title.length <= LONG_EVENT_TITLE -> title
       else -> "the next event"
     }
 

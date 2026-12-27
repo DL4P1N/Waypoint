@@ -58,6 +58,7 @@ class SuggestionModel(
           store.declined(now),
           store.habits(now),
           sessionGoing = going,
+          others = around.busy(now),
           quiet = around.quiet(now.date),
         )
       }

@@ -3,7 +3,9 @@ package io.github.dl4p1n.waypoint.suggest
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.calendar.RegularEntryEntity
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
+import io.github.dl4p1n.waypoint.data.evening.WorkHoursEntity
 import io.github.dl4p1n.waypoint.data.extras.WaitingOnEntity
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.evening.WeeklyHours
@@ -139,6 +141,26 @@ class SuggestionModelTest {
     // The follow-up day changes, and it's back without anything else changing.
     db.waiting().update(db.waiting().find(refund)!!.copy(followUpOn = "2026-11-09"))
     assertEquals(refund, shown { it.pick != null }.pick?.item?.id)
+  }
+
+  @Test
+  fun a_class_on_the_regular_schedule_holds_the_suggestion_back() = withModel {
+    task("Made-up essay", "2026-11-09")
+    assertNotNull(shown { true }.pick)
+
+    db.regularSchedule().insert(
+      RegularEntryEntity(name = "CS 101", type = "Class", days = "Monday", startTime = "09:00", endTime = "10:50", travelMinutes = 10, addedAt = "2026-11-01T09:00:00")
+    )
+    assertEquals("Class until 10:50 AM. A suggestion will be here after.", shown { it.busyLine != null }.busyLine)
+  }
+
+  @Test
+  fun a_work_shift_holds_the_suggestion_back() = withModel {
+    task("Made-up essay", "2026-11-09")
+    assertNotNull(shown { true }.pick)
+
+    db.evening().insertWeekly(WorkHoursEntity(day = "Monday", startTime = "09:00", endTime = "12:00"))
+    assertEquals("Work until 12:00 PM. A suggestion will be here after.", shown { it.busyLine != null }.busyLine)
   }
 
   @Test

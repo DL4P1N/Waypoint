@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 
 /** Test tags for the suggestion card and the buttons under it. */
 object SuggestionTags {
@@ -97,7 +98,7 @@ class SuggestionViewModel(
     combine(repository.observeList(), ticks, refresh, around?.changes() ?: flowOf(emptySet<String>())) { items, _, _, _ -> items }
       .mapLatest { items ->
         val now = repository.now()
-        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session(), quiet = quiet(now))
+        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session(), others = around?.busy(now.toKotlinLocalDateTime()).orEmpty(), quiet = quiet(now))
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
