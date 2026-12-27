@@ -46,9 +46,7 @@ public sealed partial class WaypointDatabase
         if (reminder is not null)
         {
             using var clear = connection.CreateCommand();
-            clear.CommandText = "DELETE FROM reminders WHERE id = $id AND item_id = $item";
-            clear.Parameters.AddWithValue("$id", reminder.Id);
-            clear.Parameters.AddWithValue("$item", itemId);
+            clear.CommandText = $"DELETE FROM reminders WHERE {TheCardsReminder(clear, reminder)}";
             clear.ExecuteNonQuery();
         }
 

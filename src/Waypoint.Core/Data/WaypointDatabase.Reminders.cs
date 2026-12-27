@@ -87,7 +87,7 @@ public sealed partial class WaypointDatabase
         // Not now makes one, which syncs back and rings again at that time.
         command.CommandText = reminder.Id == 0 && reminder.Item.Source == ItemSource.Capture
             ? "INSERT INTO reminders (item_id, remind_at, message, follow_up) VALUES ($item, $until, NULL, $followUp)"
-            : $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until{(followUp ? ", follow_up = 1" : "")} WHERE id = $id";
+            : $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until{(followUp ? ", follow_up = 1" : "")} WHERE {TheCardsReminder(command, reminder)}";
         command.Parameters.AddWithValue("$followUp", followUp ? 1 : 0);
         command.Parameters.AddWithValue("$until", FormatReminder(until));
         command.Parameters.AddWithValue("$id", reminder.Id);
@@ -101,16 +101,30 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         using var command = connection.CreateCommand();
-        command.CommandText = $"DELETE FROM {ReminderTable(reminder.Item)} WHERE id = $id";
-        if (reminder.Item.Source != ItemSource.Calendar)
+        command.CommandText = $"DELETE FROM {ReminderTable(reminder.Item)} WHERE {TheCardsReminder(command, reminder)}";
+        if (command.ExecuteNonQuery() > 0 && reminder.Item.Source != ItemSource.Calendar)
         {
             // A wait's nudge that's been seen is settled, so the wait stops pointing at an id that can be reused.
-            command.CommandText += "; UPDATE waiting_on SET reminder_id = NULL WHERE reminder_id = $id";
+            using var seen = connection.CreateCommand();
+            seen.CommandText = "UPDATE waiting_on SET reminder_id = NULL WHERE reminder_id = $id";
+            seen.Parameters.AddWithValue("$id", reminder.Id);
+            seen.ExecuteNonQuery();
         }
 
-        command.Parameters.AddWithValue("$id", reminder.Id);
-        command.ExecuteNonQuery();
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// SQL that is true only for the reminder <paramref name="card"/> was shown for. A reminder's id is used again once
+    /// it's gone, and a card can stay up while its item moves on to the next time, so the id alone could be a later
+    /// reminder, or another item's: it has to be the same item's and still set for the time the card showed.
+    /// </summary>
+    private static string TheCardsReminder(SqliteCommand command, DueReminder card)
+    {
+        command.Parameters.AddWithValue("$cardId", card.Id);
+        command.Parameters.AddWithValue("$cardItem", card.Item.Id);
+        command.Parameters.AddWithValue("$cardAt", (object?)card.RemindAt ?? DBNull.Value);
+        return $"id = $cardId AND {(card.Item.Source == ItemSource.Calendar ? "event_id" : "item_id")} = $cardItem AND ($cardAt IS NULL OR remind_at = $cardAt)";
     }
 
     /// <summary>

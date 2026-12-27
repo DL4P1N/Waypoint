@@ -17,9 +17,8 @@ public sealed partial class WaypointDatabase
         using var transaction = Begin(connection);
         ForgetAfterThis(connection, reminder.Item.Source, reminder.Item.Id);
         using var command = connection.CreateCommand();
-        command.CommandText = $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until, follow_up = 1 WHERE id = $id";
+        command.CommandText = $"UPDATE {ReminderTable(reminder.Item)} SET remind_at = $until, follow_up = 1 WHERE {TheCardsReminder(command, reminder)}";
         command.Parameters.AddWithValue("$until", FormatReminder(TransitionAssist.FollowUpAt(now)));
-        command.Parameters.AddWithValue("$id", reminder.Id);
         command.ExecuteNonQuery();
         transaction.Commit();
     }
