@@ -121,12 +121,36 @@ function Assert-SameFiles([string]$from, [string]$to) {
     }
 }
 
-# The name the app's single-instance lock uses, so a running copy can be asked to close the usual way.
-function Get-InstanceName {
-    if (-not $childEnvironment.WAYPOINT_DATA_DIR) { return 'Local\Waypoint' }
-    $key = [IO.Path]::GetFullPath($childEnvironment.WAYPOINT_DATA_DIR).ToUpperInvariant()
+# A folder's path written one way: full, upper case, and without a \ at the end unless it's a whole drive.
+function Get-FolderKey([string]$path) {
+    $full = [IO.Path]::GetFullPath($path)
+    if ($full -ne [IO.Path]::GetPathRoot($full)) { $full = $full.TrimEnd('\') }
+    $full.ToUpperInvariant()
+}
+
+function Get-HashedName([string]$key) {
     $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($key))
     'Local\Waypoint-' + ([BitConverter]::ToString($hash) -replace '-', '').Substring(0, 16)
+}
+
+# The name the app's single-instance lock uses, so a running copy can be asked to close the usual way. It goes by the
+# data folder, however that's written, the same as the app works it out.
+function Get-InstanceName {
+    $chosen = $childEnvironment.WAYPOINT_DATA_DIR
+    if (-not $chosen) { return 'Local\Waypoint' }
+    $key = Get-FolderKey $chosen
+    if ($key -eq (Get-FolderKey (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Waypoint'))) { return 'Local\Waypoint' }
+    Get-HashedName $key
+}
+
+# Every name a running copy may hold: this version's, and the one older versions made from the path as it was written.
+function Get-CloseNames {
+    Get-InstanceName
+    $chosen = $childEnvironment.WAYPOINT_DATA_DIR
+    if ($chosen) {
+        $asWritten = Get-HashedName ([IO.Path]::GetFullPath($chosen).ToUpperInvariant())
+        if ($asWritten -ne (Get-InstanceName)) { $asWritten }
+    }
 }
 
 function Get-InstalledProcesses {
@@ -141,9 +165,11 @@ function Get-InstalledProcesses {
 # never answers is stopped: one with no closing signal after 20 seconds, and one from before the close request at once.
 function Stop-Installed {
     if (@(Get-InstalledProcesses).Count -eq 0) { return }
-    $instance = Get-InstanceName
     $request = $null
-    if ([Threading.EventWaitHandle]::TryOpenExisting($instance + '.Exit', [ref]$request)) {
+    foreach ($instance in @(Get-CloseNames)) {
+        if ([Threading.EventWaitHandle]::TryOpenExisting($instance + '.Exit', [ref]$request)) { break }
+    }
+    if ($request) {
         # Opened before asking, so the signal is still there to see even if the copy has gone by the time it's checked.
         $closing = $null
         $answers = [Threading.EventWaitHandle]::TryOpenExisting($instance + '.Closing', [ref]$closing)

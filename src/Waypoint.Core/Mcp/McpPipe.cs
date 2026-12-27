@@ -59,12 +59,25 @@ public static class McpPipe
     };
 
     /// <summary>
-    /// The single-instance name the app holds while it runs. A copy on its own data folder gets a name of its own,
-    /// so it runs beside the installed copy. install.ps1 works the same name out.
+    /// The single-instance name the app holds while it runs. It goes by the data folder, however that's written, so two
+    /// copies never share one: the usual folder keeps the plain name even when it's chosen by path, and a copy on a
+    /// folder of its own gets a name of its own, so it runs beside the installed copy. install.ps1 works the same name out.
     /// </summary>
-    public static string InstanceName(string? chosenDataDirectory) => chosenDataDirectory is { Length: > 0 } chosen
-        ? $@"Local\Waypoint-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(chosen).ToUpperInvariant())))[..16]}"
-        : @"Local\Waypoint";
+    public static string InstanceName(string? chosenDataDirectory)
+    {
+        const string Usual = @"Local\Waypoint";
+        if (chosenDataDirectory is not { Length: > 0 } chosen)
+        {
+            return Usual;
+        }
+
+        var folder = Folder(chosen);
+        return folder == Folder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Waypoint"))
+            ? Usual
+            : $"{Usual}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..16]}";
+
+        static string Folder(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();
+    }
 
     /// <summary>The pipe's name, with the same suffix as the single-instance name, so each data folder has its own.</summary>
     public static string PipeName(string? chosenDataDirectory) => $"{InstanceName(chosenDataDirectory)[@"Local\".Length..]}-mcp";

@@ -242,6 +242,28 @@ public sealed class InstallScriptTests : IDisposable
     }
 
     [Fact]
+    public void One_data_folder_has_one_instance_name_however_its_written()
+    {
+        var usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Waypoint");
+        var other = Path.Combine(_folder, "data");
+        string[] paths = [usual, usual + "\\", usual.ToUpperInvariant(), usual.Replace('\\', '/') + "/", other, other + "\\", Path.Combine(other, "..", "data"), @"C:\"];
+
+        var names = paths.Select(path => Waypoint.Core.Mcp.McpPipe.InstanceName(path)).ToArray();
+
+        // The usual folder keeps the plain name, which is what the installed copy holds.
+        Assert.All(names[..4], name => Assert.Equal(@"Local\Waypoint", name));
+        Assert.All(names[5..7], name => Assert.Equal(names[4], name));
+        Assert.NotEqual(@"Local\Waypoint", names[4]);
+        Assert.NotEqual(@"Local\Waypoint", names[7]);
+
+        // install.ps1 works out the same ones, and still knows the name an older version made from the path as written.
+        var output = RunFunctions(string.Join("\n", paths.Select(path => $"$childEnvironment = @{{ WAYPOINT_DATA_DIR = '{path}' }}; Get-InstanceName")));
+        Assert.Equal(names, output.Split('\n').Select(line => line.Trim()));
+        var old = RunFunctions($"$childEnvironment = @{{ WAYPOINT_DATA_DIR = '{other}\\' }}; Get-CloseNames");
+        Assert.Equal(2, old.Split('\n').Length);
+    }
+
+    [Fact]
     public void Whats_missing_of_dotnet_is_asked_for_by_name()
     {
         string Missing(string sdk, string runtime, string machine = "AMD64") => RunFunctions($"Get-DotnetProblem ${sdk} ${runtime} '{machine}'");
