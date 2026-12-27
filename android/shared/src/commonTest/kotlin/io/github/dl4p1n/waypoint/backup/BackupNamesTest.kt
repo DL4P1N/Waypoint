@@ -27,6 +27,21 @@ class BackupNamesTest {
   }
 
   @Test
+  fun a_damaged_database_kept_before_a_restore_is_never_a_copy_and_goes_after_two_weeks() {
+    val name = BackupNames.damagedName(at, emptySet())
+    assertEquals("waypoint-2026-12-08-140509-damaged.db", name)
+    assertEquals("waypoint-2026-12-08-140510-damaged.db", BackupNames.damagedName(at, setOf(name)))
+    // It can't be restored, so it's never listed with the copies.
+    assertNull(BackupNames.parse(name))
+    assertEquals(emptyList(), BackupNames.copies(listOf(name, "$name-wal")))
+
+    val files = listOf(name, "$name-wal", "$name.partial", "waypoint-2026-12-08-140509.db", "waypoint-2026-12-08-140509-before-restore.db", "waypoint-2026-12-09-080000-damaged.db", "notes-damaged.db")
+    assertEquals(emptyList(), BackupNames.damagedToRemove(files, LocalDateTime(2026, 12, 21, 23, 0, 0)), "Kept for ${BackupFormat.KEPT} days")
+    // Then it goes, with the log kept beside it and anything left half written. A real copy is never among them.
+    assertEquals(listOf(name, "$name-wal", "$name.partial"), BackupNames.damagedToRemove(files, LocalDateTime(2026, 12, 22, 0, 0, 0)))
+  }
+
+  @Test
   fun two_copies_in_one_second_get_the_next_free_second() {
     assertEquals("waypoint-2026-12-08-140510.db", BackupNames.freeName(at, false, setOf("waypoint-2026-12-08-140509.db")))
     assertEquals("waypoint-2026-12-08-235959.db", BackupNames.freeName(LocalDateTime(2026, 12, 8, 23, 59, 59), false, emptySet()))

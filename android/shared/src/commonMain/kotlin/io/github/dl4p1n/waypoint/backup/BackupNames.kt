@@ -21,16 +21,40 @@ data class SavedCopy(val name: String, val at: LocalDateTime, val beforeRestore:
  */
 object BackupNames {
   /** The file name for a copy made at [at] (the phone's local time). */
-  fun name(at: LocalDateTime, beforeRestore: Boolean = false): String {
+  fun name(at: LocalDateTime, beforeRestore: Boolean = false): String = name(at, if (beforeRestore) BackupFormat.BEFORE_RESTORE else "")
+
+  private fun name(at: LocalDateTime, kind: String): String {
     val stamp = "${at.year.pad(4)}-${at.month.number.pad(2)}-${at.day.pad(2)}-${at.hour.pad(2)}${at.minute.pad(2)}${at.second.pad(2)}"
-    return BackupFormat.PREFIX + stamp + (if (beforeRestore) BackupFormat.BEFORE_RESTORE else "") + BackupFormat.EXTENSION
+    return BackupFormat.PREFIX + stamp + kind + BackupFormat.EXTENSION
   }
 
   /** A name that isn't taken yet: two copies in the same second get the next free second, so every name reads as a time. */
-  fun freeName(at: LocalDateTime, beforeRestore: Boolean, taken: Set<String>): String {
+  fun freeName(at: LocalDateTime, beforeRestore: Boolean, taken: Set<String>): String = freeName(at, if (beforeRestore) BackupFormat.BEFORE_RESTORE else "", taken)
+
+  private fun freeName(at: LocalDateTime, kind: String, taken: Set<String>): String {
     var time = LocalDateTime(at.date, LocalTime(at.hour, at.minute, at.second))
-    while (name(time, beforeRestore) in taken) time = (time.toInstant(TimeZone.UTC) + 1.seconds).toLocalDateTime(TimeZone.UTC)
-    return name(time, beforeRestore)
+    while (name(time, kind) in taken) time = (time.toInstant(TimeZone.UTC) + 1.seconds).toLocalDateTime(TimeZone.UTC)
+    return name(time, kind)
+  }
+
+  /**
+   * The name for the damaged database kept as it was when a restore replaces it: "waypoint-2026-12-08-140509-damaged.db",
+   * with SQLite's "-wal" file beside it under the same name. It isn't a backup, so [parse] never reads it as a copy.
+   */
+  fun damagedName(at: LocalDateTime, taken: Set<String>): String = freeName(at, BackupFormat.DAMAGED_COPY, taken)
+
+  /**
+   * The kept damaged files among [fileNames] to clear out: each one, with what was kept beside it or left half
+   * written, once it is [BackupFormat.KEPT] days old or more. They can't be restored, so none stays for longer.
+   */
+  fun damagedToRemove(fileNames: Iterable<String>, now: LocalDateTime): List<String> {
+    val cutoff: LocalDate = now.date.minus(DatePeriod(days = BackupFormat.KEPT))
+    val kept = Regex("""(\d{4})-(\d{2})-(\d{2})-\d{6}""" + Regex.escape(BackupFormat.DAMAGED_COPY + BackupFormat.EXTENSION) + """(-wal|\.partial)?""")
+    return fileNames.filter { fileName ->
+      val m = kept.matchEntire(fileName.removePrefix(BackupFormat.PREFIX)).takeIf { fileName.startsWith(BackupFormat.PREFIX) } ?: return@filter false
+      val day = runCatching { LocalDate(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull() ?: return@filter false
+      day <= cutoff
+    }
   }
 
   /** Reads a copy's name back, or null for any other file (a partial copy, say). */

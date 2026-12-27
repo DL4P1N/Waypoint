@@ -71,7 +71,7 @@ public partial class App
             _itemsWindow,
             RestoreTitle,
             $"Replace everything in Waypoint with the backup from {when}?",
-            "A copy of how things are right now is saved in the backups folder first, so you can switch back. Waypoint starts again once it's done.",
+            ExclusiveRestore.Detail(paired: _phoneSync?.HasPhone == true),
             "Restore",
             "Cancel"))
         {

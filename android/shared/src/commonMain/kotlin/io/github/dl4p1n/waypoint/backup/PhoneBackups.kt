@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.data.SharedMigrations
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.sync.engine.PooledSql
+import io.github.dl4p1n.waypoint.sync.engine.SyncRestore
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -38,11 +39,14 @@ interface BackupDisk {
   /** Moves [from] to [to], replacing what's there. */
   fun move(from: String, to: String)
 
-  /** Copies [from] to [to], replacing what's there. */
+  /** Copies [from] to [to], replacing what's there. Throws [NoRoomException] when it knows the phone is too full for it. */
   fun copy(from: String, to: String)
 
   fun makeFolder(path: String)
 }
+
+/** A copy that couldn't be made because the phone has no room left for it. */
+class NoRoomException(cause: Throwable? = null) : Exception("No room left on the phone", cause)
 
 /** A backup that was checked and is waiting for the person to say Restore. [fromWhen] is for the question. */
 class ChosenBackup internal constructor(internal val path: String, val fromWhen: String?, internal val keep: String? = null)
@@ -69,6 +73,11 @@ sealed interface BackupChoice {
  * with [migrations] before its rows are restored, on the copy of it in [workFolder] and never on the picked file.
  * [afterRestore] runs once a restore is in: reset sync's cursors and set the notifications again. [syncDevice] is the
  * id this phone is paired under, or null when it isn't paired, which decides how a restore is stamped ([SyncRestore]).
+ *
+ * When the data here is damaged, the copy from before a restore can't be made, since it reads every row. Then the
+ * damaged database is kept as it is, file for file, and the restore is made ready as a new database that goes in at
+ * the next start ([StagedRestore]). That needs [livePath], the app's database file, and [fresh], which opens a new,
+ * empty database in a folder; without them a restore over damaged data says it didn't work, and changes nothing.
  */
 class PhoneBackups(
   private val db: WaypointDatabase,
@@ -86,6 +95,8 @@ class PhoneBackups(
   private val syncSchema: () -> SyncSchema? = { null },
   private val syncDevice: () -> String? = { null },
   var afterRestore: suspend () -> Unit = {},
+  private val livePath: String? = null,
+  private val fresh: ((folder: String) -> WaypointDatabase)? = null,
 ) {
   private val lock = Mutex()
   private val listed = MutableStateFlow(list())
@@ -101,6 +112,9 @@ class PhoneBackups(
     prefs.putBoolean(DAILY_KEY, on)
     dailyOn.value = on
   }
+
+  /** Whether this phone is paired, so a restore reaches the other devices too and the question says so. */
+  val paired: Boolean get() = syncDevice() != null
 
   /** The name Back up now gives its file. */
   fun suggestedName(): String = BackupNames.name(localNow())
@@ -139,8 +153,7 @@ class PhoneBackups(
   suspend fun prepare(picked: String): BackupChoice =
     work {
       val temp = pickedFile()
-      readable(temp) {
-        disk.copy(picked, temp)
+      copiedIn(picked, temp) ?: readable(temp) {
         checked(temp, keep = null) { madeAt -> madeAt?.let { runCatching { BackupNames.label(Instant.parse(it).toLocalDateTime(zone())) }.getOrNull() } }
       }
     }
@@ -149,10 +162,7 @@ class PhoneBackups(
   suspend fun prepare(copy: SavedCopy): BackupChoice =
     work {
       val temp = pickedFile()
-      readable(temp) {
-        disk.copy("$folder/${copy.name}", temp)
-        checked(temp, keep = copy.name) { BackupNames.label(copy.at) }
-      }
+      copiedIn("$folder/${copy.name}", temp) ?: readable(temp) { checked(temp, keep = copy.name) { BackupNames.label(copy.at) } }
     }
 
   /** Lets go of a backup that won't be restored after all. */
@@ -163,10 +173,16 @@ class PhoneBackups(
    * restore can be undone. The file is checked once more before anything is touched, and read through the same opening
    * of it: the phone may have cleared it away while the question was up, and an empty one must never replace anything.
    * Returns what to say.
+   *
+   * Only when that copy can't be made because the data here is damaged, the damaged database is kept instead, as it
+   * is, and the restore goes in at the next start ([BackupWords.RESTORE_WAITS]). Anything else that stops the copy,
+   * such as a full phone, stops the restore with nothing changed, and so does a damaged database that can't be kept.
+   * Damage that lets every row be read but stops the write (in an index, say) ends the same way, with the usual copy.
    */
   suspend fun restore(chosen: ChosenBackup): String {
     val said =
       work {
+        var waits = false
         try {
           if (!disk.exists(chosen.path)) return@work BackupWords.RESTORE_FAILED
           val backup = open(chosen.path)
@@ -174,13 +190,19 @@ class PhoneBackups(
             if (BackupSql.check(backup, oldest) !is BackupVerdict.Ok) return@work BackupWords.RESTORE_FAILED
             // A backup from an older app is given today's tables first. This is the copy made when it was picked.
             BackupSql.bringUpToDate(backup, migrations)
-            saveCopy(beforeRestore = true)
-            db.useWriterConnection { it.immediateTransaction { BackupSql.replace(PooledSql(this), backup, syncSchema(), now().toEpochMilliseconds(), syncDevice()) } }
+            if (!savedBeforeRestore()) {
+              keepDamaged()
+              waits = true
+            } else if (!replaced(backup)) {
+              // The rows could all be read, so the copy was made, but the damage stopped the write. Nothing changed.
+              waits = true
+            }
+            if (waits) makeReady(backup)
           } finally {
             backup.close()
           }
           prune(keep = chosen.keep)
-          BackupWords.RESTORED
+          if (waits) BackupWords.RESTORE_WAITS else BackupWords.RESTORED
         } catch (e: CancellationException) {
           throw e
         } catch (_: Exception) {
@@ -194,7 +216,143 @@ class PhoneBackups(
     return said
   }
 
-  /** A file that can't be read at all, gone or cut short, is turned down the same way as one that isn't a backup. */
+  /**
+   * Once the app has started: what follows a restore that went in at this start ([StagedRestore.putInPlace], which
+   * [putInPlace] says it did), or at an earlier one that was cut short before this ran. Sync's cursors start over and
+   * the notifications are set again, as after any restore.
+   */
+  suspend fun finishRestore(putInPlace: Boolean = false) {
+    val due = work { livePath?.let { !disk.exists(it + StagedRestore.ENDING) } != false && (putInPlace || prefs.getBoolean(WAITING_KEY) == true) }
+    if (!due) return
+    afterRestore()
+    prefs.remove(WAITING_KEY)
+  }
+
+  /**
+   * The copy from before a restore. False when it can't be made because the data here is damaged, on a phone that can
+   * put a new database in its place; anything else that stops it is thrown on.
+   */
+  private suspend fun savedBeforeRestore(): Boolean =
+    try {
+      saveCopy(beforeRestore = true)
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if (livePath == null || fresh == null || !BackupSql.isDamage(e)) throw e
+      false
+    }
+
+  /**
+   * Puts the backup's rows in place of the app's, in one write. False when damage in the data here stopped it, on a
+   * phone that can put a new database in its place: the write is undone, so nothing has changed.
+   */
+  private suspend fun replaced(backup: SQLiteConnection): Boolean {
+    try {
+      db.useWriterConnection { it.immediateTransaction<Unit> { BackupSql.replace(PooledSql(this), backup, syncSchema(), now().toEpochMilliseconds(), syncDevice()) } }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if (livePath == null || fresh == null || !BackupSql.isDamage(e)) throw e
+      return false
+    }
+    // An earlier restore still waiting for the next start would go in over this one.
+    dropWaiting()
+    return true
+  }
+
+  /**
+   * Keeps the damaged database as it is, file for file, with its write-ahead log, which holds its newest changes
+   * (the "-shm" beside them is only an index SQLite makes again). It stands in for the copy from before the restore.
+   * It isn't a backup, so it's never listed; [BackupNames.damagedToRemove] clears it out. Throws when it can't be kept.
+   */
+  private suspend fun keepDamaged() {
+    val live = livePath!!
+    disk.makeFolder(folder)
+    val target = "$folder/${BackupNames.damagedName(localNow(), disk.list(folder).toSet())}"
+    fun copy() {
+      disk.copy(live, "$target.partial")
+      if (disk.exists("$live-wal")) disk.copy("$live-wal", "$target-wal")
+      disk.move("$target.partial", target)
+    }
+    try {
+      try {
+        // While a write is held here nothing else changes the files.
+        db.useWriterConnection { it.immediateTransaction<Unit> { copy() } }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Too damaged to start a write: copied as it lies.
+        if (!BackupSql.isDamage(e)) throw e
+        copy()
+      }
+    } catch (e: Throwable) {
+      for (suffix in listOf("", "-wal", ".partial")) disk.delete(target + suffix)
+      throw e
+    }
+  }
+
+  /**
+   * Makes the restore ready as a new database and leaves it beside the app's own for the next start
+   * ([StagedRestore]). The rows go in as into the app's own, with sync's restore rule, from what sync knew in the
+   * damaged data as far as that can be read ([SyncRestore.beforeDespiteDamage]). Until the last rename nothing has
+   * changed.
+   */
+  private suspend fun makeReady(backup: SQLiteConnection) {
+    val waiting = livePath!! + StagedRestore.ENDING
+    val syncBefore =
+      try {
+        db.useReaderConnection { SyncRestore.beforeDespiteDamage(PooledSql(it), syncDevice(), BackupSql::isDamage) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Too damaged to read anything from.
+        if (!BackupSql.isDamage(e)) throw e
+        SyncRestore.beforeFromDamaged(syncDevice(), clock = null, clockRead = false, logged = emptyList())
+      }
+    val place = "$workFolder/restored"
+    fun clear() = disk.list(place).forEach { disk.delete("$place/$it") }
+    clear()
+    disk.makeFolder(place)
+    try {
+      val made = fresh!!(place)
+      try {
+        made.useWriterConnection { it.immediateTransaction { BackupSql.fill(PooledSql(this), backup, syncSchema(), now().toEpochMilliseconds(), syncBefore) } }
+      } finally {
+        made.close()
+      }
+      val file = "$place/${WaypointDatabase.FILE_NAME}"
+      StagedRestore.seal(file, open)
+      // Set first: if the app is closed between this and the next start's work, that start still finishes it.
+      prefs.putBoolean(WAITING_KEY, true)
+      disk.move(file, "$waiting.partial")
+      disk.move("$waiting.partial", waiting)
+    } finally {
+      clear()
+    }
+  }
+
+  private fun dropWaiting() {
+    val live = livePath ?: return
+    for (suffix in listOf("", ".partial")) disk.delete(live + StagedRestore.ENDING + suffix)
+    prefs.remove(WAITING_KEY)
+  }
+
+  /**
+   * Copies a file in to be checked. Null once it's in, or else what to say. A file that couldn't be copied was never
+   * looked at, so it isn't called "not a backup": a phone that's too full says so, and anything else says the copy
+   * didn't work.
+   */
+  private fun copiedIn(from: String, temp: String): BackupChoice.Problem? =
+    try {
+      disk.copy(from, temp)
+      null
+    } catch (e: Exception) {
+      deleteWithJournal(temp)
+      BackupChoice.Problem(if (e is NoRoomException) BackupWords.NO_ROOM else BackupWords.CANT_COPY)
+    }
+
+  /** A file that was copied in and can't be read as a database at all, such as one cut short, is turned down the same way as one that isn't a backup. */
   private suspend fun readable(temp: String, read: suspend () -> BackupChoice): BackupChoice =
     try {
       read()
@@ -253,6 +411,7 @@ class PhoneBackups(
 
   private fun prune(keep: String? = null) {
     for (copy in BackupNames.toRemove(listed.value, localNow(), keep)) disk.delete("$folder/${copy.name}")
+    for (name in BackupNames.damagedToRemove(disk.list(folder), localNow())) disk.delete("$folder/$name")
     refresh()
   }
 
@@ -273,6 +432,9 @@ class PhoneBackups(
   companion object {
     /** Android's key for the same switch. */
     const val DAILY_KEY = "daily_backups"
+
+    /** Set while a restore over damaged data waits for the next start, until what follows a restore has run. */
+    const val WAITING_KEY = "restore_waiting"
 
     /**
      * The oldest backup the iPhone restores: one from the version the iPhone started with, which is every backup an

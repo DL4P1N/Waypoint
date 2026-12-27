@@ -1,8 +1,10 @@
 package io.github.dl4p1n.waypoint.data
 
 import android.content.Context
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 import java.util.concurrent.Executor
 import io.github.dl4p1n.waypoint.data.sync.loadSyncSchema
 import io.github.dl4p1n.waypoint.data.sync.withSyncSql
@@ -17,6 +19,13 @@ import io.github.dl4p1n.waypoint.sync.engine.SyncTriggers
 
 /** The app's database, in waypoint.db. */
 fun WaypointDatabase.Companion.open(context: Context): WaypointDatabase = waypointDatabaseBuilder(DatabasePlace(context)).setUp(context).build()
+
+/**
+ * A database set up as the app's own, in another [file]: the new one a restore over damaged data is made ready in
+ * (the shared StagedRestore), which takes the app's place at the next start.
+ */
+fun WaypointDatabase.Companion.openAt(context: Context, file: File): WaypointDatabase =
+  Room.databaseBuilder(context.applicationContext, WaypointDatabase::class.java, file.absolutePath).setUp(context).build()
 
 /**
  * A database that lives only in memory, for tests. It has the same triggers as the real one. [queries], when given,

@@ -104,6 +104,15 @@ public sealed class ExclusiveRestoreTests : IDisposable
         Assert.Contains("using now", _database.RestoreProblem(_path));
     }
 
+    [Fact]
+    public void The_question_says_the_other_devices_follow_only_while_a_phone_is_paired()
+    {
+        const string copyFirst = "A copy of how things are right now is saved in the backups folder first, so you can switch back. Waypoint starts again once it's done.";
+
+        Assert.Equal(copyFirst, ExclusiveRestore.Detail(paired: false));
+        Assert.Equal($"Anything newer than the backup is removed from your other devices too. {copyFirst}", ExclusiveRestore.Detail(paired: true));
+    }
+
     private static Task<bool> Stop(List<string> stopped, string name)
     {
         stopped.Add(name);

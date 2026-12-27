@@ -58,6 +58,52 @@ object SyncRestore {
     return Before(clock, live, gone)
   }
 
+  /** One sync_rows entry, as read before a restore: its birth and newest stamps, and its delete stamp when it's deleted. */
+  data class Logged(val table: String, val uid: String, val born: String, val hlc: String, val gone: String?)
+
+  /**
+   * [before] when the data about to be replaced is damaged, read from [sql] by the PC's rule (ReadSyncBeforeRestore):
+   * damage is a good reason to restore, so a part that can't be read never stops one. What was read up to the damage
+   * is kept. What's missed is only not passed on: a record that was here and isn't in the backup is then not sent as
+   * deleted, so it stays on the other devices and comes back from them at the next sync. [isDamage] says whether an
+   * error is the damage; anything else is thrown on.
+   */
+  suspend fun beforeDespiteDamage(sql: SyncSql, device: String?, isDamage: (Throwable) -> Boolean): Before? {
+    var clock: RoomSyncStore.Clock? = null
+    var clockRead = true
+    try {
+      clock = RoomSyncStore.clock(sql)
+    } catch (e: Exception) {
+      if (!isDamage(e)) throw e
+      clockRead = false
+    }
+    val logged = ArrayList<Logged>()
+    try {
+      sql.prepared("SELECT table_name, uid, born, hlc, gone FROM sync_rows") { c ->
+        while (c.step()) logged += Logged(c.getText(0), c.getText(1), c.getText(2), c.getText(3), if (c.isNull(4)) null else c.getText(4))
+      }
+    } catch (e: Exception) {
+      if (!isDamage(e)) throw e
+    }
+    return beforeFromDamaged(device, clock, clockRead, logged)
+  }
+
+  /**
+   * The same from what was already read: [clock] is sync_clock's row, or null when there is none or, with [clockRead]
+   * false, when it couldn't be read. Then the id this phone is paired under stands in, which is also in its identity
+   * file, as on the PC; the clock itself starts from the backup's, or from now.
+   */
+  fun beforeFromDamaged(device: String?, clock: RoomSyncStore.Clock?, clockRead: Boolean, logged: List<Logged>): Before? {
+    if (device == null) return null
+    val known = clock ?: if (clockRead) return null else RoomSyncStore.Clock(device.take(8), 0L, 0, 0L, "")
+    if (known.epoch.startsWith(UNPAIRED) || known.device != device.take(8)) return null
+    return Before(
+      known,
+      live = logged.filter { it.gone == null }.associate { (it.table to it.uid) to it.born },
+      gone = logged.mapNotNull { row -> row.gone?.let { Deleted(row.table, row.uid, row.born, row.hlc, it) } },
+    )
+  }
+
   /**
    * After the backup's tables are in, inside the same transaction: the clock keeps this device's id, moves on past
    * both clocks, and takes a new epoch; every restored row gets one fresh stamp; and records that were live before

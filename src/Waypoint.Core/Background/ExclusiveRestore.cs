@@ -16,6 +16,18 @@ public static class ExclusiveRestore
     public const string StillBusy = "Waypoint was still finishing other work, so nothing was changed. Try the restore again once Waypoint has started again.";
 
     /// <summary>
+    /// Said under the question before a restore, only while a phone is paired: the restore puts the backup back on
+    /// every device (docs/design/sync-design.md 2.9), so what was made since goes from the phones too. The phones say
+    /// the same before their own restore (BackupWords.OTHER_DEVICES).
+    /// </summary>
+    public const string OtherDevices = "Anything newer than the backup is removed from your other devices too.";
+
+    /// <summary>What's said under the question before a restore. <paramref name="paired"/> is whether a phone is paired.</summary>
+    public static string Detail(bool paired) =>
+        (paired ? OtherDevices + " " : "")
+        + "A copy of how things are right now is saved in the backups folder first, so you can switch back. Waypoint starts again once it's done.";
+
+    /// <summary>
     /// Runs each stop in order, each given what's left of <paramref name="limit"/>. True only once all of them say
     /// they stopped. A stop that says it didn't, throws, or runs past the time left ends it there with false, so the
     /// database is never replaced while something may still be writing.

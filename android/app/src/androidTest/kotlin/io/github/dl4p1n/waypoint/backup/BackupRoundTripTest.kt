@@ -269,7 +269,8 @@ class BackupRoundTripTest {
     }
     assertEquals(Prepared.Problem(BackupWords.FROM_THE_PC), backups.prepare(Uri.fromFile(pc)))
 
-    assertEquals(Prepared.Problem(BackupWords.NOT_A_BACKUP), backups.prepare(Uri.fromFile(File(context.cacheDir, "missing.db"))))
+    // A file that's gone was never looked at, so it isn't called "not a backup".
+    assertEquals(Prepared.Problem(BackupWords.CANT_COPY), backups.prepare(Uri.fromFile(File(context.cacheDir, "missing.db"))))
     assertEquals(before, everything())
     assertTrue(backups.copies.value.isEmpty())
     listOf(text, other, pc).forEach(DatabaseCopy::deleteWithJournal)
