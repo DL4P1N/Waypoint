@@ -204,6 +204,14 @@ class ReminderNotifier(
     }
   }
 
+  /** The sessions whose check-ins are showing now. */
+  fun sessionPromptsShowing(): List<Long> =
+    context.getSystemService(NotificationManager::class.java).activeNotifications
+      .filter { it.id == SESSION_NOTIFICATION }
+      .mapNotNull { SessionCheckIn.sessionOf(it.tag) }
+
+  fun cancelSessionPrompt(sessionId: Long) = manager.cancel(SessionCheckIn.tagOf(sessionId), SESSION_NOTIFICATION)
+
   /**
    * Time to leave, or its heads-up 15 minutes before (docs/design/general-calendar-plan.md 2.7). [key] names the alert, so the
    * heads-up and Time to leave for one commitment share a notification and the second replaces the first.

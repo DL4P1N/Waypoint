@@ -171,6 +171,21 @@ class SessionCheckInTest {
   }
 
   @Test
+  fun a_session_is_over_once_ended_or_its_task_is_checked_off_and_not_while_put_aside() = withRefill {
+    val essay = trial("Made-up essay")
+    val laundry = trial("Made-up laundry")
+    // The essay is put aside, the laundry going: neither is over.
+    assertEquals(emptyList(), sessions.over(listOf(essay.id, laundry.id)))
+
+    // Checked off from To do or by a sync, before the session is read again.
+    todo.finish(essay.itemId!!)
+    assertEquals(listOf(essay.id), sessions.over(listOf(essay.id, laundry.id)))
+
+    sessions.end(laundry.id)
+    assertEquals(listOf(laundry.id, 99L), sessions.over(listOf(laundry.id, 99L)))
+  }
+
+  @Test
   fun nothing_is_set_while_notifications_are_off() = withRefill {
     center.access = NotificationAccess.Denied
     trial("Made-up essay")

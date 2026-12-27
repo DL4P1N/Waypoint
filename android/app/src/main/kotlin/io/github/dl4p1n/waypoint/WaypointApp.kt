@@ -18,6 +18,7 @@ import io.github.dl4p1n.waypoint.alarms.ReminderNotifier
 import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.open
 import io.github.dl4p1n.waypoint.data.toItem
+import io.github.dl4p1n.waypoint.sessions.SessionStore
 import io.github.dl4p1n.waypoint.sync.engine.RingReminder
 import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import io.github.dl4p1n.waypoint.backup.Backups
@@ -140,7 +141,16 @@ class WaypointApp : Application() {
   val notifier: ReminderNotifier by lazy { ReminderNotifier(this, soundOn = { look.cardSound.value }) }
 
   /** The "two minutes are up" check-in, which waits while notifications are off instead of being lost. */
-  val checkIn: SessionCheckIn by lazy { SessionCheckIn(notifier::canCheckIn, sessions::takeDuePrompt, notifier::sessionPrompt) }
+  val checkIn: SessionCheckIn by lazy {
+    SessionCheckIn(
+      notifier::canCheckIn,
+      sessions::takeDuePrompt,
+      notifier::sessionPrompt,
+      showing = notifier::sessionPromptsShowing,
+      over = SessionStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }, finish = {})::over,
+      takeDown = notifier::cancelSessionPrompt,
+    )
+  }
 
   val settings: Settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE), getSharedPreferences(Settings.THIS_INSTALL, MODE_PRIVATE)) }
 
@@ -313,6 +323,17 @@ class WaypointApp : Application() {
     }
   }
 
+  /** A session ended, finished or its task checked off, here or on another device, takes its check-in away. */
+  private fun clearCheckInsWhenSessionsChange() {
+    database.invalidationTracker.addObserver(
+      object : InvalidationTracker.Observer(arrayOf("activation_sessions", "items")) {
+        override fun onInvalidated(tables: Set<String>) {
+          scope.launch { runCatching { checkIn.clearOver() } }
+        }
+      }
+    )
+  }
+
   /** A waypoint://pair link the phone's camera app opened, waiting for the pairing screen to take it. */
   val pairLink = MutableStateFlow<String?>(null)
 
@@ -387,6 +408,7 @@ class WaypointApp : Application() {
     WidgetUpdates.watch(this)
     matchWhenItemsChange()
     checkMoneyWhenItChanges()
+    clearCheckInsWhenSessionsChange()
     sayFollows()
     // Calendar links are read only once the user turned reading on and added one.
     if (calendarLinks.readLinks) {
@@ -518,6 +540,7 @@ class WaypointApp : Application() {
     val canRemind = reminderRound.run()
     cards.holdUnanswered()
     checkIn.run()
+    runCatching { checkIn.clearOver() }
     if (canRemind) {
       runCatching { leaveAlerts() }
       runCatching { calendarReminders() }

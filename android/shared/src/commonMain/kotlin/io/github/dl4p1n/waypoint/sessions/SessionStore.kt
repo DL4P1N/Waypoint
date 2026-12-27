@@ -151,6 +151,18 @@ class SessionStore(
     return (listOfNotNull(going) + aside).mapNotNull { it.toSessionOrNull() }
   }
 
+  /**
+   * Which of these sessions are over, so a check-in still showing for one can go: ended or gone, or its task checked
+   * off or removed. Read as they're stored, with nothing changed.
+   */
+  suspend fun over(ids: Collection<Long>): List<Long> =
+    ids.filter { id ->
+      val row = sessions.find(id)
+      row == null ||
+        (row.status != SessionStatus.Active.name && row.status != SessionStatus.Paused.name) ||
+        row.itemId?.let { openItem(it) == null } == true
+    }
+
   /** When the next trial check-in is due. */
   suspend fun nextPromptAt(): LocalDateTime? = StoredForms.readMoment(sessions.nextPrompt())
 

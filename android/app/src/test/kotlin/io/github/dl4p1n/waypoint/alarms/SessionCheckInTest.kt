@@ -65,6 +65,21 @@ class SessionCheckInTest {
   }
 
   @Test
+  fun one_still_showing_is_taken_down_once_its_session_is_over() = runTest {
+    val showing = mutableListOf(7L, 8L)
+    var ended = emptyList<Long>()
+    val checkIn = SessionCheckIn(canShow = { true }, take = { null }, show = {}, showing = { showing.toList() }, over = { ids -> ids.filter { it in ended } }, takeDown = { showing -= it })
+
+    checkIn.clearOver()
+    assertEquals(listOf(7L, 8L), showing)
+
+    ended = listOf(7L)
+    checkIn.clearOver()
+    assertEquals(listOf(8L), showing)
+    assertEquals(listOf<Long?>(8L, null, null), listOf(SessionCheckIn.sessionOf(SessionCheckIn.tagOf(8)), SessionCheckIn.sessionOf("leave-8"), SessionCheckIn.sessionOf(null)))
+  }
+
+  @Test
   fun one_that_cannot_show_is_kept_and_goes_out_once_notifications_are_back() = runTest {
     allowed = false
     now = started.plusMinutes(2)
