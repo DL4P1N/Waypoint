@@ -165,6 +165,34 @@ public sealed class LongRowsTests
         Assert.InRange(focused.TranslatePoint(new Point(0, 0), scroll).Y, 0, scroll.ViewportHeight - focused.ActualHeight);
     });
 
+    [Fact]
+    public void With_motion_on_an_entry_deleted_while_the_rest_are_still_being_drawn_folds_away_and_the_rest_follow() => Ui.Run(ui =>
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            return;
+        }
+
+        Motion.Off = false;
+        try
+        {
+            AddEntries(ui, 150);
+            var (_, lists, entries) = OpenList(ui);
+            DrawOnly();
+            Assert.True(lists.RowsDrawn < 60);
+
+            var delete = UiTest.Descendants<Button>(entries.ItemContainerGenerator.ContainerFromIndex(2)).Single(button => (string)button.Content == "×");
+            delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, delete));
+
+            ui.PumpUntil(() => lists.RowsDrawn == 149, "the entry to fold away and the rest to be drawn");
+            Assert.Equal(Enumerable.Range(0, 150).Where(index => index != 2).Select(index => $"Made-up errand {index:000}"), Texts(entries));
+        }
+        finally
+        {
+            Motion.Off = true;
+        }
+    });
+
     private static HistoryView History(UiTest ui, int finished)
     {
         for (var index = 0; index < finished; index++)

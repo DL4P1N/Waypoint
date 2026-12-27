@@ -102,7 +102,11 @@ public sealed class PageTimesTests
             var one = Time(ui, () => view.Refresh(null));
             var search = Time(ui, () => UiTest.Named<NestedColumn>(view, "Column").SetSearch("number 1"));
             var cleared = Time(ui, () => UiTest.Named<NestedColumn>(view, "Column").SetSearch(""));
-            Write($"To do, {count} open: read {reading} ms, first show {first}, refresh unchanged {same}, refresh after one done {one}, search {search}, search cleared {cleared}");
+            var filter = Time(ui, () => UiTest.Named<ListBox>(UiTest.Named<NestedColumn>(view, "Column"), "Entries").SelectedIndex = 2);
+            var all = Time(ui, () => Pick(view, "all"));
+            var week = Time(ui, () => UiTest.Call(view, "OnViewToggleClicked", view, new RoutedEventArgs()));
+            var list = Time(ui, () => UiTest.Call(view, "OnViewToggleClicked", view, new RoutedEventArgs()));
+            Write($"To do, {count} open: read {reading} ms, first show {first}, refresh unchanged {same}, refresh after one done {one}, search {search}, search cleared {cleared}, a filter picked {filter}, All picked {all}, week view {week}, back to the list {list}");
         }
     });
 

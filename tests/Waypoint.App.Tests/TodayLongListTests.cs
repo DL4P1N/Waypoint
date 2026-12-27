@@ -215,4 +215,32 @@ public sealed class TodayLongListTests
         Assert.InRange(Top(view, heading), -1, Scroll(view).ViewportHeight - 40);
         Assert.Contains("Sometime", Titles(view));
     });
+
+    [Fact]
+    public void With_motion_on_a_row_done_while_the_rest_are_still_being_drawn_folds_away_and_the_rest_follow() => Ui.Run(ui =>
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            return;
+        }
+
+        Motion.Off = false;
+        try
+        {
+            AddDays(ui, 30);
+            ui.Database.SetPreference("todo_hide_finished", "1");
+            var view = Shown(ui);
+            DrawOnly();
+            Assert.True(view.RowsDrawn < 60);
+
+            Boxes(view)[2].IsChecked = true;
+
+            ui.PumpUntil(() => view.RowsDrawn == 299, "the row to fold away and the rest to be drawn");
+            Assert.Equal(Enumerable.Range(0, 300).Where(index => index != 2).Select(index => $"Made-up task {index:000}"), Titles(view));
+        }
+        finally
+        {
+            Motion.Off = true;
+        }
+    });
 }
