@@ -1,13 +1,16 @@
 package io.github.dl4p1n.waypoint.core
 
-import java.time.LocalDateTime
+import io.github.dl4p1n.waypoint.core.capture.CaptureResult
+import io.github.dl4p1n.waypoint.core.capture.QuickCapture
+import kotlinx.datetime.LocalDateTime
 
 /** A To do line that goes on a list instead: which list, and what to put on it. [buying] is a "buy milk" line. */
 data class ListCapture(val list: String, val entries: List<String>, val buying: Boolean = false)
 
 /**
- * Sends a quick capture to a list by fixed rules, where the PC's sorter does it with Claude. Only lines that can't
- * mean anything else go:
+ * Sends a quick capture to a list by fixed rules, on both phones, where the PC's sorter does it with Claude. The PC
+ * reads "add ... to ..." by the same rules with AI off, with shared cases in tests/vectors/list-capture.json. Only
+ * lines that can't mean anything else go:
  * - "add sunscreen to packing", "add milk to my shopping list": the list has to be Shopping or one that exists, so
  *   "add notes to the report" stays on To do.
  * - "buy milk": the PC keeps it a shopping item. Only a plain line goes, with no day, time, repeat or reminder in it

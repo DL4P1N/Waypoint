@@ -216,9 +216,10 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   private val todoCalendar = TodoCalendar(weekStore, corrections, matches, TimeZone::currentSystemDefault)
   private val waitingStore = WaitingStore(db, ::localNow)
 
-  // To do has the PC's filters and the Waiting on entry, and remembers Hide done and its filter (which Week shares).
-  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs) { localNow().date }
   val listsStore = ListsStore(db, ::localNow)
+
+  // To do has the PC's filters and the Waiting on entry, and remembers Hide done and its filter (which Week shares).
+  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs, lists = listsStore) { localNow().date }
   val lists = ListsModel(listsStore, scope)
 
   /** The regular schedule and calendar commitments from [day] on, for Home's next figure. */

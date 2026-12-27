@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.ui.todo
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.datetime.toKotlinLocalDateTime
 import io.github.dl4p1n.waypoint.core.CaptureResult
 import io.github.dl4p1n.waypoint.core.Feedback
 import io.github.dl4p1n.waypoint.waiting.Waiting
@@ -630,7 +631,7 @@ class TodoViewModel(
   private fun captureLine(text: String): Boolean {
     if (lists != null) {
       // "buy milk" and "add milk to shopping" go on the list, as the PC's sorter sends them.
-      ListCaptureRules.read(text, listNames?.value.orEmpty(), repository.now())?.let { toList ->
+      ListCaptureRules.read(text, listNames?.value.orEmpty(), repository.now().toKotlinLocalDateTime())?.let { toList ->
         viewModelScope.launch {
           val added = lists.addFromCapture(toList)
           say(UiMessage(added.message, if (added.changed) ({ lists.undoAdd(added) }) else null))
