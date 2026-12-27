@@ -324,7 +324,7 @@ public sealed record ClassSchedule
 
             var from = Add(date, -2 * Around);
             var to = Add(date, 2 * Around + Ahead);
-            var stretch = new Stretch(from, to, read(from, to).ToLookup(slot => DateOnly.FromDateTime(slot.Start)));
+            var stretch = new Stretch(from, to, SameCommitment.OnThisClock(read(from, to)).ToLookup(slot => DateOnly.FromDateTime(slot.Start)));
             _stretches = [stretch, .. stretches.Take(StretchesKept - 1)];
             return stretch.ByDay[date];
         }
