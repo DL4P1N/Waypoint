@@ -40,6 +40,7 @@ import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.spots.SpotStore
 import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
 import io.github.dl4p1n.waypoint.find.FindStore
+import io.github.dl4p1n.waypoint.find.findEvents
 import io.github.dl4p1n.waypoint.history.HistoryStore
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.lists.ListsStore
@@ -184,7 +185,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   // notifications refer to each other, which the compiler cannot work out by itself.
   val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
-  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch, events = { todoCalendar.rowsNow(localNow().date).map { it.toItem() } }), scope)
+  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch, events = { findEvents(db, localNow().date, TimeZone.currentSystemDefault()) }), scope)
   private val spotStore = SpotStore(db, ::localNow)
   val evening: EveningStore =
     EveningStore(
