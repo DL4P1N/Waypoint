@@ -47,6 +47,7 @@ Run a copy beside your installed one with `WAYPOINT_DATA_DIR` and `WAYPOINT_TRIA
 | Variable | Does |
 | --- | --- |
 | `WAYPOINT_SCREENSHOTS` | A folder: `ScreenshotTests` draws the main window's pages there from made-up data. Skipped otherwise. |
+| `WAYPOINT_PAGE_TIMES` | A file: `PageTimesTests` writes how long each page takes to open and refresh there, on made-up data of everyday and very large sizes. For reading by hand: no test passes or fails on a time. Skipped otherwise. |
 | `WAYPOINT_WHISPER_TEST_DIR` | A folder with Whisper in it, for the transcription test. Skipped otherwise. |
 | `WAYPOINT_SYNC_VECTORS` | Runs the sync vector sets still marked pending |
 | `WAYPOINT_SYNC_ALWAYS_ON=1` | Every database turns sync on as it opens, for running the whole suite with sync on |

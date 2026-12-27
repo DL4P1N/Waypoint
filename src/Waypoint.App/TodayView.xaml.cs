@@ -103,7 +103,13 @@ public partial class TodayView : UserControl
     private List<ItemRow> _rowOrder = [];
     private string? _anchor;
 
-    public TodayView() => InitializeComponent();
+    public TodayView()
+    {
+        InitializeComponent();
+
+        // Rows left to draw wait while the list is out of sight, and carry on when it's back.
+        ItemsScroll.IsVisibleChanged += (_, _) => DrawRestLater();
+    }
 
     /// <summary>How the page reads and changes its data: straight away on this PC's database.</summary>
     internal PageWork Work { get; set; } = PageWork.Local;
@@ -261,9 +267,16 @@ public partial class TodayView : UserControl
         Dispatcher.InvokeAsync(() =>
         {
             var label = ItemGroups.DayLabel(null, DateOnly.FromDateTime(DateTime.Now));
-            var group = Groups.Items.OfType<GroupRow>().FirstOrDefault(row => row.Label == label);
-            if (group is not null && Groups.ItemContainerGenerator.ContainerFromItem(group) is UIElement container
-                && ItemsScroll.Content is UIElement content)
+            var group = _groups.FirstOrDefault(row => row.Label == label);
+            if (group is null)
+            {
+                return;
+            }
+
+            // Everything above it is drawn first, so it's where it will stay.
+            DrawThrough(_groups.TakeWhile(before => before != group).Sum(before => before.RowCount) + RowsToFill(0));
+            ItemsScroll.UpdateLayout();
+            if (Groups.ItemContainerGenerator.ContainerFromItem(group) is UIElement container && ItemsScroll.Content is UIElement content)
             {
                 ItemsScroll.ScrollToVerticalOffset(container.TranslatePoint(new Point(0, 0), content).Y);
             }
@@ -318,10 +331,27 @@ public partial class TodayView : UserControl
         // Queued after ShowItems puts the old place back, so this one wins.
         Dispatcher.InvokeAsync(() =>
         {
-            if (_rowOrder.FirstOrDefault(row => row.Key == key) is { } row && Shown(Groups, row) is { } element)
+            if (_rowOrder.FirstOrDefault(row => row.Key == key) is not { } row)
             {
-                element.BringIntoView();
+                return;
             }
+
+            // It may be further down than has been drawn yet, so the rows down to it are drawn now.
+            var before = 0;
+            var wanted = new HashSet<string>(StringComparer.Ordinal) { key };
+            foreach (var group in _groups)
+            {
+                if (group.Holds(wanted))
+                {
+                    DrawThrough(before + group.RowCount + RowsToFill(0));
+                    ItemsScroll.UpdateLayout();
+                    break;
+                }
+
+                before += group.RowCount;
+            }
+
+            Shown(Groups, row)?.BringIntoView();
         }, DispatcherPriority.Loaded);
     }
 
@@ -575,15 +605,22 @@ public partial class TodayView : UserControl
 
         // Rows are rebuilt, so the place in the list is put back once they've been laid out.
         _restoreOffset = toTop ? 0 : ItemsScroll.VerticalOffset;
-        if (shownGroups is null)
+        _groups = groups;
+        _shownGroups = shownGroups ?? [];
+        foreach (var gone in _shownGroups.Except(groups).ToList())
         {
-            Groups.ItemsSource = new ObservableCollection<GroupRow>(groups);
-        }
-        else
-        {
-            PutInPlace(shownGroups, groups);
+            _shownGroups.Remove(gone);
         }
 
+        // Drawing a row takes a few milliseconds, so only the rows down to the bottom of what's on screen are drawn
+        // now. The rest follow a few at a time, between key presses and clicks, and each day shows once its first row does.
+        DrawThrough(RowsToFill(_restoreOffset.Value));
+        if (shownGroups is null)
+        {
+            Groups.ItemsSource = _shownGroups;
+        }
+
+        DrawRestLater();
         Dispatcher.InvokeAsync(() =>
         {
             if (_restoreOffset is { } offset)
@@ -605,29 +642,114 @@ public partial class TodayView : UserControl
     /// </summary>
     private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Makes the days on screen the ones in <paramref name="groups"/>, leaving the ones that are in both as they are.
-    /// Drawing a row takes a few milliseconds, so checking one off a long list would otherwise be slow.
-    /// </summary>
-    private static void PutInPlace(ObservableCollection<GroupRow> shown, IReadOnlyList<GroupRow> groups)
+    /// <summary>Every day the list has, in order, whether its rows have been drawn yet or not.</summary>
+    private List<GroupRow> _groups = [];
+
+    /// <summary>The days on screen: the ones in <see cref="_groups"/> with at least one row drawn.</summary>
+    private ObservableCollection<GroupRow> _shownGroups = [];
+
+    /// <summary>Whether a turn at drawing more rows is already waiting.</summary>
+    private bool _drawingRest;
+
+    /// <summary>How many rows are drawn in one turn once the screen is full: few enough that a turn is never felt.</summary>
+    internal const int RowsATurn = 10;
+
+    /// <summary>No row is shorter than this, so this many rows to a screen is never too few.</summary>
+    private const double LeastRowHeight = 40;
+
+    /// <summary>The rows on the page so far, for the tests to count.</summary>
+    internal int RowsDrawn => _shownGroups.Sum(group => group.Drawn);
+
+    /// <summary>How many rows from the top it takes to fill the list down to the bottom of the screen, when it's scrolled to <paramref name="offset"/>.</summary>
+    private int RowsToFill(double offset)
     {
-        foreach (var gone in shown.Except(groups).ToList())
+        var height = ItemsScroll.ViewportHeight;
+        if (height <= 0)
         {
-            shown.Remove(gone);
+            // Not laid out yet, as when the page is first opened, so it goes by the window, or a tall screen.
+            height = (Window.GetWindow(this) is { ActualHeight: > 0 } window ? window.ActualHeight : 1200) / Math.Min(1, TextScaling.Scale);
         }
 
-        for (var index = 0; index < groups.Count; index++)
+        return (int)Math.Ceiling((offset + height) / LeastRowHeight) + 1;
+    }
+
+    /// <summary>
+    /// Draws the first <paramref name="count"/> rows of the list, those that aren't drawn already, and puts the days
+    /// they're in on screen in order. Days that are in both the old list and the new stay as they are, so checking
+    /// one off a long list draws only its own day again.
+    /// </summary>
+    private void DrawThrough(int count)
+    {
+        var at = 0;
+        foreach (var group in _groups)
         {
-            var at = shown.IndexOf(groups[index]);
-            if (at < 0)
+            var index = _shownGroups.IndexOf(group);
+            if (index < 0)
             {
-                shown.Insert(index, groups[index]);
+                if (count <= 0)
+                {
+                    continue;
+                }
+
+                group.DrawThrough(count);
+                _shownGroups.Insert(at, group);
             }
-            else if (at != index)
+            else
             {
-                shown.Move(at, index);
+                if (index != at)
+                {
+                    _shownGroups.Move(index, at);
+                }
+
+                if (count > 0)
+                {
+                    group.DrawThrough(count);
+                }
             }
+
+            at++;
+            count -= group.RowCount;
         }
+    }
+
+    /// <summary>How many rows from the top are drawn without a gap, or null when they all are.</summary>
+    private int? DrawnWithoutGap()
+    {
+        var before = 0;
+        foreach (var group in _groups)
+        {
+            if (group.Drawn < group.RowCount)
+            {
+                return before + group.Drawn;
+            }
+
+            before += group.RowCount;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Draws the rows that are left a few at a time, each turn waiting behind anything typed or clicked, so a long
+    /// list never holds the window up. It stops while the list is out of sight and picks up when it's back.
+    /// </summary>
+    private void DrawRestLater()
+    {
+        if (_drawingRest || !ItemsScroll.IsVisible || DrawnWithoutGap() is null)
+        {
+            return;
+        }
+
+        _drawingRest = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _drawingRest = false;
+            if (ItemsScroll.IsVisible && DrawnWithoutGap() is { } drawn)
+            {
+                DrawThrough(drawn + RowsATurn);
+                DrawRestLater();
+            }
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>The rows the list last showed, and the view they were in, so a rebuild can tell what came and went.</summary>
@@ -815,7 +937,7 @@ public partial class TodayView : UserControl
 
     /// <summary>
     /// Rows are made for each rebuild, and a day that looks the same as before keeps the ones it has
-    /// (<see cref="PutInPlace"/>), so the ones on screen are always the ones the selection marks.
+    /// (<see cref="DrawThrough"/>), so the ones on screen are always the ones the selection marks.
     /// </summary>
     private sealed class GroupRow
     {
@@ -834,6 +956,29 @@ public partial class TodayView : UserControl
         public IReadOnlyList<ItemRow> ScheduledRows { get; }
 
         public IReadOnlyList<ItemRow> ToDoRows { get; }
+
+        /// <summary>The rows drawn so far, which the page shows: the scheduled ones first, then the rest, from the top.</summary>
+        public ObservableCollection<ItemRow> ScheduledDrawn { get; } = [];
+
+        public ObservableCollection<ItemRow> ToDoDrawn { get; } = [];
+
+        public int RowCount => ScheduledRows.Count + ToDoRows.Count;
+
+        public int Drawn => ScheduledDrawn.Count + ToDoDrawn.Count;
+
+        /// <summary>Draws its first <paramref name="count"/> rows, or all of them when it has fewer.</summary>
+        public void DrawThrough(int count)
+        {
+            while (ScheduledDrawn.Count < Math.Min(count, ScheduledRows.Count))
+            {
+                ScheduledDrawn.Add(ScheduledRows[ScheduledDrawn.Count]);
+            }
+
+            while (ToDoDrawn.Count < Math.Min(count - ScheduledRows.Count, ToDoRows.Count))
+            {
+                ToDoDrawn.Add(ToDoRows[ToDoDrawn.Count]);
+            }
+        }
 
         public Visibility ScheduledVisibility => ScheduledRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
