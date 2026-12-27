@@ -136,6 +136,18 @@ class SessionStoreTest {
     assertEquals("Outline", store.current()?.action)
   }
 
+  // The energy buttons start a step itself, not its task.
+  @Test
+  fun did_it_checks_off_a_step_that_was_started_by_itself() = withStore {
+    val paper = task("Paper 2")
+    val intro = task("Write the introduction", paper)
+    store.start(intro)
+    store.didIt()
+    assertTrue(db.items().find(intro)!!.done)
+    assertNull(store.current())
+    assertFalse(db.items().find(paper)!!.done)
+  }
+
   @Test
   fun a_tiny_step_starts_one_smaller() = withStore {
     val reply = store.start(task("Paper 2"), tinyStep = true)

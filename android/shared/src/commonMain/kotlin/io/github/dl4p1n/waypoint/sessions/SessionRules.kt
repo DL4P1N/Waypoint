@@ -150,7 +150,9 @@ object SessionMachine {
       return SessionOutcome(begun.copy(action = next, queue = session.queue.drop(1)), "Next: $next.")
     }
 
-    val stepDone = session.stepId?.takeIf { id -> openSteps.any { it.id == id } }
+    // A step started by itself, as the energy buttons start one, is the session's item too, so it isn't among the
+    // item's own steps. A session on an item that's been finished is ended before this.
+    val stepDone = session.stepId?.takeIf { id -> id == session.itemId || openSteps.any { it.id == id } }
     val moved = nextStep(begun, openSteps.filter { it.id != session.stepId })
     val reply = if (moved.action == Activation.TRIAL_OFFER) "Nice, you've started. Want to try it for two minutes?" else "Next: ${moved.action}."
     return SessionOutcome(moved, reply, stepDone)
