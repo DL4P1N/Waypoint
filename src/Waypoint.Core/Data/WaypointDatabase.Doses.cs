@@ -163,10 +163,20 @@ public sealed partial class WaypointDatabase
         var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
         var early = dueOn is null ? EarlyDay(connection, item, time, today, now) : null;
         var day = dueOn ?? early ?? LateNight(connection, item, today, now) ?? (current <= today ? current : today);
-        if (dueOn is null && early is null && current > today && ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
+        if (dueOn is null && early is null && current > today)
         {
             // Already taken today, and the reminder has moved on to the next one.
-            return new DoseReply(Doses.AlreadyTaken(latest, now), false);
+            if (ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
+            {
+                return new DoseReply(Doses.AlreadyTaken(latest, now), false);
+            }
+
+            // Or taken last night, with the next one not until tomorrow or later (every other day): a second press just
+            // after midnight is still about last night's, and never a mark for a day that has no dose.
+            if (Doses.AskedNight(time, now) is { } lastNight && TakenOn(connection, item.Id, lastNight) is { } then)
+            {
+                return new DoseReply(Doses.AlreadyTaken(new DoseTaken(lastNight, then), now), false);
+            }
         }
 
         if (TakenOn(connection, item.Id, day) is { } at)

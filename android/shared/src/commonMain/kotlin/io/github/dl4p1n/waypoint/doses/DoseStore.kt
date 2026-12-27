@@ -5,6 +5,7 @@ import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.isAfter
 import io.github.dl4p1n.waypoint.core.time.isBefore
+import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.HistoryAction
@@ -104,12 +105,16 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
     return write { sql ->
       val moved = LinkedHashSet<Long>()
       val taken = LinkedHashSet<Long>()
+      val kept = now.date.minusDays(Doses.KEEP_DAYS.toLong())
       for (late in past(now)) {
         var item = late
-        var steps = 0
-        while (item.dueOn!!.isBefore(now.date)) {
-          // Further back than taken times are kept, the days in between don't matter: straight to today's.
-          val asOf = if (steps++ < Doses.KEEP_DAYS) LocalDateTime(item.dueOn!!.plusDays(1), LocalTime(0, 0)) else now
+        while (true) {
+          val due = item.dueOn?.takeIf { it.isBefore(now.date) } ?: break
+          // The midnight that ended this day. Further back than taken times are kept, the days in between don't
+          // matter: one step from the day it was left on to the first day still kept, then each night after, so the
+          // newest nights are the ones written out and last night is always one of them.
+          val after = due.plusDays(1)
+          val asOf = LocalDateTime(if (after.isBefore(kept)) kept else after, LocalTime(0, 0))
           val elsewhere = takenElsewhere(item)
           if (elsewhere) taken += item.id
           SyncSettle.quietly(sql, item.id) {
@@ -117,7 +122,7 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
             else todo.finishIn(item, now, HistoryAction.PAST, keepToday = true, asOf = asOf)
           }
           moved += item.id
-          item = items.find(item.id) ?: break
+          item = items.find(item.id)?.takeIf { it.dueOn?.isAfter(due) == true } ?: break
         }
       }
       for (item in doses.doses()) {
@@ -206,6 +211,9 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
       val latest = doses.forItem(item.id).firstOrNull()?.toTaken()
       // Already taken today, and the reminder has moved on to the next one.
       if (latest != null && latest.takenAt.date == today) return DoseReply(Doses.alreadyTaken(latest, now), false)
+      // Or taken last night, with the next one not until tomorrow or later (every other day): a second press just
+      // after midnight is still about last night's, and never a mark for a day that has no dose.
+      Doses.askedNight(item.dueAt, now)?.let { doses.on(item.id, it.toString()) }?.let { return DoseReply(Doses.alreadyTaken(it.toTaken(), now), false) }
     }
     doses.on(item.id, day.toString())?.let { return DoseReply(Doses.alreadyTaken(it.toTaken(), now), false) }
     // Taken early for tomorrow's: a day still waiting goes by unanswered first, as it would at midnight, so it's Past
