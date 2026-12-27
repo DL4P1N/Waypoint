@@ -26,8 +26,14 @@ object SyncRestore {
    */
   private const val UNPAIRED = "unpaired:"
 
-  /** What sync knew just before a restore: the clock, and every live record with its birth stamp. */
-  data class Before(val clock: RoomSyncStore.Clock, val live: Map<Pair<String, String>, String>)
+  /**
+   * What sync knew just before a restore: the clock, every live record with its birth stamp, and what was already
+   * deleted ([gone]), since a delete that hadn't reached the PC is still owed to it.
+   */
+  data class Before(val clock: RoomSyncStore.Clock, val live: Map<Pair<String, String>, String>, val gone: List<Deleted> = emptyList())
+
+  /** A deleted record's sync_rows entry: its birth, newest and delete stamps. */
+  data class Deleted(val table: String, val uid: String, val born: String, val hlc: String, val gone: String)
 
   /**
    * [device] is the id this phone is paired under now ([SyncIdentityFile.pairedDevice]), or null when it isn't paired.
@@ -42,14 +48,21 @@ object SyncRestore {
       return null
     }
     val live = HashMap<Pair<String, String>, String>()
-    for (row in sql.rows("SELECT table_name, uid, born FROM sync_rows WHERE gone IS NULL")) live[row["table_name"] as String to row["uid"] as String] = row["born"] as String
-    return Before(clock, live)
+    val gone = ArrayList<Deleted>()
+    for (row in sql.rows("SELECT table_name, uid, born, hlc, gone FROM sync_rows")) {
+      val table = row["table_name"] as String
+      val uid = row["uid"] as String
+      val deleted = row["gone"] as String?
+      if (deleted == null) live[table to uid] = row["born"] as String else gone += Deleted(table, uid, row["born"] as String, row["hlc"] as String, deleted)
+    }
+    return Before(clock, live, gone)
   }
 
   /**
    * After the backup's tables are in, inside the same transaction: the clock keeps this device's id, moves on past
    * both clocks, and takes a new epoch; every restored row gets one fresh stamp; and records that were live before
-   * and aren't now are deleted. When this phone hadn't paired before the restore, nothing is stamped: a backup from a
+   * and aren't now are deleted. What was already deleted before, and the backup knows nothing of, stays deleted with
+   * the stamps it had: the PC may not have heard of the delete yet, and would send its copy back as something new. When this phone hadn't paired before the restore, nothing is stamped: a backup from a
    * phone that synced keeps the stamps it came with, and changes here are logged from then on. The caller resets the
    * peers' cursors once it's committed.
    */
@@ -87,6 +100,12 @@ object SyncRestore {
       if (key in live || !schema.syncs(key.first, key.second) || outsideDatabase(schema, key)) continue
       sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", key.first, key.second, born, stamp, stamp, ++next)
       sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ?", key.first, key.second)
+    }
+    for (row in before.gone) {
+      val key = row.table to row.uid
+      if (!schema.syncs(row.table, row.uid) || outsideDatabase(schema, key)) continue
+      if (sql.rows("SELECT 1 AS there FROM sync_rows WHERE table_name = ? AND uid = ?", row.table, row.uid).isNotEmpty()) continue
+      sql.exec("INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", row.table, row.uid, row.born, row.hlc, row.gone, ++next)
     }
     sql.exec("UPDATE sync_clock SET seq = ?, applying = 0", next)
     SyncTriggers.install(sql, schema)

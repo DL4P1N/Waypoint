@@ -346,6 +346,28 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun what_was_deleted_before_a_restore_stays_deleted() = SyncDbTesting.withDatabase { db ->
+    val kept = "7a000000-0000-4000-8000-000000000061"
+    val deleted = "7a000000-0000-4000-8000-000000000062"
+    val store = store(db)
+    db.item(kept, "In the backup")
+    store.turnOn(now)
+    val copy = db.copyOut()
+    // Made after the backup and synced, then deleted here while the PC couldn't be reached.
+    db.item(deleted, "Made after the backup")
+    db.exec("DELETE FROM items WHERE uid = ?", deleted)
+    val gone = db.one("SELECT gone FROM sync_rows WHERE uid = ?", deleted)
+    assertNotNull(gone)
+
+    db.restore(copy, now + 1.days)
+
+    // The backup knows nothing of it, and the PC still has it: its delete is still on its way there.
+    assertEquals(gone, db.one("SELECT gone FROM sync_rows WHERE uid = ?", deleted))
+    val sent = store.readFeed(pc, SyncCursor("x", 0), 10, 1_000_000).records.associate { it.uid to it.gone }
+    assertEquals(mapOf(kept to null, deleted to gone), sent)
+  }
+
+  @Test
   fun a_restore_deletes_neither_what_the_pc_canceled_nor_its_bank_profiles() = SyncDbTesting.withDatabase { db ->
     val kept = MemoryPrivateRows()
     val store = store(db, kept)

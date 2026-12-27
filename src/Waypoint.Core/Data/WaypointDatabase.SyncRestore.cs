@@ -12,12 +12,14 @@ public sealed partial class WaypointDatabase
 {
     /// <summary>What sync knew just before a restore copied the backup in.</summary>
     /// <param name="Uids">Per PC table, the uid each row had, by its row id, with what tells that row from another (<see cref="RowMark"/>).</param>
+    /// <param name="Gone">What was already deleted, with its stamps: a delete that hadn't reached every device is still owed to them.</param>
     private sealed record SyncBeforeRestore(
         string Device,
         HlcClock Clock,
         long Seq,
         List<(string Table, string Uid, string Born)> Live,
-        Dictionary<string, List<(long Row, string Uid, string Mark)>> Uids);
+        Dictionary<string, List<(long Row, string Uid, string Mark)>> Uids,
+        List<(string Table, string Uid, string Born, string Hlc, string Gone)> Gone);
 
     /// <summary>
     /// What a row keeps for life besides its row id, as SQL text: when it was made, and for an item its capture. A row
@@ -45,12 +47,20 @@ public sealed partial class WaypointDatabase
 
         var (clock, seq, device, _) = ReadSyncClock(connection);
         var live = new List<(string, string, string)>();
+        var gone = new List<(string, string, string, string, string)>();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT table_name, uid, born FROM sync_rows WHERE gone IS NULL";
+        command.CommandText = "SELECT table_name, uid, born, hlc, gone FROM sync_rows";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            live.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+            if (reader.IsDBNull(4))
+            {
+                live.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+            }
+            else
+            {
+                gone.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
+            }
         }
 
         reader.Close();
@@ -68,7 +78,7 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        return new SyncBeforeRestore(device, clock, seq, live, uids);
+        return new SyncBeforeRestore(device, clock, seq, live, uids, gone);
     }
 
     /// <summary>
@@ -167,6 +177,27 @@ public sealed partial class WaypointDatabase
                 mark.Parameters.AddWithValue("$gone", gone);
                 mark.ExecuteNonQuery();
             }
+        }
+
+        // What was already deleted before the restore, and the backup knows nothing of, stays deleted, with the stamps
+        // it had: a device the delete hadn't reached still has its copy, and offers it again after the new epoch,
+        // where it would come back as something new. A change made there after the delete still brings it back, as
+        // it would have without the restore.
+        foreach (var (table, uid, born, hlc, gone) in before?.Gone ?? [])
+        {
+            using var keep = connection.CreateCommand();
+            keep.CommandText = """
+                UPDATE sync_clock SET seq = seq + 1
+                  WHERE NOT EXISTS (SELECT 1 FROM sync_rows WHERE table_name = $table AND uid = $uid);
+                INSERT OR IGNORE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
+                VALUES ($table, $uid, $born, $hlc, $gone, (SELECT seq FROM sync_clock), NULL);
+                """;
+            keep.Parameters.AddWithValue("$table", table);
+            keep.Parameters.AddWithValue("$uid", uid);
+            keep.Parameters.AddWithValue("$born", born);
+            keep.Parameters.AddWithValue("$hlc", hlc);
+            keep.Parameters.AddWithValue("$gone", gone);
+            keep.ExecuteNonQuery();
         }
 
         transaction.Commit();

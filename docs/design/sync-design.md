@@ -851,6 +851,10 @@ data in one write. If any step fails, or Waypoint is killed before that write, n
 4. Every uid that was live before and is missing now is marked deleted, so it goes from the other devices too.
    Rows made on the phone that never reached this device aren't in that set, so they stay. On a phone, neither are the
    PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
+   Every delete known before the restore, for a uid the backup knows nothing of, is kept with the stamps it had. A
+   device that hadn't heard of the delete still has its copy, and offers it again after the new epoch: without the
+   delete it would come back as something new. A change made there after the delete still brings the row back
+   (2.7, rule 5). A paired phone's restore keeps them the same way.
 5. Every peer cursor goes back to 0.
 
 If the backup is from before sync, step 2 first turns sync on for it (1.7). Its rows have no uids, and the phones
