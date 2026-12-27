@@ -329,7 +329,13 @@ public partial class ItemsWindow : Window
     public void ConnectBankSync(Waypoint.Core.Budget.Teller.TellerSync? sync) => SettingsPage.ConnectBankSync(sync);
 
     /// <summary>Settings, Sync: this PC's sync with a phone.</summary>
-    internal void ConnectSync(PcSync sync) => SettingsPage.ConnectSync(sync);
+    internal void ConnectSync(PcSync sync)
+    {
+        SettingsPage.ConnectSync(sync);
+        TodayPage.PhonePaired = () => sync.HasPhone;
+        sync.Paired += _ => TodayPage.ShowSetupAgain();
+        TodayPage.ShowSetupAgain();
+    }
 
     /// <summary>Settings, AI: this PC's setup, which also says whether Break down and Make it smaller use it.</summary>
     public void ConnectAi(Waypoint.Core.Ai.AiSetup setup)

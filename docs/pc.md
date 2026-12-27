@@ -45,7 +45,7 @@ An update can't leave a half-copied install behind:
 
 To try the installer itself, give it a folder of its own with `-InstallRoot <folder>` (new, empty, or one it installed into before). It then leaves the shortcut and sign-in entry alone and starts that copy as a trial run on its own data folder (`-DataDir`, or `data` inside the install folder), so it never opens your data. `-RunKey <registry key>` keeps that trial's sign-in entry in a key of its own, and `-PublishedFolder <folder>` installs an already-built folder instead of building.
 
-A fresh copy shows a **Getting set up** card on To do: add a first task, add work hours, say how you're paid, and connect Discord. Each line opens the right place and goes away once done. **Hide this** puts the card away for good.
+A fresh copy shows a **Getting set up** card on To do: add a first task, add work hours, say how you're paid, and pair a phone. Each line opens the right place and goes away once done or once you've opened it; the phone line also goes once a phone is [paired](phones.md#sync-with-the-pc), and opens Settings at **Sync**. **Hide this** puts the card away for good.
 
 ### Uninstalling
 

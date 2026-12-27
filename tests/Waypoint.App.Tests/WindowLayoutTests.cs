@@ -44,7 +44,7 @@ public sealed class WindowLayoutTests
 
     [Theory]
     [InlineData("Add your work hours in Settings", "work")]
-    [InlineData("Connect Discord in Settings, for To do on your phone", "discord")]
+    [InlineData("Pair a phone in Settings, to sync with the phone app", "sync")]
     public void A_setup_line_for_settings_opens_its_own_section(string line, string section) => Ui.Run(ui =>
     {
         var window = new ItemsWindow(ui.Database, _ => { }, () => { }, _ => { });
