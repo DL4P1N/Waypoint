@@ -199,6 +199,25 @@ public sealed class TodayLongListTests
         Assert.Equal(where, Top(view, box), 0.5);
     });
 
+    [Fact]
+    public void Showing_an_item_near_the_top_of_a_long_day_does_not_draw_the_whole_day_first() => Ui.Run(ui =>
+    {
+        var items = Enumerable.Range(0, 300).Select(index => Add(ui, $"Sometime {index:000}", null)).ToList();
+        var view = Shown(ui);
+        DrawOnly();
+
+        view.Reveal(items[0]);
+        DrawOnly();
+        Assert.InRange(view.RowsDrawn, 15, 60);
+        Assert.True(UiTest.Prop<bool>(Boxes(view)[0].DataContext!, "IsSelected"));
+
+        // One in the middle draws the rows above it and a screen more.
+        view.Reveal(items[150]);
+        DrawOnly();
+        Assert.InRange(view.RowsDrawn, 151, 210);
+        var box = Boxes(view)[150];
+        Assert.InRange(Top(view, box), 0, Scroll(view).ViewportHeight - box.ActualHeight);
+    });
 
     /// <summary>A click on a row with Ctrl and Shift held, which selects from the last row clicked, or just it when there's none.</summary>
     private static void ShiftClick(CheckBox box)

@@ -338,12 +338,11 @@ public partial class TodayView : UserControl
 
             // It may be further down than has been drawn yet, so the rows down to it are drawn now.
             var before = 0;
-            var wanted = new HashSet<string>(StringComparer.Ordinal) { key };
             foreach (var group in _groups)
             {
-                if (group.Holds(wanted))
+                if (group.IndexOf(key) is var index and >= 0)
                 {
-                    DrawThrough(before + group.RowCount + RowsToFill(0));
+                    DrawThrough(before + index + 1 + RowsToFill(0));
                     ItemsScroll.UpdateLayout();
                     break;
                 }
@@ -953,6 +952,10 @@ public partial class TodayView : UserControl
         public ObservableCollection<ItemRow> ToDoDrawn { get; } = [];
 
         public int RowCount => ScheduledRows.Count + ToDoRows.Count;
+
+        /// <summary>How many of its rows come before the one with this key, or with a step that has it. -1 when none does.</summary>
+        public int IndexOf(string key) =>
+            ScheduledRows.Concat(ToDoRows).ToList().FindIndex(row => row.Steps.Prepend(row).Any(found => found.Key == key));
 
         /// <summary>Every row drawn so far, in order.</summary>
         public IEnumerable<ItemRow> OnPage => ScheduledDrawn.Concat(ToDoDrawn);
