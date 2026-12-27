@@ -146,7 +146,9 @@ internal static class DrawnRows
         {
             if (state.Rows[index] is T row && isRow(row))
             {
-                if (state.Scroll is { } scroll && !state.Shown.Contains(row))
+                // It can be on screen already with rows above it still to come, as after a search that found it. Those
+                // are drawn too, or they'd push it out of sight as they came in.
+                if (state.Scroll is { } scroll && DrawnWithoutGap(state) is { } drawn && drawn <= index)
                 {
                     Motion.AddQuietly(list, () => PutInPlace(state, index + 1 + RowsToFill(scroll, 0, state.LeastRowHeight)));
                 }

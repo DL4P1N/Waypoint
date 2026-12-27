@@ -224,6 +224,34 @@ public sealed class LongRowsTests
         Assert.False(Box(entries, 0).IsChecked);
     });
 
+    /// <summary>Asserts that something is wholly inside what its page shows.</summary>
+    private static void AssertInView(FrameworkElement element, ScrollViewer scroll) =>
+        Assert.InRange(element.TranslatePoint(new Point(0, 0), scroll).Y, -0.5, scroll.ViewportHeight - element.ActualHeight + 0.5);
+
+    [Fact]
+    public void Showing_an_entry_a_search_already_found_far_down_the_list_keeps_it_in_view() => Ui.Run(ui =>
+    {
+        AddEntries(ui, 150);
+        var entry = ui.Database.GetListEntries(Errands).Single(found => found.Text == "Made-up errand 140");
+        var (notes, lists, entries) = OpenList(ui);
+        ui.Pump();
+        UiTest.Named<NestedColumn>(notes, "Column").SetSearch("errand 140");
+        ui.PumpUntil(() => entries.Items.Count == 1, "the search");
+
+        notes.RevealListEntry(entry);
+        DrawOnly();
+
+        var scroll = UiTest.Named<ScrollViewer>(lists, "EntriesScroll");
+        var focused = Assert.IsType<CheckBox>(System.Windows.Input.Keyboard.FocusedElement);
+        Assert.Equal("Made-up errand 140", UiTest.Prop<string>(focused.DataContext, "Text"));
+        AssertInView(focused, scroll);
+        var where = focused.TranslatePoint(new Point(0, 0), scroll).Y;
+
+        ui.Pump();
+        Assert.Equal(150, lists.RowsDrawn);
+        Assert.Same(focused, System.Windows.Input.Keyboard.FocusedElement);
+        Assert.Equal(where, focused.TranslatePoint(new Point(0, 0), scroll).Y, 0.5);
+    });
 
 
 
