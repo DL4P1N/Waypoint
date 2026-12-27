@@ -1,16 +1,22 @@
 package io.github.dl4p1n.waypoint.core.session
 
+import io.github.dl4p1n.waypoint.sessions.Activation as SharedActivation
+import io.github.dl4p1n.waypoint.sessions.Session as SharedSession
+import io.github.dl4p1n.waypoint.sessions.SessionMachine as SharedMachine
+import io.github.dl4p1n.waypoint.sessions.SessionOutcome as SharedOutcome
 import java.time.Duration
 import java.time.LocalDateTime
 import kotlin.time.toJavaDuration
+import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toKotlinLocalDateTime
 
-enum class SessionStatus {
-  Active,
-  Paused,
-  Finished,
-  Canceled,
-}
+/*
+ * Start sessions as the Android app sees them, on java.time. The rules themselves are the shared ones
+ * (sessions/SessionRules.kt), the same the iPhone runs: everything here hands its session over and takes the answer
+ * back, so the two phones can't drift apart. What "Open the work" may open is still decided here ([SafeResource]).
+ */
+
+typealias SessionStatus = io.github.dl4p1n.waypoint.sessions.SessionStatus
 
 /**
  * One attempt at getting going on a task, ported from the PC's ActivationSession. Action is the only thing to do right
@@ -43,8 +49,53 @@ data class Session(
   val lastActivity: LocalDateTime get() = listOfNotNull(startedAt, begunAt, touchedAt).max()
 }
 
+/** The session as the shared rules take it: the same fields, on kotlinx-datetime. */
+internal fun Session.toShared() =
+  SharedSession(
+    id = id,
+    itemId = itemId,
+    taskTitle = taskTitle,
+    action = action,
+    status = status,
+    startedAt = startedAt.toKotlinLocalDateTime(),
+    begunAt = begunAt?.toKotlinLocalDateTime(),
+    endedAt = endedAt?.toKotlinLocalDateTime(),
+    stoppingNote = stoppingNote,
+    resource = resource,
+    method = method,
+    stepId = stepId,
+    queue = queue,
+    promptAt = promptAt?.toKotlinLocalDateTime(),
+    promptKind = promptKind,
+    smallerCount = smallerCount,
+    touchedAt = touchedAt?.toKotlinLocalDateTime(),
+    wentStale = wentStale,
+  )
+
+internal fun SharedSession.toApp() =
+  Session(
+    id = id,
+    itemId = itemId,
+    taskTitle = taskTitle,
+    action = action,
+    status = status,
+    startedAt = startedAt.toJavaLocalDateTime(),
+    begunAt = begunAt?.toJavaLocalDateTime(),
+    endedAt = endedAt?.toJavaLocalDateTime(),
+    stoppingNote = stoppingNote,
+    resource = resource,
+    method = method,
+    stepId = stepId,
+    queue = queue,
+    promptAt = promptAt?.toJavaLocalDateTime(),
+    promptKind = promptKind,
+    smallerCount = smallerCount,
+    touchedAt = touchedAt?.toJavaLocalDateTime(),
+    wentStale = wentStale,
+  )
+
 /** One of a task's own steps, in the order they were added. */
-data class Step(val id: Long, val title: String)
+typealias Step = io.github.dl4p1n.waypoint.sessions.Step
 
 /** A message a session has waiting, such as the end of a trial. */
 data class SessionPrompt(val headline: String, val text: String)
@@ -54,49 +105,42 @@ fun SessionPrompt.onCard(): String = "$headline."
 
 /** The rules that need no AI, so getting started always works on the phone. Words are the PC's. */
 object Activation {
-  const val TRIAL_OFFER = "Try it for two minutes"
-  const val KEEP_GOING = "Keep going, or stop here"
+  const val TRIAL_OFFER = SharedActivation.TRIAL_OFFER
+  const val KEEP_GOING = SharedActivation.KEEP_GOING
   const val REMINDER_METHOD = "reminder"
-  const val TODO_METHOD = "todo"
-  const val NOTHING_TO_PICK = "Nothing to pick yet. Add a task first."
-  const val NOTHING_IN_PROGRESS = "Nothing's in progress."
-  const val NOTHING_PAUSED = "Nothing's paused right now."
-  const val TRIAL_PROMPT = "trial"
+  const val TODO_METHOD = SharedActivation.TODO_METHOD
+  const val NOTHING_TO_PICK = SharedActivation.NOTHING_TO_PICK
+  const val NOTHING_IN_PROGRESS = SharedActivation.NOTHING_IN_PROGRESS
+  const val NOTHING_PAUSED = SharedActivation.NOTHING_PAUSED
+  const val TRIAL_PROMPT = SharedActivation.TRIAL_PROMPT
   const val RESUME_PROMPT = "resume"
-  const val TRIAL_MINUTES = 2L
+  const val TRIAL_MINUTES = SharedActivation.TRIAL_MINUTES
 
   /** The row menu's two ways in, and the paused row's way back. */
-  const val START_NOW = "Start now"
-  const val START_TINY = "Start with a tiny step"
-  const val PICK_UP = "Pick up where I left off"
-
-  private val fallbacks =
-    listOf(
-      "Open it and look at it for ten seconds",
-      "Get it on your screen or in your hands, and do nothing else yet",
-      "Say out loud what the very first bit is",
-    )
+  const val START_NOW = SharedActivation.START_NOW
+  const val START_TINY = SharedActivation.START_TINY
+  const val PICK_UP = SharedActivation.PICK_UP
 
   val STALE_AFTER: Duration = SessionAge.STALE_AFTER.toJavaDuration()
-  private val STALE_TRIAL: Duration = Duration.ofMinutes(30)
 
   /** A fixed action for when no better one can be had. Each ask goes smaller, then stays there. */
-  fun fallback(smallerCount: Int): String = fallbacks[smallerCount.coerceIn(0, fallbacks.size - 1)]
+  fun fallback(smallerCount: Int): String = SharedActivation.fallback(smallerCount)
 
-  fun jobReply(action: String) = "Your only job right now: $action. You don't have to do the rest yet."
+  fun jobReply(action: String) = SharedActivation.jobReply(action)
 
   /** Whether a session left alone since then is past picking up as it stands ([SessionAge]). */
   fun isStale(lastActivity: LocalDateTime, now: LocalDateTime): Boolean = SessionAge.isStale(lastActivity.toKotlinLocalDateTime(), now.toKotlinLocalDateTime())
 
-  fun isStaleTrial(promptAt: LocalDateTime, now: LocalDateTime): Boolean = Duration.between(promptAt, now) > STALE_TRIAL
+  fun isStaleTrial(promptAt: LocalDateTime, now: LocalDateTime): Boolean = SharedActivation.isStaleTrial(promptAt.toKotlinLocalDateTime(), now.toKotlinLocalDateTime())
 }
 
 /** What a button on the session card leads to: the session as it is now, what to say, and a step to check off. */
 data class SessionOutcome(val session: Session, val reply: String, val stepDone: Long? = null)
 
 /**
- * The session card's buttons as plain steps from one state to the next, ported from the PC's
- * WaypointDatabase.Activation. Nothing here reads the clock or the database: the caller passes both in.
+ * The session card's buttons as plain steps from one state to the next, the PC's WaypointDatabase.Activation. Each is
+ * the shared SessionMachine's step of the same name. Nothing here reads the clock or the database: the caller passes
+ * both in.
  */
 object SessionMachine {
   /**
@@ -104,125 +148,52 @@ object SessionMachine {
    * one. Says where things were left when a spot was found.
    */
   fun start(itemId: Long, title: String, steps: List<Step>, spot: SavedSpot?, method: String, now: LocalDateTime): SessionOutcome {
-    val step = steps.firstOrNull()
-    val spotNext = spot?.next?.trim()?.ifEmpty { null }
-    val action = step?.title ?: spotNext ?: Activation.fallback(0)
-    val resource = spot?.links?.firstNotNullOfOrNull(SafeResource::check)
-    val session =
-      Session(
-        itemId = itemId,
-        taskTitle = title,
-        action = action,
-        status = SessionStatus.Active,
-        startedAt = now,
-        touchedAt = now,
-        method = method,
-        stepId = step?.id,
-        resource = resource,
-      )
-    val stopped = SavedSpots.describe(spot)
-    return SessionOutcome(session, listOfNotNull(stopped, Activation.jobReply(action)).joinToString(" "))
+    val outcome = SharedMachine.start(itemId, title, steps, spot, method, now.k).toApp()
+    // What may be opened is this phone's own check.
+    return outcome.copy(session = outcome.session.copy(resource = spot?.links?.firstNotNullOfOrNull(SafeResource::check)))
   }
 
   /** Starting the task that's paused, or already going, picks it up where it is. */
-  fun pickUp(session: Session, now: LocalDateTime): SessionOutcome =
-    SessionOutcome(
-      session.copy(status = SessionStatus.Active, promptAt = null, promptKind = null, touchedAt = now),
-      Activation.jobReply(session.action),
-    )
+  fun pickUp(session: Session, now: LocalDateTime): SessionOutcome = SharedMachine.pickUp(session.toShared(), now.k).toApp()
 
   /**
    * Did it. The trial's end finishes the session. Otherwise the next queued action comes up, or the step is checked
    * off and the next open step comes up, or the two-minute offer when there are no more. [openSteps] are the task's
    * open steps right now, in order.
    */
-  fun didIt(session: Session, openSteps: List<Step>, now: LocalDateTime): SessionOutcome {
-    val begun = session.copy(begunAt = session.begunAt ?: now, touchedAt = now)
-    if (session.action == Activation.TRIAL_OFFER || session.action == Activation.KEEP_GOING) {
-      return SessionOutcome(end(begun, SessionStatus.Finished, now), "Nice. That's a real start, and you can stop here or carry on.")
-    }
-
-    if (session.queue.isNotEmpty()) {
-      val next = session.queue.first()
-      return SessionOutcome(begun.copy(action = next, queue = session.queue.drop(1)), "Next: $next.")
-    }
-
-    val stepDone = session.stepId?.takeIf { id -> openSteps.any { it.id == id } }
-    val moved = nextStep(begun, openSteps.filter { it.id != session.stepId })
-    val reply = if (moved.action == Activation.TRIAL_OFFER) "Nice, you've started. Want to try it for two minutes?" else "Next: ${moved.action}."
-    return SessionOutcome(moved, reply, stepDone)
-  }
+  fun didIt(session: Session, openSteps: List<Step>, now: LocalDateTime): SessionOutcome = SharedMachine.didIt(session.toShared(), openSteps, now.k).toApp()
 
   /** Puts a smaller action in front of the current one, which comes back once it's done. Only the ready-made steps. */
-  fun smaller(session: Session, now: LocalDateTime): SessionOutcome {
-    val smaller = Activation.fallback(session.smallerCount)
-    val queue = if (smaller == session.action) session.queue else listOf(session.action) + session.queue
-    return SessionOutcome(
-      session.copy(action = smaller, queue = queue, smallerCount = session.smallerCount + 1, touchedAt = now),
-      "Smaller, then: $smaller.",
-    )
-  }
+  fun smaller(session: Session, now: LocalDateTime): SessionOutcome = SharedMachine.smaller(session.toShared(), now.k).toApp()
 
   /** Stops without losing the place. Pick up where I left off brings it back. */
-  fun pause(session: Session): SessionOutcome =
-    SessionOutcome(
-      session.copy(status = SessionStatus.Paused, promptAt = null, promptKind = null),
-      "Okay, your place in ${session.taskTitle} is saved.",
-    )
+  fun pause(session: Session): SessionOutcome = SharedMachine.pause(session.toShared()).toApp()
 
   /** Pick up where I left off. */
-  fun resume(session: Session, now: LocalDateTime): SessionOutcome = pickUp(session, now)
+  fun resume(session: Session, now: LocalDateTime): SessionOutcome = SharedMachine.resume(session.toShared(), now.k).toApp()
 
   /** End: stops with nothing marked done. */
-  fun cancel(session: Session, now: LocalDateTime): SessionOutcome =
-    SessionOutcome(end(session, SessionStatus.Canceled, now), "Okay, stopped. ${session.taskTitle} is still on your list.")
+  fun cancel(session: Session, now: LocalDateTime): SessionOutcome = SharedMachine.cancel(session.toShared(), now.k).toApp()
 
   /** Try 2 minutes: the card checks in once when they're up. */
-  fun trial(session: Session, now: LocalDateTime): SessionOutcome =
-    SessionOutcome(
-      session.copy(
-        promptAt = now.plusMinutes(Activation.TRIAL_MINUTES),
-        promptKind = Activation.TRIAL_PROMPT,
-        action = if (session.action == Activation.TRIAL_OFFER) Activation.KEEP_GOING else session.action,
-        touchedAt = now,
-      ),
-      "Two minutes, starting now. I'll check in once, and you can stop then.",
-    )
+  fun trial(session: Session, now: LocalDateTime): SessionOutcome = SharedMachine.trial(session.toShared(), now.k).toApp()
 
   /** The trial's end, once. A trial that's long past has nothing left to say. */
   fun takePrompt(session: Session, now: LocalDateTime): Pair<Session, SessionPrompt?> {
-    val at = session.promptAt ?: return session to null
-    if (at.isAfter(now)) return session to null
-    val isTrial = session.promptKind == Activation.TRIAL_PROMPT
-    val cleared = session.copy(promptAt = null, promptKind = null, action = if (isTrial) Activation.KEEP_GOING else session.action)
-    val prompt =
-      when {
-        !isTrial -> SessionPrompt("Ready when you are", "${session.taskTitle}: ${session.action}.")
-        Activation.isStaleTrial(at, now) -> null
-        else -> SessionPrompt("Two minutes are up", "Nice. Keep going, or stop here. Both are fine.")
-      }
-    return cleared to prompt
+    val (cleared, prompt) = SharedMachine.takePrompt(session.toShared(), now.k)
+    return cleared.toApp() to prompt?.let { SessionPrompt(it.headline, it.text) }
   }
 
   /**
    * The session going now, caught up first. One left alone too long counts as paused. One whose task is done or gone
    * is over. One whose step was checked off elsewhere moves on to the next.
    */
-  fun catchUp(session: Session, taskOpen: Boolean, stepOpen: Boolean, openSteps: List<Step>, now: LocalDateTime): Session {
-    if (session.status != SessionStatus.Active) return session
-    if (Activation.isStale(session.lastActivity, now)) return session.copy(status = SessionStatus.Paused, wentStale = true)
-    if (session.itemId != null && !taskOpen) return end(session, SessionStatus.Finished, now)
-    if (session.stepId != null && session.queue.isEmpty() && !stepOpen) return nextStep(session, openSteps)
-    return session
-  }
+  fun catchUp(session: Session, taskOpen: Boolean, stepOpen: Boolean, openSteps: List<Step>, now: LocalDateTime): Session =
+    SharedMachine.catchUp(session.toShared(), taskOpen, stepOpen, openSteps, now.k).toApp()
 
-  private fun nextStep(session: Session, openSteps: List<Step>): Session {
-    val next = openSteps.firstOrNull()
-    return session.copy(action = next?.title ?: Activation.TRIAL_OFFER, stepId = next?.id)
-  }
+  private val LocalDateTime.k get() = toKotlinLocalDateTime()
 
-  private fun end(session: Session, status: SessionStatus, now: LocalDateTime) =
-    session.copy(status = status, endedAt = now, promptAt = null, promptKind = null)
+  private fun SharedOutcome.toApp() = SessionOutcome(session.toApp(), reply, stepDone)
 }
 
 /** Decides what "Open the work" may open: web pages only on the phone, never anything that runs. */

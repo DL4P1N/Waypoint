@@ -10,9 +10,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
 /*
- * Start sessions' rules for a phone that uses the shared code (the iPhone): the Android app's core/session/Activation.kt
- * on kotlinx-datetime, rule for rule and word for word, which is the PC's ActivationSession and
- * WaypointDatabase.Activation. Android still runs its own copy.
+ * Start sessions' rules for both phones, which are the PC's ActivationSession and WaypointDatabase.Activation, rule for
+ * rule and word for word. The iPhone uses them as they are; the Android app's core/session/Activation.kt hands its
+ * java.time sessions to them.
  */
 
 enum class SessionStatus {

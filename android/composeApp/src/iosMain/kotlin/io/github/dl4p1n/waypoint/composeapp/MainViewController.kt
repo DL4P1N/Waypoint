@@ -109,6 +109,7 @@ fun MainViewController(): UIViewController {
         commitments = phone::commitmentsFrom,
         spots = phone.spots,
         sessions = phone.sessions,
+        suggestion = phone.suggestion,
       )
     }
   }.also { screen = it }

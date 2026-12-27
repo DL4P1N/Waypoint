@@ -25,7 +25,7 @@
 | `android/app` | The Android app: Jetpack Compose screens, alarms and notifications, the widget, the tile and share target, and Android's sync pieces |
 | `android/composeApp`, `android/iosApp` | The iPhone app: Compose Multiplatform screens, and the SwiftUI shell Xcode builds |
 | `sync/` | The sync contract (`schema.json`) and the vectors both sides test against |
-| `shared/` | Files every app reads: calendar guessing rules, budget and import vectors, and `look/themes.json` |
+| `shared/` | Files every app reads: calendar guessing rules, budget and import vectors, the suggestion's cases (`suggest/vectors.json`), and `look/themes.json` |
 | `tests/vectors` | Quick capture and dose question vectors |
 | `assets/icon`, `tools/IconGen` | `waypoint.svg`, the one source for the PC and Android icons, and the tool that draws them ([assets/icon/README.md](../assets/icon/README.md)) |
 | `scripts/` | The live sync interop test and the screenshot scripts |

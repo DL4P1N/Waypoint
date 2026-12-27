@@ -1,11 +1,10 @@
 package io.github.dl4p1n.waypoint.core.suggest
 
 import io.github.dl4p1n.waypoint.core.Item
-import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.session.Session
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDateTime
+import io.github.dl4p1n.waypoint.suggest.SuggestionCard as SharedCard
 
 /**
  * What the top of To do shows, worked out as the PC's TodayView.ShowSuggestion does: the suggestion with its reason,
@@ -22,24 +21,24 @@ data class SuggestionShown(
   val showsCard: Boolean get() = pick != null || busyLine != null
 }
 
-/** The suggestion card and the buttons under it, with the PC's words. */
+/** The suggestion card and the buttons under it, with the PC's words. The rules are the shared SuggestionCard's. */
 object SuggestionCard {
-  const val START = "Start"
-  const val NOT_NOW = "Not now"
-  const val SAVE_SPOT = "Save my spot"
+  const val START = SharedCard.START
+  const val NOT_NOW = SharedCard.NOT_NOW
+  const val SAVE_SPOT = SharedCard.SAVE_SPOT
 
   /** On the card of the session that's going: opens it again. */
-  const val OPEN = "Open"
+  const val OPEN = SharedCard.OPEN
 
   /** How a session started here says where it came from, as the PC's TodayView does. */
-  const val SUGGESTED_METHOD = "suggested"
-  const val ENERGY_METHOD = "energy"
-  const val MENU_METHOD = "menu"
+  const val SUGGESTED_METHOD = SharedCard.SUGGESTED_METHOD
+  const val ENERGY_METHOD = SharedCard.ENERGY_METHOD
+  const val MENU_METHOD = SharedCard.MENU_METHOD
 
   /** What TalkBack says for the buttons, from the PC's tooltips. */
-  const val START_HINT = "Start on this, one tiny action at a time"
-  const val NOT_NOW_HINT = "Suggest something else for the rest of today"
-  const val ROW_START_HINT = "Start on the most pressing thing, one tiny action at a time"
+  const val START_HINT = SharedCard.START_HINT
+  const val NOT_NOW_HINT = SharedCard.NOT_NOW_HINT
+  const val ROW_START_HINT = SharedCard.ROW_START_HINT
 
   /**
    * The suggestion for [now] from everything open, whatever the filter or search say, since it's what to do next and
@@ -54,22 +53,17 @@ object SuggestionCard {
     session: Session?,
     bedtime: LocalDateTime? = null,
   ): SuggestionShown {
-    if (session != null) return SuggestionShown(showsStart = false, session = session)
-    val live = open.filter { !it.done && !it.canceled }
-    val busy = NextAction.commitments(now, live, bedtime = bedtime)
-    val pick = NextAction.pick(live, busy, now, skipped, habits, declined)
-    val busyLine = if (pick == null) NextAction.busyLine(busy, now) else null
-    return SuggestionShown(pick, busyLine, showsStart = pick == null)
+    val items = SuggestItems(open)
+    val shown = SharedCard.shown(items.shared, now.toKotlinLocalDateTime(), skipped, declined, habits.toShared(), sessionGoing = session != null, bedtime = bedtime?.toKotlinLocalDateTime())
+    return SuggestionShown(shown.pick?.let { NextActionPick(items.itemOf(it.item), it.reason) }, shown.busyLine, shown.showsStart, session)
   }
 
   /**
    * What the row's Start begins on, the PC's Activation.PickTask: the first open top-level item that can be started,
    * in To do's date order. Null when there's nothing to start.
    */
-  fun rowStart(open: List<Item>): Item? =
-    open
-      .filter { !it.done && !it.canceled && it.parentItemId == null && it.recurrence == null }
-      .filter { it.kind == ItemKind.Task || it.kind == ItemKind.Deadline || it.kind == ItemKind.Exam || it.kind == ItemKind.Reminder }
-      .sortedWith(compareBy<Item> { it.dueDate == null }.thenBy { it.dueDate ?: LocalDate.MAX }.thenBy { it.dueTime ?: LocalTime.MAX }.thenBy { it.id })
-      .firstOrNull()
+  fun rowStart(open: List<Item>): Item? {
+    val items = SuggestItems(open)
+    return SharedCard.rowStart(items.shared)?.let(items::itemOf)
+  }
 }

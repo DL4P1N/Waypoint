@@ -19,9 +19,15 @@ data class SessionReply(val text: String, val session: Session?)
  * Start sessions on the shared database, for a phone that uses the shared code (the iPhone): the Android app's
  * SessionRepository, rule for rule, each change as one write. The rules are in [SessionMachine]. Sessions sync, so one
  * started here shows on the PC. [finish] checks a step off, To do's own Done, so its reminders stop as they do there.
- * [clock] is the phone's local time.
+ * [clock] is the phone's local time. [onPause] hears the item of a session put off with Pause, the PC's Not now on the
+ * session card, so the suggestion and the energy buttons pass it over for a while.
  */
-class SessionStore(private val db: WaypointDatabase, private val clock: () -> LocalDateTime, private val finish: suspend (itemId: Long) -> Unit) {
+class SessionStore(
+  private val db: WaypointDatabase,
+  private val clock: () -> LocalDateTime,
+  private val finish: suspend (itemId: Long) -> Unit,
+  private val onPause: (itemId: Long, now: LocalDateTime) -> Unit = { _, _ -> },
+) {
   private val sessions = db.sessions()
 
   /** Says when the session card is worth reading again: a session changed, or an item (its task or step) did. */
@@ -74,8 +80,11 @@ class SessionStore(private val db: WaypointDatabase, private val clock: () -> Lo
   /** Make it smaller, with the ready-made steps only. Nothing is sent anywhere. */
   suspend fun smaller(): SessionReply = onActive { session, now -> SessionMachine.smaller(session, now) }
 
-  /** Pause: the place is kept. */
-  suspend fun pause(): SessionReply = onActive { session, _ -> SessionMachine.pause(session) }
+  /** Pause: the place is kept, and the picks pass its task over for a while. */
+  suspend fun pause(): SessionReply = onActive { session, now ->
+    session.itemId?.let { onPause(it, now) }
+    SessionMachine.pause(session)
+  }
 
   suspend fun trial(): SessionReply = onActive { session, now -> SessionMachine.trial(session, now) }
 
@@ -111,6 +120,12 @@ class SessionStore(private val db: WaypointDatabase, private val clock: () -> Lo
       prompt
     }
   }
+
+  /**
+   * The session that's going, read as it's stored with nothing changed (one left alone too long isn't paused here), so
+   * the notifications can look as often as they like. Null when none is, or it can't be read.
+   */
+  suspend fun goingNow(): Session? = sessions.newest(SessionStatus.Active.name)?.toSessionOrNull()
 
   /** When the next trial check-in is due. */
   suspend fun nextPromptAt(): LocalDateTime? = StoredForms.readMoment(sessions.nextPrompt())

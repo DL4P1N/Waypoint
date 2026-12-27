@@ -25,6 +25,9 @@ import io.github.dl4p1n.waypoint.evening.BedtimeSettings
 import io.github.dl4p1n.waypoint.evening.BedtimeTask
 import io.github.dl4p1n.waypoint.evening.NotificationKind
 import io.github.dl4p1n.waypoint.evening.PlannedNotification
+import io.github.dl4p1n.waypoint.sessions.Session
+import io.github.dl4p1n.waypoint.sessions.SessionMachine
+import io.github.dl4p1n.waypoint.sessions.SessionStatus
 import io.github.dl4p1n.waypoint.todo.TodoWords
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
@@ -53,6 +56,9 @@ enum class PhoneKind {
 
   /** Time to leave for a class, exam or appointment, or its heads-up 15 minutes before. */
   Leave,
+
+  /** A Start session's check-in when its two minutes are up. */
+  Session,
 
   /** The budget's: a waiting purchase whose wait is over. */
   Money,
@@ -506,6 +512,38 @@ object LeavePhoneNotifications {
   }
 }
 
+/**
+ * The check-in when a Start session's two minutes are up ("Two minutes are up"), as a notification set ahead. Android
+ * wakes for it with an alarm and the PC is running anyway; nothing wakes an iPhone app, so the phone is handed it when
+ * Try 2 minutes is pressed. There's only ever one, under one id, and only while the session is going: Pause, End and
+ * finishing clear the session's check-in time, so the next list has none and the one waiting is taken away. It has no
+ * buttons; a tap opens To do, where the session's card is. The words are the session's own ([SessionMachine.takePrompt]).
+ */
+object SessionNotifications {
+  const val ID = "session:check-in"
+  const val PAGE = TodoNotifications.PAGE
+
+  fun isCheckIn(id: String) = id == ID
+
+  /** The check-in of [session] (the one going now, if any) when it's strictly after [now]; otherwise nothing. */
+  fun plan(session: Session?, now: LocalDateTime): List<PhoneNotification> {
+    if (session == null || session.status != SessionStatus.Active) return emptyList()
+    val at = session.promptAt?.takeIf { it.isAfter(now) } ?: return emptyList()
+    // What the session will say when its time comes.
+    val prompt = SessionMachine.takePrompt(session, at).second ?: return emptyList()
+    return listOf(PhoneNotification(ID, at, prompt.headline, prompt.text, PhoneKind.Session, extras = mapOf(PhoneActions.PAGE to PAGE)))
+  }
+
+  /**
+   * The check-in still in the phone's list ([delivered]) when it has nothing left to say: no session is going any more
+   * (ended, paused or finished, here or on another device), or the one going has a new check-in on its way.
+   */
+  fun toClear(delivered: Collection<String>, session: Session?, now: LocalDateTime): List<String> {
+    val stillSays = session?.status == SessionStatus.Active && session.promptAt?.isAfter(now) != true
+    return if (stillSays) emptyList() else delivered.filter(::isCheckIn).distinct()
+  }
+}
+
 /** The evening's planned notifications as the phone sets them, with their buttons. */
 object EveningPhoneNotifications {
   const val STAGE_PAGE = "Bedtime"
@@ -533,7 +571,9 @@ object EveningPhoneNotifications {
 /**
  * The whole list to set: To do's, the evening's, the calendar's and Time to leave, soonest first, each counted alike, at most [MAX_PENDING] (the iPhone keeps no more
  * than 64 per app). When that cuts later ones off, the last place goes to a gentle note to open Waypoint, just after
- * the last one kept, so the list is set again before it runs out. The budget's own ([PhoneKind.Money]) never crowd a
+ * the last one kept, so the list is set again before it runs out. A session's check-in is counted with them: it's
+ * minutes away and was just asked for, so on a full list it's the reminder furthest off that waits behind the note,
+ * never a sooner one, and it's set again once the check-in is over. The budget's own ([PhoneKind.Money]) never crowd a
  * reminder out: they only take places the rest leave free, soonest first, and one with no place is shown when Waypoint
  * next runs after its time.
  */
@@ -550,8 +590,9 @@ object NotificationSchedule {
     leave: List<PhoneNotification> = emptyList(),
     cap: Int = MAX_PENDING,
     money: List<PhoneNotification> = emptyList(),
+    session: List<PhoneNotification> = emptyList(),
   ): List<PhoneNotification> {
-    val first = mergeReminders(todo, evening, calendar, leave, cap)
+    val first = mergeReminders(todo + session, evening, calendar, leave, cap)
     val order = compareBy<PhoneNotification> { it.at }.thenBy { it.id }
     val fits = money.distinctBy { it.id }.sortedWith(order).take((cap - first.size).coerceAtLeast(0))
     return if (fits.isEmpty()) first else (first + fits).sortedWith(order)
