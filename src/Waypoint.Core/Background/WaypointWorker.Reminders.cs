@@ -52,10 +52,22 @@ public sealed partial class WaypointWorker
         _database.SetPreference(LastLeaveAlertKey, key);
     }
 
+    /// <summary>The zone the calendars' times were last moved to.</summary>
+    private string? _calendarZone;
+
     private void CheckReminders()
     {
         // Assignment nudges wait out the quiet part of the night. Anything asked for, and exams, still come through.
         var now = _clock();
+
+        // At the first round, in case the PC moved while Waypoint was closed, and whenever its zone changes after.
+        if (TimeZoneInfo.Local.Id != _calendarZone)
+        {
+            var zone = TimeZoneInfo.Local.Id;
+            _database.MoveCalendarTimesToThisZone(new DateTimeOffset(now));
+            _calendarZone = zone;
+        }
+
         var quiet = BedtimeSchedule.IsQuiet(now);
         DueReminder? reminder;
         lock (_activeReminders)

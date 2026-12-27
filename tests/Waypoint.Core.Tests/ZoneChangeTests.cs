@@ -1,7 +1,9 @@
 using System.Net;
+using Waypoint.Core.Background;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
+using Waypoint.Core.Email;
 using Waypoint.Core.Sync;
 
 namespace Waypoint.Core.Tests;
@@ -78,12 +80,89 @@ public sealed class ZoneChangeTests : IDisposable
         Assert.Equal([false, false, true], asked);
     }
 
+    [Theory]
+    [InlineData("Eastern Standard Time", "Central Standard Time")]
+    [InlineData("Central Standard Time", "Eastern Standard Time")]
+    public async Task An_exams_reminders_keep_their_time_before_it_in_a_new_zone_with_the_calendar_out_of_reach(string from, string to)
+    {
+        TimeZoneInfo.ClearCachedData();
+        TestCulture.UseZone(TimeZoneInfo.FindSystemTimeZoneById(from));
+        // 3 PM UTC on a day two weeks out in winter, so neither zone is in summer time.
+        var start = new DateTimeOffset(2027, 1, 20, 15, 0, 0, TimeSpan.Zero);
+        var now = start.AddDays(-5);
+        var id = _database.AddCalendar("Made up", "https://example.test/made-up.ics", EventType.Exam, now.LocalDateTime);
+        var sync = new CalendarLinkSync(new HttpClient(new Feed(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:{start:yyyyMMdd'T'HHmmss'Z'}\r\nDTEND:{start.AddHours(1):yyyyMMdd'T'HHmmss'Z'}\r\nUID:one\r\nSUMMARY:Midterm exam\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"),
+        })), _database, () => now, readTime: TestLimits.CalendarRead);
+        await sync.RefreshAsync(id);
+        _database.PlanCalendarReminders(now.LocalDateTime);
+
+        TimeZoneInfo.ClearCachedData();
+        TestCulture.UseZone(TimeZoneInfo.FindSystemTimeZoneById(to));
+        var moment = start.AddDays(-2);
+        var host = new Host();
+        var worker = new WaypointWorker(_database, new WaypointSettings(), _folder, host, exception => throw exception, new WorkerParts(
+            _ => new NoTokens(), Clock: () => TimeZoneInfo.ConvertTime(moment, TimeZoneInfo.Local).DateTime, CaptureSorter: new NoSorter(), ConnectGateway: false));
+        worker.CheckAlerts();
+        Assert.Empty(host.Shown);
+        // Moved only once, however often it's asked.
+        Assert.Equal(0, _database.MoveCalendarTimesToThisZone(moment));
+
+        // Both are due when they should be, on this zone's clock, and the exam hasn't started.
+        moment = start.AddMinutes(-44);
+        worker.CheckAlerts();
+        Assert.Single(host.Shown);
+        var due = _database.GetDueReminders(TimeZoneInfo.ConvertTime(moment, TimeZoneInfo.Local).DateTime);
+        Assert.Equal(2, due.Count);
+        Assert.Equal(
+            new[] { start.AddDays(-1), start.AddMinutes(-45) }.Select(at => TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local).DateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)),
+            due.Select(reminder => reminder.RemindAt));
+        Assert.All(due, reminder => Assert.Equal(start, reminder.Item.DueAt));
+    }
+
     [Fact]
     public void Records_from_a_phone_are_read_in_the_new_zone()
     {
         var store = new PcSyncStore(_database, "1a2b3c4d5e6f708192a3b4c5d6e7f801", Path.Combine(_folder, "cursors.json"));
 
         Assert.Same(Move(), store.Zone);
+    }
+
+    private sealed class Host : IWorkerHost
+    {
+        public List<DueReminder> Shown { get; } = [];
+
+        public void ShowNotice(string title, string text)
+        {
+        }
+
+        public void ShowReminder(DueReminder reminder, Action closed) => Shown.Add(reminder);
+
+        public void ShowWeeklyReset(string text)
+        {
+        }
+
+        public void Changed()
+        {
+        }
+
+        public void Post(Action action) => action();
+    }
+
+    private sealed class NoTokens : ITokenStore
+    {
+        public string? Load() => null;
+
+        public void Save(string token)
+        {
+        }
+    }
+
+    private sealed class NoSorter : ICaptureSorter
+    {
+        public Task<CaptureResult?> SortAsync(string text, DateTime writtenAt, AssistantContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CaptureResult?>(null);
     }
 
     private sealed class Feed(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
