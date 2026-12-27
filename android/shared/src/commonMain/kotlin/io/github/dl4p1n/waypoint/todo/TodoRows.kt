@@ -52,7 +52,7 @@ enum class TodoMark {
  * How To do orders, groups and describes its rows, read straight from the database's rows with kotlinx-datetime, so
  * the iPhone (and later screens on either phone) can use it. It follows the Android app's ItemGroups and ItemMarks,
  * which are on java.time, rule for rule; the shared tests (TodoRowsTest) pin the same answers. Steps (rows with a
- * parent) are left to their parent's screen and aren't listed here.
+ * parent) aren't rows of their own: they show under their parent ([shownSteps]).
  */
 object TodoRows {
   /** Sorts timeless rows after every time of day. */
@@ -114,6 +114,16 @@ object TodoRows {
       kind != null && kind != ItemKind.Shopping && it.parentItemId == null && !it.canceled &&
         (!it.done || (!hideDone && showsWhenDone(it, today)))
     }
+
+  /** A row's steps that can show: open ones, and done ones while they'd still show as rows, in the order they were added. */
+  fun visibleSteps(steps: List<ItemEntity>, today: LocalDate, hideDone: Boolean): List<ItemEntity> =
+    steps.filter { !it.canceled && (!it.done || (!hideDone && showsWhenDone(it, today))) }.sortedBy { it.id }
+
+  /** Only the next open step shows, so a big item stays one small thing. Done ones stay, to be unchecked. */
+  fun shownSteps(steps: List<ItemEntity>): List<ItemEntity> = steps.filter { it.done } + steps.filter { !it.done }.take(1)
+
+  /** "2 more after this", under the next step, or null when it's the last one. */
+  fun moreSteps(steps: List<ItemEntity>): String? = (steps.count { !it.done } - 1).takeIf { it > 0 }?.let { "$it more after this" }
 
   /** How many done rows Hide done would hide. */
   fun doneCount(items: List<ItemEntity>, today: LocalDate): Int = items.count { it.parentItemId == null && showsWhenDone(it, today) }

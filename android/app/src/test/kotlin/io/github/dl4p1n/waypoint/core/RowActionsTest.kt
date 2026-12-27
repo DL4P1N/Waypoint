@@ -1,5 +1,10 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.todo.RescheduleChoice
+import io.github.dl4p1n.waypoint.todo.RowAction
+import io.github.dl4p1n.waypoint.todo.RowActionGroup
+import io.github.dl4p1n.waypoint.todo.RowActions
+import io.github.dl4p1n.waypoint.todo.RowSelection
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals

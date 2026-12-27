@@ -53,6 +53,7 @@ import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoCalendar
+import io.github.dl4p1n.waypoint.filters.FilterStore
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import io.github.dl4p1n.waypoint.todo.WidgetSnapshot
@@ -166,7 +167,10 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   /** The calendars' events as To do has them, which Home, Up next's widget and Find show too. */
   private val todoCalendar = TodoCalendar(weekStore, corrections, matches, TimeZone::currentSystemDefault)
-  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar) { localNow().date }
+  private val waitingStore = WaitingStore(db, ::localNow)
+
+  // To do has the PC's filters and the Waiting on entry, and remembers Hide done and its filter (which Week shares).
+  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs) { localNow().date }
   val listsStore = ListsStore(db, ::localNow)
   val lists = ListsModel(listsStore, scope)
 
@@ -174,7 +178,6 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   fun commitmentsFrom(day: LocalDate): Flow<Commitments> = weekStore.observeCommitments(day)
   val noteStore = NoteStore(db, ::localNow)
   val notes = NotesModel(noteStore, scope)
-  private val waitingStore = WaitingStore(db, ::localNow)
   val waiting = WaitingModel(waitingStore, scope) { localNow().date }
   // History remembers its view between launches, under Android's key.
   val history = HistoryModel(HistoryStore(db, todoStore), scope, prefs)

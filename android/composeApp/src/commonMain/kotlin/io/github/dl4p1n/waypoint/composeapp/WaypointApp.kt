@@ -509,7 +509,7 @@ private fun PageContent(
         waiting = waiting,
         commitments = commitments,
       )
-    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) })
+    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) }, onFilter = week::pickFilter)
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo, corrections = corrections)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)
