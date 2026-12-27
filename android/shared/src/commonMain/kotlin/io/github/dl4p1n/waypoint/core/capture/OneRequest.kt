@@ -78,6 +78,9 @@ internal object OneRequest {
   private val timeSaid = rx("""\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)""")
 
   /** "No wait, saturday" takes back something said before it. */
+  /** A time that has gone by whenever in a day it's read: midnight, however it's written. */
+  private val atMidnight = rx("""\bmidnight\b|\b12(?::0[01])?\s*a\.?m\b\.?|\b0?0:0[01]\b""")
+
   private val takenBack = rx("""\b(?:actually|instead|wait|sorry|nope|no|never\s*mind|scratch|not|cancel)\b|n['\u2019]t\b""")
 
   /** Words for something named in another part of the message. */
@@ -276,14 +279,25 @@ internal object OneRequest {
   private fun stands(text: String): Pair<Said, Boolean>? {
     val first = (QuickCapture.parse(text, early) as? CaptureResult.Added)?.capture ?: return null
     if ((first.date == null && first.recurrence == null) || bare(text) == bare(first.title) || !isOne(text, first.title)) return null
-    val second = (QuickCapture.parse(text, late) as? CaptureResult.Added)?.capture ?: return null
+    if (QuickCapture.parse(text, late) !is CaptureResult.Added) return null
     val said =
       when {
         first.kind == ItemKind.Deadline -> Said.Due
-        first.recurrence == null && first.date == early.date && second.date.let { it != null && it > early.date } -> Said.Time
+        first.recurrence == null && isTimeAlone(text) -> Said.Time
         else -> Said.Day
       }
     return said to (first.time != null)
+  }
+
+  /**
+   * Whether a part's day is only the next time its time comes round. Midnight has gone by at both readings, so it would
+   * look like a day of its own: noon is read in its place.
+   */
+  private fun isTimeAlone(text: String): Boolean {
+    val probe = atMidnight.replace(text, "noon")
+    val first = (QuickCapture.parse(probe, early) as? CaptureResult.Added)?.capture?.date
+    val second = (QuickCapture.parse(probe, late) as? CaptureResult.Added)?.capture?.date
+    return first == early.date && second != null && second > early.date
   }
 
   /** Every place a message could be cut, in order. A stop after "Dr." isn't one. */
