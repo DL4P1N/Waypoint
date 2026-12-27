@@ -132,7 +132,7 @@
         </Style>
         <!-- Each group's heading sits above it, small and muted, and its rows sit in one flat panel. -->
         <DataTemplate x:Key="GroupTemplate">
-            <StackPanel Margin="0,0,0,22">
+            <StackPanel Margin="0,0,0,22" Visibility="{Binding Visibility}">
                 <TextBlock Margin="0,0,0,8"
                            Style="{StaticResource SectionHeading}"
                            Text="{Binding Label}" />
@@ -141,11 +141,11 @@
                         <Border Style="{StaticResource GroupPart}" Visibility="{Binding ScheduledVisibility}">
                             <TextBlock Style="{StaticResource QuietLine}" FontSize="12" Text="Scheduled" />
                         </Border>
-                        <ItemsControl Focusable="False" ItemsSource="{Binding ScheduledRows}" ItemTemplate="{StaticResource RowTemplate}" />
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ScheduledDrawn}" ItemTemplate="{StaticResource RowTemplate}" />
                         <Border Style="{StaticResource GroupPart}" Visibility="{Binding ToDoHeadingVisibility}">
                             <TextBlock Style="{StaticResource QuietLine}" FontSize="12" Text="To do" />
                         </Border>
-                        <ItemsControl Focusable="False" ItemsSource="{Binding ToDoRows}" ItemTemplate="{StaticResource RowTemplate}" />
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ToDoDrawn}" ItemTemplate="{StaticResource RowTemplate}" />
                     </StackPanel>
                 </Border>
             </StackPanel>

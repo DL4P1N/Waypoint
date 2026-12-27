@@ -183,6 +183,7 @@ Right-click a row, or press the menu key, to mark it done, start, reschedule, re
 - **Finished** things stay crossed out until their date passes, then move to **History**, where unchecking a row puts it back.
 - **Calendar dates** can be overridden ("move the group plan to Friday"). That lasts through syncs; "use the feed date for the group plan" undoes it.
 - **Long captures** are titled by their first sentence, with the full text under the title while selected.
+- **A long list** shows the rows that fill the window at once and the rest a moment after, so the scroll bar may grow as it opens. A long list on Notes and History do the same.
 
 ### Week view
 

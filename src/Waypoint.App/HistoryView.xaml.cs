@@ -54,6 +54,15 @@ public partial class HistoryView : UserControl
     /// </summary>
     private (int Index, DateTime At)? _focusAfter;
 
+    /// <summary>Rows whose box was unchecked since the rows were last drawn, so they're drawn again whatever came of it.</summary>
+    private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
+
+    /// <summary>No row is shorter than this.</summary>
+    private const double LeastRowHeight = 40;
+
+    /// <summary>The rows on the page so far, for the tests to count. The ones that fill the screen are drawn first.</summary>
+    internal int RowsDrawn => DrawnRows.Drawn(Entries);
+
     public HistoryView()
     {
         InitializeComponent();
@@ -129,8 +138,9 @@ public partial class HistoryView : UserControl
 
         Dispatcher.InvokeAsync(() =>
         {
+            // It may be further down than has been drawn yet, so the rows down to it are drawn now.
+            var row = DrawnRows.DrawThrough<HistoryRow>(Entries, found => found.Entry.Id == entry.Id);
             Entries.UpdateLayout();
-            var row = Entries.Items.OfType<HistoryRow>().FirstOrDefault(found => found.Entry.Id == entry.Id);
             if (row is not null && Entries.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement container)
             {
                 container.BringIntoView();
@@ -176,7 +186,12 @@ public partial class HistoryView : UserControl
         var sameView = view == _shownView && search == _shownSearch;
         _shownView = view;
         _shownSearch = search;
-        Motion.Show(Entries, rows, animate: sameView, after: () =>
+
+        // A row that says what it said stays as it is, so one more thing finished draws one row. One whose box was
+        // just unchecked is drawn again, so its box is back as it was if nothing was put back.
+        var touched = _touched.ToHashSet();
+        _touched.Clear();
+        DrawnRows.Show(Entries, Scroll, LeastRowHeight, rows, (shown, row) => shown.LooksLike(row) && !touched.Contains(shown.Key), animate: sameView, after: () =>
         {
             if (_focusAfter is { } after)
             {
@@ -218,6 +233,11 @@ public partial class HistoryView : UserControl
 
     private void OnRowUnchecked(object sender, RoutedEventArgs e)
     {
+        if (((CheckBox)sender).DataContext is IRow touched)
+        {
+            _touched.Add(touched.Key);
+        }
+
         switch (((CheckBox)sender).DataContext)
         {
             case HistoryRow row:
@@ -412,6 +432,9 @@ public partial class HistoryView : UserControl
         string Details { get; }
 
         Visibility BoxVisibility { get; }
+
+        /// <summary>True when drawing <paramref name="other"/> would show and do just what this one does.</summary>
+        bool LooksLike(IRow other);
     }
 
     /// <summary>
@@ -425,6 +448,8 @@ public partial class HistoryView : UserControl
         public bool CanUndo => canUndo;
 
         public string Key => $"app{change.Id}";
+
+        public bool LooksLike(IRow other) => other is AppChangeRow row && change == row.Change && canUndo == row.CanUndo;
 
         public Visibility BoxVisibility => canUndo ? Visibility.Visible : Visibility.Hidden;
 
@@ -449,6 +474,10 @@ public partial class HistoryView : UserControl
         public HistoryEntry Entry => entry;
 
         public string Key => entry.Id.ToString(CultureInfo.InvariantCulture);
+
+        // An entry's reminders are a list, which two readings never share, so they're compared one by one.
+        public bool LooksLike(IRow other) => other is HistoryRow row && canReopen == row.CanReopen
+            && entry with { Reminders = row.Entry.Reminders } == row.Entry && entry.Reminders.SequenceEqual(row.Entry.Reminders);
 
         public string BoxTip => "Uncheck to put it back on To do";
 

@@ -616,6 +616,25 @@ public static class Motion
         }
     }
 
+    /// <summary>
+    /// Adds rows to a list with none of them fading in, for a long list that draws its later rows after the ones on
+    /// screen (<see cref="DrawnRows"/>). False, with nothing added, while rows are folding away, since the list is
+    /// about to change.
+    /// </summary>
+    internal static bool AddQuietly(ItemsControl list, Action add)
+    {
+        var state = StateOf(list);
+        if (state.Folding)
+        {
+            return false;
+        }
+
+        state.Quiet = true;
+        add();
+        state.Quiet &= state.Pending;
+        return true;
+    }
+
     /// <summary>The drawn rows that aren't among <paramref name="rows"/>, when few enough go to fold them.</summary>
     private static List<FrameworkElement> Leaving(ItemsControl list, IReadOnlyCollection<object> rows)
     {
