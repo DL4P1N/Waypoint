@@ -139,19 +139,21 @@ public sealed partial class WaypointDatabase
     {
         foreach (var table in PcSyncTables.Where(table => table.PcUidColumn is not null))
         {
-            using (var check = connection.CreateCommand())
-            {
-                check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table.Pc}') WHERE name = '{table.PcUidColumn}'";
-                if ((long)check.ExecuteScalar()! == 0)
-                {
-                    RunSql(connection, $"ALTER TABLE {table.Pc} ADD COLUMN {table.PcUidColumn} TEXT");
-                }
-            }
-
+            AddUidColumn(connection, table);
             RunSql(connection, $"""
                 UPDATE {table.Pc} SET {table.PcUidColumn} = {UidSql} WHERE {table.PcUidColumn} IS NULL;
                 CREATE UNIQUE INDEX IF NOT EXISTS {table.Pc}_{table.PcUidColumn} ON {table.Pc} ({table.PcUidColumn});
                 """);
+        }
+    }
+
+    private static void AddUidColumn(SqliteConnection connection, SyncTableSpec table)
+    {
+        using var check = connection.CreateCommand();
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table.Pc}') WHERE name = '{table.PcUidColumn}'";
+        if ((long)check.ExecuteScalar()! == 0)
+        {
+            RunSql(connection, $"ALTER TABLE {table.Pc} ADD COLUMN {table.PcUidColumn} TEXT");
         }
     }
 

@@ -823,8 +823,14 @@ data in one write. If any step fails, or Waypoint is killed before that write, n
    PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
 5. Every peer cursor goes back to 0.
 
-If the backup is from before sync, step 2 first turns sync on for it (1.7), which gives its rows new uids. Steps 3
-and 4 then replace the old uids everywhere with the new ones, so nothing doubles.
+If the backup is from before sync, step 2 first turns sync on for it (1.7). Its rows have no uids, and the phones
+already know them by the uids they were given since. So each row takes the uid the row with its row id had just before
+the restore (`KeepUids`), and step 3 stamps it like any restored row. New uids here would send the old ones as deleted,
+and a phone that changed one before hearing of the restore would bring it back beside the restored copy, since a change
+newer than a delete wins. A row id can be given out again after its row is deleted, so the uid is only kept when the
+row is still the same one: made at the same moment, and for an item from the same capture. Any other row gets a new uid
+and the old one is sent as deleted, as before. The same goes for the rows of a table that began to sync after the
+backup was made.
 
 The rule for the user: **a restore puts everything the backup holds back as it was, on every device.** Changes made
 on the phone that hadn't reached the PC before the restore are kept only for rows the backup doesn't have.
