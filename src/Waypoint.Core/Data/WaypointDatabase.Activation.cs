@@ -348,23 +348,32 @@ public sealed partial class WaypointDatabase
         return new OpReply("Added Open the work");
     }
 
-    /// <summary>The trial's end or a planned comeback, once each. A trial that's long past has nothing left to say.</summary>
+    /// <summary>
+    /// The trial's end or a planned comeback, once each. A trial that's long past has nothing left to say. Neither has
+    /// a session that was put aside and whose task has been checked off or removed since, as on the phones: its
+    /// check-in is cleared without a word, and the next one due is looked at.
+    /// </summary>
     public SessionPrompt? TakeDuePrompt(DateTime now)
     {
-        if (ReadSession($"prompt_at IS NOT NULL AND prompt_at <= '{FormatReminder(now)}' AND status IN ('{SessionStatus.Active}', '{SessionStatus.Paused}')") is not { } session)
+        while (ReadSession($"prompt_at IS NOT NULL AND prompt_at <= '{FormatReminder(now)}' AND status IN ('{SessionStatus.Active}', '{SessionStatus.Paused}')") is { } session)
         {
-            return null;
+            var isTrial = ReadPromptKind(session.Id) == TrialPrompt;
+            Execute(session.Id, "prompt_at = NULL, prompt_kind = NULL, action = $text", ("$text", isTrial ? Activation.KeepGoing : session.Action));
+
+            if (session.Status == SessionStatus.Paused && session.TaskRef is not null && FindTask(session) is null or { Done: true })
+            {
+                continue;
+            }
+
+            if (!isTrial)
+            {
+                return new SessionPrompt("Ready when you are", $"{session.TaskTitle}: {session.Action}. Say resume to pick it back up.");
+            }
+
+            return now - session.PromptAt > StaleTrial ? null : new SessionPrompt("Two minutes are up", "Nice. Keep going, or stop here. Both are fine.");
         }
 
-        var isTrial = ReadPromptKind(session.Id) == TrialPrompt;
-        Execute(session.Id, "prompt_at = NULL, prompt_kind = NULL, action = $text", ("$text", isTrial ? Activation.KeepGoing : session.Action));
-
-        if (!isTrial)
-        {
-            return new SessionPrompt("Ready when you are", $"{session.TaskTitle}: {session.Action}. Say resume to pick it back up.");
-        }
-
-        return now - session.PromptAt > StaleTrial ? null : new SessionPrompt("Two minutes are up", "Nice. Keep going, or stop here. Both are fine.");
+        return null;
     }
 
     /// <summary>What's helped so far, only when asked. Plain counts, with nothing to live up to.</summary>

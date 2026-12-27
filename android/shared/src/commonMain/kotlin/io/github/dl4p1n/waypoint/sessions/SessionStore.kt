@@ -109,15 +109,33 @@ class SessionStore(
     }
   }
 
-  /** The trial's end, once: what the card says when two minutes are up. Null when nothing is due. */
+  /**
+   * The trial's end, once: what the card says when two minutes are up. Null when nothing is due. A session put aside by
+   * starting something else whose task has been checked off or removed since has nothing left to say, as in
+   * [forCheckIns]: its check-in is cleared without a word, and the next one due is looked at.
+   */
   suspend fun takeDuePrompt(): SessionPrompt? {
     val now = clock()
     return write {
-      val session = sessions.nextPrompted()?.toSession()
-      if (session?.promptAt == null || session.promptAt > now) return@write null
-      val (cleared, prompt) = SessionMachine.takePrompt(session, now)
-      save(cleared)
-      prompt
+      val going = sessions.newest(SessionStatus.Active.name)
+      var said: SessionPrompt? = null
+      var looking = true
+      while (looking) {
+        val row = sessions.nextPrompted()
+        val session = row?.toSession()
+        if (session?.promptAt == null || session.promptAt > now) {
+          looking = false
+        } else {
+          val (cleared, prompt) = SessionMachine.takePrompt(session, now)
+          save(cleared)
+          val taskClosed = row.id != going?.id && row.itemId?.let { openItem(it) == null } == true
+          if (!taskClosed) {
+            said = prompt
+            looking = false
+          }
+        }
+      }
+      said
     }
   }
 

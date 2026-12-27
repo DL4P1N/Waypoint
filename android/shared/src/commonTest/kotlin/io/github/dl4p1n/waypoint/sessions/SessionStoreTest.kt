@@ -231,6 +231,27 @@ class SessionStoreTest {
   }
 
   @Test
+  fun a_put_aside_task_thats_since_finished_gives_no_check_in_and_the_next_one_still_comes() = withStore {
+    val paper = task("Paper 2")
+    store.start(paper)
+    store.didIt()
+    store.trial()
+    now = LocalDateTime(2026, 12, 10, 9, 1)
+    store.start(task("Lab report"))
+    store.didIt()
+    store.trial()
+    // Paper 2 is checked off in To do before its two minutes are up.
+    db.items().update(db.items().find(paper)!!.copy(done = true))
+
+    now = LocalDateTime(2026, 12, 10, 9, 2)
+    assertNull(store.takeDuePrompt())
+    assertEquals(LocalDateTime(2026, 12, 10, 9, 3), store.nextPromptAt(), "Lab report's is still to come")
+    now = LocalDateTime(2026, 12, 10, 9, 3)
+    assertEquals("Two minutes are up.", store.takeDuePrompt()?.onCard())
+    assertNull(store.nextPromptAt())
+  }
+
+  @Test
   fun a_task_that_is_gone_or_done_cannot_be_started() = withStore {
     val paper = task("Paper 2")
     todo.finish(paper)
