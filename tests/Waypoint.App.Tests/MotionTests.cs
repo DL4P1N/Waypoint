@@ -79,15 +79,17 @@ public sealed class MotionTests
             menu.SelectedIndex = 2;
             ui.Pump();
 
-            // Part way in, then settled.
-            var started = DateTime.UtcNow;
-            ui.PumpUntil(() => DateTime.UtcNow - started > TimeSpan.FromMilliseconds(400), "the page to come in");
+            // Part way in, then settled, however long a busy PC takes over it.
+            var mark = UiTest.Named<FrameworkElement>(window, "MenuMark");
+            var notes = (FrameworkElement)menu.ItemContainerGenerator.ContainerFromIndex(2);
+            ui.PumpUntil(
+                () => window.NotesPage.Opacity == 1 && ((TranslateTransform)window.NotesPage.RenderTransform).X == 0 && mark.Opacity == 1
+                    && Math.Abs(notes.TranslatePoint(default, menu).Y - ((TranslateTransform)mark.RenderTransform).Y) < 0.05,
+                "the page to come in");
             Assert.Equal(1, window.NotesPage.Opacity);
             Assert.Equal(0, ((TranslateTransform)window.NotesPage.RenderTransform).X);
 
             // The picked page's bar has slid beside Notes.
-            var mark = UiTest.Named<FrameworkElement>(window, "MenuMark");
-            var notes = (FrameworkElement)menu.ItemContainerGenerator.ContainerFromIndex(2);
             Assert.Equal(1, mark.Opacity);
             Assert.Equal(notes.TranslatePoint(default, menu).Y, ((TranslateTransform)mark.RenderTransform).Y, 1);
             window.Close();
