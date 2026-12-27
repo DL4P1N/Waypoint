@@ -31,7 +31,9 @@ import io.github.dl4p1n.waypoint.core.calendar.FetchState
 import io.github.dl4p1n.waypoint.core.calendar.GuessRules
 import io.github.dl4p1n.waypoint.core.calendar.IcsParser
 import io.github.dl4p1n.waypoint.core.calendar.IcsRead
+import io.github.dl4p1n.waypoint.calendar.ScheduleStore
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleDraft
+import kotlinx.datetime.toKotlinLocalDateTime
 import io.github.dl4p1n.waypoint.core.calendar.ScheduleForm
 import io.github.dl4p1n.waypoint.core.calendar.WindowsZones
 import io.github.dl4p1n.waypoint.calendar.CalendarInfo
@@ -129,57 +131,13 @@ class ScheduleRepository(
 
   suspend fun entry(id: Long): ScheduleEntry? = db.regularSchedule().find(id)?.takeIf { it.removedAt == null }?.toEntry()
 
-  /** Saves a new entry, or changes entry [id]. The reply is the form's problem when it can't be saved. */
-  suspend fun saveEntry(draft: ScheduleDraft, id: Long? = null): ScheduleReply {
-    val dao = db.regularSchedule()
-    val active = dao.active()
-    ScheduleForm.problem(draft, active.count { it.id != id })?.let { return ScheduleReply(it, ok = false) }
-    val entry = ScheduleForm.toEntry(draft, id?.toString() ?: "")
-    val existing = id?.let { dao.find(it) }
-    if (existing != null) {
-      dao.update(
-        existing.copy(
-          name = entry.name,
-          type = entry.type.name,
-          place = entry.place,
-          days = RegularEntryEntity.days(entry.days),
-          startTime = Formats.storeTime(entry.start.toJavaLocalTime())!!,
-          endTime = Formats.storeTime(entry.end.toJavaLocalTime())!!,
-          travelMinutes = entry.travelMinutes,
-          leaveAlerts = entry.leaveAlerts,
-          planNight = entry.planNight,
-          startsOn = entry.startsOn?.toString(),
-          endsOn = entry.endsOn?.toString(),
-        )
-      )
-    } else {
-      dao.insert(
-        RegularEntryEntity(
-          name = entry.name,
-          type = entry.type.name,
-          place = entry.place,
-          days = RegularEntryEntity.days(entry.days),
-          startTime = Formats.storeTime(entry.start.toJavaLocalTime())!!,
-          endTime = Formats.storeTime(entry.end.toJavaLocalTime())!!,
-          travelMinutes = entry.travelMinutes,
-          leaveAlerts = entry.leaveAlerts,
-          planNight = entry.planNight,
-          startsOn = entry.startsOn?.toString(),
-          endsOn = entry.endsOn?.toString(),
-          position = (active.maxOfOrNull { it.position } ?: -1) + 1,
-          addedAt = moment(),
-        )
-      )
-    }
-    return ScheduleReply(ScheduleForm.saved(dao.active().size))
-  }
+  /** The shared store, which the iPhone writes through too. */
+  private val entries = ScheduleStore(db) { nowLocal().toKotlinLocalDateTime() }
 
-  suspend fun deleteEntry(id: Long): ScheduleReply {
-    val dao = db.regularSchedule()
-    val row = dao.find(id) ?: return ScheduleReply("", ok = false)
-    dao.remove(id, moment())
-    return ScheduleReply(ScheduleForm.deleted(row.name), undo = { dao.restore(id) })
-  }
+  /** Saves a new entry, or changes entry [id]. The reply is the form's problem when it can't be saved. */
+  suspend fun saveEntry(draft: ScheduleDraft, id: Long? = null): ScheduleReply = entries.save(draft.toFields(), id).let { ScheduleReply(it.text, ok = it.ok) }
+
+  suspend fun deleteEntry(id: Long): ScheduleReply = entries.delete(id).let { ScheduleReply(it.text, undo = it.undo, ok = it.ok) }
 
   // Calendar links.
 

@@ -73,7 +73,8 @@ object SettingsWords {
  * EveningStore, used by bedtime and pay straight away), Time to leave (minutes to get there for each calendar and
  * regular class, Android's per-calendar options), a link to Bedtime's own settings, the morning and Sunday
  * summaries (this phone's switches), Sync with your PC, Backup (Android's file, so a backup moves between the phones),
- * and About. Android's card sound, Schedule, Feedback and its calendar links aren't here: iOS plays notification
+ * and About. The regular schedule is here as on Android (ScheduleSection). Android's card sound, Feedback and its
+ * calendar links aren't here: iOS plays notification
  * sounds itself, calendars come from the PC through sync, and the iPhone has no This didn't help. Pair with your PC
  * slides in over the page and back out on ←.
  */
@@ -104,6 +105,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
   var pickingDate by remember { mutableStateOf(false) }
   var stopFor by remember { mutableStateOf<String?>(null) }
   var license by remember { mutableStateOf(false) }
+  val scheduleEditing = remember { ScheduleEditing() }
   val backup = remember(deps.backup) { deps.backup?.let(::BackupState) }
 
   Box(Modifier.fillMaxSize().background(WaypointTheme.colors.background)) {
@@ -113,6 +115,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
         PageTitle(SettingsWords.TITLE)
         deps.look?.let { LookSection(it) }
         WorkSection(evening, deps.afterEveningChange, today, shiftDate, onPickDate = { pickingDate = true })
+        deps.schedule?.let { ScheduleSection(it, scheduleEditing, deps.afterEveningChange) }
         deps.leave?.let { LeaveSection(it) }
         BedtimeLink { openPage(Page.Bedtime) }
         SummariesSection(evening, deps.afterEveningChange)
@@ -122,6 +125,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
       }
     }
 
+    ScheduleDialogs(scheduleEditing, today)
     PickDayDialog(
       if (pickingDate) PickDayRequest("Work", shiftDate, asksForTime = false, confirm = "Choose") else null,
       today = today,

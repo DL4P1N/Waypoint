@@ -24,6 +24,7 @@ import io.github.dl4p1n.waypoint.calendar.CalendarMatching
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.LeaveSettings
+import io.github.dl4p1n.waypoint.calendar.ScheduleStore
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.calendar.SyncedEvents
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
@@ -248,6 +249,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       startPairing = launch.pair,
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
       leave = LeaveSettings(db),
+      schedule = ScheduleStore(db, ::localNow),
       backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick, forgetPicked = backupFiles::forgetPicked),
     )
 

@@ -177,6 +177,6 @@ Copying straight from an old phone to a new one while setting it up takes the sa
 - **Background timing is iOS's.** A change made on the PC may wait until the app is next opened. With Background App Refresh off (or Low Power Mode), notifications are only refilled when the app opens. A repeating item moves to its next date when it's checked off, not when its reminder goes off. A dose moves on when its day is over.
 - **Not on the iPhone yet**:
   - To do: the suggestion and Start sessions, the setup card, and **This didn't help** in a row's ⋯.
-  - Settings: the regular schedule, calendar links, **Check these**, and Feedback. Change those on the PC or Android.
+  - Settings: calendar links, **Check these**, and Feedback. Change those on the PC or Android. The regular schedule is in Settings on both phones: **Add to your schedule**, and **Edit** or **Delete** (with **Undo**) on each entry.
   - Notes: the rows for your lists.
   - Boxes to check off on the widget, and sharing text to To do from another app.
