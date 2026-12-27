@@ -428,9 +428,13 @@ public sealed class MotionHelperTests
             var page = ui.Host(new Border { Height = 30 });
             Motion.PageIn(page, back: true);
             var shift = (TranslateTransform)page.RenderTransform;
-            Wait(ui, 30);
-            Assert.True(shift.X < 0, "it didn't start on the left");
+
+            // Every place it's drawn at is noted, since a busy PC can be past the whole slide by any set moment.
+            var places = new List<double> { shift.X };
+            shift.Changed += (_, _) => places.Add(shift.X);
             Settle(ui, () => shift.X == 0 && page.Opacity == 1);
+            Assert.True(places.Min() < 0, "it didn't start on the left");
+            Assert.True(places.Max() <= 0, "it was on the right at some point");
             Assert.Equal(0, shift.X);
             Assert.Equal(1, page.Opacity);
         });
