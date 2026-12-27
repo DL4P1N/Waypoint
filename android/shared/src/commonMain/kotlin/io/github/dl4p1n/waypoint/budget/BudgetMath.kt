@@ -25,6 +25,10 @@ object BudgetMath {
   /** What an uncategorized purchase is listed under. */
   const val UNCATEGORIZED_LABEL = "Uncategorized"
   const val WAIT_HOURS = 48
+
+  /** A year. No wait is longer. */
+  const val MAX_WAIT_HOURS = 8760
+  const val WAIT_TOO_LONG = "It can wait up to 8760 hours, which is a year."
   const val WAIT_MATCH_DAYS = 30
   const val PAY_MATCH_DAYS = 3
   const val TYPED_PAY_RATIO = 2

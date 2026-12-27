@@ -714,6 +714,11 @@ public partial class BudgetView : UserControl
                 return new OpReply("How many hours should it wait?", true);
             }
 
+            if (hours > BudgetMath.MaxWaitHours)
+            {
+                return new OpReply(BudgetMath.WaitTooLong, true);
+            }
+
             var reason = values.Text("reason");
             return new OpReply(_database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddWait, values.Text("name"), values.Cents("price"), null, hours, reason.Length > 0 ? reason : null), Today));
         };

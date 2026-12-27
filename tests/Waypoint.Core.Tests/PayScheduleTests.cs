@@ -540,6 +540,18 @@ public sealed class PayScheduleTests : IDisposable
     }
 
     [Fact]
+    public void A_wait_is_a_year_at_most_and_a_longer_one_already_saved_can_still_be_read()
+    {
+        var added = new DateTime(2026, 11, 2, 12, 0, 0);
+        _database.AddWaitItem("Keyboard", 6000, added, 999_999_999);
+        Assert.Equal(added.AddHours(8760), _database.GetWaitList().Single().ReadyAt);
+
+        Assert.Equal("It can wait up to 8760 hours, which is a year.", _database.SetDefaultWaitHours("999999999").Text);
+        Assert.Equal(48, _database.GetDefaultWaitHours());
+        Assert.Equal("Mouse is on the wait list for 8760 hours", _database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.AddWait, "Mouse", 3500, null, 999_999_999), Today));
+    }
+
+    [Fact]
     public void A_wait_checks_in_once_when_it_ends()
     {
         var added = new DateTime(2026, 11, 2, 12, 0, 0);

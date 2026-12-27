@@ -149,7 +149,8 @@ public sealed record ImportedTransaction(DateOnly Date, string Description, long
 /// <summary>A non-essential purchase waiting out its cooling-off time.</summary>
 public sealed record WaitItem(string Description, long PriceCents, DateTime AddedAt, int Hours = BudgetMath.WaitHours, string? Reason = null, long Id = 0)
 {
-    public DateTime ReadyAt => AddedAt.AddHours(Hours);
+    /// <summary>Held to the limit, so a longer wait saved before there was one can't overflow the date.</summary>
+    public DateTime ReadyAt => AddedAt.AddHours(Math.Min(Hours, BudgetMath.MaxWaitHours));
 
     /// <summary>
     /// The one parked purchase this imported row clearly is: a word from its name in the merchant, at about
@@ -221,6 +222,10 @@ public static class BudgetMath
     /// <summary>What an uncategorized purchase is listed under.</summary>
     public const string UncategorizedLabel = "Uncategorized";
     public const int WaitHours = 48;
+
+    /// <summary>A year. No wait is longer.</summary>
+    public const int MaxWaitHours = 8760;
+    public const string WaitTooLong = "It can wait up to 8760 hours, which is a year.";
     public const int WaitMatchDays = 30;
     public const int PayMatchDays = 3;
 

@@ -362,6 +362,11 @@ public sealed partial class WaypointDatabase
             return new OpReply("How many hours should the wait list wait?", true);
         }
 
+        if (hours > BudgetMath.MaxWaitHours)
+        {
+            return new OpReply(BudgetMath.WaitTooLong, true);
+        }
+
         SetPreference(WaitHoursKey, hours.ToString(CultureInfo.InvariantCulture));
         return new OpReply($"New wait list items will wait {hours} hours");
     }
