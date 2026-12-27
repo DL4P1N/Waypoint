@@ -68,6 +68,15 @@ public partial class ListsView : UserControl
     /// </summary>
     private readonly Dictionary<long, (ListEntry Entry, bool Done)> _doneWanted = [];
 
+    /// <summary>Entries whose box was clicked since the rows were last drawn. They may look different from what's saved, so they're drawn again.</summary>
+    private readonly HashSet<long> _touched = [];
+
+    /// <summary>No entry's row is shorter than this.</summary>
+    private const double LeastRowHeight = 36;
+
+    /// <summary>The entries on the page so far, for the tests to count. A long list draws the ones that fill the screen first.</summary>
+    internal int RowsDrawn => DrawnRows.Drawn(Entries);
+
     /// <summary>Something changed the lists' names, order, or counts, so the column that shows them should catch up.</summary>
     public event Action? ListsChanged;
 
@@ -183,8 +192,9 @@ public partial class ListsView : UserControl
 
     private void FocusSoon(ListEntry entry) => Dispatcher.InvokeAsync(() =>
     {
+        // It may be further down than has been drawn yet, so the rows down to it are drawn now.
+        var row = DrawnRows.DrawThrough<EntryRow>(Entries, found => found.Entry.Id == entry.Id);
         Entries.UpdateLayout();
-        var row = Entries.Items.OfType<EntryRow>().FirstOrDefault(found => found.Entry.Id == entry.Id);
         if (row is not null && Entries.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement container)
         {
             _revealing = null;
@@ -282,7 +292,13 @@ public partial class ListsView : UserControl
         var otherList = _entriesView is { } was && !was.StartsWith(which + "\t", StringComparison.Ordinal);
         var sameView = view == _entriesView;
         _entriesView = view;
-        Motion.Show(Entries, entries.Select(entry => new EntryRow(entry)).ToList(), animate: sameView);
+
+        // A row that says what it said stays as it is, so adding or checking one entry of a long list draws that one.
+        // One whose box was just clicked is drawn again, so it shows what was saved and not what was clicked.
+        var touched = _touched.ToHashSet();
+        _touched.Clear();
+        DrawnRows.Show(Entries, EntriesScroll, LeastRowHeight, entries.Select(entry => new EntryRow(entry)).ToList(),
+            (shown, row) => shown.LooksLike(row) && !touched.Contains(shown.Key), animate: sameView);
         if (otherList && IsVisible)
         {
             Motion.PageIn(this);
@@ -444,6 +460,7 @@ public partial class ListsView : UserControl
             return;
         }
 
+        _touched.Add(entry.Id);
         _doneWanted[entry.Id] = (entry, done);
         bool changed;
         try
@@ -860,7 +877,11 @@ public partial class ListsView : UserControl
 
         public TextDecorationCollection? Strike => entry.Done ? TextDecorations.Strikethrough : null;
 
-        public Brush TextBrush => (Brush)Application.Current.Resources[entry.Done ? "SecondaryText" : "PrimaryText"];
+        /// <summary>Taken as the row is made, so a row made under another theme doesn't look like one made now.</summary>
+        public Brush TextBrush { get; } = (Brush)Application.Current.Resources[entry.Done ? "SecondaryText" : "PrimaryText"];
+
+        /// <summary>True when drawing <paramref name="other"/> would show just what this one shows. A row being changed is never left as it is.</summary>
+        public bool LooksLike(EntryRow other) => entry == other.Entry && _text == other.Text && !_editing && ReferenceEquals(TextBrush, other.TextBrush);
 
         /// <summary>What a screen reader says for the row, rather than the class name.</summary>
         public override string ToString() => Text;

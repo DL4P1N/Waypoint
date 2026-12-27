@@ -50,7 +50,7 @@
         <local:UndoBar x:Name="Bar" DockPanel.Dock="Top" Margin="24,0,24,12" />
 
         <!-- Add item sits right under the last entry, so a short list doesn't leave it far below. -->
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="EntriesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,0,24,22">
                 <TextBlock x:Name="Empty"
                            Margin="0,0,0,8"

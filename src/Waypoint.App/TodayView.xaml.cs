@@ -652,7 +652,7 @@ public partial class TodayView : UserControl
     private bool _drawingRest;
 
     /// <summary>How many rows are drawn in one turn once the screen is full: few enough that a turn is never felt.</summary>
-    internal const int RowsATurn = 10;
+    internal const int RowsATurn = DrawnRows.RowsATurn;
 
     /// <summary>No row is shorter than this, so this many rows to a screen is never too few.</summary>
     private const double LeastRowHeight = 40;
@@ -661,17 +661,7 @@ public partial class TodayView : UserControl
     internal int RowsDrawn => _shownGroups.Sum(group => group.Drawn);
 
     /// <summary>How many rows from the top it takes to fill the list down to the bottom of the screen, when it's scrolled to <paramref name="offset"/>.</summary>
-    private int RowsToFill(double offset)
-    {
-        var height = ItemsScroll.ViewportHeight;
-        if (height <= 0)
-        {
-            // Not laid out yet, as when the page is first opened, so it goes by the window, or a tall screen.
-            height = (Window.GetWindow(this) is { ActualHeight: > 0 } window ? window.ActualHeight : 1200) / Math.Min(1, TextScaling.Scale);
-        }
-
-        return (int)Math.Ceiling((offset + height) / LeastRowHeight) + 1;
-    }
+    private int RowsToFill(double offset) => DrawnRows.RowsToFill(ItemsScroll, offset, LeastRowHeight);
 
     /// <summary>
     /// Draws the first <paramref name="count"/> rows of the list, those that aren't drawn already, and puts the days
