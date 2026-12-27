@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Sync;
+using Waypoint.Core.Sync.Net;
 
 namespace Waypoint.Core.Data;
 
@@ -37,6 +38,11 @@ public sealed partial class WaypointDatabase
         return columns.Count == 0 ? "''" : string.Join(" || '|' || ", columns.Select(column => $"quote({row}.{column})"));
     }
 
+    /// <summary>
+    /// Damaged data is a good reason to restore, so a part of it that can't be read never stops one. What was read up
+    /// to the damage is kept. What's missed is only not passed on: a row that was here and isn't in the backup then
+    /// stays on the phone, and comes back from it at the next sync.
+    /// </summary>
     private SyncBeforeRestore? ReadSyncBeforeRestore()
     {
         using var lease = Connect(out var connection);
@@ -45,40 +51,71 @@ public sealed partial class WaypointDatabase
             return null;
         }
 
-        var (clock, seq, device, _) = ReadSyncClock(connection);
-        var live = new List<(string, string, string)>();
-        var gone = new List<(string, string, string, string, string)>();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT table_name, uid, born, hlc, gone FROM sync_rows";
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        HlcClock clock = default;
+        long seq = 0;
+        string? device = null;
+        if (!ReadDespiteDamage(() => (clock, seq, device, _) = ReadSyncClock(connection)))
         {
-            if (reader.IsDBNull(4))
+            // The id the phones know this PC by is also in its identity file, as when a backup is put back at start.
+            device = SyncIdentity.Load(IdentityPath(DatabasePath))?.Device[..8];
+            if (device is null)
             {
-                live.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
-            }
-            else
-            {
-                gone.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
+                return null;
             }
         }
 
-        reader.Close();
+        var live = new List<(string, string, string)>();
+        var gone = new List<(string, string, string, string, string)>();
+        ReadDespiteDamage(() =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT table_name, uid, born, hlc, gone FROM sync_rows";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.IsDBNull(4))
+                {
+                    live.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+                }
+                else
+                {
+                    gone.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
+                }
+            }
+        });
 
         var uids = new Dictionary<string, List<(long, string, string)>>(StringComparer.Ordinal);
         foreach (var table in PcSyncTables.Where(table => table.PcUidColumn is not null))
         {
             var rows = uids[table.Pc!] = [];
-            using var read = connection.CreateCommand();
-            read.CommandText = $"SELECT t.rowid, t.{table.PcUidColumn}, {RowMark(table, "t")} FROM {table.Pc} t WHERE t.{table.PcUidColumn} IS NOT NULL";
-            using var row = read.ExecuteReader();
-            while (row.Read())
+            ReadDespiteDamage(() =>
             {
-                rows.Add((row.GetInt64(0), row.GetString(1), row.GetString(2)));
-            }
+                using var read = connection.CreateCommand();
+                read.CommandText = $"SELECT t.rowid, t.{table.PcUidColumn}, {RowMark(table, "t")} FROM {table.Pc} t WHERE t.{table.PcUidColumn} IS NOT NULL";
+                using var row = read.ExecuteReader();
+                while (row.Read())
+                {
+                    rows.Add((row.GetInt64(0), row.GetString(1), row.GetString(2)));
+                }
+            });
         }
 
-        return new SyncBeforeRestore(device, clock, seq, live, uids, gone);
+        return new SyncBeforeRestore(device!, clock, seq, live, uids, gone);
+    }
+
+    /// <summary>False when the data being read is too damaged to read (SQLite's corrupt and not-a-database), which is logged. Anything else is thrown on.</summary>
+    private static bool ReadDespiteDamage(Action read)
+    {
+        try
+        {
+            read();
+            return true;
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode is 11 or 26)
+        {
+            PlainProblem.Report(exception);
+            return false;
+        }
     }
 
     /// <summary>

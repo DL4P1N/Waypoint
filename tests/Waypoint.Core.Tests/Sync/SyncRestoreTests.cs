@@ -479,6 +479,57 @@ public sealed class SyncRestoreTests : IDisposable
         Assert.Empty(Directory.GetFiles(_place.Folder, "*.restoring*"));
     }
 
+    /// <summary>Spoils the first page of a table in the live file, so reading that table says the file is damaged.</summary>
+    private void Damage(string table)
+    {
+        long page, size;
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection($"Data Source={_place.Path_};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+            command.ExecuteNonQuery();
+            command.CommandText = $"SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = '{table}'";
+            page = (long)command.ExecuteScalar()!;
+            command.CommandText = "PRAGMA page_size";
+            size = (long)command.ExecuteScalar()!;
+        }
+
+        using var file = new FileStream(_place.Path_, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        file.Position = (page - 1) * size;
+        file.Write(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+    }
+
+    [Theory]
+    [InlineData("items")]
+    [InlineData("sync_rows")]
+    [InlineData("sync_clock")]
+    [InlineData("preferences")]
+    public void ARestoreOverDamagedDataStillGoesInWithSyncOn(string damaged)
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        Waypoint.Core.Sync.Net.SyncIdentity.NewGroup(Device, "Made up PC", [1, 2, 3]).Save(Path.Combine(_place.Folder, Waypoint.Core.Sync.Net.SyncIdentity.FileName));
+        var device = Database.SyncClock.Device;
+        var kept = Add("Made up errand")!;
+
+        // What a restore reads from the data it replaces: whether the notes' typed marks were repaired here.
+        Database.SetPreference(WaypointDatabase.TypedMarksRepairedKey, "made up");
+        var backup = Database.BackUpNow(Now);
+        Add("Made up call");
+        Damage(damaged);
+
+        var result = Database.RestoreBackup(backup, Now.AddMinutes(5));
+
+        Assert.True(result.Restored, result.Problem);
+        Assert.NotNull(result.SafetyCopy);
+        Assert.Equal(kept, ItemUid("Made up errand"));
+        Assert.Null(ItemUid("Made up call"));
+        Assert.True(Database.ReadSyncRecord("items", kept)!.Live);
+        Assert.Equal(device, Database.SyncClock.Device);
+        Assert.NotNull(Database.BackUpNow(Now.AddMinutes(10)));
+    }
+
     /// <summary>The CPU time the calling thread has used, or null where this can't be read, so the caller falls back to the wall clock.</summary>
     internal static TimeSpan? ThreadCpuTime()
     {
