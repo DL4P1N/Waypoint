@@ -56,6 +56,9 @@ internal static class DrawnRows
     /// <summary>The rows on screen so far, for the tests to count.</summary>
     public static int Drawn(ItemsControl list) => StateOf(list).Shown.Count;
 
+    /// <summary>Every row the list has, in order, whether it's been drawn yet or not.</summary>
+    public static IReadOnlyList<object> All(ItemsControl list) => StateOf(list).Rows;
+
     /// <summary>
     /// Notes that a row's control may not show what its data says, such as a box just clicked, so the row is drawn
     /// again when the list next changes rather than left as it is.

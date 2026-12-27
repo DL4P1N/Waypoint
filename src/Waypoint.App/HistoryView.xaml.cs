@@ -52,7 +52,7 @@ public partial class HistoryView : UserControl
     /// drawing that doesn't come soon, because reading failed or nothing changed, lets it go, so a much later one
     /// never takes the keyboard from wherever it is by then.
     /// </summary>
-    private (int Index, DateTime At)? _focusAfter;
+    private (string? Next, int Index, DateTime At)? _focusAfter;
 
     /// <summary>No row is shorter than this.</summary>
     private const double LeastRowHeight = 40;
@@ -192,7 +192,7 @@ public partial class HistoryView : UserControl
                 _focusAfter = null;
                 if (DateTime.UtcNow - after.At < FocusAfterFor)
                 {
-                    Dispatcher.BeginInvoke(() => FocusRowAt(after.Index), DispatcherPriority.Loaded);
+                    Dispatcher.BeginInvoke(() => FocusRow(after.Next, after.Index), DispatcherPriority.Loaded);
                 }
             }
         });
@@ -284,9 +284,11 @@ public partial class HistoryView : UserControl
     /// After a row the keyboard was on is deleted, it goes to the row that took its place, or the one above at the end,
     /// or to Undo when no rows are left, so it isn't lost off the page.
     /// </summary>
-    private void FocusRowAt(int index)
+    private void FocusRow(string? next, int index)
     {
-        if (Entries.Items.Count == 0)
+        // Every row counts, drawn yet or not: the ones on screen can have some missing between them.
+        var rows = DrawnRows.All(Entries).OfType<IRow>().ToList();
+        if (rows.Count == 0)
         {
             if (Bar.FindName("UndoButton") is Button { IsVisible: true } undo)
             {
@@ -296,8 +298,10 @@ public partial class HistoryView : UserControl
             return;
         }
 
+        var row = rows.Find(found => found.Key == next) ?? rows[Math.Min(index, rows.Count - 1)];
+        DrawnRows.DrawThrough<IRow>(Entries, found => ReferenceEquals(found, row));
         Entries.UpdateLayout();
-        if (Entries.ItemContainerGenerator.ContainerFromIndex(Math.Min(index, Entries.Items.Count - 1)) is not DependencyObject container)
+        if (Entries.ItemContainerGenerator.ContainerFromItem(row) is not DependencyObject container)
         {
             return;
         }
@@ -351,7 +355,9 @@ public partial class HistoryView : UserControl
     /// <summary>Takes the item out of History, and off the list if it's still there. Undo puts both back.</summary>
     private async void Delete(HistoryRow row, bool refocus = false)
     {
-        var index = Entries.Items.IndexOf(row);
+        var rows = DrawnRows.All(Entries).OfType<IRow>().ToList();
+        var index = rows.FindIndex(found => found.Key == row.Key);
+        var next = rows.ElementAtOrDefault(index + 1)?.Key;
         var (ok, deleted) = await Change(() => _history!.DeleteHistoryItem(row.Entry, DateTime.Now));
         if (!ok || deleted is null)
         {
@@ -360,7 +366,7 @@ public partial class HistoryView : UserControl
 
         if (refocus && index >= 0)
         {
-            _focusAfter = (index, DateTime.UtcNow);
+            _focusAfter = (next, index, DateTime.UtcNow);
         }
 
         Bar.Show($"Deleted {row.Title}", async () =>

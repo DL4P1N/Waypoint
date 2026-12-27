@@ -255,6 +255,37 @@ public sealed class LongRowsTests
 
 
 
+    [Fact]
+    public void Deleting_a_history_row_while_rows_above_are_still_to_be_drawn_moves_the_keyboard_to_the_next_one() => Ui.Run(ui =>
+    {
+        // The newest is first, so number 19 is row 80 and number 4 is row 95.
+        for (var index = 0; index < 100; index++)
+        {
+            Finish(ui, $"Made-up {(index is 19 or 4 ? "banjo" : "finished")} thing {index:000}");
+        }
+
+        var view = History(ui, 0);
+        ui.Pump();
+        var entries = UiTest.Named<ItemsControl>(view, "Entries");
+        var column = UiTest.Named<NestedColumn>(view, "Column");
+        column.SetSearch("banjo");
+        ui.PumpUntil(() => entries.Items.Count == 2, "the search");
+        var found = Drawn(entries)[0];
+
+        column.SetSearch("");
+        DrawOnly();
+        var box = UiTest.Descendants<CheckBox>(found).First();
+        Assert.Equal("Made-up banjo thing 019", UiTest.Prop<string>(box.DataContext, "Title"));
+        Assert.True(box.Focus());
+        var drawn = view.RowsDrawn;
+        Assert.True(drawn < 80, $"{drawn} rows were drawn already");
+        Assert.True(ui.Press(box, System.Windows.Input.Key.Delete));
+
+        Assert.Equal(99, view.RowsDrawn);
+        var focused = Assert.IsType<CheckBox>(System.Windows.Input.Keyboard.FocusedElement);
+        Assert.Equal("Made-up finished thing 018", UiTest.Prop<string>(focused.DataContext, "Title"));
+        AssertInView(focused, UiTest.Named<ScrollViewer>(view, "Scroll"));
+    });
 
     private static HistoryView History(UiTest ui, int finished)
     {
