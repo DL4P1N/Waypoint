@@ -125,7 +125,8 @@ public sealed partial class WaypointDatabase
             case ChangeAction.Cancel:
                 SetDone(connection, item.Source, item.Id, true, now);
                 SetCanceled(connection, item, true);
-                LogHistory(connection, HistoryAction.Canceled, item, now);
+                // A moved occurrence's cancel is for its usual day, as its Done would be.
+                LogHistory(connection, HistoryAction.Canceled, item, now, usualDate: item.Source == ItemSource.Capture ? ReadUsualDate(connection, item.Id) : null);
                 return new AppliedChange(change, item.Title);
             case ChangeAction.Reopen:
                 return new AppliedChange(change, item.Title, Reopen(connection, item, now));

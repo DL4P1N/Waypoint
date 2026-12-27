@@ -161,14 +161,27 @@ public static class SeveralRows
 
     public static SeveralChanged Move(WaypointDatabase database, IReadOnlyList<StoredItem> items, DateOnly date, DateTime now) => Move(new LocalToDoData(database), items, date, now);
 
+    /// <summary>
+    /// A dose among them is its Took it, kept once for its day, and never part of the Undo: reopening it would take
+    /// back a real taken mark, the one from earlier when this press recorded nothing. Undo puts back only the others.
+    /// </summary>
     public static SeveralChanged Finish(IToDoData database, IReadOnlyList<StoredItem> items)
     {
+        var finished = new List<StoredItem>();
+        var taken = 0;
         foreach (var item in items)
         {
+            if (item.Dose)
+            {
+                taken += database.TakeDose(item, DateTime.Now).Recorded ? 1 : 0;
+                continue;
+            }
+
             database.SetDone(item, true);
+            finished.Add(item);
         }
 
-        return new SeveralChanged(items.Count, items.Count == 0 ? null : () => Reopen(database, items));
+        return new SeveralChanged(finished.Count + taken, finished.Count == 0 ? null : () => Reopen(database, finished));
     }
 
     public static SeveralChanged Drop(IToDoData database, IReadOnlyList<StoredItem> items, DateTime now)

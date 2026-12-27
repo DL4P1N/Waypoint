@@ -23,7 +23,7 @@ class HistoryRepository(private val db: WaypointDatabase, private val todo: Todo
     page.observe(filter.action).map { rows -> HistoryRules.shown(rows.map(HistoryPageRow::toRow), words) }
 
   /** Unchecking a row: the item is back on To do, as it was before that close. */
-  suspend fun reopen(row: HistoryRow): Boolean = row.canReopen && todo.reopen(row.itemId)
+  suspend fun reopen(row: HistoryRow): Boolean = row.canReopen && todo.reopen(row.itemId, close = row.id)
 
   /**
    * Takes the item out of History, and off the list if it's still there, as the PC does. Undo ([undoDelete]) puts both

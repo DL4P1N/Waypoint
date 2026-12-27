@@ -313,9 +313,21 @@ public sealed partial class WaypointDatabase
     /// it was recorded, then by uid. The phones order them the same way (HistoryDao.latestClose). The row's own number
     /// can't say: rows that came by sync are numbered in the order they were written, not the order they happened.
     /// A late Took it gives an older day the newest time, and catching up gives several days one time, so the day leads.
+    /// One thing comes before the day: while the item is finished now, a close that didn't move it on to a next date
+    /// is the one that finished it, whatever day it was for. A repeat taken off, a date taken off, or an occurrence
+    /// moved to an earlier day can all leave that close with an earlier day, or none, than an older occurrence's.
+    /// It only leads while the item is finished, since rows from before next_due_date was kept have none either.
     /// </summary>
     private static string LatestCloseFirst(SqliteConnection connection) =>
-        "COALESCE(usual_date, due_date) DESC, happened_at DESC, " + (ColumnExists(connection, "item_history", "uid") ? "uid DESC, " : "") + "id DESC";
+        FinishingCloseFirst + ", COALESCE(usual_date, due_date) DESC, happened_at DESC, " + (ColumnExists(connection, "item_history", "uid") ? "uid DESC, " : "") + "id DESC";
+
+    /// <summary>Sorts first the closes with no next date of an item that's finished now. The column names are item_history's own.</summary>
+    private const string FinishingCloseFirst = """
+        CASE WHEN next_due_date IS NULL AND COALESCE(CASE source
+            WHEN 'List' THEN (SELECT e.done FROM list_entries e WHERE e.id = item_id)
+            WHEN 'Calendar' THEN (SELECT e.done FROM calendar_events e WHERE e.id = item_id)
+            ELSE (SELECT e.done FROM items e WHERE e.id = item_id) END, 0) <> 0 THEN 0 ELSE 1 END
+        """;
 
     private static HistoryEntry? LatestClose(SqliteConnection connection, StoredItem item)
     {

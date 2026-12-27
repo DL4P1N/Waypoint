@@ -212,11 +212,14 @@ public sealed partial class WaypointDatabase
         }
         else
         {
-            // That day already moved on unanswered, so its History entry now says it was finished.
+            // That day already moved on unanswered, so its History entry now says it was finished. It's the day's Past
+            // that still stands: one since undone isn't it, and the row's number can't say which is newer after a sync.
             using var command = connection.CreateCommand();
             command.CommandText = """
                 UPDATE item_history SET action = 'Done', happened_at = $at
-                WHERE id = (SELECT id FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $dueOn ORDER BY id DESC LIMIT 1)
+                WHERE id = (SELECT id FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $dueOn
+                              AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+                            ORDER BY happened_at DESC, id DESC LIMIT 1)
                 """;
             command.Parameters.AddWithValue("$item", item.Id);
             command.Parameters.AddWithValue("$dueOn", day.ToString("O", CultureInfo.InvariantCulture));

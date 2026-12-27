@@ -24,7 +24,8 @@ interface HistoryPageDao {
         AND h.id = (SELECT x.id FROM item_history x
                     WHERE x.item_id = h.item_id AND x.action IN ('Done', 'Past', 'Canceled') AND x.hidden = 0
                       AND x.id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
-                    ORDER BY COALESCE(x.usual_date, x.due_date) DESC, x.happened_at DESC, x.uid DESC, x.id DESC LIMIT 1)) AS can_reopen
+                    ORDER BY CASE WHEN x.next_due_date IS NULL AND COALESCE((SELECT d.done FROM items d WHERE d.id = x.item_id), 0) <> 0 THEN 0 ELSE 1 END,
+                      COALESCE(x.usual_date, x.due_date) DESC, x.happened_at DESC, x.uid DESC, x.id DESC LIMIT 1)) AS can_reopen
     FROM item_history h LEFT JOIN items i ON i.id = h.item_id
     WHERE h.hidden = 0 AND (
       (:action = 'Reopened' AND h.action = 'Reopened')

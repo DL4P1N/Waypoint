@@ -786,7 +786,12 @@ still makes the copy.
    one for the latest day (`usual_date` when the occurrence was moved, else `due_date`), then the latest `happened_at`,
    then the greatest uid. A row's local number can't say, since rows that come by sync are written in uid order. Time
    alone can't either: a late Took it gives an older day's close the newest time, and catching up closes several days
-   at one time.
+   at one time. One thing comes before the day: while the item is finished or canceled now, a close with no
+   `next_due_date` is the one that finished it, so it's the latest whatever day it was for. Its day can be earlier
+   than an older occurrence's, or missing, when the repeat or the date was taken off or the occurrence was moved
+   earlier. This only holds while the item is finished, because rows from before `next_due_date` was kept have none
+   either. History's Undo names the row it was asked about, and is refused in the same write when that row is no
+   longer the latest close.
 5. **Deletes.** A delete wins over every change stamped before it. A change stamped after it brings the row back, as
    Undo does when it puts a row back with its uid. When a delete reaches a parent that still has live children here,
    the children go too, unless one is newer than the delete, which keeps the parent. A notes folder is only where notes

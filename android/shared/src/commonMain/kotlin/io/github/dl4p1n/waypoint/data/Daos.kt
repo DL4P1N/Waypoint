@@ -130,20 +130,33 @@ interface HistoryDao {
    * The item's latest close that's still standing: not hidden, and not since undone by a reopen. Latest is by the day
    * the close was for (a moved one counts as its usual day), then by when it was recorded, then by uid, as the PC's
    * LatestCloseFirst and [HistoryPageDao.observe] have it. The id can't say: rows that came by sync are numbered in
-   * the order they were written.
+   * the order they were written. One thing comes before the day: while the item is finished now, a close with no next
+   * date is the one that finished it, whatever day it was for (its repeat or date may since have been taken off, or
+   * the occurrence moved earlier). Only while it's finished, since rows older than next_due_date have none either.
    */
   @Query(
     """
     SELECT * FROM item_history
     WHERE item_id = :itemId AND action IN ('Done', 'Past', 'Canceled') AND hidden = 0
       AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
-    ORDER BY COALESCE(usual_date, due_date) DESC, happened_at DESC, uid DESC, id DESC LIMIT 1
+    ORDER BY CASE WHEN next_due_date IS NULL AND COALESCE((SELECT i.done FROM items i WHERE i.id = :itemId), 0) <> 0 THEN 0 ELSE 1 END,
+      COALESCE(usual_date, due_date) DESC, happened_at DESC, uid DESC, id DESC LIMIT 1
     """
   )
   suspend fun latestClose(itemId: Long): HistoryEntity?
 
-  /** The Past entry a repeating item's notification was about, so its Done can be kept as Done. */
-  @Query("SELECT * FROM item_history WHERE item_id = :itemId AND action = 'Past' AND due_date = :dueDate ORDER BY id DESC LIMIT 1")
+  /**
+   * The Past entry a repeating item's notification was about, so its Done can be kept as Done. It's the day's Past
+   * that still stands: one since undone isn't it, and the id can't say which is newer after a sync.
+   */
+  @Query(
+    """
+    SELECT * FROM item_history
+    WHERE item_id = :itemId AND action = 'Past' AND due_date = :dueDate
+      AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+    ORDER BY happened_at DESC, uid DESC, id DESC LIMIT 1
+    """
+  )
   suspend fun latestPast(itemId: Long, dueDate: String): HistoryEntity?
 
   @Query("UPDATE item_history SET action = :action, happened_at = :at WHERE id = :id")
