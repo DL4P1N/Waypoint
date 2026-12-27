@@ -64,7 +64,16 @@ public sealed partial class WaypointWorker
         if (TimeZoneInfo.Local.Id != _calendarZone)
         {
             var zone = TimeZoneInfo.Local.Id;
-            _database.MoveCalendarTimesToThisZone(new DateTimeOffset(now));
+            try
+            {
+                _database.MoveCalendarTimesToThisZone(new DateTimeOffset(now));
+            }
+            catch (FormatException exception)
+            {
+                // A stored time that can't be read must never hold up every reminder. The next calendar read writes it again.
+                _logError(exception);
+            }
+
             _calendarZone = zone;
         }
 
