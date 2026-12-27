@@ -64,6 +64,9 @@ class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) :
   /** Whether a device key is stored, readable or not. */
   val hasKey: Boolean get() = text("key") != null
 
+  /** The id this phone is paired under, or null when it isn't paired: never paired, Stop syncing, or removed by the PC. */
+  val pairedDevice: String? get() = device.takeIf { hasKey }
+
   /** The device key, or null when there is none or it can't be opened here. Throws [KeyUnavailable] when it can't be read now. */
   fun deviceKey(): ByteArray? = lock.locked { text("key")?.let(B64::decode)?.let(box::open) }
 

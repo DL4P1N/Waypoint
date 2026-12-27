@@ -93,6 +93,53 @@ public sealed class SyncRestoreTests : IDisposable
     }
 
     [Fact]
+    public void WhatWasDeletedBeforeTheRestoreStaysDeleted()
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+
+        // Made after the backup and synced to a phone, then deleted here while that phone was away.
+        var deleted = Add("Return library books")!;
+        var live = Database.ReadSyncRecord("items", deleted)!.ToRecord();
+        Database.DeleteItem(Database.GetOpenItems().Single(open => open.Title == "Return library books"), Now.AddMinutes(1));
+        var folder = Database.CreateNoteFolder("Made up class", null, Now).Id;
+        var folderUid = Uid("note_folders", folder);
+        Database.DeleteNoteFolder(folder, NotesInFolder.MoveToUnfiled);
+        var before = Database.ReadSyncRecord("items", deleted)!;
+        Assert.False(before.Live);
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        // The backup knows nothing of either, and the phone still has the item: its delete is still on its way.
+        var after = Database.ReadSyncRecord("items", deleted);
+        Assert.NotNull(after);
+        Assert.False(after.Live);
+        Assert.Equal(before.Gone, after.Gone);
+        Assert.False(Database.ReadSyncRecord("note_folders", folderUid)!.Live);
+        var feed = Database.ReadSyncFeed(Phone, new SyncCursor("old", 0), 1000, 1 << 20);
+        Assert.Contains(feed.Records, record => record.Uid == deleted && record.IsGone);
+        Assert.Contains(feed.Records, record => record.Uid == folderUid && record.IsGone);
+
+        // The phone offers its copy again, as it does after a new epoch, and the item doesn't come back.
+        var store = new PcSyncStore(Database, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
+        store.Stage(Phone, [live]);
+        store.MergeStaged(Phone, new SyncCursor("phone-epoch", 1), DateTimeOffset.UtcNow);
+        Assert.False(Database.ReadSyncRecord("items", deleted)!.Live);
+        Assert.DoesNotContain(Database.GetOpenItems(), open => open.Title == "Return library books");
+    }
+
+    private string Uid(string table, long id)
+    {
+        using var connection = new SqliteConnection($"Data Source={_place.Path_}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT uid FROM {table} WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        return (string)command.ExecuteScalar()!;
+    }
+
+    [Fact]
     public void ARestoreSendsEveryCursorBackToTheStart()
     {
         var store = new PcSyncStore(Database, Device, Path.Combine(_place.Folder, "sync-cursors.json"));

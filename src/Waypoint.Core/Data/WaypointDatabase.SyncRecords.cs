@@ -1050,7 +1050,10 @@ public sealed partial class WaypointDatabase
         return keys.Select(key => ReadSyncRecord(connection, key.Item1, key.Item2)!).ToList();
     }
 
-    /// <summary>Changes after a cursor, in change order, leaving out what came from the peer and hasn't changed since.</summary>
+    /// <summary>
+    /// Changes after a cursor, in change order, leaving out what came from the peer and hasn't changed since. A page
+    /// can go past <paramref name="maxRecords"/> and <paramref name="maxBytes"/> to finish a change number it began.
+    /// </summary>
     internal static SyncPage ReadSyncFeed(SqliteConnection connection, string peer, SyncCursor since, int maxRecords, int maxBytes)
     {
         var (_, _, _, epoch) = ReadSyncClock(connection);
@@ -1059,6 +1062,7 @@ public sealed partial class WaypointDatabase
         var records = new List<SyncRecord>();
         var through = from;
         var bytes = 0;
+        var tooBig = 0;
         var more = false;
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT table_name, uid, seq, via FROM sync_rows WHERE seq > $from ORDER BY seq";
@@ -1066,13 +1070,15 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            if (records.Count >= maxRecords)
+            // A page never ends inside one change number. The cursor is that number, so the rest of it would never be
+            // read: a deleted item's History goes under one number, and half of it would stay on the phone.
+            var seq = reader.GetInt64(2);
+            if (records.Count >= maxRecords && seq != through)
             {
                 more = true;
                 break;
             }
 
-            var seq = reader.GetInt64(2);
             if (!reader.IsDBNull(3) && reader.GetString(3) == peer)
             {
                 through = seq;
@@ -1094,7 +1100,18 @@ public sealed partial class WaypointDatabase
 
             var wire = record.ToRecord();
             var size = System.Text.Encoding.UTF8.GetByteCount(SyncJson.ToJson(wire).ToJsonString());
-            if (records.Count > 0 && bytes + size > maxBytes)
+
+            // One record that's more than a message can carry, such as a note of many megabytes, can never be sent.
+            // It's passed over, so it doesn't hold back every change after it for good, and goes once it's smaller:
+            // changing it gives it a new change number.
+            if (size > MaxRecordBytes)
+            {
+                tooBig++;
+                through = seq;
+                continue;
+            }
+
+            if (records.Count > 0 && bytes + size > maxBytes && seq != through)
             {
                 more = true;
                 break;
@@ -1105,6 +1122,9 @@ public sealed partial class WaypointDatabase
             through = seq;
         }
 
-        return new SyncPage(records, through, more, reset);
+        return new SyncPage(records, through, more, reset) { TooBig = tooBig };
     }
+
+    /// <summary>The most one record's JSON can be and still fit a message (SyncFrames.MaxBytes), with room for the rest of the message.</summary>
+    internal const int MaxRecordBytes = Waypoint.Core.Sync.Net.SyncFrames.MaxBytes - 4096;
 }

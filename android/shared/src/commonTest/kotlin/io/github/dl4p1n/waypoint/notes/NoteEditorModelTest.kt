@@ -131,6 +131,75 @@ class NoteEditorModelTest {
   }
 
   @Test
+  fun aNoteChangedElsewhereWhileOpenKeepsBothVersions() = withModel { store, notes, _ ->
+    val id = store.create("Shopping", "Buy milk", null)
+    val editor = notes.openNote(id)
+    editor.awaitLoaded()
+    val typed = Typed("Buy milk")
+    editor.attach { typed.text }
+    // The PC's change comes in through sync while the note is still open here.
+    store.save(id, "Shopping", "Buy milk and bread")
+    typed.text = "Buy milk and eggs"
+    editor.save()
+
+    assertEquals("Buy milk and eggs", store.find(id)!!.body)
+    val copy = store.observeRows().first().single { it.id != id }
+    assertEquals("Shopping (edited elsewhere)", copy.title)
+    assertEquals("Buy milk and bread", store.find(copy.id)!!.body)
+
+    // Saving again makes no second copy.
+    typed.text = "Buy milk, eggs and tea"
+    editor.save()
+    assertEquals("Buy milk, eggs and tea", store.find(id)!!.body)
+    assertEquals(2, store.observeRows().first().size)
+  }
+
+  @Test
+  fun aNoteChangedElsewhereWhileOpenShowsWhatCameIn() = withModel { store, notes, _ ->
+    val id = store.create("Shopping", "Buy milk", null)
+    val editor = notes.openNote(id)
+    editor.awaitLoaded()
+    val typed = Typed("Buy milk")
+    editor.attach { typed.text }
+    val load = editor.state.value.load
+    store.save(id, "Shopping", "Buy milk and bread")
+    // Only the title changed here, so the text that came in stays, and the editor shows it.
+    editor.changeTitle("Saturday shopping")
+    editor.save()
+
+    val note = store.find(id)!!
+    assertEquals("Saturday shopping", note.title)
+    assertEquals("Buy milk and bread", note.body)
+    assertEquals(1, store.observeRows().first().size)
+    assertEquals("Buy milk and bread", editor.state.value.body)
+    assertEquals(load + 1, editor.state.value.load)
+
+    // What's typed next is typed over the text that came in, so nothing is kept twice.
+    typed.text = "Buy milk and bread, and eggs"
+    editor.save()
+    assertEquals("Buy milk and bread, and eggs", store.find(id)!!.body)
+    assertEquals(1, store.observeRows().first().size)
+  }
+
+  @Test
+  fun aTitleChangedElsewhereStaysWhenOnlyTheTextChangedHere() = withModel { store, notes, _ ->
+    val id = store.create("Shopping", "Buy milk", null)
+    val editor = notes.openNote(id)
+    editor.awaitLoaded()
+    val typed = Typed("Buy milk")
+    editor.attach { typed.text }
+    store.save(id, "Saturday shopping", "Buy milk")
+    typed.text = "Buy milk and eggs"
+    editor.save()
+
+    val note = store.find(id)!!
+    assertEquals("Saturday shopping", note.title)
+    assertEquals("Buy milk and eggs", note.body)
+    assertEquals("Saturday shopping", editor.state.value.title)
+    assertEquals(1, store.observeRows().first().size)
+  }
+
+  @Test
   fun aNoteThatIsGoneSaysSo() = withModel { _, notes, _ ->
     val editor = notes.openNote(42)
     editor.awaitLoaded()

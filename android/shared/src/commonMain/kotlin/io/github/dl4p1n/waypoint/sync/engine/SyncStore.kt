@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.sync.engine
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncMergeResult
 import io.github.dl4p1n.waypoint.data.sync.SyncPage
+import io.github.dl4p1n.waypoint.data.sync.SyncPlace
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import kotlin.time.Instant
 
@@ -20,8 +21,9 @@ interface SyncStore {
   /**
    * Changes after [since], in change order: at most [maxRecords] records or [maxBytes] bytes. A record whose via is
    * [peer], unchanged here since, is left out. A cursor from another epoch gives the feed from the start, with reset.
+   * [after] is the last page's [SyncPage.after], when that page ended inside the change number after [since].
    */
-  suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int): SyncPage
+  suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int, after: SyncPlace? = null): SyncPage
 
   /** Keeps a page from a peer until the last one is in. Nothing is merged yet. */
   suspend fun stage(peer: String, records: List<SyncRecord>)

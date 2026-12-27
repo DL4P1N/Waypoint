@@ -152,7 +152,7 @@ class WaypointApp : Application() {
 
   /** Back up now, Restore, and the daily copies kept on the phone. */
   val backups: Backups by lazy {
-    Backups(this, database, TodoRepository.systemNow, afterRestore = { syncIdentity.resetCursors(); alarms.rearm() }, syncSchema = { syncSchema })
+    Backups(this, database, TodoRepository.systemNow, afterRestore = { syncIdentity.resetCursors(); alarms.rearm() }, syncSchema = { syncSchema }, syncDevice = { syncIdentity.pairedDevice })
   }
 
   /** sync/schema.json, the contract shared with the PC. */

@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncGroup
 import io.github.dl4p1n.waypoint.data.sync.SyncMergeResult
 import io.github.dl4p1n.waypoint.data.sync.SyncPage
+import io.github.dl4p1n.waypoint.data.sync.SyncPlace
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import kotlin.time.Instant
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,7 +39,7 @@ class MemoryStore : SyncStore {
 
   override suspend fun epoch() = epoch
 
-  override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int): SyncPage {
+  override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int, after: SyncPlace?): SyncPage {
     val reset = since.epoch != epoch
     val from = if (reset) 0 else since.seq
     val page = feed.filter { it.first > from }.take(maxRecords)

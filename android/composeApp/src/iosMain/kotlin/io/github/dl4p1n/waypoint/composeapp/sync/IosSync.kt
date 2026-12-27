@@ -78,6 +78,9 @@ class IosSync(
   /** sync/schema.json, for a restore from a backup, which applies sync's restore rule as Android's does. */
   fun schemaForRestore(): SyncSchema = schema
 
+  /** The id this phone is paired under, for a restore, or null when it isn't paired (or before the first unlock). */
+  fun pairedDevice(): String? = if (identityFile.exists && ready()) identity.pairedDevice else null
+
   /**
    * After a restore from a backup, as on Android: the pairing and this phone's sync id stay (neither is in a backup),
    * and the PC's place in this phone's changes starts over, since the restore made a new epoch. Unpaired, or before

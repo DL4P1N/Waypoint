@@ -84,6 +84,7 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       for ((k, r) in sent) state[k] = state[k]?.let { combine(it, r, collect = true) } ?: r
       for (copy in copies) state[key(copy)] = state[key(copy)]?.let { combine(it, copy, collect = false) } ?: copy
       deletes()
+      folderLoops()
       joins()
       joinsNear()
       duplicateCloses()
@@ -201,6 +202,38 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       val name = if (child.table == NOTE_FOLDERS) "parent" else "folder"
       val stamp = Hlc.derived(SyncJson.stamps(folder) + SyncJson.stamps(child))
       return child.copy(groups = child.groups + (name to SyncGroup(stamp, null, JsonObject(child.groups.getValue(name).value + (name to JsonNull)))))
+    }
+
+    /**
+     * Rule 11: notes folders never end up inside each other. A move is checked where it's made, but two moves made
+     * apart can each be fine and together put each folder inside the other, where neither can be reached. The move
+     * made first is the one undone: of the folders in the ring, the one whose parent has the oldest stamp goes to the
+     * top, with the merge's own stamp, so every device that sees the ring makes the same change.
+     */
+    private fun folderLoops() {
+      for (k in state.keys.filter { it.startsWith("$NOTE_FOLDERS/") }.sorted()) {
+        while (true) {
+          val loop = folderLoop(k) ?: break
+          val first = loop.minWith(compareBy({ it.groups.getValue("parent").stamp }, { it.uid }))
+          val parent = first.groups.getValue("parent")
+          val stamp = Hlc.derived(loop.map { it.groups.getValue("parent").stamp })
+          state[key(first)] = first.copy(groups = first.groups + ("parent" to SyncGroup(stamp, null, JsonObject(parent.value + ("parent" to JsonNull)))))
+        }
+      }
+    }
+
+    /** The folders that are each inside the next and the last inside the first, reached by going up from [start], or null. */
+    private fun folderLoop(start: String): List<SyncRecord>? {
+      val path = ArrayList<SyncRecord>()
+      var k = start
+      while (true) {
+        val at = state[k]?.takeIf { it.gone == null } ?: return null
+        val parent = text(at.groups["parent"]?.value?.get("parent")) ?: return null
+        val again = path.indexOfFirst { it.uid == at.uid }
+        if (again >= 0) return path.subList(again, path.size).toList()
+        path += at
+        k = "$NOTE_FOLDERS/$parent"
+      }
     }
 
     /**
@@ -534,7 +567,8 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
     return "${table.joins.indexOf(join)}:" + join.key.joinToString("\u0000") { f -> text(values[f])?.let { if (join.noCase) it.lowercase() else it } ?: "\u0001" }
   }
 
-  private fun hasTableFor(r: SyncRecord, find: (String) -> SyncRecord?): Boolean {
+  /** [above] is the records already being asked about on the way here, so folders inside each other don't go round for ever. */
+  private fun hasTableFor(r: SyncRecord, find: (String) -> SyncRecord?, above: Set<String> = emptySet()): Boolean {
     if (app == SyncApp.PC) return schema.table(r.table)?.pc != null
     val table = schema.table(r.table) ?: return false
     if (table.android == null) return false
@@ -550,7 +584,8 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       if (field.androidColumn == null || field.name == "undoes") continue
       val uid = text(values[field.name]) ?: continue
       val target = field.targets(values).firstNotNullOfOrNull { t -> find("$t/$uid") } ?: continue
-      if (target.gone == null && !hasTableFor(target, find)) return false
+      if (key(target) in above) continue
+      if (target.gone == null && !hasTableFor(target, find, above + key(r))) return false
     }
     return true
   }
@@ -574,13 +609,26 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
 
     /**
      * Two values of a group are concurrent when neither change saw the other: their stamps differ, different devices
-     * made them, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.
+     * made them, and neither's base is the other's stamp or a later one by the device that made it.
      */
     fun concurrent(local: SyncGroup, incoming: SyncGroup): Boolean =
       local.stamp != incoming.stamp &&
         local.stamp.substringAfterLast('-') != incoming.stamp.substringAfterLast('-') &&
-        incoming.base != local.stamp &&
-        local.base != incoming.stamp
+        !saw(incoming.base, local.stamp) &&
+        !saw(local.base, incoming.stamp)
+
+    /**
+     * Whether a change made over [seen], its base, knew of [stamp]: the base is that stamp, or a later one by the same
+     * device. A device's own changes to a group follow one another, so its later one was made knowing of its earlier
+     * one, and a device that missed versions in between isn't told it has two edits made at once. The merge's own
+     * stamps name no device, so they don't count.
+     */
+    private fun saw(seen: String?, stamp: String): Boolean {
+      if (seen == null) return false
+      if (seen == stamp) return true
+      val device = seen.substringAfterLast('-')
+      return device == stamp.substringAfterLast('-') && device != Stamp.MERGE_DEVICE && seen > stamp
+    }
   }
 }
 

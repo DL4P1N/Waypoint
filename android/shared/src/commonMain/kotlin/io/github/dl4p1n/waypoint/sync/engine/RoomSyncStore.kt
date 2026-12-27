@@ -15,6 +15,7 @@ import io.github.dl4p1n.waypoint.data.sync.SyncJson
 import io.github.dl4p1n.waypoint.data.sync.SyncMergeResult
 import io.github.dl4p1n.waypoint.data.sync.SyncMerger
 import io.github.dl4p1n.waypoint.data.sync.SyncPage
+import io.github.dl4p1n.waypoint.data.sync.SyncPlace
 import io.github.dl4p1n.waypoint.data.sync.SyncRecord
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.sync.B64
@@ -122,29 +123,60 @@ class RoomSyncStore(
    */
   suspend fun fixClockAhead(now: Instant): Boolean = io { sql -> ClockFix.restampAhead(sql, now.toEpochMilliseconds()) }
 
-  override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int): SyncPage = io { sql ->
+  override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int, after: SyncPlace?): SyncPage = io { sql ->
     val clock = clock(sql) ?: error("Sync is off")
     val reset = since.epoch != clock.epoch
     val from = if (reset) 0L else since.seq
     val codec = PhoneCodec(schema, zone(), phoneDb(sql), device8)
     val records = ArrayList<SyncRecord>()
     var bytes = 0
+    // The last change number read to its end, the one being read, and the last of its records read.
     var through = from
+    var current = from
+    var place: SyncPlace? = null
     var more = false
-    for (row in sql.rows("SELECT table_name, uid, seq, via FROM sync_rows WHERE seq > ? ORDER BY seq", from)) {
+    var tooBig = 0
+    // One change number can hold more records than a page takes: a deleted item goes with all its History. The cursor
+    // only counts whole change numbers, so a page that ends inside one says where ([SyncPage.after]), and the next
+    // goes on from there. Records of one number are read in the order of table, then uid, sorted here so that the
+    // order and [after] are compared the same way.
+    val rows =
+      sql.rows("SELECT table_name, uid, seq, via FROM sync_rows WHERE seq > ? ORDER BY seq", from)
+        .sortedWith(compareBy({ it["seq"] as Long }, { SyncPlace(it["table_name"] as String, it["uid"] as String) }))
+    val first = rows.firstOrNull()?.get("seq") as Long?
+    for (row in rows) {
       val seq = row["seq"] as Long
-      // A page never ends inside one change number, so a cursor can't skip half of it.
-      if ((records.size >= maxRecords || bytes >= maxBytes) && seq != through) {
+      val at = SyncPlace(row["table_name"] as String, row["uid"] as String)
+      if (after != null && seq == first && at <= after) {
+        current = seq
+        place = at
+        continue
+      }
+      if (seq != current) {
+        through = current
+        current = seq
+        place = null
+      }
+      if (records.size >= maxRecords || bytes >= maxBytes) {
         more = true
         break
       }
-      through = seq
-      if (row["via"] == peer || !schema.syncs(row["table_name"] as String, row["uid"] as String)) continue
-      val record = codec.read(row["table_name"] as String, row["uid"] as String)?.takeIf { schema.syncs(it.table, it.uid) } ?: continue
-      bytes += SyncJson.text(record).encodeToByteArray().size
+      place = at
+      if (row["via"] == peer || !schema.syncs(at.table, at.uid)) continue
+      val record = codec.read(at.table, at.uid)?.takeIf { schema.syncs(it.table, it.uid) } ?: continue
+      val size = SyncJson.text(record).encodeToByteArray().size
+      // One record that's more than a message can carry, such as a note of many megabytes, can never be sent. It's
+      // passed over, so it doesn't hold back every change after it for good, and goes once it's smaller: changing it
+      // gives it a new change number.
+      if (size > MAX_RECORD_BYTES) {
+        tooBig++
+        continue
+      }
+      bytes += size
       records += record
     }
-    SyncPage(records, through, more, reset)
+    if (tooBig > 0) log("Sync left out $tooBig record(s) too big to send. They go once they're smaller.")
+    if (more) SyncPage(records, through, more = true, reset, after = place) else SyncPage(records, current, more = false, reset)
   }
 
   override suspend fun stage(peer: String, records: List<SyncRecord>) {
@@ -326,6 +358,9 @@ class RoomSyncStore(
   data class Clock(val device: String, val wall: Long, val counter: Int, val seq: Long, val epoch: String)
 
   companion object {
+    /** The most one record's JSON can be and still fit a message ([Framing.MAX_BYTES]), with room for the rest of the message. */
+    const val MAX_RECORD_BYTES = Framing.MAX_BYTES - 4096
+
     suspend fun clock(sql: SyncSql): Clock? =
       sql.prepared("SELECT device, wall, counter, seq, epoch FROM sync_clock WHERE id = 1") { c ->
         if (c.step()) Clock(c.getText(0), c.getLong(1), c.getLong(2).toInt(), c.getLong(3), c.getText(4)) else null

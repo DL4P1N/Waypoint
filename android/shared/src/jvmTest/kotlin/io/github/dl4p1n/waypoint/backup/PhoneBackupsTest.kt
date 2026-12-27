@@ -53,6 +53,7 @@ class PhoneBackupsTest {
     db: WaypointDatabase,
     madeBy: String = "ios",
     syncOn: Boolean = false,
+    paired: Boolean = syncOn,
     oldest: Int = PhoneBackups.OLDEST,
     migrations: List<Migration> = SharedMigrations.ALL.toList(),
   ) =
@@ -70,6 +71,7 @@ class PhoneBackupsTest {
       oldest = oldest,
       migrations = migrations,
       syncSchema = { if (syncOn) VectorSchema.schema else null },
+      syncDevice = { if (paired) "77d0e1aa" else null },
     )
 
   /** The step up from the made older file: the titles get today's column name back. */
@@ -337,6 +339,25 @@ class PhoneBackupsTest {
     assertNull(db.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"))
     assertTrue(db.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'") != null, "What the backup doesn't hold is deleted everywhere")
     assertEquals("0", db.one("SELECT count(*) FROM sync_rows WHERE uid = 'pref:teller_setup'"))
+  }
+
+  @Test
+  fun a_restore_after_stop_syncing_deletes_nothing_elsewhere() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    SyncDbTesting.turnOn(db, "77d0e1aa", wall = clock.toEpochMilliseconds())
+    // Stop syncing forgot the pairing, and left the change log in the database.
+    val backups = backups(db, syncOn = true, paired = false)
+    val file = backups.backUp()
+    val stamp = db.one("SELECT hlc FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'")
+    db.exec("INSERT INTO items (kind, title, done, canceled, uid) VALUES ('Task', 'Made up after', 0, 0, '7b000000-0000-4000-8000-000000000009')")
+    clock += 60.seconds
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals("0", db.one("SELECT count(*) FROM sync_rows WHERE gone IS NOT NULL"), "Nothing is sent as deleted when the phone pairs again")
+    assertEquals(stamp, db.one("SELECT hlc FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"), "What the backup holds keeps its stamps, so a newer change on the PC wins")
+    assertNotEquals("77d0e1aa", db.one("SELECT device FROM sync_clock"))
   }
 
   @Test

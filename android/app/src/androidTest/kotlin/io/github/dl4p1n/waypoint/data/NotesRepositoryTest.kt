@@ -64,6 +64,34 @@ class NotesRepositoryTest {
   }
 
   @Test
+  fun the_open_note_never_saves_over_a_change_that_came_in_meanwhile() = runTest {
+    val folder = repo.createFolder("Made up class", null).id
+    val id = repo.create("Shopping", "Buy milk", folder)
+    // The PC's change comes in through sync while the note is open.
+    assertTrue(repo.save(id, "Shopping", "Buy milk and bread"))
+
+    val kept = repo.save(id, "Shopping", "Buy milk and eggs", loadedTitle = "Shopping", loadedBody = "Buy milk")!!
+
+    assertTrue(kept.copy)
+    assertEquals("Buy milk and eggs", repo.find(id)!!.body)
+    val copy = repo.observeRows().first().single { it.id != id }
+    assertEquals("Shopping (edited elsewhere)", copy.title)
+    assertEquals("Buy milk and bread", repo.find(copy.id)!!.body)
+    assertEquals(folder, copy.folderId)
+
+    // Only the title changed here, so the text that came in stays, with no copy.
+    assertTrue(repo.save(id, "Shopping", "Buy milk, eggs and tea"))
+    val next = repo.save(id, "Saturday", "Buy milk and eggs", loadedTitle = "Shopping", loadedBody = "Buy milk and eggs")!!
+    assertFalse(next.copy)
+    assertEquals("Buy milk, eggs and tea", next.body)
+    assertEquals("Saturday", repo.find(id)!!.title)
+    assertEquals("Buy milk, eggs and tea", repo.find(id)!!.body)
+    assertEquals(2, repo.observeRows().first().size)
+
+    assertNull(repo.save(42, "Gone", "Text", loadedTitle = "Gone", loadedBody = ""))
+  }
+
+  @Test
   fun save_says_so_when_the_note_is_gone() = runTest {
     assertFalse(repo.save(42, "Gone", "Text"))
   }

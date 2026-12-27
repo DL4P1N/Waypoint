@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.notes
 
+import io.github.dl4p1n.waypoint.core.notes.NoteSave
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,7 +34,7 @@ data class NoteEditorState(
  * One note open to edit, the Android app's NoteEditorViewModel with no UI in it: saved [pause] ms after typing stops,
  * as on the PC and Android, and again when it's closed. A new note (id 0) is made in its folder on its first save, so
  * opening a new one and leaving makes nothing. If the note is deleted elsewhere meanwhile, what was typed is kept as a
- * new note.
+ * new note. If it changes elsewhere meanwhile, such as on the PC, a save never writes over that: see [NoteStore.save].
  *
  * The screen's editor holds the text: the screen [attach]es a reader of its Markdown, and calls [changed] when it
  * changes. The Markdown is only read when saving, so a key costs the same in a long note as in a short one.
@@ -124,13 +125,41 @@ class NoteEditorModel(
       if (id == 0L) {
         if (title.isBlank() && body.isBlank()) return
         id = store.create(title, body, place)
-      } else if (!store.save(id, title, body)) {
-        // It was deleted meanwhile, so what was typed is kept as a new note.
-        id = store.create(title, body, place)
+        savedTitle = title
+        savedBody = body
+      } else {
+        val kept = store.save(id, title, body, savedTitle, savedBody)
+        if (kept == null) {
+          // It was deleted meanwhile, so what was typed is kept as a new note.
+          id = store.create(title, body, place)
+          savedTitle = title
+          savedBody = body
+        } else {
+          showKept(title, body, kept)
+        }
       }
-      savedTitle = title
-      savedBody = body
       shown.update { it.copy(saved = true) }
+    }
+  }
+
+  /**
+   * After a save of [title] and [body] left the note holding [kept]: a title or text that changed only elsewhere, such
+   * as on the PC, stayed as it came in, so the editor shows it now. If more was typed since the save began, the editor
+   * is left alone and still counts as holding what it loaded, so the next save keeps what came in as a note of its own
+   * rather than writing over it.
+   */
+  private fun showKept(title: String, body: String, kept: NoteSave) {
+    if (kept.body == body) {
+      savedBody = body
+    } else if (text?.invoke() == body) {
+      savedBody = kept.body
+      shown.update { it.copy(body = kept.body, load = it.load + 1) }
+    }
+    if (kept.title == title) {
+      savedTitle = title
+    } else if (shown.value.title == title) {
+      savedTitle = kept.title
+      shown.update { it.copy(title = kept.title) }
     }
   }
 

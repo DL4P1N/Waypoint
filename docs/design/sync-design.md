@@ -651,7 +651,18 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
 - **Cursors.** The receiver keeps how far it has merged each peer's feed and tells the peer in `hello` or `welcome`,
   so a sender always starts where the receiver really is. A cursor only moves after the merge has committed.
 - **Pages.** At most 500 records or 1 MiB per page, in `seq` order. A record is sent as it is now, not as each change
-  was made, so a row changed ten times is sent once.
+  was made, so a row changed ten times is sent once. Several records can share one `seq`: a deleted item goes with all
+  its History, as deleted, under one number. A cursor only counts whole numbers, so a page mustn't leave half of one
+  behind. The PC's page goes past its limits to finish the number it's in (the phone takes a page of any size up to a
+  message's 8 MiB). The PC refuses a push of more than 500 records, so the phone's page ends inside the number
+  instead and the next goes on after its last record, in table then uid order (`SyncPage.after`). That needs nothing
+  new in a message: the PC merges nothing until the last page, so only that page's `through` becomes its cursor, and
+  a session cut off before then starts the push again.
+- **A record too big for a message.** A message is 8 MiB at most (2.1), and a record is never split. One record of
+  more than that, less 4 KiB for the rest of the message, such as a note with megabytes of pasted text, is passed over
+  by the feed on either side and logged by count, so it doesn't hold back every change after it. It stays on the
+  device that has it, and goes like any other change once it's smaller. Not built: saying so in Settings, Sync, and
+  sending such a record in parts, which needs a new message.
 - **No echo.** A merge sets `via` to the sending peer only when the result is exactly what that peer sent. A record
   whose `via` is the peer being sent to, and that hasn't changed here since, isn't sent back. If any local group won,
   `via` stays empty and the record goes back, so the sender learns the result.
@@ -741,6 +752,13 @@ they were stamped by different devices, the incoming base isn't the local stamp,
 incoming stamp. A device's own edits are never concurrent with each other, however its syncs fell between them. Only
 rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 
+A base that is a later stamp by the same device as the other value counts as that value too. The PC writes a note,
+then changes it, and a phone changes that; a second phone that was away still has the first text. The edit coming
+in was made over the PC's second version, which the PC made after its own first, so it was made knowing of what the
+second phone has, and there is no copy. A base says nothing about another device's stamps, and the merge's own stamps
+(device `00000000`) name no device, so those still count as concurrent. A device on a version from before 2026-12-27
+still makes the copy.
+
 1. **Edits to different groups never conflict.** A rename on the phone and a new date on the PC both stay.
 2. **Done and an edit.** Done is the `close` group (`done`, `done_at`, `canceled` together), so edits to the title,
    date or anything else don't undo it, whatever their stamps. Only a newer Reopen or Undo, which writes `close`,
@@ -783,6 +801,12 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 9. **Feed events.** The sender writes `feed`. Users write `close`, `override` and `nudges`. A new feed download never
    undoes a Done.
 10. **Settings values** (classes, bedtime choices): the whole value, newest wins.
+11. **Notes folders never end up inside each other.** Each app refuses to move a folder into itself or a folder inside
+    it. But School moved into Work on the PC and Work into School on the phone are each fine where they're made, and
+    together neither folder can be reached. So after a merge, when going up from a folder comes back to it, the move
+    made first is undone: of the folders in that ring, the one whose `parent` has the oldest stamp goes to the top,
+    with the merge's own stamp. The later move stays, and every device that sees the ring makes the same change.
+    `vectors/merge/folder-loops.json` has the cases.
 
 | Example (both offline, then they sync) | Result |
 | --- | --- |
@@ -799,6 +823,7 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 | Both type a new list "Packing" | One "Packing" with every entry |
 | "Milk" checked on the phone at 6:00 PM, unchecked on the PC at 6:02 PM | Unchecked |
 | One note edited on both | The newer text in the note, the other in a copy |
+| The PC moves the folder School into Work at 10:05, the phone moves Work into School at 10:10 | Work is in School, and School is at the top |
 | Classes saved on both | The newer schedule |
 | Both press Took it for the Dec 8 dose | One record for Dec 8 |
 
@@ -851,6 +876,10 @@ data in one write. If any step fails, or Waypoint is killed before that write, n
 4. Every uid that was live before and is missing now is marked deleted, so it goes from the other devices too.
    Rows made on the phone that never reached this device aren't in that set, so they stay. On a phone, neither are the
    PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
+   Every delete known before the restore, for a uid the backup knows nothing of, is kept with the stamps it had. A
+   device that hadn't heard of the delete still has its copy, and offers it again after the new epoch: without the
+   delete it would come back as something new. A change made there after the delete still brings the row back
+   (2.7, rule 5). A paired phone's restore keeps them the same way.
 5. Every peer cursor goes back to 0.
 
 If the backup is from before sync, step 2 first turns sync on for it (1.7). Its rows have no uids, and the phones
@@ -876,7 +905,9 @@ re-stamping, since it may be behind) and asks to pair again: "This phone was res
 your PC again." Its rows then merge by uid, and anything deleted elsewhere since goes, because those deletes are
 newer.
 
-**A backup restored on a phone that hasn't paired.** There is no "every device" to put back yet, and the backup may be
+**A backup restored on a phone that isn't paired**: one that never paired, or that has synced and isn't paired now
+(Stop syncing, or the PC removed it), whose change log is still in its database. Which it is comes from the identity
+file, not from the change log. There is no "every device" to put back, and the backup may be
 weeks old by the time the phone pairs. So a backup from a phone that synced keeps the stamps, births and deletes it came
 with; only `via` is cleared, so everything is offered to the PC. The clock gets a device part of its own until pairing
 gives it the real one, changes here are logged from the restore on, and its epoch is marked `unpaired:`, so restoring

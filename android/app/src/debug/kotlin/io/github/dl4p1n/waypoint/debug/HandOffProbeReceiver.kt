@@ -178,7 +178,7 @@ class HandOffProbeReceiver : BroadcastReceiver() {
 
     override suspend fun epoch() = "cGhvbmUgZmVlZCBlcG9jaA"
 
-    override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int) = SyncPage(emptyList(), 0, more = false, reset = false)
+    override suspend fun readFeed(peer: String, since: SyncCursor, maxRecords: Int, maxBytes: Int, after: io.github.dl4p1n.waypoint.data.sync.SyncPlace?) = SyncPage(emptyList(), 0, more = false, reset = false)
 
     override suspend fun stage(peer: String, records: List<SyncRecord>) = Unit
 

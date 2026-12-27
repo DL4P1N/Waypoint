@@ -67,7 +67,8 @@ sealed interface BackupChoice {
  * [open] opens a database file (SQLite bundled with the app). [oldest] is the oldest schema version this phone can
  * bring up to date: [OLDEST], the version the iPhone started with. A backup from an older app is brought up to date
  * with [migrations] before its rows are restored, on the copy of it in [workFolder] and never on the picked file.
- * [afterRestore] runs once a restore is in: reset sync's cursors and set the notifications again.
+ * [afterRestore] runs once a restore is in: reset sync's cursors and set the notifications again. [syncDevice] is the
+ * id this phone is paired under, or null when it isn't paired, which decides how a restore is stamped ([SyncRestore]).
  */
 class PhoneBackups(
   private val db: WaypointDatabase,
@@ -83,6 +84,7 @@ class PhoneBackups(
   private val oldest: Int = OLDEST,
   private val migrations: List<Migration> = SharedMigrations.ALL.toList(),
   private val syncSchema: () -> SyncSchema? = { null },
+  private val syncDevice: () -> String? = { null },
   var afterRestore: suspend () -> Unit = {},
 ) {
   private val lock = Mutex()
@@ -173,7 +175,7 @@ class PhoneBackups(
             // A backup from an older app is given today's tables first. This is the copy made when it was picked.
             BackupSql.bringUpToDate(backup, migrations)
             saveCopy(beforeRestore = true)
-            db.useWriterConnection { it.immediateTransaction { BackupSql.replace(PooledSql(this), backup, syncSchema(), now().toEpochMilliseconds()) } }
+            db.useWriterConnection { it.immediateTransaction { BackupSql.replace(PooledSql(this), backup, syncSchema(), now().toEpochMilliseconds(), syncDevice()) } }
           } finally {
             backup.close()
           }
