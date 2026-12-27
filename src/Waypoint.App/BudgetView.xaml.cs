@@ -772,7 +772,6 @@ public partial class BudgetView : UserControl
             form.AddNote(Split(_shown.PayLine).Headline);
         }
 
-
         // It starts on the schedule already saved, so changing one thing doesn't mean typing the rest again.
         var current = _shown.PayForm;
         if (current?.HourlyRate is { } rate)
