@@ -121,7 +121,7 @@ public static partial class SavingsPlan
 
         if (!status.HasSavingsAccount)
         {
-            lines.Add("I don't have a savings or cushion balance to measure it by yet. Set one, such as \"cushion is at $200\".");
+            lines.Add("I don't have a savings or cushion balance to measure it by yet. Add one with + on Budget, then Set a balance, or with AI on, type \"cushion is at $200\".");
         }
 
         return string.Join(" ", lines);
