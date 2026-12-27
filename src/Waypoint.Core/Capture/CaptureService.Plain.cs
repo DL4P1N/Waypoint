@@ -200,8 +200,9 @@ public sealed partial class CaptureService
     /// </summary>
     private List<FoundThing> Matches(string words, bool loose)
     {
-        var sources = new FindSources(new LocalToDoData(database), new LocalListsData(database), new LocalNotesData(database), new LocalHistoryData(database), new LocalBudgetData(database));
-        var all = FindAnywhere.Search(words, sources).Take(MaxMatches).ToList();
+        var sources = new FindSources(new LocalToDoData(database), new LocalListsData(database), new LocalNotesData(database), new LocalHistoryData(database), new LocalBudgetData(database)) { Week = new LocalToDoData(database) };
+        var today = DateOnly.FromDateTime(Now);
+        var all = FindAnywhere.Search(words, sources, today: today).Take(MaxMatches).ToList();
         if (all.Count > 0 || !loose)
         {
             return all;
@@ -209,7 +210,7 @@ public sealed partial class CaptureService
 
         return words.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .SelectMany(word => FindAnywhere.Search(word, sources))
+            .SelectMany(word => FindAnywhere.Search(word, sources, today: today))
             .GroupBy(thing => (thing.Page, thing.Title, thing.Where))
             .OrderByDescending(group => group.Count())
             .Select(group => group.First())
