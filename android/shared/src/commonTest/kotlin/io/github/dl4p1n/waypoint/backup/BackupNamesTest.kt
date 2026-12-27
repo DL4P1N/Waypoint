@@ -42,11 +42,21 @@ class BackupNamesTest {
   @Test
   fun old_copies_go_by_the_pcs_rules() {
     val daily = (0 until 20).map { day -> LocalDateTime(2026, 11, 10 + day, 9, 0, 0).let { SavedCopy(BackupNames.name(it), it, false) } }
-    val before = (0 until 5).map { day -> LocalDateTime(2026, 12, 1 + day, 9, 0, 0).let { SavedCopy(BackupNames.name(it, true), it, true) } }
+    val before = (0 until 5).map { day -> LocalDateTime(2026, 11, 1 + day, 9, 0, 0).let { SavedCopy(BackupNames.name(it, true), it, true) } }
     val now = LocalDateTime(2026, 11, 29, 12, 0, 0)
     val gone = BackupNames.toRemove(daily + before, now, keep = daily[0].name)
     // The newest 14 daily ones stay; of the 6 older, all are 14 days old or more but the kept one stays.
     assertEquals(daily.take(6).drop(1).map { it.name }.toSet() + before.take(2).map { it.name }, gone.map { it.name }.toSet())
+  }
+
+  @Test
+  fun looking_through_several_backups_keeps_the_copy_from_before_the_first_restore() {
+    // Six restores a minute apart: the first copy is the only one holding how things really were.
+    val before = (0 until 6).map { minute -> LocalDateTime(2026, 12, 8, 14, minute, 0).let { SavedCopy(BackupNames.name(it, true), it, true) } }
+    assertEquals(emptyList(), BackupNames.toRemove(before, at))
+    // They all stay for the PC's 14 days, and only the newest 3 after that.
+    assertEquals(emptyList(), BackupNames.toRemove(before, LocalDateTime(2026, 12, 21, 23, 0, 0)))
+    assertEquals(before.take(3).map { it.name }.toSet(), BackupNames.toRemove(before, LocalDateTime(2026, 12, 22, 0, 0, 0)).map { it.name }.toSet())
   }
 
   @Test

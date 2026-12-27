@@ -26,7 +26,7 @@ object BackupFormat {
   /** Daily copies older than this many days go, but the newest this many always stay. */
   const val KEPT = 14
 
-  /** Copies taken just before a restore are kept apart from the daily ones, the newest this many. */
+  /** Copies taken just before a restore are kept apart from the daily ones: all of them for [KEPT] days, and the newest this many after that. */
   const val BEFORE_RESTORE_KEPT = 3
 
   const val PREFIX = "waypoint-"

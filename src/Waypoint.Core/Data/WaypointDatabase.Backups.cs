@@ -136,7 +136,9 @@ public sealed partial class WaypointDatabase
         // Everything the backup needs is done on a working copy: brought up to date, and made ready for sync. Only then
         // does it go in, as one write. So a step that fails, or Waypoint being killed, leaves the current data as it was.
         var working = DatabasePath + WorkingCopySuffix;
-        var repaired = GetPreference(TypedMarksRepairedKey);
+        // Read from the data about to be replaced, which may be damaged: that never stops a restore.
+        string? repaired = null;
+        ReadDespiteDamage(() => repaired = GetPreference(TypedMarksRepairedKey));
         var syncBefore = ReadSyncBeforeRestore();
         string safetyCopy;
         var marked = false;

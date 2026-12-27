@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The copies kept on the phone follow the PC's rules: its names, one a day, 14 kept, and 3 from before a restore. */
+/** The copies kept on the phone follow the PC's rules: its names, one a day, 14 kept, and those from before a restore for 14 days and the newest 3 after. */
 class BackupFilesTest {
   private val now = LocalDateTime.of(2026, 12, 8, 14, 5, 9)
 
@@ -67,17 +67,28 @@ class BackupFilesTest {
   }
 
   @Test
-  fun only_the_newest_3_before_restore_copies_stay_and_they_never_push_out_a_daily_one() {
-    val before = (0L until 5L).map { BackupFiles.name(now.minusDays(it), beforeRestore = true) }
+  fun only_the_newest_3_old_before_restore_copies_stay_and_they_never_push_out_a_daily_one() {
+    val before = (0L until 5L).map { BackupFiles.name(now.minusDays(20 + it), beforeRestore = true) }
     val daily = (0L until 14L).map { BackupFiles.name(now.minusDays(30 + it)) }
     val removed = BackupFiles.toRemove(BackupFiles.copies(before + daily), now)
-    assertEquals(listOf(now.minusDays(3), now.minusDays(4)), removed.map { it.at })
+    assertEquals(listOf(now.minusDays(23), now.minusDays(24)), removed.map { it.at })
     assertTrue(removed.all { it.beforeRestore })
   }
 
   @Test
+  fun looking_through_several_backups_keeps_the_copy_from_before_the_first_restore() {
+    // Six restores a minute apart, as when looking through backups: the first copy is the only one of how things were.
+    val before = (0L until 6L).map { BackupFiles.name(now.minusMinutes(it), beforeRestore = true) }
+    assertEquals(emptyList<BackupCopy>(), BackupFiles.toRemove(BackupFiles.copies(before), now))
+    // It stays for the PC's 14 days, and goes after them.
+    assertEquals(emptyList<BackupCopy>(), BackupFiles.toRemove(BackupFiles.copies(before), now.plusDays(13)))
+    assertEquals(listOf(now.minusMinutes(3), now.minusMinutes(4), now.minusMinutes(5)), BackupFiles.toRemove(BackupFiles.copies(before), now.plusDays(14)).map { it.at })
+  }
+
+  @Test
   fun the_copy_being_restored_is_kept() {
-    val before = (0L until 4L).map { BackupFiles.name(now.minusDays(it), beforeRestore = true) }
+    val before = (0L until 4L).map { BackupFiles.name(now.minusDays(20 + it), beforeRestore = true) }
+    assertEquals(listOf(now.minusDays(23)), BackupFiles.toRemove(BackupFiles.copies(before), now).map { it.at })
     assertEquals(emptyList<BackupCopy>(), BackupFiles.toRemove(BackupFiles.copies(before), now, keep = before.last()))
   }
 
