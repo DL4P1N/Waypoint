@@ -506,6 +506,12 @@ internal sealed class PcSync : IAsyncDisposable
                 seen[CutOffKey] = true;
                 seen.Remove("refused");
             }
+            else if (report.Refused is null && report.OnlyAsked)
+            {
+                // It got in to ring a reminder or to ask whether the PC is in use. That isn't a sync: the time stays the
+                // last one that finished, and so does the note about one that didn't.
+                seen.Remove("refused");
+            }
             else if (report.Refused is null)
             {
                 seen["at"] = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture);

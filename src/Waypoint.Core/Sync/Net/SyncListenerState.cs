@@ -9,9 +9,13 @@ namespace Waypoint.Core.Sync.Net;
 /// <param name="ClockFixed">This PC's clock had been more than a day ahead, and its changes were stamped again (2.8).</param>
 /// <param name="Interrupted">
 /// The session began a sync and stopped partway: a push with pages still to come, a pull with pages left, or a push
-/// with neither a whole pull nor a bye after it. Nothing half sent was merged.
+/// with neither a whole pull nor a bye after it, or a last page that couldn't be written. Nothing half sent was merged.
 /// </param>
-public sealed record SyncSessionReport(string? Device, int Merged, int Sent, long? ClockApartMinutes, string? Refused, bool ClockFixed = false, bool Interrupted = false);
+/// <param name="OnlyAsked">
+/// The session neither synced nor paired: it logged in, and at most rang a reminder or checked whether the PC is in
+/// use. It says nothing about when the device last synced, or whether its latest sync finished.
+/// </param>
+public sealed record SyncSessionReport(string? Device, int Merged, int Sent, long? ClockApartMinutes, string? Refused, bool ClockFixed = false, bool Interrupted = false, bool OnlyAsked = false);
 
 /// <summary>
 /// What every session on one listener shares: this device's identity and member list, the live pairing codes, the
