@@ -626,6 +626,9 @@ public partial class App : System.Windows.Application
 
         _tray.Text = Trial.TrayTip(status, MaxTrayTextLength);
         ApplyTheme();
+
+        // "Make the text bigger" typed in Ask saves the size, and this shows it. It does nothing when the size is the same.
+        TextScaling.Apply(_database.GetTextSize());
         LogOnce("Calendar", _worker.Calendar?.LastError);
         LogOnce("Assignment reminders", _worker.Nudges?.LastError);
         LogOnce("Discord or email", _worker.Discord?.LastError ?? _worker.Outlook?.LastError);

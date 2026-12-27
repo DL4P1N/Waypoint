@@ -27,6 +27,31 @@ public sealed partial class WaypointDatabase
 
     public void SetTextSize(TextSize size) => SetPreference(TextSizeKey, size.Name);
 
+    /// <summary>
+    /// Takes a size's name, or "bigger" and "smaller" for the next one up or down, as Ask sends them. Anything else
+    /// says what the sizes are and changes nothing.
+    /// </summary>
+    public OpReply SetTextSize(string? name)
+    {
+        var current = GetTextSize();
+        if (TextSizes.Asked(name, current) is not { } asked)
+        {
+            return new OpReply($"The text sizes are {TextSizes.Labels}. It's {current.Label} now.", true);
+        }
+
+        if (asked == current)
+        {
+            return new OpReply(
+                TextSizes.Find(name?.Trim().ToLowerInvariant().Replace(' ', '_')) == current && TextSizes.Step(name) == 0
+                    ? $"Text size is already {current.Label}."
+                    : $"Text size is already {current.Label}, the {(current == TextSizes.All[0] ? "smallest" : "largest")} there is.",
+                true);
+        }
+
+        SetTextSize(asked);
+        return new OpReply($"Text size is {asked.Label} now. You can change it under Settings, Look.");
+    }
+
     /// <summary>Takes an accent or a background, so "amber", "the light theme" and "sepia" all work.</summary>
     public OpReply SetTheme(string? name)
     {
