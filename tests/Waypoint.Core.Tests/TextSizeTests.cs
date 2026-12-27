@@ -1,3 +1,4 @@
+using Waypoint.Core.Capture;
 using Waypoint.Core.Sync;
 using Waypoint.Core.Theme;
 
@@ -37,6 +38,52 @@ public sealed class TextSizeTests : IDisposable
     {
         _temp.Database.SetPreference("text_size", saved);
         Assert.Equal(TextSizes.Normal, _temp.Database.GetTextSize());
+    }
+
+    [Theory]
+    [InlineData("normal", "bigger", "large")]
+    [InlineData("large", "Bigger", "extra_large")]
+    [InlineData("large", "a bit smaller", "normal")]
+    [InlineData("normal", "smaller", "small")]
+    [InlineData("small", "extra large", "extra_large")]
+    [InlineData("small", "Extra Large text", "extra_large")]
+    [InlineData("small", "the largest", "extra_large")]
+    [InlineData("large", "normal", "normal")]
+    [InlineData("normal", "large", "large")]
+    [InlineData("normal", "small", "small")]
+    public void Ask_sets_the_size_by_name_or_one_step_up_or_down(string from, string asked, string to)
+    {
+        _temp.Database.SetTextSize(TextSizes.Find(from));
+
+        var reply = AssistantOps.Apply(new AssistantOp(AssistantOpKind.TextSizeSet, asked), _temp.Database, 0, DateTime.Now);
+
+        Assert.Equal(to, _temp.Database.GetTextSize().Name);
+        Assert.Equal($"Text size is {TextSizes.Find(to).Label} now. You can change it under Settings, Look.", reply.Text);
+    }
+
+    [Theory]
+    [InlineData("extra_large", "bigger", "Text size is already Extra large, the largest there is.")]
+    [InlineData("small", "smaller", "Text size is already Small, the smallest there is.")]
+    [InlineData("large", "large", "Text size is already Large.")]
+    [InlineData("large", null, "The text sizes are Small, Normal, Large, and Extra large. It's Large now.")]
+    [InlineData("large", "sparkly", "The text sizes are Small, Normal, Large, and Extra large. It's Large now.")]
+    public void Ask_says_so_when_there_is_nothing_to_change(string from, string? asked, string said)
+    {
+        _temp.Database.SetTextSize(TextSizes.Find(from));
+
+        var reply = AssistantOps.Apply(new AssistantOp(AssistantOpKind.TextSizeSet, asked), _temp.Database, 0, DateTime.Now);
+
+        Assert.Equal(from, _temp.Database.GetTextSize().Name);
+        Assert.Equal(said, reply.Text);
+        Assert.True(reply.IsAnswer);
+    }
+
+    [Fact]
+    public void The_sorter_is_told_how_to_change_the_text_size()
+    {
+        Assert.Contains("\"text_size_set\"", AiSorter.Schema);
+        Assert.True(AssistantOps.TryParseKind("text_size_set", out var kind));
+        Assert.Equal(AssistantOpKind.TextSizeSet, kind);
     }
 
     [Fact]

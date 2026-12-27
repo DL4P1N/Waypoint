@@ -74,6 +74,9 @@ public enum AssistantOpKind
     WaitingDraft,
     WaitingStop,
     WaitingShow,
+
+    /// <summary>"Make the text bigger": Settings, Look, Text size, on this PC.</summary>
+    TextSizeSet,
 }
 
 /// <summary>One op as the sorter sent it. Which fields matter depends on the kind.</summary>
@@ -195,6 +198,7 @@ public static partial class AssistantOps
             AssistantOpKind.SpendingPatterns => new OpReply(string.Join("\n", database.GetSpendingPatterns(DateOnly.FromDateTime(now))), true),
             AssistantOpKind.SpendingHelped => new OpReply(database.DescribeSpendingOutcomes(DateOnly.FromDateTime(now)), true),
             AssistantOpKind.ThemeSet => database.SetTheme(op.Name),
+            AssistantOpKind.TextSizeSet => database.SetTextSize(op.Name),
             AssistantOpKind.EmailCheck => new OpReply("Email isn't connected, so there's nothing to check.", true),
             AssistantOpKind.RepaymentMatch => database.MatchRepayment(op.Text, op.Name, DateOnly.FromDateTime(now)),
             AssistantOpKind.RepaymentClear => database.ClearRepayment(op.Text),

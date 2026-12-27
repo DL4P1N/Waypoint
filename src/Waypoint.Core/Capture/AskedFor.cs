@@ -67,9 +67,15 @@ public static partial class AskedFor
 
         // That "cancel it" was about the one it named, so it asks for nothing else.
         said = asking is null ? said : said.Replace(asking, " ", StringComparison.Ordinal);
-        return Names(said, item.Title)
-            || (!refuses && AnswersAbout(note, ItemRef.Format(item), item.Title, context))
-            || (TakesAway(said) && (ManyWords().IsMatch(said) || !NamesAny(said, context)));
+        if (Names(said, item.Title) || (!refuses && AnswersAbout(note, ItemRef.Format(item), item.Title, context)))
+        {
+            return true;
+        }
+
+        // "Don't cancel the dentist, cancel it later": "it" is the dentist, which stays for now, so nothing else goes.
+        // Something not named is only cancelled when the note names nothing at all, or means everything.
+        var refersToSpared = ItWord().IsMatch(said) && NamesAny(spared, context);
+        return TakesAway(said) && (ManyWords().IsMatch(said) || (!NamesAny(said, context) && !refersToSpared));
     }
 
     /// <summary>

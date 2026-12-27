@@ -165,6 +165,8 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
         - wait_hours_set: change how long the wait list waits, with text as the hours. spending_patterns: "show spending patterns".
           spending_helped: "what's helping my spending?" or "is the wait list working?".
         - theme_set: "use the amber theme" or "light theme", with name as the accent or background. name is null if they ask what themes there are.
+        - text_size_set: "make the text bigger", "smaller font", "large text", "I can't read this", with name as small, normal,
+          large or extra large, or as bigger or smaller for one size up or down. name is null if they ask what sizes there are.
         - repayment_match: only when they say waiting payment app money paid back a purchase. name is a word from the
           purchase, text is the payer if there's more than one waiting. repayment_clear: "that was my own money moved"
           or "that wasn't a repayment", with text as the payer if needed. Never guess a purchase they didn't name.

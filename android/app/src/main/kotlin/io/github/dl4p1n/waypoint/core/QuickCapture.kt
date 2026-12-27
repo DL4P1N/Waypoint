@@ -47,6 +47,10 @@ object QuickCapture {
       is SharedResult.Added -> CaptureResult.Added(result.capture.toJava())
     }
 
+  /** The things in a line that holds several, each with its own day or time, or null when it's read as one. */
+  fun parseApart(typed: String, now: LocalDateTime): List<Capture>? =
+    SharedQuickCapture.parseApart(typed, now.toKotlinLocalDateTime())?.map { it.toJava() }
+
   private fun SharedCapture.toJava() =
     Capture(kind, title, body, date?.toJavaLocalDate(), time?.toJavaLocalTime(), recurrence, repeatMinutes)
 }
