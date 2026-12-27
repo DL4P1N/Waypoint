@@ -23,7 +23,11 @@ public readonly record struct SyncCursor(string Epoch, long Seq);
 /// <summary>One page of a device's feed, in change order.</summary>
 /// <param name="Through">The change number of the last record looked at, sent or left out.</param>
 /// <param name="Reset">The cursor asked for was from an old epoch, so this page starts the whole feed again.</param>
-public sealed record SyncPage(IReadOnlyList<SyncRecord> Records, long Through, bool More, bool Reset);
+public sealed record SyncPage(IReadOnlyList<SyncRecord> Records, long Through, bool More, bool Reset)
+{
+    /// <summary>How many records the page passed over because one alone is more than a message can carry.</summary>
+    public int TooBig { get; init; }
+}
 
 /// <summary>What one merge did.</summary>
 /// <param name="Merged">How many records were taken in.</param>

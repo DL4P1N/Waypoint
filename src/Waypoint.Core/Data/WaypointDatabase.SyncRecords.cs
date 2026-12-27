@@ -1062,6 +1062,7 @@ public sealed partial class WaypointDatabase
         var records = new List<SyncRecord>();
         var through = from;
         var bytes = 0;
+        var tooBig = 0;
         var more = false;
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT table_name, uid, seq, via FROM sync_rows WHERE seq > $from ORDER BY seq";
@@ -1099,6 +1100,17 @@ public sealed partial class WaypointDatabase
 
             var wire = record.ToRecord();
             var size = System.Text.Encoding.UTF8.GetByteCount(SyncJson.ToJson(wire).ToJsonString());
+
+            // One record that's more than a message can carry, such as a note of many megabytes, can never be sent.
+            // It's passed over, so it doesn't hold back every change after it for good, and goes once it's smaller:
+            // changing it gives it a new change number.
+            if (size > MaxRecordBytes)
+            {
+                tooBig++;
+                through = seq;
+                continue;
+            }
+
             if (records.Count > 0 && bytes + size > maxBytes && seq != through)
             {
                 more = true;
@@ -1110,6 +1122,9 @@ public sealed partial class WaypointDatabase
             through = seq;
         }
 
-        return new SyncPage(records, through, more, reset);
+        return new SyncPage(records, through, more, reset) { TooBig = tooBig };
     }
+
+    /// <summary>The most one record's JSON can be and still fit a message (SyncFrames.MaxBytes), with room for the rest of the message.</summary>
+    internal const int MaxRecordBytes = Waypoint.Core.Sync.Net.SyncFrames.MaxBytes - 4096;
 }

@@ -135,6 +135,7 @@ class RoomSyncStore(
     var current = from
     var place: SyncPlace? = null
     var more = false
+    var tooBig = 0
     // One change number can hold more records than a page takes: a deleted item goes with all its History. The cursor
     // only counts whole change numbers, so a page that ends inside one says where ([SyncPage.after]), and the next
     // goes on from there. Records of one number are read in the order of table, then uid, sorted here so that the
@@ -163,9 +164,18 @@ class RoomSyncStore(
       place = at
       if (row["via"] == peer || !schema.syncs(at.table, at.uid)) continue
       val record = codec.read(at.table, at.uid)?.takeIf { schema.syncs(it.table, it.uid) } ?: continue
-      bytes += SyncJson.text(record).encodeToByteArray().size
+      val size = SyncJson.text(record).encodeToByteArray().size
+      // One record that's more than a message can carry, such as a note of many megabytes, can never be sent. It's
+      // passed over, so it doesn't hold back every change after it for good, and goes once it's smaller: changing it
+      // gives it a new change number.
+      if (size > MAX_RECORD_BYTES) {
+        tooBig++
+        continue
+      }
+      bytes += size
       records += record
     }
+    if (tooBig > 0) log("Sync left out $tooBig record(s) too big to send. They go once they're smaller.")
     if (more) SyncPage(records, through, more = true, reset, after = place) else SyncPage(records, current, more = false, reset)
   }
 
@@ -348,6 +358,9 @@ class RoomSyncStore(
   data class Clock(val device: String, val wall: Long, val counter: Int, val seq: Long, val epoch: String)
 
   companion object {
+    /** The most one record's JSON can be and still fit a message ([Framing.MAX_BYTES]), with room for the rest of the message. */
+    const val MAX_RECORD_BYTES = Framing.MAX_BYTES - 4096
+
     suspend fun clock(sql: SyncSql): Clock? =
       sql.prepared("SELECT device, wall, counter, seq, epoch FROM sync_clock WHERE id = 1") { c ->
         if (c.step()) Clock(c.getText(0), c.getLong(1), c.getLong(2).toInt(), c.getLong(3), c.getText(4)) else null

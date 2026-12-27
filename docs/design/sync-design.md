@@ -658,6 +658,11 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   instead and the next goes on after its last record, in table then uid order (`SyncPage.after`). That needs nothing
   new in a message: the PC merges nothing until the last page, so only that page's `through` becomes its cursor, and
   a session cut off before then starts the push again.
+- **A record too big for a message.** A message is 8 MiB at most (2.1), and a record is never split. One record of
+  more than that, less 4 KiB for the rest of the message, such as a note with megabytes of pasted text, is passed over
+  by the feed on either side and logged by count, so it doesn't hold back every change after it. It stays on the
+  device that has it, and goes like any other change once it's smaller. Not built: saying so in Settings, Sync, and
+  sending such a record in parts, which needs a new message.
 - **No echo.** A merge sets `via` to the sending peer only when the result is exactly what that peer sent. A record
   whose `via` is the peer being sent to, and that hasn't changed here since, isn't sent back. If any local group won,
   `via` stays empty and the record goes back, so the sender learns the result.

@@ -1,6 +1,9 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Sync;
+using Waypoint.Core.Sync.Net;
 
 namespace Waypoint.Core.Tests;
 
@@ -16,6 +19,44 @@ public sealed class SyncFeedPagingTests : IDisposable
     private WaypointDatabase Database => _place.Database;
 
     public void Dispose() => _place.Dispose();
+
+    [Fact]
+    public void ARecordTooBigForAMessageDoesNotHoldBackTheRest()
+    {
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var note = Database.CreateNote("Made up archive", new string('a', 9_000_000), Now);
+        Database.CompleteCapture(Database.AddCapture("Made up errand"), [new SortedItem(ItemKind.Task, "Made up errand", new DateOnly(2026, 12, 10), null)]);
+        var store = new PcSyncStore(Database, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
+
+        var sent = new List<SyncRecord>();
+        var cursor = new SyncCursor("old", 0);
+        var tooBig = 0;
+        for (var pages = 0; pages < 50; pages++)
+        {
+            var page = store.ReadFeed(Phone, cursor, SyncSession.PageRecords, SyncSession.PageBytes);
+
+            // Each page fits one message, as the session sends it.
+            var message = new JsonObject { ["type"] = "changes", ["records"] = new JsonArray(page.Records.Select(record => (JsonNode?)SyncJson.ToJson(record)).ToArray()), ["through"] = page.Through, ["more"] = page.More, ["reset"] = page.Reset };
+            Assert.True(Encoding.UTF8.GetByteCount(message.ToJsonString()) <= SyncFrames.MaxBytes, "A page is too big to send.");
+            sent.AddRange(page.Records);
+            tooBig += page.TooBig;
+            cursor = new SyncCursor(store.Epoch, page.Through);
+            if (!page.More)
+            {
+                break;
+            }
+        }
+
+        Assert.Contains(sent, record => record.Groups.TryGetValue("text", out var text) && text.Value["title"]?.GetValue<string>() == "Made up errand");
+        Assert.DoesNotContain(sent, record => record.Groups.TryGetValue("text", out var text) && text.Value["title"]?.GetValue<string>() == "Made up archive");
+        Assert.Equal(1, tooBig);
+
+        // Made smaller, it goes like any other change.
+        Assert.True(Database.SaveNote(note, "Made up archive", "Short now", Now.AddMinutes(1)));
+        var later = store.ReadFeed(Phone, cursor, SyncSession.PageRecords, SyncSession.PageBytes);
+        Assert.Contains(later.Records, record => record.Groups.TryGetValue("text", out var text) && text.Value["body"]?.GetValue<string>() == "Short now");
+        Assert.Equal(0, later.TooBig);
+    }
 
     [Fact]
     public void APageNeverEndsInsideOneChangeNumber()

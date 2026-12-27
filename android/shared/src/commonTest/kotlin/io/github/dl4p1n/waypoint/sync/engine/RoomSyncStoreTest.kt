@@ -202,6 +202,27 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_record_too_big_for_a_message_doesnt_hold_back_the_rest() = SyncDbTesting.withDatabase { db ->
+    val logged = ArrayList<String>()
+    val store = RoomSyncStore(db, VectorSchema.schema, identity, zone = { TimeZone.UTC }, log = { logged += it }) {}
+    val big = "7a000000-0000-4000-8000-0000000000a1"
+    val small = "7a000000-0000-4000-8000-0000000000a2"
+    store.turnOn(now)
+    db.exec("INSERT INTO notes (title, body, created_at, uid, changed_at) VALUES ('Made up archive', ?, '2026-12-08T09:00:00', ?, '')", "a".repeat(9_000_000), big)
+    db.item(small, "Made up errand")
+
+    val page = store.readFeed(pc, SyncCursor(store.epoch(), 0), maxRecords = 500, maxBytes = 1_000_000)
+    assertEquals(listOf(small), page.records.map { it.uid }, "A note of 9 MB can't go in a message of 8, and the errand after it still goes")
+    assertFalse(page.more)
+    assertTrue(logged.any { "too big" in it }, "It says so in the log: $logged")
+
+    // Made smaller, it goes like any other change.
+    db.exec("UPDATE notes SET body = 'Short now' WHERE uid = ?", big)
+    val later = store.readFeed(pc, SyncCursor(store.epoch(), page.through), maxRecords = 500, maxBytes = 1_000_000)
+    assertEquals(listOf(big), later.records.map { it.uid })
+  }
+
+  @Test
   fun a_restore_puts_the_backup_back_on_every_device() = SyncDbTesting.withDatabase { db ->
     val store = store(db)
     db.item("7a000000-0000-4000-8000-000000000021", "Kept in the backup")

@@ -376,6 +376,11 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         }
 
         var page = state.Store.ReadFeed(_device!, new SyncCursor(epoch, since), Math.Clamp(max, 1, PageRecords), PageBytes);
+        if (page.TooBig > 0)
+        {
+            state.Log?.Invoke($"Sync left out {page.TooBig} record(s) too big to send. They go once they're smaller.");
+        }
+
         _sent += page.Records.Count;
         return SessionStep.Reply(new JsonObject
         {
