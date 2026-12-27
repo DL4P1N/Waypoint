@@ -37,7 +37,8 @@ public static class PayEstimate
 
     /// <summary>
     /// The work days a payday pays for: from the day after the previous payday's period closed through this one's
-    /// close. Null if there's no earlier payday to measure from.
+    /// close. Null if there's no earlier payday to measure from. A payday that came early for a weekend or a holiday is
+    /// measured from the day it's set for, since the period closed when it always does.
     /// </summary>
     public static (DateOnly From, DateOnly Through)? Period(ScheduledItem pay, DateOnly payday)
     {
@@ -45,7 +46,7 @@ public static class PayEstimate
         {
             if (BudgetMath.Falls(pay, day))
             {
-                return (day.AddDays(1 - PeriodLagDays), payday.AddDays(-PeriodLagDays));
+                return (BudgetMath.SetFor(pay, day).AddDays(1 - PeriodLagDays), BudgetMath.SetFor(pay, payday).AddDays(-PeriodLagDays));
             }
         }
 

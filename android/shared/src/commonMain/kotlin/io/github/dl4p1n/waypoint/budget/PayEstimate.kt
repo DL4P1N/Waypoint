@@ -40,12 +40,15 @@ object PayEstimate {
     return gross.setScale(0, RoundingMode.HALF_UP).toLong()
   }
 
-  /** The work days a payday pays for. Null if there's no earlier payday to measure from. */
+  /**
+   * The work days a payday pays for. Null if there's no earlier payday to measure from. A payday that came early for a
+   * weekend or a holiday is measured from the day it's set for, since the period closed when it always does.
+   */
   fun period(pay: ScheduledItem, payday: LocalDate): Pair<LocalDate, LocalDate>? {
     var day = payday.minusDays(1)
     val earliest = payday.minusDays(LONGEST_GAP_DAYS.toLong())
     while (day >= earliest) {
-      if (BudgetMath.falls(pay, day)) return day.plusDays((1 - PERIOD_LAG_DAYS).toLong()) to payday.minusDays(PERIOD_LAG_DAYS.toLong())
+      if (BudgetMath.falls(pay, day)) return BudgetMath.setFor(pay, day).plusDays((1 - PERIOD_LAG_DAYS).toLong()) to BudgetMath.setFor(pay, payday).minusDays(PERIOD_LAG_DAYS.toLong())
       day = day.minusDays(1)
     }
     return null

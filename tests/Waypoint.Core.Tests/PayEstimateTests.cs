@@ -77,6 +77,12 @@ public sealed class PayEstimateTests : IDisposable
     {
         Assert.Equal((new DateOnly(2026, 11, 4), new DateOnly(2026, 11, 18)), PayEstimate.Period(Paycheck, new DateOnly(2026, 11, 25)));
         Assert.Null(PayEstimate.Period(Paycheck with { Pattern = PayPattern.Once, Anchor = Today }, Today));
+
+        // Oct 10 is a Saturday and Oct 25 a Sunday, so they're paid on Fridays Oct 9 and Oct 23. The periods still close a week before the 10th and the 25th.
+        Assert.Equal((new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 18)), PayEstimate.Period(Paycheck, new DateOnly(2026, 10, 23)));
+        Assert.Equal((new DateOnly(2026, 10, 19), new DateOnly(2026, 11, 3)), PayEstimate.Period(Paycheck, new DateOnly(2026, 11, 10)));
+        var weekly = new ScheduledItem("Paycheck", 85000, [], true) { Pattern = PayPattern.Weekly, Anchor = new DateOnly(2026, 10, 3) };
+        Assert.Equal((new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 10)), PayEstimate.Period(weekly, new DateOnly(2026, 10, 16)));
     }
 
     [Fact]

@@ -463,6 +463,41 @@ public static class BudgetMath
         }
     }
 
+    /// <summary>
+    /// The day a payday is set for, before it moved earlier for a weekend or a bank holiday: the 15th for one paid on
+    /// Friday the 13th. A day from a pay calendar, and one that didn't move, is itself.
+    /// </summary>
+    public static DateOnly SetFor(ScheduledItem item, DateOnly payday)
+    {
+        if (!item.EarlierOnWeekend || (item.Dates is { Count: > 0 } dates && payday >= dates[0] && payday <= dates[^1]))
+        {
+            return payday;
+        }
+
+        switch (item.Pattern)
+        {
+            case PayPattern.Once:
+                return payday;
+            case PayPattern.Weekly:
+            case PayPattern.Biweekly:
+                var cycle = item.Pattern == PayPattern.Weekly ? 7 : 14;
+                return item.Anchor is { } anchor
+                    ? Enumerable.Range(0, LongestMove + 1)
+                        .Select(offset => payday.AddDays(offset))
+                        .Where(date => ((date.DayNumber - anchor.DayNumber) % cycle + cycle) % cycle == 0 && Moved(date, item) == payday)
+                        .DefaultIfEmpty(payday)
+                        .First()
+                    : payday;
+            default:
+                var next = payday.AddMonths(1);
+                return item.Days
+                    .SelectMany(target => new[] { OnDay(payday.Year, payday.Month, target), OnDay(next.Year, next.Month, target) })
+                    .Where(date => Moved(date, item) == payday)
+                    .DefaultIfEmpty(payday)
+                    .Min();
+        }
+    }
+
     private static bool Arrived(ScheduledItem item, DateOnly day, IReadOnlyList<PayDeposit>? received) =>
         received?.Any(deposit => deposit.Label == item.Label && (deposit.DueOn == day || CalendarMoved(item, deposit, day))) == true;
 
