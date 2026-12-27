@@ -132,7 +132,7 @@
         </Style>
         <!-- Each group's heading sits above it, small and muted, and its rows sit in one flat panel. -->
         <DataTemplate x:Key="GroupTemplate">
-            <StackPanel Margin="0,0,0,22" Visibility="{Binding Visibility}">
+            <StackPanel Margin="0,0,0,22">
                 <TextBlock Margin="0,0,0,8"
                            Style="{StaticResource SectionHeading}"
                            Text="{Binding Label}" />

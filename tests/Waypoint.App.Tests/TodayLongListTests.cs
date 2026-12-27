@@ -51,7 +51,7 @@ public sealed class TodayLongListTests
     private static ScrollViewer Scroll(TodayView view) => UiTest.Named<ScrollViewer>(view, "ItemsScroll");
 
     private static List<CheckBox> Boxes(TodayView view) =>
-        UiTest.Descendants<CheckBox>(Scroll(view)).Where(box => box.IsVisible && box.DataContext is { } row && row.GetType().Name == "ItemRow").ToList();
+        UiTest.Descendants<CheckBox>(Scroll(view)).Where(box => box.DataContext is { } row && row.GetType().Name == "ItemRow").ToList();
 
     private static List<string> Titles(TodayView view) => Boxes(view).Select(box => UiTest.Prop<string>(box.DataContext!, "Title")!).ToList();
 

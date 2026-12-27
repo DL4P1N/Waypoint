@@ -106,7 +106,6 @@ public partial class TodayView : UserControl
     public TodayView()
     {
         InitializeComponent();
-        Groups.ItemsSource = _shownGroups;
 
         // Rows left to draw wait while the list is out of sight, and carry on when it's back.
         ItemsScroll.IsVisibleChanged += (_, _) => DrawRestLater();
@@ -595,9 +594,10 @@ public partial class TodayView : UserControl
 
         _rowKeys = keys;
         _rowsView = view;
-        if (sameView)
+        var shownGroups = sameView ? Groups.ItemsSource as ObservableCollection<GroupRow> : null;
+        if (shownGroups is not null)
         {
-            groups = groups.Select(group => _shownGroups.FirstOrDefault(shown => !shown.PutAway && shown.LooksLike(group) && !shown.Holds(_touched)) ?? group).ToList();
+            groups = groups.Select(group => shownGroups.FirstOrDefault(shown => shown.LooksLike(group) && !shown.Holds(_touched)) ?? group).ToList();
         }
 
         _touched.Clear();
@@ -606,23 +606,20 @@ public partial class TodayView : UserControl
         // Rows are rebuilt, so the place in the list is put back once they've been laid out.
         _restoreOffset = toTop ? 0 : ItemsScroll.VerticalOffset;
         _groups = groups;
-        foreach (var gone in _shownGroups.Where(group => !group.PutAway).Except(groups).ToList())
+        _shownGroups = shownGroups ?? [];
+        foreach (var gone in _shownGroups.Except(groups).ToList())
         {
-            if (sameView)
-            {
-                _shownGroups.Remove(gone);
-            }
-            else
-            {
-                // Taking a row off the page costs a tenth of drawing it, which adds up when a filter or a search
-                // changes every row at once. So the old days are hidden, which is quick, and taken off in turns after.
-                gone.PutAway = true;
-            }
+            _shownGroups.Remove(gone);
         }
 
         // Drawing a row takes a few milliseconds, so only the rows down to the bottom of what's on screen are drawn
         // now. The rest follow a few at a time, between key presses and clicks, and each day shows once its first row does.
         DrawThrough(RowsToFill(_restoreOffset.Value));
+        if (shownGroups is null)
+        {
+            Groups.ItemsSource = _shownGroups;
+        }
+
         DrawRestLater();
         Dispatcher.InvokeAsync(() =>
         {
@@ -648,14 +645,8 @@ public partial class TodayView : UserControl
     /// <summary>Every day the list has, in order, whether its rows have been drawn yet or not.</summary>
     private List<GroupRow> _groups = [];
 
-    /// <summary>
-    /// The days on the page: the ones in <see cref="_groups"/> with at least one row drawn, then any from the view
-    /// before that are hidden and still to be taken off.
-    /// </summary>
-    private readonly ObservableCollection<GroupRow> _shownGroups = [];
-
-    /// <summary>How many hidden rows from the view before are taken off the page in one turn.</summary>
-    private const int RowsAwayATurn = 30;
+    /// <summary>The days on screen: the ones in <see cref="_groups"/> with at least one row drawn.</summary>
+    private ObservableCollection<GroupRow> _shownGroups = [];
 
     /// <summary>Whether a turn at drawing more rows is already waiting.</summary>
     private bool _drawingRest;
@@ -667,10 +658,7 @@ public partial class TodayView : UserControl
     private const double LeastRowHeight = 40;
 
     /// <summary>The rows on the page so far, for the tests to count.</summary>
-    internal int RowsDrawn => _shownGroups.Where(group => !group.PutAway).Sum(group => group.Drawn);
-
-    /// <summary>The hidden rows of views before this one that are still to be taken off the page, for the tests to count.</summary>
-    internal int RowsPutAway => _shownGroups.Where(group => group.PutAway).Sum(group => group.Drawn);
+    internal int RowsDrawn => _shownGroups.Sum(group => group.Drawn);
 
     /// <summary>How many rows from the top it takes to fill the list down to the bottom of the screen, when it's scrolled to <paramref name="offset"/>.</summary>
     private int RowsToFill(double offset) => DrawnRows.RowsToFill(ItemsScroll, offset, LeastRowHeight);
@@ -733,12 +721,11 @@ public partial class TodayView : UserControl
 
     /// <summary>
     /// Draws the rows that are left a few at a time, each turn waiting behind anything typed or clicked, so a long
-    /// list never holds the window up. Once they're all drawn, the hidden rows of the view before are taken off the
-    /// same way. It stops while the list is out of sight and picks up when it's back.
+    /// list never holds the window up. It stops while the list is out of sight and picks up when it's back.
     /// </summary>
     private void DrawRestLater()
     {
-        if (_drawingRest || !ItemsScroll.IsVisible || (DrawnWithoutGap() is null && !_shownGroups.Any(group => group.PutAway)))
+        if (_drawingRest || !ItemsScroll.IsVisible || DrawnWithoutGap() is null)
         {
             return;
         }
@@ -747,21 +734,11 @@ public partial class TodayView : UserControl
         Dispatcher.BeginInvoke(() =>
         {
             _drawingRest = false;
-            if (!ItemsScroll.IsVisible)
-            {
-                return;
-            }
-
-            if (DrawnWithoutGap() is { } drawn)
+            if (ItemsScroll.IsVisible && DrawnWithoutGap() is { } drawn)
             {
                 DrawThrough(drawn + RowsATurn);
+                DrawRestLater();
             }
-            else if (_shownGroups.LastOrDefault(group => group.PutAway) is { } old && old.TakeOff(RowsAwayATurn))
-            {
-                _shownGroups.Remove(old);
-            }
-
-            DrawRestLater();
         }, DispatcherPriority.Background);
     }
 
@@ -952,12 +929,8 @@ public partial class TodayView : UserControl
     /// Rows are made for each rebuild, and a day that looks the same as before keeps the ones it has
     /// (<see cref="DrawThrough"/>), so the ones on screen are always the ones the selection marks.
     /// </summary>
-    private sealed class GroupRow : INotifyPropertyChanged
+    private sealed class GroupRow
     {
-        private bool _putAway;
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
         public GroupRow(ItemGroup group, Func<StoredItem, IReadOnlyList<StoredItem>> stepsOf, IReadOnlyDictionary<long, ItemPlacement> placements, Func<StoredItem, WaitingItem?>? waiting = null)
         {
             Label = group.Label;
@@ -982,38 +955,6 @@ public partial class TodayView : UserControl
         public int RowCount => ScheduledRows.Count + ToDoRows.Count;
 
         public int Drawn => ScheduledDrawn.Count + ToDoDrawn.Count;
-
-        /// <summary>
-        /// Another filter or search has taken this day's place. It's hidden at once, and its rows are taken off the
-        /// page a few at a time after, since hiding is quick and taking a row off isn't.
-        /// </summary>
-        public bool PutAway
-        {
-            get => _putAway;
-            set
-            {
-                _putAway = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Visibility)));
-            }
-        }
-
-        public Visibility Visibility => _putAway ? Visibility.Collapsed : Visibility.Visible;
-
-        /// <summary>Takes up to <paramref name="rows"/> of its drawn rows off the page, the last first. True once none are left.</summary>
-        public bool TakeOff(int rows)
-        {
-            for (; rows > 0 && ToDoDrawn.Count > 0; rows--)
-            {
-                ToDoDrawn.RemoveAt(ToDoDrawn.Count - 1);
-            }
-
-            for (; rows > 0 && ScheduledDrawn.Count > 0; rows--)
-            {
-                ScheduledDrawn.RemoveAt(ScheduledDrawn.Count - 1);
-            }
-
-            return Drawn == 0;
-        }
 
         /// <summary>Draws its first <paramref name="count"/> rows, or all of them when it has fewer.</summary>
         public void DrawThrough(int count)
