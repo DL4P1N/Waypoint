@@ -105,6 +105,14 @@ enum class CameraRefusal(val words: String) {
   Blocked(ScanWords.BLOCKED),
 }
 
+/**
+ * What a camera prompt that ended without a yes means. Android says it can't ask again both when the camera is blocked
+ * and when the prompt was only dismissed (a tap outside it, on Android 11 and later), and nothing tells the two apart.
+ * So the first time it's taken as a dismissal, and Scan the code asks again. If that comes back the same, it's blocked.
+ */
+fun cameraRefusal(mayAskAgain: Boolean, refusedBefore: Boolean): CameraRefusal =
+  if (mayAskAgain || !refusedBefore) CameraRefusal.AskAgain else CameraRefusal.Blocked
+
 /** [refusal] is null until the camera is refused, and again once it's allowed. [ask] is only called from Scan the code. */
 class CameraAccess(val refusal: CameraRefusal?, val ask: () -> Unit)
 
@@ -128,6 +136,7 @@ fun rememberCameraAccess(
   val context = LocalContext.current
   val activity = LocalActivity.current
   var refusal by rememberSaveable { mutableStateOf<CameraRefusal?>(null) }
+  var refusedBefore by rememberSaveable { mutableStateOf(false) }
   // Back from the app's settings, where it may have been allowed.
   LifecycleResumeEffect(Unit) {
     if (isGranted(context)) refusal = null
@@ -135,7 +144,8 @@ fun rememberCameraAccess(
   }
   val launcher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-      refusal = if (ok) null else if (canAskAgain(activity)) CameraRefusal.AskAgain else CameraRefusal.Blocked
+      refusal = if (ok) null else cameraRefusal(canAskAgain(activity), refusedBefore)
+      refusedBefore = !ok
       if (ok) onAllowed() else onRefused()
     }
   return CameraAccess(refusal, ask = { if (isGranted(context)) onAllowed() else launcher.launch(Manifest.permission.CAMERA) })
