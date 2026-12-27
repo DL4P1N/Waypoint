@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.core.time.plusDays
 import kotlin.math.abs
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.isoDayNumber
 
 /** The budget's arithmetic, ported from the PC's BudgetMath. */
@@ -31,19 +32,27 @@ object BudgetMath {
   val PAY_MATCH_SHARE: Decimal = Decimal.parse("0.2")
   val FREELANCE_TAX_SHARE: Decimal = Decimal.parse("0.25")
 
-  /** 52m / 12m as a .NET decimal: 4.3333333333333333333333333333, a hair under a third over four. */
-  private val weeksPerMonth = BudgetText.divide(Decimal.of(52), Decimal.of(12))
   private const val LONGEST_MOVE = 4
   private const val LOOK_AHEAD_DAYS = 400
 
-  /**
-   * A monthly cap as a weekly one, rounded up to a whole dollar. Worked out in .NET decimal as the PC does, so a cap
-   * whose week comes to a whole dollar, such as $286.00 a month, rounds up one more dollar there too ($67.00).
-   */
-  fun weeklyCap(monthlyCents: Long): Long {
-    val perWeek = BudgetText.divide(BudgetText.divide(BudgetText.dec(monthlyCents), weeksPerMonth), Decimal.of(100))
-    return perWeek.setScale(0, RoundingMode.CEILING).toLong() * 100
+  /** What a typed paycheck's checking row is called: the label, and the moment it was typed as local wall time when that's known. */
+  fun typedPay(label: String, at: LocalDateTime?): String = if (at == null) "$label (typed)" else "$label (typed ${wallMoment(at)})"
+
+  /** When a typed paycheck's row says it was typed, or null when it doesn't say. */
+  fun typedPayAt(description: String): LocalDateTime? {
+    val start = description.lastIndexOf("(typed ")
+    if (start < 0 || !description.endsWith(")")) return null
+    val text = description.substring(start + 7, description.length - 1)
+    return if (typedMoment.matches(text)) runCatching { LocalDateTime.parse(text) }.getOrNull() else null
   }
+
+  private val typedMoment = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}""")
+
+  /**
+   * A monthly cap as a weekly one (twelve months over 52 weeks), rounded up to a whole dollar. Worked out in whole
+   * cents, so a cap whose week is already a whole dollar, such as $286.00 a month, stays there ($66.00).
+   */
+  fun weeklyCap(monthlyCents: Long): Long = (monthlyCents * 12 + 5199).floorDiv(5200) * 100
 
   fun weekStart(day: LocalDate): LocalDate = day.minusDays((day.dayOfWeek.isoDayNumber - 1).toLong())
 
@@ -101,7 +110,9 @@ object BudgetMath {
 
       // Only the next autopay is known, since later statements haven't happened yet.
       for (card in unpaid.filter { onDay(day.year, day.monthValue, it.autopayDay!!) == day }) {
-        flows += CashFlow(day, "${card.name} autopay", -(card.balanceCents + chargedOn(card.name)), true)
+        // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
+        val owed = card.balanceCents + chargedOn(card.name)
+        if (owed > 0) flows += CashFlow(day, "${card.name} autopay", -owed, true)
         unpaid.remove(card)
       }
     }
@@ -157,7 +168,7 @@ object BudgetMath {
   /** The bills and low point before the next expected paycheck lands. */
   fun untilPayday(startCents: Long, today: LocalDate, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): PaydayOutlook {
     val flows = flows(today, FORECAST_DAYS, items, cards, received)
-    val payday = flows.firstOrNull { it.cents > 0 }
+    val payday = flows.firstOrNull { it.cents > 0 && !it.isCard }
     val before = flows.filter { payday == null || it.date < payday.date }
 
     var balance = startCents

@@ -119,7 +119,7 @@ class BudgetStoreAndroidTest {
     assertEquals(1, db.budget().allSchedules().size)
 
     assertEquals("Got it, \$850.00 paycheck counted", repo.change { confirmPayTyped(null) }!!.text)
-    assertEquals("Paycheck (typed)", db.budget().allCheckingActivitys().single().description)
+    assertTrue(db.budget().allCheckingActivitys().single().description.startsWith("Paycheck (typed"))
     assertEquals("2026-11-03", db.budget().allPayDeposits().single().dueOn)
   }
 

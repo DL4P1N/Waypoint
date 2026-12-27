@@ -40,6 +40,13 @@ public sealed partial class WaypointDatabase
         ("calendars", null, null),
     ];
 
+    /// <summary>
+    /// The one thing <see cref="GetCalendarSlots"/> reads outside the calendar tables: whether the typed item an event
+    /// was matched with is still there and not cancelled. Only a cancel, a put back, a delete or a restore of an item
+    /// some event is matched with moves the count, so every other change to To do leaves the kept events alone.
+    /// </summary>
+    private const string MatchedItem = "EXISTS (SELECT 1 FROM calendar_events e WHERE e.matched_item_id = {0}.id)";
+
     /// <summary>Any write to the Bedtime reminders switch, from Settings here or a sync from a phone.</summary>
     private static readonly (string Table, string? Columns, string? When)[] BedtimeSwitchStampTriggers =
     [
@@ -77,6 +84,14 @@ public sealed partial class WaypointDatabase
                     BEGIN UPDATE change_stamps SET stamp = stamp + 1 WHERE name = '{stamp}'; END
                     """));
             }
+        }
+
+        foreach (var (verb, row) in new[] { ("INSERT", "NEW"), ("UPDATE OF canceled", "NEW"), ("DELETE", "OLD") })
+        {
+            bodies.Add(($"{CalendarStampName}_items_{verb.Split(' ')[0].ToLowerInvariant()}", $"""
+                AFTER {verb} ON items WHEN {string.Format(CultureInfo.InvariantCulture, MatchedItem, row)}
+                BEGIN UPDATE change_stamps SET stamp = stamp + 1 WHERE name = '{CalendarStampName}'; END
+                """));
         }
 
         using var lease = Connect(out var connection);

@@ -34,10 +34,11 @@ class BudgetMathTest {
   }
 
   @Test
-  fun a_cap_whose_week_is_a_whole_dollar_rounds_up_one_more_dollar_as_the_dotnet_decimal_does() {
-    assertEquals(6700L, BudgetMath.weeklyCap(28600))
-    assertEquals(7000L, BudgetMath.weeklyCap(29900))
-    assertEquals(65200L, BudgetMath.weeklyCap(282100))
+  fun a_cap_whose_week_is_a_whole_dollar_is_not_rounded_up_another() {
+    assertEquals(6600L, BudgetMath.weeklyCap(28600))
+    assertEquals(6900L, BudgetMath.weeklyCap(29900))
+    assertEquals(65100L, BudgetMath.weeklyCap(282100))
+    assertEquals(6700L, BudgetMath.weeklyCap(28601))
   }
 
   @Test
@@ -203,6 +204,24 @@ class BudgetMathTest {
     assertEquals(30000L, outlook.lowestCents)
     assertEquals(LocalDate(2026, 11, 4), outlook.lowestOn)
     assertEquals(listOf("Contoso Card autopay"), outlook.bills.map { it.label })
+  }
+
+  @Test
+  fun a_card_in_credit_is_never_income_or_the_payday() {
+    // A refund left Contoso Card $25.00 in credit. Its autopay on the 5th takes nothing, and pays nothing in.
+    val cards = listOf(BudgetAccount("Contoso Card", AccountKind.Card, -2500, today, autopayDay = 5))
+    val schedule = listOf(paycheck, ScheduledItem("Rent", -40000, listOf(8)))
+
+    assertEquals(emptyList(), BudgetMath.flows(today, BudgetMath.FORECAST_DAYS, schedule, cards).filter { it.isCard })
+    val outlook = BudgetMath.untilPayday(50000, today, schedule, cards)
+    assertEquals(LocalDate(2026, 11, 10), outlook.payday!!.date)
+    assertEquals(10000L, outlook.lowestCents)
+    assertEquals(LocalDate(2026, 11, 8), outlook.lowestOn)
+    assertEquals(listOf("Rent"), outlook.bills.map { it.label })
+
+    // A bill charged to it is paid from the credit first.
+    val charged = listOf(paycheck, ScheduledItem("Phone", -4000, listOf(3), account = "Contoso Card"))
+    assertEquals(listOf(-1500L), BudgetMath.flows(today, 5, charged, cards).map { it.cents })
   }
 
   @Test

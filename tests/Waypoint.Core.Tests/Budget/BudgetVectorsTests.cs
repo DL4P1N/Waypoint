@@ -115,6 +115,7 @@ public sealed class BudgetVectorsTests
             "balance" => database.ApplyBudgetOp(new BudgetOp(BudgetOpKind.SetBalance, Text("account")!, Cents(), null), today),
             "limit" => database.SetCardLimit(Text("card"), MaybeCents(), today, Text("close"), Text("autopay")).Text,
             "bill" => database.SetBill(Text("name"), Cents(), null, [Text("day")!], null, Text("account"), today).Text,
+            "paid" => database.ConfirmPayTyped(MaybeCents(), today, today.ToDateTime(TimeOnly.Parse(Text("at")!, CultureInfo.InvariantCulture))).Text,
             "afford" => database.CheckAffordable(Cents(), Text("card"), today).Text,
             "categorize" => database.CategorizePurchase(step["id"]!.GetValue<long>(), Text("category")!).Text,
             "undo" => undo!(),

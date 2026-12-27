@@ -24,11 +24,35 @@ public class LateCheckInsTests
 
         public int Reads { get; private set; }
 
+        /// <summary>Run in the middle of a check, as a button pressed on another thread just then.</summary>
+        public Action? Meanwhile { get; set; }
+
         public TimeSpan? IdleFor(DateTime now)
         {
             Reads++;
+            Meanwhile?.Invoke();
             return Idle;
         }
+    }
+
+    [Fact]
+    public void Not_tonight_pressed_while_a_check_is_running_never_gets_a_card_after_it_has_answered()
+    {
+        var checkIns = CheckIns();
+        Assert.NotNull(checkIns.Check(Bedtime));
+        var answered = false;
+        _idle.Meanwhile = () =>
+        {
+            var press = Task.Run(() => checkIns.StopTonight(Morning, Bedtime.AddMinutes(31)));
+            answered = press.Wait(TimeSpan.FromMilliseconds(500));
+        };
+
+        var card = checkIns.Check(Bedtime.AddMinutes(31));
+        _idle.Meanwhile = null;
+
+        // Either the press waits for the check, or the check sends nothing after it.
+        Assert.False(answered && card is not null, "A card came after Not tonight had answered.");
+        Assert.Null(checkIns.Check(Bedtime.AddMinutes(62)));
     }
 
     private sealed class MemoryLog : ILateCheckInLog

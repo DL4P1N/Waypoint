@@ -241,9 +241,11 @@ public sealed record ClassSchedule
         {
             bool HappensOn(ClassMeeting meeting, DateOnly day) =>
                 day >= values.TermStart && day <= values.TermEnd && !values.NoClassDates.Contains(day) && meeting.HappensOn(day);
+            // The same feed under two calendar links has the moved meeting twice: it's still one meeting.
+            var moved = new HashSet<(ClassMeeting Meeting, DateTime From)>();
             foreach (var slot in slots.On(date).Where(slot => !slot.Gone && slot.Original is not null && !used.Contains(slot.EventId)).ToList())
             {
-                if (SameCommitment.MovedFrom(slot, values.Meetings, HappensOn, slots.On) is { } meeting && used.Add(slot.EventId))
+                if (SameCommitment.MovedFrom(slot, values.Meetings, HappensOn, slots.On) is { } meeting && used.Add(slot.EventId) && moved.Add((meeting, slot.Original!.Value)))
                 {
                     found.Add(SameCommitment.AsOccurrence(meeting, date, slot));
                 }
