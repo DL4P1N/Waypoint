@@ -7,8 +7,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Keeps the Up next widget in step with the app: any change to the items, from To do, a reminder's buttons, the
- * widget's own boxes or a sync, redraws it a moment later. Changes close together are drawn once.
+ * Keeps the Up next widget in step with the app: any change to the items or the calendars' events, from To do, a
+ * reminder's buttons, the widget's own boxes, a calendar read or a sync, redraws it a moment later. Changes close
+ * together are drawn once.
  */
 object WidgetUpdates {
   private const val SETTLE_MS = 500L
@@ -16,7 +17,7 @@ object WidgetUpdates {
 
   fun watch(app: WaypointApp) {
     app.database.invalidationTracker.addObserver(
-      object : InvalidationTracker.Observer(arrayOf("items")) {
+      object : InvalidationTracker.Observer(arrayOf("items", "calendar_occurrences", "calendars")) {
         override fun onInvalidated(tables: Set<String>) = soon(app)
       }
     )

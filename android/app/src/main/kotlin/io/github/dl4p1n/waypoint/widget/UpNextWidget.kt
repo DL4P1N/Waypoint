@@ -51,15 +51,21 @@ import io.github.dl4p1n.waypoint.WaypointApp
 import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.extras.isDose
 import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.calendar.CalendarTodo as SharedTodo
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.capture.CaptureActivity
 import io.github.dl4p1n.waypoint.core.ItemMark
 import io.github.dl4p1n.waypoint.core.ItemMarks
 import io.github.dl4p1n.waypoint.core.WidgetLine
 import io.github.dl4p1n.waypoint.core.WidgetRows
+import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
+import io.github.dl4p1n.waypoint.data.calendar.ScheduleRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.ui.theme.WaypointColors
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -69,9 +75,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 
 /**
- * To do's Up next on the home screen, built with Jetpack Glance in the app's look: its background and accent. Each box
- * finishes its item (or puts it back) the same way the box on To do does, so the change shows in the app and syncs
- * like any other. Tapping anywhere else opens To do, and + opens its capture box.
+ * To do's Up next on the home screen, built with Jetpack Glance in the app's look: its background and accent. Its rows
+ * are To do's: typed items and the calendars' events it lists. Each box finishes its item or event (or puts it back)
+ * the same way the box on To do does, so the change shows in the app and syncs like any other. Tapping anywhere else
+ * opens To do, and + opens its capture box.
  */
 class UpNextWidget : GlanceAppWidget() {
   override val sizeMode: SizeMode = SizeMode.Exact
@@ -82,7 +89,7 @@ class UpNextWidget : GlanceAppWidget() {
    */
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     val app = WaypointApp.of(context)
-    val rows = rows(app.repository, hideDone = { app.settings.hideDone }, redraws)
+    val rows = rows(app.repository, hideDone = { app.settings.hideDone }, redraws, app.schedule::observeOccurrences)
     val first = rows.first()
     provideContent {
       val lines by rows.collectAsState(first)
@@ -96,9 +103,27 @@ class UpNextWidget : GlanceAppWidget() {
     /** Bumped on each redraw, so a widget showing reads the day and Hide done again, not only a change to the items. */
     private val redraws = MutableStateFlow(0L)
 
-    /** The widget's rows, read again each time the items change or [redraws] says to. */
-    fun rows(repository: TodoRepository, hideDone: () -> Boolean, redraws: Flow<Any> = flowOf(Unit)): Flow<List<WidgetLine>> =
-      combine(repository.observeList(), redraws) { items, _ -> WidgetRows.lines(items, repository.now().toLocalDate(), hideDone()) }.distinctUntilChanged()
+    /**
+     * The widget's rows, read again each time the items or the calendars' events change or [redraws] says to.
+     * [occurrences] gives the calendars' shown events between two days (ScheduleRepository.observeOccurrences); with
+     * none, the rows are the typed items alone. They're read a day wider than To do reads them, so a widget still
+     * showing at midnight has the new day's, and each redraw picks the rows for the day it is then.
+     */
+    fun rows(
+      repository: TodoRepository,
+      hideDone: () -> Boolean,
+      redraws: Flow<Any> = flowOf(Unit),
+      occurrences: ((LocalDate, LocalDate) -> Flow<List<StoredOccurrence>>)? = null,
+      zone: () -> ZoneId = ZoneId::systemDefault,
+    ): Flow<List<WidgetLine>> {
+      val day = repository.now().toLocalDate()
+      val events = occurrences?.invoke(day.minusDays(SharedTodo.OVERDUE_DAYS + 1L), day.plusDays(SharedTodo.EXAM_DAYS + 2L)) ?: flowOf(emptyList())
+      return combine(repository.observeList(), events, redraws) { items, stored, _ ->
+          val today = repository.now().toLocalDate()
+          WidgetRows.lines(items, today, hideDone(), CalendarTodo.rows(stored, today, zone()))
+        }
+        .distinctUntilChanged()
+    }
 
     /** Redraws every Up next widget, after a change to the items from anywhere: the app, a reminder, or a sync. */
     suspend fun refresh(context: Context) {
@@ -112,17 +137,32 @@ class UpNextWidgetReceiver : GlanceAppWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = UpNextWidget()
 }
 
-/** A widget box: finishes its item, or puts a done one back, as To do's box does. */
+/** A widget box: finishes its item or calendar event, or puts a done one back, as To do's box does. */
 class ToggleDone : ActionCallback {
   override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
     val id = parameters[ITEM] ?: return
     val app = WaypointApp.of(context)
-    toggle(app.repository, id, app.doses)
+    if (SharedTodo.isCalendarRow(id)) {
+      toggleEvent(app.schedule, SharedTodo.occurrenceId(id)) { app.database.calendars().occurrence(it)?.done }
+    } else {
+      toggle(app.repository, id, app.doses)
+    }
     UpNextWidget().update(context, glanceId)
   }
 
   companion object {
+    /** The row's id: a typed item's, or a calendar event's occurrence made negative (calendar.CalendarTodo). */
     val ITEM = ActionParameters.Key<Long>("item_id")
+
+    /**
+     * The box on a calendar event's row: done, or open again, on the calendar's own event, as To do's box does it.
+     * [isDone] reads how the event is now, so a tap follows what's stored and not what was drawn. False when it's gone.
+     */
+    suspend fun toggleEvent(schedule: ScheduleRepository, occurrenceId: Long, isDone: suspend (Long) -> Boolean?): Boolean {
+      val done = isDone(occurrenceId) ?: return false
+      schedule.setDone(occurrenceId, !done)
+      return true
+    }
 
     /**
      * The box's change, through To do's own finish and reopen, so History, reminders, a repeat's next date and sync
