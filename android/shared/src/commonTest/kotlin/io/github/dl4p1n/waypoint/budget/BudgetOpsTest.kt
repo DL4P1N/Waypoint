@@ -333,6 +333,46 @@ class BudgetOpsTest {
     assertEquals(listOf(BudgetWrite.UpdatePaycheck(3, 85000, "15", PayPattern.MonthDays, null), BudgetWrite.ClearPayCalendar(3)), result.writes)
   }
 
+  /** The pay form saved back with the next payday as it was shown, and only a new amount. */
+  private fun savedUnchanged(pay: ScheduleRow, day: LocalDate): BudgetWrite.UpdatePaycheck {
+    val data = BudgetData(schedule = listOf(pay))
+    val form = BudgetBook(data, zone, null).payScheduleForm(day)!!
+    val result = BudgetOps(data, day, day.atTime(9, 0), zone).setPaySchedule(form.pattern, emptyList(), 90000, form.next)
+    return result.writes.filterIsInstance<BudgetWrite.UpdatePaycheck>().single()
+  }
+
+  @Test
+  fun saving_the_pay_form_with_only_a_new_amount_keeps_paydays_on_their_weekday() {
+    // Fridays from Dec 11. Christmas is a Friday, so the form shows Thursday Dec 24 as the next payday.
+    val day = LocalDate(2026, 12, 20)
+    for (pattern in listOf("Biweekly", "Weekly")) {
+      val pay = ScheduleRow(3, "Paycheck", 85000, "", earlierOnWeekend = true, pattern = pattern, anchor = "2026-12-11")
+      assertEquals(LocalDate(2026, 12, 24), BudgetBook(BudgetData(schedule = listOf(pay)), zone, null).payScheduleForm(day)!!.next)
+
+      assertEquals(BudgetWrite.UpdatePaycheck(3, 90000, "", PayPattern.valueOf(pattern), LocalDate(2026, 12, 11)), savedUnchanged(pay, day))
+    }
+  }
+
+  @Test
+  fun saving_the_pay_form_in_a_short_month_keeps_the_31st() {
+    val pay = ScheduleRow(3, "Paycheck", 85000, "31", earlierOnWeekend = true)
+    val day = LocalDate(2028, 2, 10)
+    assertEquals(LocalDate(2028, 2, 29), BudgetBook(BudgetData(schedule = listOf(pay)), zone, null).payScheduleForm(day)!!.next)
+
+    assertEquals(BudgetWrite.UpdatePaycheck(3, 90000, "31", PayPattern.MonthDays, null), savedUnchanged(pay, day))
+  }
+
+  @Test
+  fun a_payday_the_person_changed_becomes_the_new_schedule() {
+    val fridays = ScheduleRow(3, "Paycheck", 85000, "", earlierOnWeekend = true, pattern = "Biweekly", anchor = "2026-12-11")
+    val moved = ops(BudgetData(schedule = listOf(fridays))).setPaySchedule("biweekly", emptyList(), null, LocalDate(2026, 12, 23))
+    assertEquals(BudgetWrite.UpdatePaycheck(3, 85000, "", PayPattern.Biweekly, LocalDate(2026, 12, 23)), moved.writes.first())
+
+    val last = ScheduleRow(3, "Paycheck", 85000, "31", earlierOnWeekend = true)
+    val earlier = ops(BudgetData(schedule = listOf(last))).setPaySchedule("monthly", emptyList(), null, LocalDate(2027, 2, 27))
+    assertEquals(BudgetWrite.UpdatePaycheck(3, 85000, "27", PayPattern.MonthDays, null), earlier.writes.first())
+  }
+
   @Test
   fun a_one_off_deposit_is_expected_on_its_day() {
     assertEquals(OpResult("How much is coming, and on what date?", true), ops().addExpectedDeposit(null, null, today))
