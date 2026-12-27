@@ -389,6 +389,12 @@ public sealed class ClassAndCalendarTests : IDisposable
         Assert.Equal(("CS 220 Lecture", new TimeOnly(8, 0), WeekBlockKind.Class), (moved.Title, moved.Start, moved.Kind));
         Assert.Equal(tuesday.AddHours(8), Night(tuesday).FirstClass!.Start);
 
+        // The same feed under a second calendar link has the moved meeting twice. It's still one class.
+        var once = _schedule.Calendar;
+        _schedule.Calendar = (first, last) => _database.GetCalendarSlots(first, last).SelectMany(slot => new[] { slot, slot with { EventId = slot.EventId + 1000 } }).ToList();
+        Assert.Single(_schedule.GetClasses(Day(1)));
+        _schedule.Calendar = once;
+
         // It is still the typed class: its 20 minutes to get there count, and Time to leave comes at its new time.
         var busy = Assert.Single(NextAction.Commitments(_monday.AddHours(12), _schedule, [], [], calendar: _database.GetCalendarWeek(Day(), Day(1))));
         Assert.Equal((tuesday.AddHours(7).AddMinutes(40), tuesday.AddHours(8).AddMinutes(50)), (busy.Starts, busy.Ends));

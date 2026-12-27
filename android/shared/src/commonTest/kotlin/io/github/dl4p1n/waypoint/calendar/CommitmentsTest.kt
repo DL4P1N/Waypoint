@@ -58,6 +58,9 @@ class CommitmentsTest {
     val all = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T150000Z"), moved, lectureAt(3, at(monday.days(7), 9), "20261214T150000Z")))
 
     assertEquals(emptyList(), all.on(monday))
+    // The same feed under a second calendar link has the moved meeting twice. It's still one class.
+    val twice = commitments(listOf(lecture), listOf(lectureAt(1, at(monday.days(-7), 9), "20261130T150000Z"), moved, moved.copy(ref = "calendar:12", series = "2:cs220")))
+    assertEquals(listOf("entry-1"), twice.on(tuesday).map { it.entryId })
     val only = all.on(tuesday).single()
     assertEquals(Triple("CS 220 Lecture", at(tuesday, 8), "entry-1"), Triple(only.title, only.start, only.entryId))
     assertEquals(at(tuesday, 7, 40), only.leaveBy)
