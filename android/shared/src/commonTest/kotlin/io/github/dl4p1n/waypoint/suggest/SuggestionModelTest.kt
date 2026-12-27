@@ -8,6 +8,8 @@ import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.evening.WorkHoursEntity
 import io.github.dl4p1n.waypoint.data.extras.WaitingOnEntity
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.evening.EveningLocal
+import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.WeeklyHours
 import io.github.dl4p1n.waypoint.evening.Work
 import io.github.dl4p1n.waypoint.sessions.Activation
@@ -31,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 
 /**
  * The suggestion at the top of the iPhone's To do, put together as the app does: the suggestion, its store and the
@@ -40,7 +43,7 @@ import kotlinx.datetime.LocalTime
 class SuggestionModelTest {
   private var now = LocalDateTime(2026, 11, 9, 10, 0)
 
-  private class Parts(val db: WaypointDatabase, val todo: TodoStore, val store: SuggestionStore, val sessions: SessionModel, val sessionStore: SessionStore, val model: SuggestionModel, val said: MutableList<String>)
+  private class Parts(val db: WaypointDatabase, val todo: TodoStore, val store: SuggestionStore, val sessions: SessionModel, val sessionStore: SessionStore, val model: SuggestionModel, val said: MutableList<String>, val evening: EveningStore)
 
   @Test
   fun not_now_passes_the_suggestion_on_for_the_rest_of_today_and_the_next_one_shows() = withModel {
@@ -175,6 +178,35 @@ class SuggestionModelTest {
   }
 
   @Test
+  fun the_wind_down_holds_the_suggestion_back_as_on_the_pc() = withModel {
+    task("Made-up essay", "2026-11-09")
+    // Tuesday's shift puts bed at 11:00 PM on Monday, and the first stage 90 minutes before that.
+    db.evening().insertWeekly(WorkHoursEntity(day = "Tuesday", startTime = "08:00", endTime = "16:00"))
+    now = LocalDateTime(2026, 11, 9, 21, 29)
+    model.refresh()
+    shown { it.pick != null }
+
+    now = LocalDateTime(2026, 11, 9, 21, 30)
+    model.refresh()
+    val hidden = shown { it.pick == null }
+    assertNull(hidden.busyLine)
+    assertTrue(hidden.showsStart, "the row keeps its Start, as the PC's does")
+
+    // With Bedtime reminders off there's no wind-down to step aside for.
+    evening.setReminders(false)
+    model.refresh()
+    assertNotNull(shown { it.pick != null }.pick)
+    evening.setReminders(true)
+    model.refresh()
+    shown { it.pick == null }
+
+    // An hour after bedtime it's over.
+    now = LocalDateTime(2026, 11, 10, 0, 0)
+    model.refresh()
+    assertNotNull(shown { it.pick != null }.pick)
+  }
+
+  @Test
   fun a_work_shift_holds_the_suggestion_back() = withModel {
     task("Made-up essay", "2026-11-09")
     assertNotNull(shown { true }.pick)
@@ -230,12 +262,18 @@ class SuggestionModelTest {
         val sessionStore = SessionStore(db, { now }, finish = { todo.finish(it) }, onPause = { id, at -> store.decline(ItemRefs.of(id), at) })
         val sessions = SessionModel(sessionStore, scope, { now })
         // No ticking: the clock here only moves when a test moves it.
-        val around = SuggestionAround(db, shifts = { day -> Work.shiftsOn(day, db.evening().weekly().map { WeeklyHours(Work.WEEK.first { d -> Work.dayName(d) == it.day }, LocalTime.parse(it.startTime), LocalTime.parse(it.endTime)) }, emptyList(), 0) })
+        val evening = EveningStore(db, { now }, EveningLocal(MemoryKeyValues()), { TimeZone.UTC })
+        val around =
+          SuggestionAround(
+            db,
+            shifts = { day -> Work.shiftsOn(day, db.evening().weekly().map { WeeklyHours(Work.WEEK.first { d -> Work.dayName(d) == it.day }, LocalTime.parse(it.startTime), LocalTime.parse(it.endTime)) }, emptyList(), 0) },
+            bedtime = { evening.bedtimeSchedule() },
+          )
         val model = SuggestionModel(todo, store, sessions, around, scope, say = { said += it }, tickMillis = 0)
         // Something is always watching, as the page is.
         scope.launch { model.state.collect {} }
         try {
-          Parts(db, todo, store, sessions, sessionStore, model, said).block()
+          Parts(db, todo, store, sessions, sessionStore, model, said, evening).block()
         } finally {
           job.cancelAndJoin()
         }

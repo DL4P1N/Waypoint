@@ -43,7 +43,8 @@ object SuggestionCard {
 
   /**
    * The suggestion for [now] from everything open, whatever the filter or search say, since it's what to do next and
-   * not a view of the list. It hides while a session is going, since the session has its own card.
+   * not a view of the list. It hides while a session is going, since the session has its own card, and during the
+   * bedtime wind-down.
    */
   fun shown(
     open: List<Item>,
@@ -55,9 +56,10 @@ object SuggestionCard {
     bedtime: LocalDateTime? = null,
     others: List<Busy> = emptyList(),
     quiet: Set<Long> = emptySet(),
+    windingDown: Boolean = false,
   ): SuggestionShown {
     val items = SuggestItems(open)
-    val shown = SharedCard.shown(items.shared, now.toKotlinLocalDateTime(), skipped, declined, habits.toShared(), sessionGoing = session != null, bedtime = bedtime?.toKotlinLocalDateTime(), others = others, quiet = quiet)
+    val shown = SharedCard.shown(items.shared, now.toKotlinLocalDateTime(), skipped, declined, habits.toShared(), sessionGoing = session != null, bedtime = bedtime?.toKotlinLocalDateTime(), others = others, quiet = quiet, windingDown = windingDown)
     return SuggestionShown(shown.pick?.let { NextActionPick(items.itemOf(it.item), it.reason) }, shown.busyLine, shown.showsStart, session)
   }
 

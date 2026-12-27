@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
  * The suggestion at the top of To do and the energy buttons, with no UI in it, as the Android app's SuggestionViewModel
  * and the PC's TodayView.Cards: one pick and why, Start and Not now, then Start, I have 15 minutes and Low energy.
  * Everything is worked out on the phone from the typed items' dates and steps and what's been learned, so it's instant
- * and works offline. It steps aside while a session is going, whose card ([sessions]) is there instead. What a button
+ * and works offline. It steps aside while a session is going, whose card ([sessions]) is there instead, and during the
+ * bedtime wind-down. What a button
  * has to say goes to [say], the page's own bar.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,6 +61,7 @@ class SuggestionModel(
           sessionGoing = going,
           others = around.busy(now),
           quiet = around.quiet(now.date),
+          windingDown = around.windingDown(now),
         )
       }
       .stateIn(scope, SharingStarted.WhileSubscribed(STAYS_MILLIS), null)

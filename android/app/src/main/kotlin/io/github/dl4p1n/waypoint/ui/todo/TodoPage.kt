@@ -69,7 +69,7 @@ fun TodoPage() {
       )
     }
   val suggestion = viewModel {
-    SuggestionViewModel(app.repository, app.suggestion, app.messages, session = { app.sessions.active() }, around = SuggestionAround(app.database, app.evening::shiftsOn))
+    SuggestionViewModel(app.repository, app.suggestion, app.messages, session = { app.sessions.active() }, around = SuggestionAround(app.database, app.evening::shiftsOn, { app.evening.bedtimeSchedule() }))
   }
   val context = LocalContext.current
   val starter = SessionStarter { id, method -> Sessions.start(context, id, method = method) }

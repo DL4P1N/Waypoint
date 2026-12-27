@@ -5,6 +5,7 @@ import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.evening.BedtimeSchedule
 import io.github.dl4p1n.waypoint.evening.StoredEveningCalendar
 import io.github.dl4p1n.waypoint.evening.WorkShift
 import io.github.dl4p1n.waypoint.waiting.toWaiting
@@ -20,9 +21,16 @@ import kotlinx.datetime.toLocalDateTime
 class SuggestionAround(
   private val db: WaypointDatabase,
   private val shifts: suspend (LocalDate) -> List<WorkShift>,
+  private val bedtime: suspend () -> BedtimeSchedule,
   private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) {
   fun changes(): Flow<Set<String>> = db.invalidationTracker.createFlow("waiting_on", "regular_schedule", "calendar_occurrences", "calendars", "work_hours", "work_dates", "preferences")
+
+  /**
+   * Whether tonight's wind-down is on at [now], when the card steps aside, as on the PC: a night before class or work,
+   * with Bedtime reminders on, from the first stage until an hour after bedtime.
+   */
+  suspend fun windingDown(now: LocalDateTime): Boolean = bedtime().windDown(now) != null
 
   /**
    * The items waiting on someone whose follow-up day hasn't come, which nothing picks, as the PC's

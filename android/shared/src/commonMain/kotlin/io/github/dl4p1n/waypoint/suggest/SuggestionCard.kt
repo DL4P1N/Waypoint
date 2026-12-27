@@ -33,7 +33,8 @@ object SuggestionCard {
 
   /**
    * The suggestion for [now] from everything open, whatever the filter or search say, since it's what to do next and
-   * not a view of the list. It hides while a session is going ([sessionGoing]), since the session has its own card.
+   * not a view of the list. It hides while a session is going ([sessionGoing]), since the session has its own card,
+   * and during the bedtime wind-down ([windingDown]), which has its own too.
    * [others] is what else work has to stop for, beside the timed events and exams among the items, and [quiet] the
    * items waiting on someone, which aren't picked.
    */
@@ -47,8 +48,10 @@ object SuggestionCard {
     bedtime: LocalDateTime? = null,
     others: List<Busy> = emptyList(),
     quiet: Set<Long> = emptySet(),
+    windingDown: Boolean = false,
   ): Suggestion {
     if (sessionGoing) return Suggestion(showsStart = false)
+    if (windingDown) return Suggestion()
     val live = open.filter { !it.done && !it.canceled }
     val busy = NextAction.commitments(now, live, others, bedtime)
     val pick = NextAction.pick(live.filter { it.id !in quiet }, busy, now, skipped, habits, declined)

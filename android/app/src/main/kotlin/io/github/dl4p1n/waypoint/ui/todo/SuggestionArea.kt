@@ -98,7 +98,7 @@ class SuggestionViewModel(
     combine(repository.observeList(), ticks, refresh, around?.changes() ?: flowOf(emptySet<String>())) { items, _, _, _ -> items }
       .mapLatest { items ->
         val now = repository.now()
-        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session(), others = around?.busy(now.toKotlinLocalDateTime()).orEmpty(), quiet = quiet(now))
+        SuggestionCard.shown(items, now, store.skipped(now), store.declined(now), store.habits(now), session(), others = around?.busy(now.toKotlinLocalDateTime()).orEmpty(), quiet = quiet(now), windingDown = around?.windingDown(now.toKotlinLocalDateTime()) == true)
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
