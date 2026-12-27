@@ -783,6 +783,12 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 9. **Feed events.** The sender writes `feed`. Users write `close`, `override` and `nudges`. A new feed download never
    undoes a Done.
 10. **Settings values** (classes, bedtime choices): the whole value, newest wins.
+11. **Notes folders never end up inside each other.** Each app refuses to move a folder into itself or a folder inside
+    it. But School moved into Work on the PC and Work into School on the phone are each fine where they're made, and
+    together neither folder can be reached. So after a merge, when going up from a folder comes back to it, the move
+    made first is undone: of the folders in that ring, the one whose `parent` has the oldest stamp goes to the top,
+    with the merge's own stamp. The later move stays, and every device that sees the ring makes the same change.
+    `vectors/merge/folder-loops.json` has the cases.
 
 | Example (both offline, then they sync) | Result |
 | --- | --- |
@@ -799,6 +805,7 @@ rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 | Both type a new list "Packing" | One "Packing" with every entry |
 | "Milk" checked on the phone at 6:00 PM, unchecked on the PC at 6:02 PM | Unchecked |
 | One note edited on both | The newer text in the note, the other in a copy |
+| The PC moves the folder School into Work at 10:05, the phone moves Work into School at 10:10 | Work is in School, and School is at the top |
 | Classes saved on both | The newer schedule |
 | Both press Took it for the Dec 8 dose | One record for Dec 8 |
 

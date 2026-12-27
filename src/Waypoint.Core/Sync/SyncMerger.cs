@@ -338,6 +338,7 @@ public sealed class SyncMerger
         RepointUndoes();
         ResolveRule3();
         CascadeDeletes();
+        BreakFolderLoops();
         JoinSameKeys();
         JoinNear();
         return Finish(received, taken.Count);
@@ -951,6 +952,50 @@ public sealed class SyncMerger
             moved.Groups[name] = new MergeGroup(HlcStamp.DerivedFrom(folder.Stamps().Concat(child.Stamps())), null, value);
             Set(moved);
         }
+    }
+
+    /// <summary>
+    /// Rule 11: notes folders never end up inside each other. A move is checked where it's made, but two moves made
+    /// apart can each be fine and together put each folder inside the other, where neither can be reached. The move
+    /// made first is the one undone: of the folders in the ring, the one whose parent has the oldest stamp goes to the
+    /// top, with the merge's own stamp, so every device that sees the ring makes the same change.
+    /// </summary>
+    private void BreakFolderLoops()
+    {
+        var folders = _now.Values.Where(record => record is { Live: true, Table: NoteFolders }).Select(record => record!.Uid)
+            .OrderBy(uid => uid, StringComparer.Ordinal).ToList();
+        foreach (var uid in folders)
+        {
+            while (FolderLoop(uid) is { } loop)
+            {
+                var first = loop.OrderBy(folder => folder.Groups["parent"].Stamp, StringComparer.Ordinal).ThenBy(folder => folder.Uid, StringComparer.Ordinal).First();
+                var moved = first.Clone();
+                var value = first.Groups["parent"].Value.DeepClone().AsObject();
+                value["parent"] = null;
+                moved.Groups["parent"] = new MergeGroup(HlcStamp.DerivedFrom(loop.Select(folder => folder.Groups["parent"].Stamp)), null, value);
+                Set(moved);
+            }
+        }
+    }
+
+    /// <summary>The folders that are each inside the next and the last inside the first, reached by going up from <paramref name="uid"/>, or null.</summary>
+    private List<MergeRecord>? FolderLoop(string uid)
+    {
+        var path = new List<MergeRecord>();
+        var at = Get(NoteFolders, uid);
+        while (at is { Live: true } && at.Groups.TryGetValue("parent", out var group) && group.Value["parent"]?.GetValue<string>() is { } parent)
+        {
+            var again = path.FindIndex(folder => folder.Uid == at.Uid);
+            if (again >= 0)
+            {
+                return path.GetRange(again, path.Count - again);
+            }
+
+            path.Add(at);
+            at = Get(NoteFolders, parent);
+        }
+
+        return null;
     }
 
     /// <summary>Live records that point at <paramref name="parent"/> through a reference other than undoes.</summary>
