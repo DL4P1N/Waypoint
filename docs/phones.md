@@ -1,6 +1,6 @@
 # Waypoint on your phone
 
-There's an Android app and an iPhone app. Both have every page, keep everything on the phone in a local SQLite database with no Waypoint account and no AI, and sync straight with the PC over your Wi-Fi.
+There's an Android app and an iPhone app. Both have every page, keep everything on the phone, and have no Waypoint account and no AI. They work on their own, and can also sync straight with the PC over your Wi-Fi.
 
 - [Installing on Android](#installing-on-android)
 - [Installing on iPhone](#installing-on-iphone)
@@ -17,13 +17,17 @@ There's an Android app and an iPhone app. Both have every page, keep everything 
 
 There's no store listing yet, so build the app from the repo. The phone needs Android 8.0 or newer.
 
+First get the code: on GitHub choose **Code**, then **Download ZIP**, and unzip it (or clone it with git).
+
 1. **Install [Android Studio](https://developer.android.com/studio).** It brings the Android SDK and the JDK the build uses (the system Java may be too new).
 2. **Tell the build where the SDK is.** Open the `android` folder in Android Studio once and let it finish syncing: it writes `android/local.properties` for you. Or make that file yourself with one line, `sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk` (where Android Studio puts the SDK unless you chose another folder), or set the `ANDROID_HOME` environment variable to that folder. Without one of these the build stops with "SDK location not found".
-3. **Plug in the phone** with USB debugging on, and run this from `android/`.
+3. **Plug in the phone** with USB debugging on. To turn that on, open the phone's Settings, **About phone**, and tap **Build number** seven times. Then turn on **USB debugging** under **Developer options**, and allow your computer when the phone asks.
+4. **Build and install.** Run this in the `android` folder. The first build downloads a lot and takes a while.
 
    In PowerShell:
 
    ```powershell
+   cd android
    $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
    .\gradlew installDebug
    ```
@@ -31,10 +35,11 @@ There's no store listing yet, so build the app from the repo. The phone needs An
    In Git Bash:
 
    ```bash
+   cd android
    JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew installDebug
    ```
 
-Or run `assembleDebug` the same way and copy `app/build/outputs/apk/debug/app-debug.apk` to the phone. More in [development.md](development.md#android).
+Or run `assembleDebug` the same way and copy `android/app/build/outputs/apk/debug/app-debug.apk` to the phone, then open it there and allow installing when Android asks. More in [development.md](development.md#android).
 
 The debug build is the quick way to try the app. To use it every day, make a [signed release build](development.md#a-signed-release-build) with a key of your own: it has none of the debug build's test parts, and any of your computers with the key can update it.
 
@@ -131,7 +136,7 @@ When an Android phone is paired and you're at the PC, a reminder that comes due 
 
 ## Sync with the PC
 
-On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings, Sync with your PC**, then scan the QR code or type the code shown. The phone then finds the PC on your Wi-Fi and trusts only that PC's certificate.
+On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings, Sync with your PC**, then scan the QR code or type the code shown. The phone then finds the PC on your Wi-Fi and trusts only that PC's certificate. If Windows asks whether Waypoint can use your network, choose **Allow access**, with **Private networks** ticked. If the phone can't reach the PC, the pairing window says what's in the way.
 
 - The phone and PC talk only to each other, encrypted. Sync never goes through an account or anyone else's server. The phone's own backup is separate: see [Google and Apple backups](#google-and-apple-backups).
 - The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.

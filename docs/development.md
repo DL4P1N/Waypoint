@@ -99,7 +99,7 @@ Without all four properties the release build comes out unsigned, as `app-releas
 
 ## iPhone
 
-Apple's tools only run on a Mac, so `.github/workflows/ios.yml` builds the iPhone app on GitHub's macOS runners. On Windows, Gradle can type-check the iPhone code against Apple's real APIs:
+Apple's tools only run on a Mac, so `.github/workflows/ios.yml` builds the iPhone app on GitHub's macOS runners. On Windows, Gradle can type-check the iPhone code against Apple's real APIs (from `android/`, with `JAVA_HOME` set as above):
 
 ```bash
 ./gradlew :composeApp:compileIosMainKotlinMetadata :shared:compileIosMainKotlinMetadata
