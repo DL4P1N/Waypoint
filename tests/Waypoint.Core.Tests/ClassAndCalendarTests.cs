@@ -534,6 +534,33 @@ public sealed class ClassAndCalendarTests : IDisposable
     }
 
     [Fact]
+    public async Task The_kept_events_follow_a_matched_typed_item_being_cancelled_or_put_back()
+    {
+        await Read(Lecture() + Once("lab", "BIO 110 Lab", _monday.AddHours(14), _monday.AddHours(16)));
+        var seven = _monday.AddHours(7);
+        const string Both = "Class: CS 220 Lecture at 9:05 AM, BIO 110 Lab at 2:00 PM";
+        const string OnlyLecture = "Class: CS 220 Lecture at 9:05 AM";
+        var typed = _database.AddByHand(new HandAddedItem(ItemKind.Reminder, "BIO 110 Lab", Day()), DateTime.Now).Item!;
+        var other = _database.AddByHand(new HandAddedItem(ItemKind.Reminder, "Made up errand", Day()), DateTime.Now).Item!;
+        Write($"UPDATE calendar_events SET matched_item_id = {typed.Id}, match_source = 'auto' WHERE event_uid = 'lab'");
+        KeepCalendar();
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+        var stamp = _database.CalendarChangeStamp();
+
+        // Anything else on To do leaves the kept events alone.
+        Write($"UPDATE items SET canceled = 1 WHERE id = {other.Id}");
+        Write($"UPDATE items SET title = 'BIO 110 Lab, room 12' WHERE id = {typed.Id}");
+        _database.DeleteItem(other, DateTime.Now);
+        Assert.Equal(stamp, _database.CalendarChangeStamp());
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+
+        Write($"UPDATE items SET canceled = 1 WHERE id = {typed.Id}");
+        Assert.Equal(Both, Briefing.Build(seven, [], _schedule, null));
+        Write($"UPDATE items SET canceled = 0 WHERE id = {typed.Id}");
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+    }
+
+    [Fact]
     public async Task Week_reads_the_calendars_once_even_when_nothing_says_whether_they_changed()
     {
         await Read(Lecture());
