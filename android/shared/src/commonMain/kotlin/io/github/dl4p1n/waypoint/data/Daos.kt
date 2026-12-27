@@ -126,13 +126,18 @@ interface HistoryDao {
   @Query("SELECT * FROM item_history WHERE item_id = :itemId ORDER BY id")
   suspend fun forItem(itemId: Long): List<HistoryEntity>
 
-  /** The item's latest close that's still standing: not hidden, and not since undone by a reopen. */
+  /**
+   * The item's latest close that's still standing: not hidden, and not since undone by a reopen. Latest is by the day
+   * the close was for (a moved one counts as its usual day), then by when it was recorded, then by uid, as the PC's
+   * LatestCloseFirst and [HistoryPageDao.observe] have it. The id can't say: rows that came by sync are numbered in
+   * the order they were written.
+   */
   @Query(
     """
     SELECT * FROM item_history
     WHERE item_id = :itemId AND action IN ('Done', 'Past', 'Canceled') AND hidden = 0
       AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
-    ORDER BY id DESC LIMIT 1
+    ORDER BY COALESCE(usual_date, due_date) DESC, happened_at DESC, uid DESC, id DESC LIMIT 1
     """
   )
   suspend fun latestClose(itemId: Long): HistoryEntity?

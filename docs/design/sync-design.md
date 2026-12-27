@@ -782,6 +782,11 @@ still makes the copy.
    for the same `due_date`, neither undone, are one close made twice. Done beats Past, since Past only means it moved
    on with no answer. Otherwise the newer stamp stays. The other row is deleted, with that delete synced like any
    other, and anything that `undoes` it is pointed at the row that stayed. Every device picks the same row.
+   **Which close is an item's latest**, the only one History's Undo puts back, is also the same on every device: the
+   one for the latest day (`usual_date` when the occurrence was moved, else `due_date`), then the latest `happened_at`,
+   then the greatest uid. A row's local number can't say, since rows that come by sync are written in uid order. Time
+   alone can't either: a late Took it gives an older day's close the newest time, and catching up closes several days
+   at one time.
 5. **Deletes.** A delete wins over every change stamped before it. A change stamped after it brings the row back, as
    Undo does when it puts a row back with its uid. When a delete reaches a parent that still has live children here,
    the children go too, unless one is newer than the delete, which keeps the parent. A notes folder is only where notes

@@ -15,15 +15,16 @@ interface HistoryPageDao {
    * The History page's rows, newest first, from the PC's SearchHistory. Reopened shows the reopen rows themselves;
    * every other view shows closes still in force (not hidden, and not since undone), narrowed by what happened when
    * [action] isn't "". A row can be put back, as on the PC, when it's its item's latest close in force and the item
-   * is still there and still closed, or moved on to its next date.
+   * is still there and still closed, or moved on to its next date. Latest is worked out as [HistoryDao.latestClose] does.
    */
   @Query(
     """
     SELECT h.*,
       (i.id IS NOT NULL AND (i.done = 1 OR h.next_due_date IS NOT NULL)
-        AND h.id = (SELECT MAX(x.id) FROM item_history x
+        AND h.id = (SELECT x.id FROM item_history x
                     WHERE x.item_id = h.item_id AND x.action IN ('Done', 'Past', 'Canceled') AND x.hidden = 0
-                      AND x.id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL))) AS can_reopen
+                      AND x.id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+                    ORDER BY COALESCE(x.usual_date, x.due_date) DESC, x.happened_at DESC, x.uid DESC, x.id DESC LIMIT 1)) AS can_reopen
     FROM item_history h LEFT JOIN items i ON i.id = h.item_id
     WHERE h.hidden = 0 AND (
       (:action = 'Reopened' AND h.action = 'Reopened')

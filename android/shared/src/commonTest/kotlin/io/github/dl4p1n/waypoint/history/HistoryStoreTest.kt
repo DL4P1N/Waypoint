@@ -97,6 +97,47 @@ class HistoryStoreTest {
   }
 
   @Test
+  fun two_days_that_came_by_sync_undo_the_later_day_whatever_order_they_were_written_in() = withStore { db, todo, history ->
+    // Sync writes rows in uid order, so Tuesday's close has the smaller id here though Monday's happened first.
+    val (dose, monday, tuesday) = pillWithBothDaysClosed(db, todo, mondayAt = "2026-12-07T08:05:00", tuesdayAt = "2026-12-08T08:10:00")
+    assertTrue(tuesday < monday)
+
+    val rows = history.observe(HistoryFilter.All).first()
+    assertEquals(listOf(tuesday), rows.filter { it.canReopen }.map { it.id })
+    assertEquals(tuesday, db.history().latestClose(dose)!!.id)
+
+    assertTrue(history.reopen(rows.single { it.id == tuesday }))
+    assertEquals("2026-12-08", todo.find(dose)!!.dueDate)
+    // Only Tuesday's taken mark is forgotten.
+    assertNotNull(db.doses().on(dose, "2026-12-07"))
+    assertNull(db.doses().on(dose, "2026-12-08"))
+  }
+
+  @Test
+  fun days_closed_at_one_moment_or_marked_taken_late_still_undo_the_later_day() {
+    // Catching up closes both days at one time. A late Took it gives Monday's close the newest time.
+    for ((mondayAt, tuesdayAt) in listOf("2026-12-09T00:00:00" to "2026-12-09T00:00:00", "2026-12-09T07:30:00" to "2026-12-09T00:00:00")) {
+      withStore { db, todo, history ->
+        val (dose, _, tuesday) = pillWithBothDaysClosed(db, todo, mondayAt, tuesdayAt)
+        assertEquals(listOf(tuesday), history.observe(HistoryFilter.All).first().filter { it.canReopen }.map { it.id })
+        assertEquals(tuesday, db.history().latestClose(dose)!!.id)
+      }
+    }
+  }
+
+  /** A made-up daily dose now due Wednesday, with Tuesday's close written before Monday's. Gives the dose, Monday's row and Tuesday's. */
+  private suspend fun pillWithBothDaysClosed(db: WaypointDatabase, todo: TodoStore, mondayAt: String, tuesdayAt: String): Triple<Long, Long, Long> {
+    val dose = todo.insert(ItemEntity(kind = "Reminder", title = "Made-up pill", dueDate = "2026-12-09", dueTime = "08:00", recurrence = "Day/1/", dose = true))
+    fun close(uid: String, at: String, due: String, next: String) =
+      HistoryEntity(happenedAt = at, action = HistoryAction.DONE, itemId = dose, kind = "Reminder", title = "Made-up pill", dueDate = due, nextDueDate = next, uid = uid)
+    val tuesday = db.history().insert(close("1f000000-0000-4000-8000-0000000000b2", tuesdayAt, "2026-12-08", "2026-12-09"))
+    val monday = db.history().insert(close("f1000000-0000-4000-8000-0000000000a1", mondayAt, "2026-12-07", "2026-12-08"))
+    db.doses().insert(DoseTakenEntity(itemId = dose, dueOn = "2026-12-07", takenAt = "2026-12-07T08:05:00"))
+    db.doses().insert(DoseTakenEntity(itemId = dose, dueOn = "2026-12-08", takenAt = "2026-12-08T08:10:00"))
+    return Triple(dose, monday, tuesday)
+  }
+
+  @Test
   fun the_view_is_kept_under_androids_key() {
     val prefs = MemoryKeyValues()
     assertEquals(HistoryFilter.All, HistoryView.read(prefs))

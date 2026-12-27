@@ -130,7 +130,7 @@ public sealed partial class WaypointDatabase
                     WHEN 'Calendar' THEN EXISTS (SELECT 1 FROM calendar_events e WHERE e.id = h.item_id AND (e.done <> 0 OR h.next_due_date IS NOT NULL))
                     ELSE EXISTS (SELECT 1 FROM items e WHERE e.id = h.item_id AND (e.done <> 0 OR h.next_due_date IS NOT NULL))
                   END
-              AND h.id = (SELECT MAX(id) FROM item_history WHERE source = h.source AND item_id = h.item_id AND {HistoryIsCurrent})
+              AND h.id = (SELECT id FROM item_history WHERE source = h.source AND item_id = h.item_id AND {HistoryIsCurrent} ORDER BY {LatestCloseFirst(connection)} LIMIT 1)
             """;
 
         var reopenable = new HashSet<long>();
@@ -308,13 +308,22 @@ public sealed partial class WaypointDatabase
         }
     }
 
+    /// <summary>
+    /// An item's closes, latest first: by the day the close was for (a moved one counts as its usual day), then by when
+    /// it was recorded, then by uid. The phones order them the same way (HistoryDao.latestClose). The row's own number
+    /// can't say: rows that came by sync are numbered in the order they were written, not the order they happened.
+    /// A late Took it gives an older day the newest time, and catching up gives several days one time, so the day leads.
+    /// </summary>
+    private static string LatestCloseFirst(SqliteConnection connection) =>
+        "COALESCE(usual_date, due_date) DESC, happened_at DESC, " + (ColumnExists(connection, "item_history", "uid") ? "uid DESC, " : "") + "id DESC";
+
     private static HistoryEntry? LatestClose(SqliteConnection connection, StoredItem item)
     {
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT {HistoryColumns} FROM item_history
             WHERE source = $source AND item_id = $itemId AND {HistoryIsCurrent}
-            ORDER BY id DESC LIMIT 1
+            ORDER BY {LatestCloseFirst(connection)} LIMIT 1
             """;
         command.Parameters.AddWithValue("$source", item.Source.ToString());
         command.Parameters.AddWithValue("$itemId", item.Id);
