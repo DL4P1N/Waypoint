@@ -230,6 +230,9 @@ object QuickCapture {
   private val errand = rx("""^\s*(?:buy|get|shop|shopping|order|pick|wrap|pack|plan|prep|prepare|make|bake|cook|call|email|text|ask|clean|decorate|find|look|write|print|return|drop|mail|send)\b""")
   private val namedFriday = rx("""\b(?:good|black|cyber|easter)\s+$""")
 
+  // What makes a day of the week part of a name, which a date beside it leaves alone: "black friday 11/27", "taco tuesday 11/10".
+  private val namedDay = rx("""\b(?:good|black|cyber|easter|palm|ash|fat|shrove|pancake|maundy|holy|giving|super\s+bowl|taco)\s+$""")
+
   private val todayWord = rx("""$LEAD\b(today|tonight|tonite|2nite)\b(?!['\u2019]s\b)""")
   private val tomorrowWord = rx("""$LEAD\b($TOMORROW)\b(?!['\u2019]s\b)""")
   private val iso = rx("""$LEAD\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
@@ -578,7 +581,7 @@ object QuickCapture {
 
     // "tuesday nov 3": the day of the week beside a date goes with it, and has to be that date's.
     fun weekdayBeside(on: LocalDate) {
-      val beside = work.take(weekdayBefore) { m, before, _ -> isDayToo(m.groupValues[1], before, head) } ?: return
+      val beside = work.take(weekdayBefore) { m, before, _ -> !namedDay.containsMatchIn(before) && isDayToo(m.groupValues[1], before, head) } ?: return
       if (on.dayOfWeek != weekdayOf(beside.groupValues[1])) throw Hint(CaptureWords.DATE_HINT)
     }
 

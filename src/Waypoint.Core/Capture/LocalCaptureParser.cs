@@ -228,6 +228,9 @@ public static class LocalCaptureParser
     private static readonly Regex Errand = Rx(@"^\s*(?:buy|get|shop|shopping|order|pick|wrap|pack|plan|prep|prepare|make|bake|cook|call|email|text|ask|clean|decorate|find|look|write|print|return|drop|mail|send)\b");
     private static readonly Regex NamedFriday = Rx(@"\b(?:good|black|cyber|easter)\s+$");
 
+    /// <summary>What makes a day of the week part of a name, which a date beside it leaves alone: "black friday 11/27", "taco tuesday 11/10".</summary>
+    private static readonly Regex NamedDay = Rx(@"\b(?:good|black|cyber|easter|palm|ash|fat|shrove|pancake|maundy|holy|giving|super\s+bowl|taco)\s+$");
+
     private static readonly Regex TodayWord = Rx($@"{Lead}\b(today|tonight|tonite|2nite)\b(?!['\u2019]s\b)");
     private static readonly Regex TomorrowWord = Rx($@"{Lead}\b({Tomorrow})\b(?!['\u2019]s\b)");
     private static readonly Regex Iso = Rx($@"{Lead}\b(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})\b");
@@ -601,7 +604,7 @@ public static class LocalCaptureParser
         // "tuesday nov 3": the day of the week beside a date goes with it, and has to be that date's.
         void WeekdayBeside()
         {
-            if (work.Take(WeekdayBefore, (match, before, _) => match.Groups[1].Length > 4 || (!NotADayAfter.IsMatch(before) && !IsSatTest(match.Groups[1].Value, head, ""))) is { } beside
+            if (work.Take(WeekdayBefore, (match, before, _) => !NamedDay.IsMatch(before) && (match.Groups[1].Length > 4 || (!NotADayAfter.IsMatch(before) && !IsSatTest(match.Groups[1].Value, head, "")))) is { } beside
                 && date!.Value.DayOfWeek != WeekdayOf(beside.Groups[1].Value))
             {
                 throw new HintException(DateHint);
