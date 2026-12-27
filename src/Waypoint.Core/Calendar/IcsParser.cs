@@ -509,7 +509,9 @@ public static partial class IcsParser
         {
             if (Time(component.First("DTEND")) is { IsDay: true } end)
             {
-                return Math.Max(1, end.Date.DayNumber - start.Date.DayNumber);
+                // Counted from the event's own first day, so every repeat is as long as the first one.
+                var first = Time(component.First("DTSTART")) is { IsDay: true } own ? own.Date : start.Date;
+                return Math.Max(1, end.Date.DayNumber - first.DayNumber);
             }
 
             if (component.Value("DURATION") is { } text && IcsDuration.Parse(text) is { } length)

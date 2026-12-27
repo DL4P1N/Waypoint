@@ -179,6 +179,15 @@
         {"uid":"messy-2@example.com","occurrence":"","title":"Pick up the parcel","group":null,"allDay":false,"start":"2026-12-17T15:00:00Z","end":"2026-12-17T15:00:00Z","date":"2026-12-17","endDate":null,"location":null,"description":"Front desk, ask for the slip.","repeats":false,"note":"Leading spaces and trailing line breaks are trimmed. Kept although its VALARM was never closed."},
         {"uid":"messy-3@example.com","occurrence":"","title":"Day off","group":null,"allDay":true,"start":null,"end":null,"date":"2026-12-18","endDate":"2026-12-19","location":null,"description":null,"repeats":false}
       ]
+    },
+    {
+      "file": "ics/multiday.ics", "calendarName": "Days away", "unknownZones": [], "partialRepeats": false,
+      "note": "An all-day event of several days that repeats: every repeat is as long as the first.",
+      "occurrences": [
+        {"uid":"retreat@example.com","occurrence":"20270104","title":"Team retreat","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-07","location":null,"description":null,"repeats":true,"note":"Three days, Jan 4 to 6. The end date is exclusive."},
+        {"uid":"retreat@example.com","occurrence":"20270111","title":"Team retreat","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-11","endDate":"2027-01-14","location":null,"description":null,"repeats":true,"note":"Three days again, not the one day left when the first one's end is counted from this start."},
+        {"uid":"retreat@example.com","occurrence":"20270118","title":"Team retreat","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-18","endDate":"2027-01-21","location":null,"description":null,"repeats":true}
+      ]
     }
   ]
 }

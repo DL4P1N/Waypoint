@@ -351,7 +351,9 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     /** How many days an all-day event covers: from DTEND or DURATION, at least one. */
     private fun allDayLength(event: RawEvent, start: IcsTime.Day): Long {
       val end = event.first("DTEND")?.let { time(it.value, it.params) }
-      if (end is IcsTime.Day) return start.date.daysTo(end.date).coerceAtLeast(1)
+      // Counted from the event's own first day, so every repeat is as long as the first one.
+      val first = (event.first("DTSTART")?.let { time(it.value, it.params) } as? IcsTime.Day)?.date ?: start.date
+      if (end is IcsTime.Day) return first.daysTo(end.date).coerceAtLeast(1)
       val length = event.first("DURATION")?.let { parseDuration(it.value) }
       if (length != null) return (length.days + length.seconds / SECONDS_PER_DAY).coerceAtLeast(1)
       return 1
