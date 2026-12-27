@@ -89,6 +89,24 @@ public sealed class SyncRetentionTests : IDisposable
     }
 
     [Fact]
+    public void APhonePutBackFromAnOlderBackupKeepsTheDeletesItLost()
+    {
+        var before = Here();
+        var uid = Add("Made up errand");
+        Erase(uid);
+        _store.NoteMerged(Phone, Here());
+
+        _store.NoteMerged(Phone, before);
+        Assert.Equal(0, _store.DropOldDeletes(After(500), [Phone]));
+
+        // One that names another epoch has merged nothing of this feed.
+        _store.NoteMerged(Phone, Here());
+        _store.NoteMerged(Phone, new SyncCursor("another-epoch", 1_000_000));
+        Assert.Equal(0, _store.DropOldDeletes(After(502), [Phone]));
+        Assert.False(Database.ReadSyncRecord("items", uid)!.Live);
+    }
+
+    [Fact]
     public void EveryPairedDeviceMustHaveItAndOneThatNeverSaidCountsAsNot()
     {
         var uid = Add("Made up errand");

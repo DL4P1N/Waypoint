@@ -134,18 +134,17 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
     return SyncRecord(table, uid, born, null, groups)
   }
 
-  /**
-   * Writes a record as the phone keeps it: its row (or none, once deleted or when it's held whole), its sync_rows
-   * entry with [seq] and [via], and sync_fields for each group changed since birth or with held values. A row's
-   * changed_at is set from the record's newest stamp, so it reads the same on every device.
-   */
   /** How many rows [write] took out of a phone table (a record deleted, hidden, or moved to another table). */
   var removed = 0
     private set
 
   /**
-   * Writes one record. True when a reference in it names a row that isn't here (yet), so writing it again once the
-   * rest of the set is in may find it.
+   * Writes a record as the phone keeps it: its row (or none, once deleted or when it's held whole), its sync_rows
+   * entry with [seq] and [via], and sync_fields for each group changed since birth or with held values. A row's
+   * changed_at is set from the record's newest stamp, so it reads the same on every device.
+   *
+   * True when a reference in it names a row that isn't here (yet), so writing it again once the rest of the set is in
+   * may find it.
    */
   suspend fun write(record: SyncRecord, seq: Long, via: String?, shown: Boolean): Boolean {
     var unresolved = false

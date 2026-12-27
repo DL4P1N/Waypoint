@@ -149,13 +149,13 @@ public sealed class PcSyncStore : ISyncStore
     /// Kept in the cursor file under "merged", for this feed's epoch only: a restore starts another epoch, the file
     /// starts again with it, and nothing counts as merged until each phone has logged in again.
     /// </summary>
+    /// <remarks>
+    /// What it says now counts even when it's less than before: a phone put back from an older backup needs the deletes
+    /// it had merged since, and one that names another epoch has merged nothing of this feed.
+    /// </remarks>
     public void NoteMerged(string peer, SyncCursor merged)
     {
-        if (merged.Epoch != Epoch)
-        {
-            return;
-        }
-
+        var through = merged.Epoch == Epoch ? merged.Seq : 0;
         lock (_gate)
         {
             var file = ReadCursors();
@@ -165,12 +165,12 @@ public sealed class PcSyncStore : ISyncStore
             }
 
             var all = file["merged"] as JsonObject ?? [];
-            if (all[peer] is JsonValue known && known.TryGetValue<long>(out var seq) && seq >= merged.Seq)
+            if (all[peer] is JsonValue known && known.TryGetValue<long>(out var seq) ? seq == through : through == 0)
             {
                 return;
             }
 
-            all[peer] = merged.Seq;
+            all[peer] = through;
             if (all.Parent is null)
             {
                 file["merged"] = all;
