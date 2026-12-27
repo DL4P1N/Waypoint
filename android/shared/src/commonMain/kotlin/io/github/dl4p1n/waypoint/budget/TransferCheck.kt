@@ -47,23 +47,12 @@ object TransferCheck {
 
   /** Each scheduled transfer that fell in the last few weeks, oldest first. */
   fun check(today: LocalDate, schedule: List<ScheduledItem>, addedOn: Map<Long, LocalDate>, sightings: List<TransferSighting>, checkingThrough: LocalDate?): List<TransferStatus> {
-    val due = mutableListOf<Pair<ScheduledItem, LocalDate>>()
-    for (item in schedule.filter { it.isBill && it.account == null && SavingsPlan.isTransfer(it.label) }) {
-      var from = today.minusDays(LOOK_BACK_DAYS.toLong())
-      addedOn[item.id]?.let { added -> if (added > from) from = added }
-      var day = from
-      while (day < today) {
-        if (BudgetMath.falls(item, day)) due += item to day
-        day = day.plusDays(1)
-      }
-    }
-
     val unused = join(sightings).toMutableList()
     val statuses = mutableListOf<TransferStatus>()
-    for ((item, day) in due.sortedBy { it.second }) {
+    for ((item, day) in past(today, schedule, addedOn)) {
       val cents = -item.amountOn(day)
       val investing = SavingsPlan.isInvesting(item.label)
-      val seen = unused.filter { fits(it, item.label, day, cents) }.minByOrNull { abs(it.date.toEpochDay() - day.toEpochDay()) }
+      val seen = take(unused, item, day)
       if (seen != null) {
         unused.remove(seen)
         val where = when {
@@ -91,6 +80,55 @@ object TransferCheck {
       }
     }
     return statuses
+  }
+
+  /** Whether this is a transfer out of checking that's checked against what was seen. */
+  fun watches(item: ScheduledItem): Boolean = item.isBill && item.account == null && SavingsPlan.isTransfer(item.label)
+
+  /**
+   * The dates of coming transfers that were already seen leaving checking, by schedule id: one sent a few days early,
+   * ahead of a weekend say, whose money is out of the checking balance before its date. The forecast leaves those
+   * dates out so the money isn't taken off twice. Past transfers take the rows that are theirs first, as [check]
+   * gives them, and each row left stands for one date, the nearest. A deposit email doesn't count, since it shows
+   * money arriving at the brokerage and takes nothing off checking here. The PC's SeenEarly.
+   */
+  fun seenEarly(today: LocalDate, schedule: List<ScheduledItem>, addedOn: Map<Long, LocalDate>, sightings: List<TransferSighting>): Map<Long, Set<LocalDate>> {
+    val unused = join(sightings).toMutableList()
+    for ((item, day) in past(today, schedule, addedOn)) take(unused, item, day)?.let { unused.remove(it) }
+    unused.removeAll { it.fromEmail || it.date > today }
+
+    val early = mutableMapOf<Long, Set<LocalDate>>()
+    var day = today
+    while (unused.isNotEmpty() && day <= today.plusDays(EARLY_DAYS.toLong())) {
+      for (item in schedule.filter { watches(it) && BudgetMath.falls(it, day) }) {
+        val taken = take(unused, item, day) ?: continue
+        unused.remove(taken)
+        early[item.id] = (early[item.id] ?: emptySet()) + day
+      }
+      day = day.plusDays(1)
+    }
+    return early
+  }
+
+  /** Each watched transfer's dates in the last few weeks, before today and since it was added, oldest first. */
+  private fun past(today: LocalDate, schedule: List<ScheduledItem>, addedOn: Map<Long, LocalDate>): List<Pair<ScheduledItem, LocalDate>> {
+    val due = mutableListOf<Pair<ScheduledItem, LocalDate>>()
+    for (item in schedule.filter { watches(it) }) {
+      var from = today.minusDays(LOOK_BACK_DAYS.toLong())
+      addedOn[item.id]?.let { added -> if (added > from) from = added }
+      var day = from
+      while (day < today) {
+        if (BudgetMath.falls(item, day)) due += item to day
+        day = day.plusDays(1)
+      }
+    }
+    return due.sortedBy { it.second }
+  }
+
+  /** The unused sighting that fits a transfer's date, the nearest one, or null. */
+  private fun take(unused: List<TransferSighting>, item: ScheduledItem, day: LocalDate): TransferSighting? {
+    val cents = -item.amountOn(day)
+    return unused.filter { fits(it, item.label, day, cents) }.minByOrNull { abs(it.date.toEpochDay() - day.toEpochDay()) }
   }
 
   /**

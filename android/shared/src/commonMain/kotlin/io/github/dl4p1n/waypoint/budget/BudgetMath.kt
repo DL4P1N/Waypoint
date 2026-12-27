@@ -236,9 +236,13 @@ object BudgetMath {
     }
   }
 
-  /** Whether money expected on a day already came. Only income arrives: a bill that shares its name, such as Rent, is still to pay. */
+  /**
+   * Whether money expected on a day already came, or a transfer due that day was already seen leaving checking.
+   * Only income arrives: a bill that shares its name, such as Rent, is still to pay.
+   */
   private fun arrived(item: ScheduledItem, day: LocalDate, received: List<PayDeposit>?): Boolean =
-    item.amountCents > 0 && received?.any { it.label == item.label && (it.dueOn == day || calendarMoved(item, it, day)) } == true
+    item.sent?.contains(day) == true ||
+      (item.amountCents > 0 && received?.any { it.label == item.label && (it.dueOn == day || calendarMoved(item, it, day)) } == true)
 
   /** A deposit matched before a calendar came in may sit a few days off the calendar's date for it. */
   private fun calendarMoved(item: ScheduledItem, deposit: PayDeposit, day: LocalDate): Boolean {

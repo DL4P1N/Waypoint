@@ -344,13 +344,19 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
   /**
    * The schedule plus any open repeating to-do that carries an amount, at its next date. A to-do named like a bill
    * on the schedule is that bill. Once an hourly rate is set, the main paycheck is estimated from the shifts in each
-   * pay period; without one it keeps its flat amount.
+   * pay period; without one it keeps its flat amount. A transfer already seen leaving checking ahead of its date is
+   * left out for that date, since the balance is already down by it.
    */
   fun forecastSchedule(today: LocalDate): List<ScheduledItem> {
     val saved = schedule()
     val main = mainPaycheck(saved)
     val rate = hourlyRate()
-    val schedule = saved.map { if (main != null && it.id == main.id && rate != null) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, ::shifts) else it }
+    val sent =
+      if (saved.any(TransferCheck::watches)) TransferCheck.seenEarly(today, saved, scheduleAddedOn(), transferSightings(today.minusDays((TransferCheck.LOOK_BACK_DAYS + 7).toLong())))
+      else emptyMap()
+    val schedule = saved
+      .map { if (main != null && it.id == main.id && rate != null) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, ::shifts) else it }
+      .map { item -> sent[item.id]?.let { item.copy(sent = it) } ?: item }
     val billNames = schedule.filter { it.isBill }.map { it.label }
     val open = data.openItems.sortedBy { it.id }.sortedWith(
       compareBy<OpenItemRow> { BudgetText.date(it.dueDate) == null }
