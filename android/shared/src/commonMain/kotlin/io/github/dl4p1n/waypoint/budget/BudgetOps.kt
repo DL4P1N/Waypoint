@@ -608,7 +608,8 @@ class BudgetOps(
 
   /**
    * "I got paid" with no export yet. It raises checking through a typed row, which the real deposit replaces when
-   * the PC imports it, so the money only counts once.
+   * the PC imports it, so the money only counts once. The row carries the moment it was typed, so one typed on the day
+   * checking's balance was set, after it was set, still counts, and stops counting when the balance is set again.
    */
   fun confirmPayTyped(cents: Long?): OpResult {
     val main = mainPaycheck()
@@ -628,7 +629,7 @@ class BudgetOps(
     return OpResult(
       OpReply("Got it, ${money(amount)} ${item.label.lowercase()} counted"),
       listOf(
-        BudgetWrite.AddCheckingActivity(CheckingActivityRow(key, today.toString(), "${item.label} (typed)", amount)),
+        BudgetWrite.AddCheckingActivity(CheckingActivityRow(key, today.toString(), BudgetMath.typedPay(item.label, now.takeIf { it.date == today }), amount)),
         BudgetWrite.RecordDeposit(PayDepositRow(item.label, due.toString(), today.toString(), amount, key)),
       ),
     )

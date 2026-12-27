@@ -177,7 +177,7 @@ public static partial class AssistantOps
             AssistantOpKind.PayScheduleSet => database.SetPaySchedule(op.Text, entries, op.AmountCents, op.At),
             AssistantOpKind.PayAmountSet => database.SetPayAmount(op.AmountCents),
             AssistantOpKind.PayExpected => database.AddExpectedDeposit(op.Name, op.AmountCents, op.At),
-            AssistantOpKind.PayReceived => database.ConfirmPayTyped(op.AmountCents, DateOnly.FromDateTime(now)),
+            AssistantOpKind.PayReceived => database.ConfirmPayTyped(op.AmountCents, DateOnly.FromDateTime(now), now),
             AssistantOpKind.PayDates => database.ProposePayDates(entries, op.AmountCents, now),
             AssistantOpKind.PayRateSet => database.SetHourlyRate(op.AmountCents / 100m),
             AssistantOpKind.PayShow => new OpReply(database.DescribePay(DateOnly.FromDateTime(now)), true),

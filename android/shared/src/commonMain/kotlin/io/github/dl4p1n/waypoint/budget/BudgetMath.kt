@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.core.time.plusDays
 import kotlin.math.abs
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.isoDayNumber
 
 /** The budget's arithmetic, ported from the PC's BudgetMath. */
@@ -35,6 +36,19 @@ object BudgetMath {
   private val weeksPerMonth = BudgetText.divide(Decimal.of(52), Decimal.of(12))
   private const val LONGEST_MOVE = 4
   private const val LOOK_AHEAD_DAYS = 400
+
+  /** What a typed paycheck's checking row is called: the label, and the moment it was typed as local wall time when that's known. */
+  fun typedPay(label: String, at: LocalDateTime?): String = if (at == null) "$label (typed)" else "$label (typed ${wallMoment(at)})"
+
+  /** When a typed paycheck's row says it was typed, or null when it doesn't say. */
+  fun typedPayAt(description: String): LocalDateTime? {
+    val start = description.lastIndexOf("(typed ")
+    if (start < 0 || !description.endsWith(")")) return null
+    val text = description.substring(start + 7, description.length - 1)
+    return if (typedMoment.matches(text)) runCatching { LocalDateTime.parse(text) }.getOrNull() else null
+  }
+
+  private val typedMoment = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}""")
 
   /**
    * A monthly cap as a weekly one, rounded up to a whole dollar. Worked out in .NET decimal as the PC does, so a cap

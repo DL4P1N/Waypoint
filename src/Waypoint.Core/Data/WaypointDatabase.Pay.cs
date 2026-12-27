@@ -160,10 +160,14 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// "I got paid" with no export yet. It raises checking through a typed row, which the real
-    /// deposit replaces when it's imported, so the money only counts once.
+    /// deposit replaces when it's imported, so the money only counts once. The row carries the moment it was typed
+    /// (<see cref="BudgetMath.TypedPay"/>), so one typed on the day checking's balance was set, after it was set,
+    /// still counts, and stops counting when the balance is set again.
     /// </summary>
-    public OpReply ConfirmPayTyped(long? cents, DateOnly today)
+    public OpReply ConfirmPayTyped(long? cents, DateOnly today, DateTime? now = null)
     {
+        var at = now ?? DateTime.Now;
+        var typedAt = DateOnly.FromDateTime(at) == today ? at : (DateTime?)null;
         var match = IncomeNear(GetSchedule(), today)
             .Select(item => (Item: item, Due: BudgetMath.ExpectedNear(item, today, null)))
             .Where(entry => entry.Due is not null)
@@ -190,7 +194,7 @@ public sealed partial class WaypointDatabase
             activity.CommandText = "INSERT OR IGNORE INTO checking_activity (import_key, posted_on, description, cents) VALUES ($key, $date, $description, $cents)";
             activity.Parameters.AddWithValue("$key", key);
             activity.Parameters.AddWithValue("$date", today.ToString("O", CultureInfo.InvariantCulture));
-            activity.Parameters.AddWithValue("$description", $"{item.Label} (typed)");
+            activity.Parameters.AddWithValue("$description", BudgetMath.TypedPay(item.Label, typedAt));
             activity.Parameters.AddWithValue("$cents", amount);
             activity.ExecuteNonQuery();
         }

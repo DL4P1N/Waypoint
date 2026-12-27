@@ -15,7 +15,7 @@
   "All names, places and amounts are made up.",
   "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
   "steps, when a case has them, are changes made from the Budget page before it's read, in order: balance (Set a balance), limit (Set a card limit), bill (a monthly bill) and afford (Can I afford this?). expected.replies then has what the app says to each.",
-  "More steps: categorize moves the purchase with that id to a category, categorize_every moves every one of its merchant's and teaches it, undo takes back the last change that offered Undo, expense adds one typed in the form with no category picked, and remove_account is Set a balance's Remove an account."
+  "More steps: categorize moves the purchase with that id to a category, categorize_every moves every one of its merchant's and teaches it, undo takes back the last change that offered Undo, expense adds one typed in the form with no category picked, and remove_account is Set a balance's Remove an account. paid is I got paid, typed at its at (HH:mm) on today."
  ],
  "cases": [
   {
@@ -14900,6 +14900,597 @@
      "Pine Market is back as it was",
      "Added $7.00 for Pine Market"
     ]
+   }
+  },
+  {
+   "name": "a_paycheck_typed_after_checking_was_set_that_day",
+   "about": "Checking was set to $400.00 at 9:00, and I got paid is typed at 15:00 the same day. The balance can't have held it, so checking reads $1,250.00 and the Nov 10 payday is no longer expected.",
+   "today": "2026-11-10",
+   "month": "2026-11-01",
+   "tables": {
+    "budget_categories": [],
+    "budget_accounts": [
+     {
+      "name": "Northwind Checking",
+      "kind": "Checking",
+      "balance_cents": 40000,
+      "updated_on": "2026-11-10",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2026-11-10T09:00:00",
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "10,25",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     },
+     {
+      "id": 2,
+      "label": "Rent",
+      "amount_cents": -60000,
+      "days": "20",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     }
+    ],
+    "items": [],
+    "preferences": {}
+   },
+   "steps": [
+    {
+     "do": "paid",
+     "cents": 85000,
+     "at": "15:00"
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Checking (as of Nov 10)",
+        "$1,250.00",
+        false,
+        "Northwind Checking is at $1,250.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Nov 20",
+        "$650.00",
+        false,
+        "Checking dips to $650.00 on Nov 20, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Dec 15",
+        "$2,350.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Nov 25",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Nov 20",
+        "$650.00",
+        false,
+        null
+       ],
+       [
+        "Rent, Nov 20",
+        "-$600.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, typed Nov 10",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,250.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,250.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Rent, Nov 20",
+        "-$600.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Nov 25",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Wed, Nov 25.\n\nPaid on the 10th and 25th of each month. Last confirmed Nov 10, $850.00.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      10,
+      25
+     ],
+     "next": "2026-11-25",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Checking",
+      "Checking",
+      125000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN NOVEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (October $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "1 paycheck",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Rent"
+    ],
+    "bills_line": "Rent: $600.00 on the 20th of each month, next Nov 20",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Got it, $850.00 paycheck counted"
+    ]
+   }
+  },
+  {
+   "name": "a_typed_paycheck_is_left_out_once_the_balance_is_set_after_it",
+   "about": "I got paid was typed at 15:00 and checking's balance was set at 16:00 the same day, so the balance already has the paycheck and it isn't added again. A typed row from before rows carried a time is left out too, since nothing says which came first.",
+   "today": "2026-11-10",
+   "month": "2026-11-01",
+   "tables": {
+    "budget_categories": [],
+    "budget_accounts": [
+     {
+      "name": "Northwind Checking",
+      "kind": "Checking",
+      "balance_cents": 125000,
+      "updated_on": "2026-11-10",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2026-11-10T16:00:00",
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "10,25",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     },
+     {
+      "id": 2,
+      "label": "Rent",
+      "amount_cents": -60000,
+      "days": "20",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     }
+    ],
+    "checking_activity": [
+     {
+      "import_key": "typed|Paycheck|2026-11-10",
+      "posted_on": "2026-11-10",
+      "description": "Paycheck (typed 2026-11-10T15:00:00)",
+      "cents": 85000
+     },
+     {
+      "import_key": "typed|Bonus|2026-11-10",
+      "posted_on": "2026-11-10",
+      "description": "Bonus (typed)",
+      "cents": 20000
+     }
+    ],
+    "pay_deposits": [
+     {
+      "label": "Paycheck",
+      "due_on": "2026-11-10",
+      "received_on": "2026-11-10",
+      "cents": 85000,
+      "typed_key": "typed|Paycheck|2026-11-10"
+     }
+    ],
+    "items": [],
+    "preferences": {}
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Checking (as of Nov 10)",
+        "$1,250.00",
+        false,
+        "Northwind Checking is at $1,250.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Nov 20",
+        "$650.00",
+        false,
+        "Checking dips to $650.00 on Nov 20, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Dec 15",
+        "$2,350.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Nov 25",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Nov 20",
+        "$650.00",
+        false,
+        null
+       ],
+       [
+        "Rent, Nov 20",
+        "-$600.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, typed Nov 10",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,250.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,250.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Rent, Nov 20",
+        "-$600.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Nov 25",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Wed, Nov 25.\n\nPaid on the 10th and 25th of each month. Last confirmed Nov 10, $850.00.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      10,
+      25
+     ],
+     "next": "2026-11-25",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Checking",
+      "Checking",
+      125000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN NOVEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (October $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "1 paycheck",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Rent"
+    ],
+    "bills_line": "Rent: $600.00 on the 20th of each month, next Nov 20",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
    }
   }
  ]

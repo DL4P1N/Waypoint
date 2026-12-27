@@ -1,3 +1,4 @@
+using System.Globalization;
 using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Budget;
@@ -229,6 +230,20 @@ public static class BudgetMath
     private const decimal WeeksPerMonth = 52m / 12m;
     private const int LongestMove = 4;
     private const int LookAheadDays = 400;
+
+    /// <summary>
+    /// What a typed paycheck's checking row is called: the label, and the moment it was typed as local wall time when
+    /// that's known. The moment is what lets it count on the day checking's balance was set.
+    /// </summary>
+    public static string TypedPay(string label, DateTime? at) =>
+        at is { } moment ? $"{label} (typed {moment.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)})" : $"{label} (typed)";
+
+    /// <summary>When a typed paycheck's row says it was typed, or null when it doesn't say.</summary>
+    public static DateTime? TypedPayAt(string description) =>
+        description.EndsWith(')') && description.LastIndexOf("(typed ", StringComparison.Ordinal) is >= 0 and var start
+            && DateTime.TryParseExact(description[(start + 7)..^1], "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            ? at
+            : null;
 
     /// <summary>A monthly cap as a weekly one, rounded up to a whole dollar.</summary>
     public static long WeeklyCap(long monthlyCents) => (long)Math.Ceiling(monthlyCents / WeeksPerMonth / 100m) * 100;
