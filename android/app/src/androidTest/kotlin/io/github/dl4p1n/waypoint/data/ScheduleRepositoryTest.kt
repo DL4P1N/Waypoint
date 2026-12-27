@@ -159,6 +159,33 @@ class ScheduleRepositoryTest {
   }
 
   @Test
+  fun a_read_cut_off_at_its_limit_keeps_the_done_marks_of_the_events_it_left_out() = runBlocking {
+    // 24 made-up things every day: with the dentist that's more than the 5,000 a read keeps, so the furthest are left out.
+    val daily = (1..24).joinToString("\r\n") { n ->
+      listOf("BEGIN:VEVENT", "UID:d" + n.toString().padStart(2, '0'), "DTSTART:20261101T210000Z", "DTEND:20261101T220000Z", "RRULE:FREQ=DAILY", "SUMMARY:Made-up round $n", "END:VEVENT").joinToString("\r\n")
+    }
+    body = calendar("Dentist", daily)
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val id = db.calendars().active().single().id
+    val all = db.calendars().occurrencesOf(id)
+    assertEquals(5000, all.size)
+    val last = all.sortedWith(compareBy({ it.startAt }, { it.eventUid })).last()
+    repo.setDone(last.id, true)
+
+    // One more event, sooner than the rest, pushes the last one past the limit: the read no longer gives it.
+    body = calendar("Dentist", shift + "\r\n" + daily)
+    now = now.plus(Duration.ofMinutes(61))
+    assertEquals(1, repo.refresh())
+    assertEquals(true, db.calendars().occurrencesOf(id).firstOrNull { it.id == last.id }?.done)
+
+    // The extra one goes again, and the event that was left out is still there and still checked off.
+    body = calendar("Dentist", daily)
+    now = now.plus(Duration.ofMinutes(61))
+    assertEquals(1, repo.refresh())
+    assertEquals(true, db.calendars().occurrencesOf(id).firstOrNull { it.eventUid == last.eventUid && it.occurrence == last.occurrence }?.done)
+  }
+
+  @Test
   fun with_reading_off_nothing_is_ever_fetched() = runBlocking {
     repo.addLink("https://calendar.example.com/made-up.ics")
     repo.readLinks = false

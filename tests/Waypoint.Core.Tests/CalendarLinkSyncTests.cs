@@ -125,6 +125,39 @@ public sealed class CalendarLinkSyncTests : IDisposable
     }
 
     [Fact]
+    public void A_read_cut_off_at_its_limit_keeps_the_done_marks_of_the_events_it_left_out()
+    {
+        var id = _database.AddCalendar("Made up", Link, EventType.Deadline, DateTime.Now);
+        var now = DateTimeOffset.Now;
+        var zone = TimeZoneInfo.Local;
+        void Store(string body, int most)
+        {
+            var read = IcsParser.Read(body, IcsReadOptions.For(now, zone) with { MostEvents = most });
+            var typed = CalendarTyping.Type(read.Events, _database.GetCalendar(id)!.ForGuesser(), zone, EventGuesser.Packed, _database.GetTypeRules(id));
+            _database.ReplaceCalendarEvents(id, typed, CalendarWindow.For(now, zone).Within(read));
+        }
+
+        // A calendar right at the limit, and its last event is checked off.
+        var two = new[] { AllDay("a", "Paper", Tomorrow.AddDays(1)), AllDay("b", "Essay", Tomorrow.AddDays(3)) };
+        Store(Ics(two), most: 2);
+        _database.SetDone(_database.GetOpenItems().Single(item => item.Title == "Essay"), true);
+
+        // One more event, sooner than both, pushes the last one past the limit: the read no longer gives it.
+        Store(Ics([AllDay("c", "Quiz", Tomorrow), .. two]), most: 2);
+        Assert.Equal(["Paper", "Quiz"], Titles().Order());
+        Assert.Equal(1, Scalar("SELECT done FROM calendar_events WHERE title = 'Essay'"));
+
+        // The extra one goes again, and the event that was left out is still there and still checked off.
+        Store(Ics(two), most: 2);
+        Assert.Equal(["Paper"], Titles());
+        Assert.Equal(1, Scalar("SELECT done FROM calendar_events WHERE title = 'Essay'"));
+
+        // A read that isn't cut off still takes away what's gone from the calendar, later events too.
+        Store(Ics(two[0]), most: 2);
+        Assert.Equal(0, Scalar("SELECT COUNT(*) FROM calendar_events WHERE title = 'Essay'"));
+    }
+
+    [Fact]
     public async Task Events_gone_from_the_calendar_are_removed_and_a_bad_read_keeps_them()
     {
         var feed = Feed("Quiz", "Paper");

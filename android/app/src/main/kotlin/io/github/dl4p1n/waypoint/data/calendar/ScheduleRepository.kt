@@ -331,7 +331,9 @@ class ScheduleRepository(
           }
         }
       }
-      val gone = existing.values.filter { it.id !in keep && !startOf(it).isBefore(windowStart) }.map { it.id }
+      // A read cut off at its limit says nothing from the last event it kept on: what's stored from there stays.
+      val cut = read.cutAt(zone().toKotlinTimeZone())?.toJavaInstant()
+      val gone = existing.values.filter { it.id !in keep && !startOf(it).isBefore(windowStart) && (cut == null || startOf(it).isBefore(cut)) }.map { it.id }
       if (gone.isNotEmpty()) gone.chunked(500).forEach { dao.deleteOccurrences(it) }
       if (updates.isNotEmpty()) dao.updateOccurrences(updates)
       if (inserts.isNotEmpty()) dao.insertOccurrences(inserts)

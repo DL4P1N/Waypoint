@@ -134,7 +134,7 @@ public sealed class CalendarLinkSync(
         try
         {
             var id = database.AddCalendar(CalendarLinks.DefaultName(read.Name, host), link, usually, now.LocalDateTime);
-            await StoreAsync(id, typed, now);
+            await StoreAsync(id, read, typed, now);
             database.SaveCalendarRead(id, fetch.State, now, typed.Count, read.Notes, Today(now));
             Changed?.Invoke();
             return new(CalendarLinks.Added(database.GetCalendar(id)!.Name, typed.Count), true, id);
@@ -204,7 +204,7 @@ public sealed class CalendarLinkSync(
             try
             {
                 var (read, typed) = await WorkOutAsync(fetch.Body!, now, _ => calendar.ForGuesser(), database.GetTypeRules(calendarId), cancellationToken);
-                await StoreAsync(calendarId, typed, now);
+                await StoreAsync(calendarId, read, typed, now);
 
                 // Usually changed while this was worked out, so the next read still takes the whole calendar again.
                 var sameUsually = database.GetCalendar(calendarId)?.Usually == calendar.Usually;
@@ -259,8 +259,8 @@ public sealed class CalendarLinkSync(
     }
 
     /// <summary>Keeps one read's occurrences, off the caller's thread.</summary>
-    private Task StoreAsync(long calendarId, IReadOnlyList<TypedOccurrence> typed, DateTimeOffset now) =>
-        Task.Run(() => database.ReplaceCalendarEvents(calendarId, typed, CalendarWindow.For(now, Zone)));
+    private Task StoreAsync(long calendarId, CalendarRead read, IReadOnlyList<TypedOccurrence> typed, DateTimeOffset now) =>
+        Task.Run(() => database.ReplaceCalendarEvents(calendarId, typed, CalendarWindow.For(now, Zone).Within(read)));
 
     private DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).DateTime);
 }

@@ -64,7 +64,13 @@ data class IcsRead(
   val unknownZones: List<String>,
   val partialRepeats: Boolean,
   val tooMany: Boolean = false,
-)
+) {
+  /**
+   * Where a read that reached its limit stops speaking for the calendar: the start of the last occurrence it kept.
+   * What's stored from then on stays, done marks and all, rather than counting as gone. Null for a whole read.
+   */
+  fun cutAt(deviceZone: TimeZone): Instant? = if (tooMany) occurrences.lastOrNull()?.let { it.start ?: it.date.startIn(deviceZone) } else null
+}
 
 /**
  * Reads an iCalendar (.ics) file as text and expands its repeats itself, with no libraries, so the PC and the phone

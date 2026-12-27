@@ -19,6 +19,23 @@ public sealed record CalendarWindow(DateTimeOffset Start, DateTimeOffset End, Da
         return new(options.WindowStart, options.WindowEnd, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime), zone);
     }
 
+    /// <summary>
+    /// The window of a read that reached its limit and kept only the soonest events. Such a read says nothing about the
+    /// time from the last event it kept, so what's stored from then on stays, done marks and all, rather than counting
+    /// as gone from the calendar.
+    /// </summary>
+    public CalendarWindow Within(CalendarRead read)
+    {
+        if (!read.TooManyEvents || read.Events.Count == 0)
+        {
+            return this;
+        }
+
+        var last = read.Events[^1];
+        var cut = last.Start ?? IcsZones.ToInstant(last.Date.ToDateTime(TimeOnly.MinValue), Zone);
+        return cut < End ? this with { End = cut } : this;
+    }
+
     /// <summary>Every stored event counts as inside: whatever isn't in the read goes. Only the old single-feed call uses it.</summary>
     internal static CalendarWindow Everything(DateTime now) => new(DateTimeOffset.MinValue, DateTimeOffset.MaxValue, DateOnly.FromDateTime(now), TimeZoneInfo.Local);
 }

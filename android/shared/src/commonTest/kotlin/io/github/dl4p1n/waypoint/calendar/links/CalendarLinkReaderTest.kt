@@ -180,6 +180,38 @@ class CalendarLinkReaderTest {
     }
 
   @Test
+  fun a_read_cut_off_at_its_limit_keeps_the_done_marks_of_the_events_it_left_out() {
+    // 24 made-up things every day: more than the 5,000 a read keeps, so the furthest ones are left out.
+    val daily = (1..24).joinToString("") { n ->
+      val uid = "d" + n.toString().padStart(2, '0')
+      "BEGIN:VEVENT\r\nUID:$uid\r\nSUMMARY:Made-up round $n\r\nDTSTART;TZID=America/Chicago:20261101T150000\r\nDTEND;TZID=America/Chicago:20261101T160000\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n"
+    }
+    withReader(calendar(daily)) {
+      reader.addLink(link)
+      val id = db.calendars().active().single().id
+      val all = db.calendars().occurrencesOf(id)
+      assertEquals(5000, all.size)
+      val last = all.sortedWith(compareBy({ it.startAt }, { it.eventUid })).last()
+      db.calendars().setDone(last.id, true, "2026-12-08T10:06:00")
+
+      // One more event, sooner than the rest, pushes the last one past the limit: the read no longer gives it.
+      web.body = calendar(event("x", "Made-up extra", "20261209") + daily)
+      clock.now = start + 1.hours
+      assertEquals(1, reader.refresh())
+      assertTrue(db.calendars().occurrencesOf(id).any { it.eventUid == "x" })
+      assertEquals(true, db.calendars().occurrencesOf(id).firstOrNull { it.id == last.id }?.done, "Left out of the read, not gone from the calendar")
+
+      // The extra one goes again, and the event that was left out is still there and still checked off.
+      web.body = calendar(daily)
+      clock.now = start + 2.hours
+      assertEquals(1, reader.refresh())
+      val after = db.calendars().occurrencesOf(id)
+      assertFalse(after.any { it.eventUid == "x" })
+      assertEquals(true, after.firstOrNull { it.eventUid == last.eventUid && it.occurrence == last.occurrence }?.done)
+    }
+  }
+
+  @Test
   fun nothing_is_fetched_with_the_switch_off_or_for_a_calendar_with_no_link_here() = withReader(calendar(event("a", "Book club", "20261210"))) {
     reader.addLink(link)
     val asked = web.asked.size
