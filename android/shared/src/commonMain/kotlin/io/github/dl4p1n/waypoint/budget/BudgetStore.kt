@@ -328,6 +328,7 @@ class BudgetStore(
         }
       }
       is BudgetWrite.DeleteCheckingActivity -> dao.checkingByKey(write.importKey).forEach { dao.deleteCheckingActivity(it) }
+      is BudgetWrite.SetCheckingCents -> dao.checkingByKey(write.importKey).forEach { dao.updateCheckingActivity(it.copy(cents = write.cents)) }
       is BudgetWrite.ImportExpense -> write.row.let { row ->
         dao.insertExpense(
           ExpenseEntity(

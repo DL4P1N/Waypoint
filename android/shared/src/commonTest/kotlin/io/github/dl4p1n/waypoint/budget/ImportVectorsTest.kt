@@ -79,6 +79,8 @@ class ImportVectorsTest {
         is BudgetWrite.AddImportMatch -> if (matches.none { it.importKey == write.row.importKey }) matches += write.row
         is BudgetWrite.AddCheckingActivity -> if (checking.none { it.importKey == write.row.importKey }) checking += write.row
         is BudgetWrite.DeleteCheckingActivity -> checking.removeAll { it.importKey == write.importKey }
+        is BudgetWrite.SetCheckingCents -> checking.replaceEach { if (it.importKey == write.importKey) it.copy(cents = write.cents) else it }
+        is BudgetWrite.SetPreference -> Unit
         is BudgetWrite.AddCardPayment -> if (payments.none { it.importKey == write.row.importKey }) payments += write.row
         is BudgetWrite.RecordDeposit -> {
           deposits.removeAll { it.label == write.row.label && it.dueOn == write.row.dueOn }

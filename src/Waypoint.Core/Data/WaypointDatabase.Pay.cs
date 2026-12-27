@@ -504,10 +504,17 @@ public sealed partial class WaypointDatabase
     /// Ties real deposits to what was expected, so the forecast doesn't count them again. Rows are matched
     /// by date and amount, and the key on each expected date makes a repeated export change nothing. A typed paycheck
     /// goes to the deposit nearest its amount, whatever the dates' order, so another deposit a day earlier can't take
-    /// its place and leave the real one unmatched.
+    /// its place and leave the real one unmatched. <paramref name="fromExport"/> is for a checking export's rows, which
+    /// count only after the day the balance was set; bank sync's balance already holds what it saw come in.
     /// </summary>
-    private static void ConfirmDeposits(SqliteConnection connection, IReadOnlyList<(CheckingRow Row, (string Label, DateOnly Due)? Expected)> deposits)
+    private static void ConfirmDeposits(SqliteConnection connection, IReadOnlyList<(CheckingRow Row, (string Label, DateOnly Due)? Expected)> deposits, bool fromExport)
     {
+        // The moment checking's balance was typed, when it says one for the day it's of (LateTypedPay).
+        var setAt = fromExport && ReadBudgetAccounts(connection).FirstOrDefault(account => account.Kind == AccountKind.Checking) is { SetAt: { } at } checking
+            && DateOnly.FromDateTime(at.LocalDateTime) == checking.UpdatedOn
+            ? at.LocalDateTime
+            : (DateTime?)null;
+
         var typedFor = deposits.Select(deposit => FindTyped(connection, deposit.Row)).ToList();
         var nearest = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < deposits.Count; index++)
@@ -536,14 +543,35 @@ public sealed partial class WaypointDatabase
             // paycheck all the same, so its typed stand-in leaves checking as the real one is kept, in this one write.
             if ((found.Key ?? TypedKeyOf(connection, found.Label, found.Due)) is { } key)
             {
-                using var remove = connection.CreateCommand();
-                remove.CommandText = "DELETE FROM checking_activity WHERE import_key = $key";
-                remove.Parameters.AddWithValue("$key", key);
-                remove.ExecuteNonQuery();
+                // Except one typed on the day the balance was set, after it was set, and deposited that same day: the
+                // typed row is what counts it, as the real row of that day is taken to be in the balance already. So it
+                // stays in the real one's place, with the real amount, until the balance is set again.
+                var stays = setAt is { } set && row.Date == DateOnly.FromDateTime(set) && TypedAfter(connection, key, set);
+                using var change = connection.CreateCommand();
+                change.CommandText = stays
+                    ? "UPDATE checking_activity SET cents = $cents WHERE import_key = $key"
+                    : "DELETE FROM checking_activity WHERE import_key = $key";
+                change.Parameters.AddWithValue("$key", key);
+                if (stays)
+                {
+                    change.Parameters.AddWithValue("$cents", row.Cents);
+                }
+
+                change.ExecuteNonQuery();
             }
 
             RecordDeposit(connection, found.Label, found.Due, row.Date, row.Cents, null);
         }
+    }
+
+    /// <summary>Whether a typed paycheck's row is of the day given and was typed after that moment.</summary>
+    private static bool TypedAfter(SqliteConnection connection, string key, DateTime moment)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT description FROM checking_activity WHERE import_key = $key AND posted_on = $day";
+        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$day", DateOnly.FromDateTime(moment).ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() is string description && BudgetMath.TypedPayAt(description) is { } typed && typed > moment;
     }
 
     /// <summary>
@@ -562,7 +590,7 @@ public sealed partial class WaypointDatabase
 
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
-        ConfirmDeposits(connection, deposits);
+        ConfirmDeposits(connection, deposits, fromExport: false);
         transaction.Commit();
     }
 
