@@ -308,12 +308,14 @@ object StatementCsv {
     }
     val m = month ?: return null
     if (numbers.size > 2) return null
-    val year = numbers.firstOrNull { it.length >= 3 }
-    val rest = numbers - listOfNotNull(year).toSet()
+    val written = numbers.firstOrNull { it.length >= 3 }
+    val rest = numbers - listOfNotNull(written).toSet()
+    // A long run of digits is no year, and one too long for a number at all must not end the whole import.
+    val year = written?.let { it.toIntOrNull()?.takeIf { value -> value <= MAX_YEAR } ?: return null }
     return when {
       numbers.isEmpty() -> null
-      year != null && rest.isEmpty() -> on(year.toInt(), m, 1)
-      year != null && rest.size == 1 && rest[0].length <= 2 -> on(year.toInt(), m, rest[0].toInt())
+      year != null && rest.isEmpty() -> on(year, m, 1)
+      year != null && rest.size == 1 && rest[0].length <= 2 -> on(year, m, rest[0].toInt())
       year == null && numbers.size == 1 -> withoutYear(m, numbers[0].toInt(), today)
       year == null && numbers.size == 2 -> on(year(numbers[1]) ?: return null, m, numbers[0].toInt())
       else -> null
@@ -331,6 +333,9 @@ object StatementCsv {
       else -> value.takeIf { it >= 1 }
     }
   }
+
+  /** The last year .NET takes. */
+  private const val MAX_YEAR = 9999
 
   private val timeAfterDate = Regex("""\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$""")
 

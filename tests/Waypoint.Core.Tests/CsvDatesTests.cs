@@ -23,6 +23,15 @@ public class CsvDatesTests
     }
 
     [Theory]
+    [InlineData("Dec 999999999999")]
+    [InlineData("Dec 9, 999999999999")]
+    [InlineData("999999999999 Dec 9")]
+    [InlineData("Dec 99999")]
+    [InlineData("Dec 9, 10000")]
+    public void A_year_too_long_to_be_one_is_an_unreadable_date_not_a_crash(string cell) =>
+        Assert.False(CsvImport.TryReadDate(cell, new DateOnly(2026, 12, 10), out _));
+
+    [Theory]
     [InlineData("12/27/2026 14:35")]
     [InlineData("12/27/2026 2:35 PM")]
     [InlineData("12/27/2026 12:00:00 AM")]

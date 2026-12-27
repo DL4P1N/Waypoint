@@ -45,6 +45,14 @@ class StatementCsvTest {
     for ((text, date) in cases) assertEquals(LocalDate.parse(date), StatementCsv.readDate(text, january), text)
   }
 
+  /** The same cases as the PC's CsvDatesTests. */
+  @Test
+  fun a_year_too_long_to_be_one_is_an_unreadable_date_not_a_crash() {
+    for (text in listOf("Dec 999999999999", "Dec 9, 999999999999", "999999999999 Dec 9", "Dec 99999", "Dec 9, 10000")) {
+      assertNull(StatementCsv.readDate(text, today), text)
+    }
+  }
+
   @Test
   fun amounts_read_as_dotnet_reads_them_and_round_halves_to_even() {
     val cases = mapOf(
