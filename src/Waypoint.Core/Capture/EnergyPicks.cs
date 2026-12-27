@@ -111,6 +111,7 @@ public static class EnergyPicks
 
     private static IEnumerable<Candidate> Candidates(IReadOnlyList<StoredItem> open, DateOnly today)
     {
+        var stepsOf = ItemGroups.StepsFinder(open);
         foreach (var item in open)
         {
             if (item.Done || item.ParentRef is not null || item.Recurs is not null || item.Kind is not (ItemKind.Task or ItemKind.Deadline or ItemKind.Exam))
@@ -124,7 +125,7 @@ public static class EnergyPicks
                 continue;
             }
 
-            if (ItemGroups.StepsOf(item, open).FirstOrDefault(step => !step.Done) is { } step)
+            if (stepsOf(item).FirstOrDefault(step => !step.Done) is { } step)
             {
                 yield return new Candidate(step, item, Size.Step, step.DueDate ?? item.DueDate);
             }

@@ -1,3 +1,4 @@
+using System.Collections;
 using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Tests;
@@ -7,6 +8,95 @@ public class ItemGroupsTests
     private static readonly DateOnly Sunday = new(2026, 11, 1);
 
     private static StoredItem Item(string title, DateOnly? date) => new(1, ItemKind.Task, title, date, null, false);
+
+    /// <summary>A list that counts how often it's read from the start, to tell one pass from one for every row.</summary>
+    private sealed class CountedList(IReadOnlyList<StoredItem> items) : IReadOnlyList<StoredItem>
+    {
+        public int Reads { get; private set; }
+
+        public StoredItem this[int index] => items[index];
+
+        public int Count => items.Count;
+
+        public IEnumerator<StoredItem> GetEnumerator()
+        {
+            Reads++;
+            return items.GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>Made-up tasks, every tenth with two steps, and a calendar entry that shares an id with a task.</summary>
+    private static List<StoredItem> ManyWithSteps(int count)
+    {
+        var items = new List<StoredItem>();
+        for (var id = 1; id <= count; id++)
+        {
+            var parent = new StoredItem(id, ItemKind.Task, $"Made up task {id}", id % 3 == 0 ? null : Sunday.AddDays(id % 20), null, false);
+            items.Add(parent);
+            if (id % 10 == 0)
+            {
+                items.Add(new StoredItem(count + id * 2 + 1, ItemKind.Task, $"Second step of {id}", null, null, false, ParentRef: ItemRef.Format(parent)));
+                items.Add(new StoredItem(count + id * 2, ItemKind.Task, $"First step of {id}", null, null, false, ParentRef: ItemRef.Format(parent)));
+            }
+        }
+
+        items.Add(new StoredItem(10, ItemKind.Deadline, "Made up calendar entry", Sunday, null, false, ItemSource.Calendar));
+        return items;
+    }
+
+    [Fact]
+    public void The_steps_finder_gives_every_item_the_steps_it_has_after_reading_the_items_once()
+    {
+        var plain = ManyWithSteps(200);
+        var counted = new CountedList(plain);
+
+        var stepsOf = ItemGroups.StepsFinder(counted);
+
+        foreach (var parent in plain)
+        {
+            Assert.Equal(ItemGroups.StepsOf(parent, plain), stepsOf(parent));
+        }
+
+        Assert.Equal(["First step of 10", "Second step of 10"], stepsOf(plain[9]).Select(step => step.Title));
+        Assert.Empty(stepsOf(plain[^1]));
+        Assert.Equal(1, counted.Reads);
+    }
+
+    /// <summary>
+    /// To do asks for the steps of every row. Writing the parent's ref out again for each item it was compared with
+    /// made 2,000 open tasks take a second to show and 10,000 take half a minute, every time the page refreshed.
+    /// </summary>
+    [Fact]
+    public void Finding_an_items_steps_in_a_long_list_doesnt_write_its_ref_out_for_every_item()
+    {
+        var items = ManyWithSteps(2000);
+        ItemGroups.StepsOf(items[0], items);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var parent in items)
+        {
+            ItemGroups.StepsOf(parent, items);
+        }
+
+        var used = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(used < 20_000_000, $"Finding the steps of {items.Count} items used {used:N0} bytes.");
+    }
+
+    [Fact]
+    public void Picking_what_to_start_on_reads_a_long_list_a_few_times_and_not_once_for_every_item()
+    {
+        var now = Sunday.ToDateTime(new TimeOnly(10, 0));
+        var open = new CountedList(ManyWithSteps(300));
+
+        Assert.NotNull(NextAction.Pick(open, [], now, []));
+        Assert.InRange(open.Reads, 1, 10);
+
+        var again = new CountedList(ManyWithSteps(300));
+        Assert.NotNull(EnergyPicks.Pick(again, EnergyLevel.FifteenMinutes, Sunday));
+        Assert.InRange(again.Reads, 1, 10);
+    }
 
     [Theory]
     [InlineData(-1, "Overdue")]

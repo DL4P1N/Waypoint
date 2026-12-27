@@ -517,9 +517,10 @@ public partial class TodayView : UserControl
             .Where(item => !hideFinished || !item.Done)
             .ToList();
         ShowFinishedCount(everything, filter, search, today);
+        var stepsOf = ItemGroups.StepsFinder(all);
         var items = all
             .Where(item => item.ParentRef is not null
-                || (Shows(filter, item) && PassesWaiting(item, search, today) && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, all))))
+                || (Shows(filter, item) && PassesWaiting(item, search, today) && ToDoFilters.MatchesSearch(search, item, Placement(item), stepsOf(item))))
             .ToList();
 
         var signature = string.Join('\n', items
@@ -542,7 +543,8 @@ public partial class TodayView : UserControl
             return;
         }
 
-        var groups = ItemGroups.ByDay(items, today).Select(group => new GroupRow(group, items, _placements, WaitingFor)).ToList();
+        var shownSteps = ItemGroups.StepsFinder(items);
+        var groups = ItemGroups.ByDay(items, today).Select(group => new GroupRow(group, shownSteps, _placements, WaitingFor)).ToList();
         var rows = groups.SelectMany(group => group.ScheduledRows.Concat(group.ToDoRows)).ToList();
         var keys = rows.SelectMany(row => row.Steps.Prepend(row)).Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
         var view = $"{today}\t{filter?.Name}\t{search}\t{hideFinished}\t{Column.SelectedKey}";
@@ -817,11 +819,11 @@ public partial class TodayView : UserControl
     /// </summary>
     private sealed class GroupRow
     {
-        public GroupRow(ItemGroup group, IReadOnlyList<StoredItem> items, IReadOnlyDictionary<long, ItemPlacement> placements, Func<StoredItem, WaitingItem?>? waiting = null)
+        public GroupRow(ItemGroup group, Func<StoredItem, IReadOnlyList<StoredItem>> stepsOf, IReadOnlyDictionary<long, ItemPlacement> placements, Func<StoredItem, WaitingItem?>? waiting = null)
         {
             Label = group.Label;
             var rows = group.Items
-                .Select(item => new ItemRow(item, ItemGroups.StepsOf(item, items), item.Source == ItemSource.Capture ? placements.GetValueOrDefault(item.Id) : null, WaitingDetail(waiting?.Invoke(item))).Settled())
+                .Select(item => new ItemRow(item, stepsOf(item), item.Source == ItemSource.Capture ? placements.GetValueOrDefault(item.Id) : null, WaitingDetail(waiting?.Invoke(item))).Settled())
                 .ToList();
             ScheduledRows = rows.Where(row => ItemGroups.IsScheduled(row.Item)).OrderBy(row => row.Item.Done).ThenBy(row => row.Item.DueAt ?? DateTimeOffset.MaxValue).ToList();
             ToDoRows = rows.Where(row => !ItemGroups.IsScheduled(row.Item)).ToList();
