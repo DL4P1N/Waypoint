@@ -639,6 +639,15 @@ class TodoViewModel(
         return true
       }
     }
+    // "dentist friday 3pm and gym saturday at 9am" is two things, each added with its own day and time, as on the PC.
+    QuickCapture.parseApart(text, repository.now())?.let { several ->
+      val filed = state.value.filter?.takeIf { it.source == FilterSource.Custom }?.id
+      viewModelScope.launch {
+        val added = several.map { repository.add(it.toItem().copy(filterId = filed)) }
+        say(UiMessage(several.joinToString(". ") { it.confirmation }) { added.forEach { repository.delete(it.id) } })
+      }
+      return true
+    }
     return when (val result = QuickCapture.parse(text, repository.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {

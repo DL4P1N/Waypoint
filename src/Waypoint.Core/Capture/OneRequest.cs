@@ -82,6 +82,9 @@ internal static partial class OneRequest
         // "Remind me to call mom at 5pm and to pay rent on the 1st": the second "to" is still what to be reminded of.
         var reminds = RemindMeTo().IsMatch(Politeness().Replace(typed, ""));
         var parts = new List<(string Text, When When, bool Timed)>();
+
+        // Where the thing now being said at several times began.
+        var chain = 0;
         for (var from = 0; from < cuts.Count - 1;)
         {
             // "Meds at 8am and 8pm": a time and nothing else is the thing before it once more, at that time.
@@ -92,6 +95,17 @@ internal static partial class OneRequest
                 && Stands(repeated) is { } same)
             {
                 parts.Add((repeated, same.When, same.Timed));
+                from++;
+                continue;
+            }
+
+            // "Stretch at noon and midnight tomorrow": the day after the last time is for every time of that thing.
+            if (parts.Count > 0
+                && TimeThenDay().Match(typed[cuts[from].Start..cuts[from + 1].End].Trim()) is { Success: true } last
+                && OnDay(parts, chain, last.Groups["time"].Value, last.Groups["day"].Value) is { } dated)
+            {
+                parts.RemoveRange(chain, parts.Count - chain);
+                parts.AddRange(dated);
                 from++;
                 continue;
             }
@@ -122,6 +136,7 @@ internal static partial class OneRequest
                 return null;
             }
 
+            chain = parts.Count;
             parts.Add(part);
             from = to - 1;
         }
@@ -139,6 +154,38 @@ internal static partial class OneRequest
         return mixed && (lastTime > firstDay || parts.Any(part => part.When == When.Day && (part.Timed || !StartsItsOwn(part.Text))))
             ? null
             : parts.ConvertAll(part => part.Text);
+    }
+
+    /// <summary>
+    /// The parts from <paramref name="chain"/> on, which are one thing at several times, and that thing once more at
+    /// <paramref name="time"/>, all on <paramref name="day"/>. Null unless each of them had a time and no day, and the
+    /// words are a day and nothing else.
+    /// </summary>
+    private static List<(string Text, When When, bool Timed)>? OnDay(List<(string Text, When When, bool Timed)> parts, int chain, string time, string day)
+    {
+        if (TimeSaid().Matches(parts[^1].Text) is not { Count: 1 } said)
+        {
+            return null;
+        }
+
+        var texts = parts.Skip(chain).Select(part => part.Text).Append(parts[^1].Text[..said[0].Index] + time + parts[^1].Text[(said[0].Index + said[0].Length)..]).ToList();
+        var dated = new List<(string Text, When When, bool Timed)>();
+        for (var index = 0; index < texts.Count; index++)
+        {
+            var text = $"{texts[index]} {day}";
+            if ((index < texts.Count - 1 && parts[chain + index].When != When.Time)
+                || Stands(text) is not { When: When.Day, Timed: true }
+                || !Title(text).Equals(Title(texts[index]), StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            dated.Add((text, When.Day, true));
+        }
+
+        return dated;
+
+        static string Title(string text) => LocalCaptureParser.Parse(text, new DateTime(2026, 1, 5, 0, 1, 0)) is LocalCaptureResult.Added { Capture: var read } ? read.Title : "";
     }
 
     /// <summary>Whether a part begins something of its own to do, as "pay rent" and "remind me to" do and "dinner" doesn't.</summary>
@@ -328,6 +375,10 @@ internal static partial class OneRequest
     /// <summary>A part that is a time with am or pm and nothing else: "8pm", "at 8:30 pm".</summary>
     [GeneratedRegex(@"^(?:at\s+)?(?<time>\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|noon|midnight)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OnlyTime();
+
+    /// <summary>A time and then more, which may be the day: "8pm tomorrow", "at midnight on friday".</summary>
+    [GeneratedRegex(@"^(?:at\s+)?(?<time>\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|noon|midnight)\s+(?<day>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TimeThenDay();
 
     [GeneratedRegex(@"\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|noon\b|midnight\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TimeSaid();

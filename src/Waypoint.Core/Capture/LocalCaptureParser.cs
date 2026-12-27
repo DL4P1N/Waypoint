@@ -357,6 +357,12 @@ public static class LocalCaptureParser
     private static readonly Regex LooseStopInside = Rx(@"\s+([.!?])(?=\s)");
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.CultureInvariant);
 
+    /// <summary>"Thanks!" or "please" after the end of what was asked, which is said to Waypoint and isn't part of it.</summary>
+    private static readonly Regex SignOff = Rx(@"(?:[,.!;]+\s*|\s+[-\u2013\u2014]\s+)(?:(?:ok|okay|many|and)\s+)*(?:thanks(?:\s+(?:a\s+lot|so\s+much|again))?|thank\s+(?:you|u)(?:\s+so\s+much)?|thx|ty|please|pls|cheers)[\s.!]*$");
+
+    /// <summary>The same with nothing before it, which only counts right after the day or the time: "call mom at 5pm thanks".</summary>
+    private static readonly Regex SignOffAfterWhen = Rx($@"(?<=[{DayGap}{TimeGap}])[\s,.!]*(?:thanks|thank\s+(?:you|u)|thx|please|pls)[\s.!]*$");
+
     private static readonly Dictionary<string, DayOfWeek> Weekdays = new()
     {
         ["mon"] = DayOfWeek.Monday,
@@ -392,7 +398,7 @@ public static class LocalCaptureParser
         var (head, body) = CaptureTitle.Shorten(raw);
 
         // A phone's keyboard and a voice note end a line with a stop.
-        if (body is null && raw.TrimEnd('.', '!').TrimEnd() is { Length: > 0 } line)
+        if (body is null && SignOff.Replace(raw, "").TrimEnd('.', '!').TrimEnd() is { Length: > 0 } line)
         {
             head = line;
         }
@@ -1037,6 +1043,7 @@ public static class LocalCaptureParser
         }
 
         // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
+        work.Take(SignOffAfterWhen);
         var keepsLast = visits || EndsInFiller.IsMatch(head) || (work.IsTimeLed && FillerBeforeTime.IsMatch(work.Text));
         var left = work.Text.Replace(DayGap, " ", StringComparison.Ordinal).Replace(TimeGap, " ", StringComparison.Ordinal).Replace(NameGap, often, StringComparison.Ordinal);
         foreach (var words in denied)

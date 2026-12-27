@@ -71,7 +71,7 @@ Captures are saved before they're sorted, so nothing is lost offline. With [AI](
 | Type | Without AI |
 | --- | --- |
 | "dentist tomorrow at 3", "paper due friday", "water the plants every day at 9" | Adds one item with its date, time, or repeat. A time range such as "2-3pm" is set for its start. "The rent isn't due friday" is kept as typed, with no deadline. |
-| "take out the trash at 7pm, and the essay is due friday" | Adds one item for each when every one says its own day or time. "Meds at 8am and 8pm" is two reminders. When Waypoint can't tell them apart, it adds one item with the first thing's own day and time, keeps the whole message on it, and says it may be more than one thing. |
+| "take out the trash at 7pm, and the essay is due friday" | Adds one item for each when every one says its own day or time. "Meds at 8am and 8pm" is two reminders, and so is "stretch at noon and midnight tomorrow", both on that day. When Waypoint can't tell them apart, it adds one item with the first thing's own day and time, keeps the whole message on it, and says it may be more than one thing. |
 | "$12 lunch", "12.50 gas", "spent 12 on lunch" | Adds a purchase with no category |
 | "buy milk", "note: the wifi name" | Adds it to Shopping, or to Notes |
 | "done paper", "I finished the paper" | Checks the item off when exactly one open item's title has those words. History can undo it. |
@@ -95,7 +95,7 @@ Most of these need AI:
 | Repeat something | "water the plants every day at 9", "pay rent on the 1st of each month" |
 | Take medicine | "take vitamin D at 9 every morning", then later "did I take my meds?" |
 | Look back | "what did I need to buy?", "what did I write about the project?", "what did I finish last week?" |
-| Change the look | "use the amber theme", "sepia" |
+| Change the look | "use the amber theme", "sepia", "make the text bigger", "extra large text" |
 
 Something is only canceled or deleted when your message names it, or clearly means it, such as "scrap that". Titles from calendars are never taken as requests. A list works the same way: only what you name comes off, unless you mean all of it, as in "clear the grocery list" or "got everything except eggs". If AI tries to cancel or remove anything else, Waypoint leaves it alone and says so.
 

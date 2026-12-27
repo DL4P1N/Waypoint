@@ -373,6 +373,13 @@ object QuickCapture {
   private val looseStopInside = rx("""\s+([.!?])(?=\s)""")
   private val spaces = Regex("""\s+""")
 
+  /** "Thanks!" or "please" after the end of what was asked, which is said to Waypoint and isn't part of it. */
+  private val signOff =
+    rx("""(?:[,.!;]+\s*|\s+[-\u2013\u2014]\s+)(?:(?:ok|okay|many|and)\s+)*(?:thanks(?:\s+(?:a\s+lot|so\s+much|again))?|thank\s+(?:you|u)(?:\s+so\s+much)?|thx|ty|please|pls|cheers)[\s.!]*$""")
+
+  /** The same with nothing before it, which only counts right after the day or the time: "call mom at 5pm thanks". */
+  private val signOffAfterWhen = rx("""([$DAY_GAP$TIME_GAP])[\s,.!]*(?:thanks|thank\s+(?:you|u)|thx|please|pls)[\s.!]*$""")
+
   private val weekdays =
     mapOf(
       "mon" to DayOfWeek.MONDAY,
@@ -445,11 +452,30 @@ object QuickCapture {
     val (short, body) = CaptureTitle.shorten(raw)
 
     // A phone's keyboard and a voice note end a line with a stop.
-    val head = if (body == null) short.trimEnd('.', '!').trimEnd().ifEmpty { short } else short
+    val head = if (body == null) signOff.replace(short, "").trimEnd('.', '!').trimEnd().ifEmpty { short } else short
     return try {
       CaptureResult.Added(read(head, now).copy(body = body))
     } catch (hint: Hint) {
       CaptureResult.Hint(hint.message)
+    }
+  }
+
+  /** A question, or something said to be done, which the PC looks up or ticks off and so never cuts up. */
+  private val asksOrTells =
+    rx("""^(?:what|when|where|which|who|whose|why|how|whats|whens|wheres|whos)\b|^(?:do|did|am|was|can|could|should|will|would|have)\s+(?:i|we)\b|\?$|^(?:(?:i(?:['\u2019]ve|['\u2019]m|\s+am|\s+have)?\s+)?(?:just\s+|already\s+)?(?:done|finished)(?:\s+with)?|i\s+(?:just\s+|already\s+)?did)\s+\S|^note(?:\s+to\s+self)?\s*:|^(?:(?:i\s+)?(?:just\s+)?spent\s|\$)""")
+
+  /**
+   * The things in a line that holds several, when each is surely one and says for itself when it is: "dentist friday
+   * 3pm and gym saturday at 9am" is two. Null for one thing, and for a line that can't be told apart ("dentist friday
+   * at 3 and gym at 5"), which [parse] reads as one, as before. The PC's LocalCaptureExtras.ReadApart is the same.
+   */
+  fun parseApart(typed: String, now: LocalDateTime): List<Capture>? {
+    val text = typed.trim()
+    if (asksOrTells.containsMatchIn(text)) return null
+    val parts = OneRequest.apart(text) ?: return null
+    return parts.map { part ->
+      if (asksOrTells.containsMatchIn(part.trim())) return null
+      (parse(part, now) as? CaptureResult.Added)?.capture ?: return null
     }
   }
 
@@ -830,6 +856,7 @@ object QuickCapture {
     if (clock == null) work.take(partFirst) { _, _, after -> isTomorrow || toNext.containsMatchIn(after) }
 
     // "log on" and "stop by at 5" end in a word that was typed as part of it, not one left behind by a day.
+    work.text = signOffAfterWhen.replace(work.text, "\$1")
     val keepsLast = visits || endsInFiller.containsMatchIn(head) || (work.isTimeLed && fillerBeforeTime.containsMatchIn(work.text))
     val left = denied.fold(work.text.replace(DAY_GAP, " ").replace(TIME_GAP, " ").replace(NAME_GAP, often)) { text, words -> text.replaceFirst(DENIED_GAP, words) }
     val title = tidy(left, wantsReminder, keepsLast).ifEmpty { head.trim() }.let(::capitalize)

@@ -680,6 +680,17 @@
     { "in": "trip nov 20 - dec 28", "now": "2026-12-25T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-11-20", "why": "Began more than 30 days ago and is still going on." },
     { "in": "trip dec 1 - jan 15", "now": "2027-01-10T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-01" },
     { "in": "trip nov 20 - nov 28", "now": "2027-01-10T10:00:00", "kind": "Task", "title": "Trip", "date": "2027-11-20", "why": "Over for more than 30 days, so the next one." },
-    { "in": "trip dec 20 - dec 28", "now": "2026-12-25T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-20" }
+    { "in": "trip dec 20 - dec 28", "now": "2026-12-25T10:00:00", "kind": "Task", "title": "Trip", "date": "2026-12-20" },
+
+    { "in": "remind me to call mom at 5pm. Thanks!", "kind": "Reminder", "title": "Call mom", "date": "2026-11-02", "time": "17:00", "why": "Thanks after the end of it is said to Waypoint. It used to be part of the title." },
+    { "in": "remind me to call mom at 5pm, thanks", "kind": "Reminder", "title": "Call mom", "date": "2026-11-02", "time": "17:00" },
+    { "in": "remind me to call mom at 5pm thanks", "kind": "Reminder", "title": "Call mom", "date": "2026-11-02", "time": "17:00", "why": "With no stop before it, thanks only counts right after the day or time." },
+    { "in": "water plants tomorrow please", "kind": "Task", "title": "Water plants", "date": "2026-11-03" },
+    { "in": "book the made up dentist friday, thank you so much!", "kind": "Task", "title": "Book the made up dentist", "date": "2026-11-06" },
+    { "in": "pick up made up parcel - thx", "kind": "Task", "title": "Pick up made up parcel" },
+    { "in": "write grandma to say thanks", "kind": "Task", "title": "Write grandma to say thanks", "why": "Thanks that's part of the thing stays." },
+    { "in": "tell jo thanks tomorrow", "kind": "Task", "title": "Tell jo thanks", "date": "2026-11-03" },
+    { "in": "thanks", "kind": "Task", "title": "Thanks" },
+    { "in": "say please", "kind": "Task", "title": "Say please" }
   ]
 }

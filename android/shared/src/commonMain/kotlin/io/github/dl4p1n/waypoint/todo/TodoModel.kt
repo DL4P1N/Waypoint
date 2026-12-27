@@ -127,8 +127,16 @@ class TodoModel(
     return true
   }
 
-  private fun addLine(text: String): Boolean =
-    when (val result = QuickCapture.parse(text, store.now())) {
+  private fun addLine(text: String): Boolean {
+    // "dentist friday 3pm and gym saturday at 9am" is two things, each added with its own day and time, as on the PC.
+    QuickCapture.parseApart(text, store.now())?.let { several ->
+      scope.launch {
+        val added = several.map { store.add(it) }
+        say(several.joinToString(". ") { it.confirmation }) { added.forEach { store.delete(it.id) } }
+      }
+      return true
+    }
+    return when (val result = QuickCapture.parse(text, store.now())) {
       CaptureResult.Empty -> false
       is CaptureResult.Hint -> {
         say(result.message)
@@ -142,6 +150,7 @@ class TodoModel(
         true
       }
     }
+  }
 
   /**
    * The box: Done for an open row, and the box again takes Done back. A dose's box is its Took it, kept once for its

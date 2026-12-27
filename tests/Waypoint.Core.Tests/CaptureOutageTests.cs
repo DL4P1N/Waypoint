@@ -183,7 +183,7 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("take my daily pill at 8am", "Take my daily pill")]
     [InlineData("finish today's reading at 3pm", "Finish today's reading")]
     [InlineData("hey can you remind me to call mom at 5pm", "Call mom")]
-    [InlineData("remind me to call mom at 5pm. Thanks!", "Call mom Thanks")]
+    [InlineData("remind me to call mom at 5pm. Thanks!", "Call mom")]
     [InlineData("remind me in 20 minutes", "Remind me in 20 minutes")]
     [InlineData("take out trash every thursday night", "Take out trash night")]
     [InlineData("remind me that rent is due tomorrow at 9am", "Rent is due")]
@@ -310,6 +310,8 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("meds at 8am and 8pm", "Reminder: Meds (Dec 29 08:00) | Reminder: Meds (Dec 28 20:00)")]
     [InlineData("remind me to take my meds at 8am, 2pm and 8pm", "Reminder: Take my meds (Dec 29 08:00) | Reminder: Take my meds (Dec 28 14:00) | Reminder: Take my meds (Dec 28 20:00)")]
     [InlineData("dentist friday at 3pm and 5pm", "Reminder: Dentist (Jan 1 15:00) | Reminder: Dentist (Jan 1 17:00)")]
+    [InlineData("meds at 8am and 8pm tomorrow", "Reminder: Meds (Dec 29 08:00) | Reminder: Meds (Dec 29 20:00)")]
+    [InlineData("stretch at noon and midnight on friday", "Reminder: Stretch (Jan 1 12:00) | Reminder: Stretch (Jan 1 00:00)")]
     // The ones that were told apart before still are.
     [InlineData("take out the trash at 7pm, and the essay is due friday", "Reminder: Take out the trash (Dec 28 19:00) | Deadline: The essay (Jan 1)")]
     [InlineData("lunch with mom at noon and dinner with dad at 6", "Reminder: Lunch with mom (Dec 28 12:00) | Reminder: Dinner with dad (Dec 28 18:00)")]
@@ -335,7 +337,6 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("call mom at 5pm and dad at 6pm", "Reminder: Call mom and dad at 6pm (Dec 28 17:00)")]
     [InlineData("gym at 8am and lunch at 12 on friday", "Reminder: Gym and lunch at 12 (Dec 29 08:00)")]
     [InlineData("lunch at 12 and dinner on friday", "Reminder: Lunch and dinner (Dec 28 12:00)")]
-    [InlineData("meds at 8am and 8pm tomorrow", "Reminder: Meds and 8pm (Dec 29 08:00)")]
     public async Task With_ai_off_what_cannot_be_told_apart_keeps_the_first_things_own_day_and_time_and_says_so(string typed, string added)
     {
         var read = await ReadAtYearEnd(typed);
