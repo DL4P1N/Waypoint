@@ -99,6 +99,7 @@ class RoomSyncStoreTest {
     assertEquals("7", db.one("SELECT count(*) FROM items"))
     assertEquals("Made up thing 1, changed", db.one("SELECT title FROM items WHERE uid = ?", uid(1)))
     assertEquals(8L, store.cursorFor(listener.device)?.seq)
+    assertTrue(store.lastTimings.endsWith("(0 twice)"), "Records with nothing left to find are written once: ${store.lastTimings}")
 
     // A session that broke off and whose pages no longer fit (the PC's feed started over) starts from the beginning.
     for (i in 8..12) listener.addToFeed(madeUpItem(uid(i), "Made up thing $i", "1796745995000-000${i - 8}-3f2a9c1b"))

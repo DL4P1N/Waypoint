@@ -25,6 +25,10 @@ class SyncApply(
   private val refused: (Throwable) -> String?,
   private val log: (String) -> Unit,
 ) {
+  /** How many records the last [write] wrote a second time. For tests and measuring. */
+  var writtenTwice = 0
+    private set
+
   suspend fun write(known: Map<String, KnownRecord>, held: Map<String, HeldRecord>, outcome: MergeOutcome, startSeq: Long): Applied {
     val left = LinkedHashMap<String, String?>()
     while (true) {
@@ -60,11 +64,21 @@ class SyncApply(
     // A row about to get another name gives up its old one first, so two that trade names land whichever is written first.
     val freed = live.filter { (k, v) -> k !in left && codec.keyChanged(known[k]?.record, v.record) }
     for ((k, v) in freed) guarded(k, left) { codec.freeKey(v.record) }
-    // Twice, so a reference to a row written later in the same set (a step and its task) finds it.
-    val t = kotlin.time.TimeSource.Monotonic.markNow()
-    val at = ArrayList<Long>()
-    repeat(2) { for ((k, v) in live) guarded(k, left) { codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) }; at += t.elapsedNow().inWholeMilliseconds }
-    TEMP = "passes at $at"
+    // Twice, so a reference to a row written later in the same set (a step and its task) finds it. The second time
+    // only the records with a reference that found nothing are written, which on a first sync of thousands is few of
+    // them. When the first time took any row out of a table or freed a name, every record is written again as
+    // before, since a row that pointed at one of those may need to find its new place.
+    val removedBefore = codec.removed
+    val again = LinkedHashSet<String>()
+    for ((k, v) in live) guarded(k, left) { if (codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find))) again += k }
+    val everything = codec.removed != removedBefore || freed.isNotEmpty()
+    var twice = 0
+    for ((k, v) in live) {
+      if (!everything && k !in again) continue
+      twice++
+      guarded(k, left) { codec.write(v.record, seqs.getValue(k), v.via, merger.shows(v.record, find)) }
+    }
+    writtenTwice = twice
     if (freed.any { it.key in left }) throw FreedNameLeft()
     for ((k, h) in held) if (h.waitingFor != null && k !in outcome.held && k !in outcome.records) codec.dropHeld(h.record.table, h.record.uid)
     for ((k, h) in outcome.held) if (k !in left) h.waitingFor?.let { codec.writeWaiting(h.record, it) }
@@ -97,7 +111,6 @@ class SyncApply(
   private fun unreadable(e: Throwable): Boolean = e is IllegalArgumentException || e is ClassCastException || e is ArithmeticException
 
   companion object {
-    var TEMP = ""
     private val UUID = Regex("""^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$""")
 
     /** table/uid for a random uid, or only the table for one made from something else, such as a feed's own UID. */

@@ -215,10 +215,8 @@ class RoomSyncStore(
       // record by record what the rules ask for costs more than reading everything once.
       val all = compare == null && (first || (incoming.size + waiting) * ALL_WHEN_ONE_IN > records)
       val watch = kotlin.time.TimeSource.Monotonic.markNow()
-      val readFirst = if (all) codec.readAll() else null
-      val readMs = watch.elapsedNow().inWholeMilliseconds
       val decided =
-        if (readFirst != null) readFirst.let { (k, h) -> adopt(k, h) }.let { (k, h) -> Decided(k, h, decide(k, h)) }
+        if (all) codec.readAll().let { (k, h) -> adopt(k, h) }.let { (k, h) -> Decided(k, h, decide(k, h)) }
         // A comparison covers a first merge too: what's held and could be shown now is read as well, as all would find it.
         else MergeNeeds(schema, merger, codec, phoneDb, sql).let { needs -> needs.decide(incoming, if (first) heldWithATable(sql, merger) else emptyList(), adopt, decide) }
       lastRead = decided.known.size to all
@@ -235,9 +233,10 @@ class RoomSyncStore(
       sql.exec("UPDATE sync_clock SET applying = 1")
       val closed = itemsClosed(phoneDb, outcome)
       // A record the database won't take waits in sync_held, and the rest of the merge still lands.
-      val applied = SyncApply(schema, phoneDb, codec, merger, ::refusal, log).write(known, held, outcome, start.seq)
+      val apply = SyncApply(schema, phoneDb, codec, merger, ::refusal, log)
+      val applied = apply.write(known, held, outcome, start.seq)
       sql.exec("UPDATE sync_clock SET applying = 0, wall = ?, counter = ?, seq = ?", outcome.clock.wall, outcome.clock.counter, applied.seq)
-      lastTimings = "${incoming.size} in, read $readMs, read and decided in $decidedMs ms, written in ${watch.elapsedNow().inWholeMilliseconds - decidedMs} ms ${SyncMerger.TEMP_PHASES} ${SyncApply.TEMP}"
+      lastTimings = "${incoming.size} in, read and decided in $decidedMs ms, written in ${watch.elapsedNow().inWholeMilliseconds - decidedMs} ms (${apply.writtenTwice} twice)"
       val written = outcome.written.filter { it !in applied.left }
       summary = MergeSummary(written, closed)
       SyncMergeResult(incoming.size, written, null)
