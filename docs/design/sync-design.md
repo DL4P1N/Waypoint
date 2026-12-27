@@ -699,10 +699,23 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   - PC: it only answers. It never starts a session.
 - **The first sync** after pairing is a union. Each side sends everything, and rows with different uids are all kept.
   The same task typed on both devices before pairing shows twice, and Delete fixes that.
-- **Retention.** Deleted records stay in `sync_rows` for 400 days, then go. A peer that hasn't synced for longer
-  than that starts over: it reads the whole feed, drops its own rows that the other side had already merged from it
-  but no longer has (deleted while it was away), then pushes only what changed here since its last sync. So an old
-  delete can't be undone by a device that missed it.
+- **Retention.** A deleted record stays in the PC's `sync_rows` for 400 days, and after that until every paired
+  device has merged the delete. Each phone says in `hello` how far it has merged the PC's feed (`yours`), the PC keeps
+  that beside its cursors (`merged` in `sync-cursors.json`, for the feed's present epoch only), and once a day at a
+  login it drops the deleted records older than 400 days whose change number every paired phone is past
+  (`PcSyncStore.DropOldDeletes`). So a phone that was away longer than 400 days still gets every delete it missed, and
+  an old copy it sends up loses to the delete as always: it can't bring a deleted thing back. A phone whose pairing was
+  cut off before it ever logged in (2.3) holds nothing and isn't waited for. A removed phone isn't either. A deleted
+  item the PC keeps out of sight for Undo keeps its record, and so does one waiting in `sync_held`.
+  - *Why not drop at 400 days whatever the phones have, and have a late phone start over* (read the whole feed, drop its
+    rows the PC no longer has, push only what changed since), as first planned: that has the phone delete rows on the
+    strength of the PC not having them, which is wrong the day the PC's database was replaced or lost. Waiting for the
+    phone deletes nothing on anyone's say-so. The cost is that a phone that is never coming back holds the old deletes
+    until it's removed in Settings, Sync.
+  - Not built: the phones keep their own deleted records for good, as before (they are small, and a first sync is a
+    phone's only large one). And a phone paired again as a new device more than 400 days later, or restored from a
+    backup older than that, is a union as any first sync is, so a thing deleted on the PC more than 400 days before can
+    come back with it. Nothing is lost; Delete takes it away again.
 
 ### 2.7 Conflict rules
 

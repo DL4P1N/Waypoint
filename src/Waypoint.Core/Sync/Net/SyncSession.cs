@@ -253,6 +253,12 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
         // A clock row still days ahead from when this PC's clock was wrong: stamped again before anything is sent.
         _clockFixed = state.Store.FixClockAhead(state.Time.GetUtcNow());
 
+        // How far this device has merged the feed here. Deleted records older than 400 days go once every paired
+        // device has them (2.6), so one that was away longer still hears of each delete.
+        state.Store.NoteMerged(device!, new SyncCursor(Text(yours, "epoch")!, Long(yours, "seq")!.Value));
+        state.Store.DropOldDeletes(state.Time.GetUtcNow(), identity.Members.Devices
+            .Where(other => other.Id != identity.Device && identity.HasLoggedIn(other.Id)).Select(other => other.Id).ToList());
+
         var cursor = state.Store.CursorFor(device!);
         var welcome = new JsonObject
         {

@@ -69,6 +69,49 @@ public sealed partial class WaypointDatabase
         };
     }
 
+    /// <summary>
+    /// Retention (docs/design/sync-design.md 2.6): takes deleted records out of the change log when the delete is stamped
+    /// before <paramref name="beforeMs"/> and its change number is at most <paramref name="mergedThrough"/>, which is
+    /// how far every paired device has merged this feed. One whose row is still here, kept out of sight for Undo, stays,
+    /// and so does one that is waiting in sync_held. Returns how many went.
+    /// </summary>
+    internal int DropOldSyncDeletes(long beforeMs, long mergedThrough)
+    {
+        using var lease = Connect(out var connection);
+        if (!SyncIsOnIn(connection))
+        {
+            return 0;
+        }
+
+        using var transaction = Begin(connection);
+        var old = $"""
+            gone IS NOT NULL AND gone < '{new HlcStamp(Math.Max(beforeMs, 0), 0, "00000000")}' AND seq <= {mergedThrough}
+              AND NOT EXISTS (SELECT 1 FROM sync_held h WHERE h.table_name = sync_rows.table_name AND h.uid = sync_rows.uid)
+            """;
+        var dropped = 0;
+        var tables = PcSyncTables.ToList();
+        foreach (var table in tables)
+        {
+            using var drop = connection.CreateCommand();
+            drop.CommandText = $"DELETE FROM sync_rows WHERE table_name = '{table.Name}' AND {old} AND NOT EXISTS (SELECT 1 FROM {table.Pc} t WHERE {UidOf(table, "t")} = sync_rows.uid)";
+            dropped += drop.ExecuteNonQuery();
+        }
+
+        using (var rest = connection.CreateCommand())
+        {
+            rest.CommandText = $"DELETE FROM sync_rows WHERE table_name NOT IN ({string.Join(", ", tables.Select(table => $"'{table.Name}'"))}) AND {old}";
+            dropped += rest.ExecuteNonQuery();
+        }
+
+        if (dropped > 0)
+        {
+            RunSql(connection, "DELETE FROM sync_fields WHERE NOT EXISTS (SELECT 1 FROM sync_rows r WHERE r.table_name = sync_fields.table_name AND r.uid = sync_fields.uid)");
+        }
+
+        transaction.Commit();
+        return dropped;
+    }
+
     internal MergeRecord? ReadSyncRecord(string table, string uid)
     {
         using var lease = Connect(out var connection);
