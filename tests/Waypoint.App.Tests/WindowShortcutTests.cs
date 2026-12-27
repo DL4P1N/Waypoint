@@ -45,6 +45,15 @@ public sealed class WindowShortcutTests
     });
 
     [Fact]
+    public void Find_anywhere_in_the_window_looks_through_the_calendars_events_too() => Ui.Run(ui =>
+    {
+        var window = Shown(ui);
+        var find = UiTest.Named<FindView>(window, "FindPage");
+        Assert.NotNull(UiTest.Field<Waypoint.Core.Remote.FindSources>(find, "_sources")!.Week);
+        window.Close();
+    });
+
+    [Fact]
     public void Ctrl_F_on_Home_which_has_no_search_finds_anywhere() => Ui.Run(ui =>
     {
         var window = Shown(ui);

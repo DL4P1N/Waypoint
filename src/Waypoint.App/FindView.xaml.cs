@@ -11,12 +11,12 @@ using Waypoint.Core.Remote;
 namespace Waypoint.App;
 
 /// <summary>
-/// Find anywhere: one box that looks through To do, Notes and their lists, History, and Budget at once, with no Claude call.
-/// Picking a result shows it on its page. It reads through the same data the pages use.
+/// Find anywhere: one box that looks through To do, the calendars' events, Notes and their lists, History, and Budget at
+/// once, with no Claude call. Picking a result shows it on its page; a calendar event opens To do's week view on its week. It reads through the same data the pages use.
 /// </summary>
 public partial class FindView : UserControl
 {
-    public const string StartHint = "Type to look through To do, Notes, lists, History, and Budget at once.";
+    public const string StartHint = "Type to look through To do, Week, Notes, lists, History, and Budget at once.";
 
     public const string SearchingHint = "Searching...";
 

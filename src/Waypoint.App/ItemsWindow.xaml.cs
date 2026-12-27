@@ -248,7 +248,7 @@ public partial class ItemsWindow : Window
         _budget = budget;
         HistoryPage.Work = PageWork.Local;
         HistoryPage.Connect(history, () => TodayPage.Work.Show(() => TodayPage.Refresh(_tonight)));
-        FindPage.Connect(new FindSources(toDo, lists, notes, history, budget));
+        FindPage.Connect(new FindSources(toDo, lists, notes, history, budget) { Week = toDo });
         FindPage.Chosen += ShowFound;
         FindPage.Closed += CloseFind;
         ShowPage(LastPage());
