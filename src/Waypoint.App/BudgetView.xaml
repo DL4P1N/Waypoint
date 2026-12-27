@@ -59,7 +59,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <local:NestedColumn x:Name="Column" SearchHint="Search purchases" AddLabel="Add to Budget" AddMode="Menu" />
+        <local:NestedColumn x:Name="Column" SearchHint="Search purchases" AddLabel="Add to Budget" AddMode="Menu" ListLabel="Budget pages" />
 
         <DockPanel Grid.Column="1">
             <Grid DockPanel.Dock="Top" Margin="28,22,24,10" MinHeight="34">

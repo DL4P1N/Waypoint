@@ -19,7 +19,8 @@
         <local:NestedColumn x:Name="Column"
                             SearchHint="Search notes"
                             AddLabel="Add to Notes"
-                            AddMode="Menu" />
+                            AddMode="Menu"
+                            ListLabel="Folders and lists" />
 
         <Border x:Name="ListPane" Grid.Column="1" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
             <DockPanel>

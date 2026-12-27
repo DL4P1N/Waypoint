@@ -8,7 +8,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <local:NestedColumn x:Name="Column" SearchHint="Search history" AddMode="None" />
+        <local:NestedColumn x:Name="Column" SearchHint="Search history" AddMode="None" ListLabel="History views" />
 
         <DockPanel Grid.Column="1">
             <Grid DockPanel.Dock="Top" Margin="28,22,24,12" MinHeight="34">

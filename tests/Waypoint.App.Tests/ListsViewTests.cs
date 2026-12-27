@@ -303,6 +303,9 @@ public sealed class ListsViewTests
         Assert.Equal(Visibility.Visible, editor.Visibility);
         Assert.True(editor.IsKeyboardFocused);
 
+        // A screen reader hears which entry the box changes, not only "edit".
+        Assert.Equal("Change bread", System.Windows.Automation.AutomationProperties.GetName(editor));
+
         editor.Text = "sourdough";
         ui.Database.AddListEntry(Shopping, "butter", DateTime.Now);
         page.Notes.Refresh();

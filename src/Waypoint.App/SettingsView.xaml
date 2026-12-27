@@ -166,7 +166,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <local:NestedColumn x:Name="Column" SearchHint="Search settings" AddMode="None" />
+        <local:NestedColumn x:Name="Column" SearchHint="Search settings" AddMode="None" ListLabel="Settings sections" />
 
         <DockPanel Grid.Column="1">
             <TextBlock DockPanel.Dock="Top"

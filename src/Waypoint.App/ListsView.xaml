@@ -104,6 +104,7 @@
                                          Padding="6,3"
                                          Style="{StaticResource FieldBox}"
                                          Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="{Binding Text, StringFormat='Change {0}'}"
                                          Visibility="{Binding EditVisibility}"
                                          IsVisibleChanged="OnEditShown"
                                          LostKeyboardFocus="OnEditLeft" />

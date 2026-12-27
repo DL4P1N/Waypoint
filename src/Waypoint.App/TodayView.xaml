@@ -158,7 +158,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <local:NestedColumn x:Name="Column" SearchHint="Search to do" AddLabel="Add to To do" AddMode="Menu" />
+        <local:NestedColumn x:Name="Column" SearchHint="Search to do" AddLabel="Add to To do" AddMode="Menu" ListLabel="To do lists" />
 
         <DockPanel Grid.Column="1">
             <Grid DockPanel.Dock="Top" Margin="28,22,24,12" MinHeight="34">
