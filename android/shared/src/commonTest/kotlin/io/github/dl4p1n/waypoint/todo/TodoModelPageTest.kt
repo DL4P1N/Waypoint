@@ -100,7 +100,7 @@ class TodoModelPageTest {
 
     // Removing Work puts its rows under Personal, and Undo brings it back.
     page.settled { page.model.removeFilter(work) }
-    val removed = page.state { it.allFilters.none { f -> f.id == work.id } }
+    val removed = page.state { it.allFilters.none { f -> f.id == work.id } && it.bar?.text?.startsWith("Removed") == true }
     assertEquals("Removed Work. Its items are under Personal now.", removed.bar?.text)
     assertEquals(3, page.titles(page.state { page.titles(it).size == 3 }).size)
     page.settled { page.model.undo() }
@@ -131,7 +131,8 @@ class TodoModelPageTest {
     val due = page.store.add(ItemEntity(kind = "Task", title = "Made-up reference"))
     page.store.add(ItemEntity(kind = "Task", title = "Made-up laundry"))
     assertNull(page.waiting.mark(quiet.id, "Made-up Shop", LocalDate(2026, 12, 12), null))
-    assertNull(page.waiting.mark(due.id, "Prof. Made-up", today, null))
+    // Asked three days ago to follow up today, so this one is due.
+    assertNull(WaitingStore(page.db, { LocalDateTime(2026, 12, 5, 9, 0, 0) }).mark(due.id, "Prof. Made-up", today, null))
 
     val usual = page.state { it.waiting.size == 2 }
     assertEquals(listOf("Made-up reference", "Made-up laundry"), page.titles(usual))

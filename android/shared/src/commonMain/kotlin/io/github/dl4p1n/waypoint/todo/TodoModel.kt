@@ -451,13 +451,13 @@ class TodoModel(
   /** A tap on a row's words: it's picked alone (which shows a long capture's whole text), or let go. */
   fun tapRow(item: ItemEntity) {
     if (CalendarTodo.isCalendarRow(item.id)) return
-    local.update { it.copy(selection = state.value.selection.tap(item.id)) }
+    local.update { it.copy(selection = it.selection.tap(item.id)) }
   }
 
   /** A long press on a row, which starts picking several. */
   fun longPressRow(item: ItemEntity) {
     if (CalendarTodo.isCalendarRow(item.id)) return
-    local.update { it.copy(selection = state.value.selection.longPress(item.id)) }
+    local.update { it.copy(selection = it.selection.longPress(item.id)) }
   }
 
   fun clearSelection() = local.update { it.copy(selection = RowSelection.None) }
