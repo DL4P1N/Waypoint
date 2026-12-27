@@ -180,7 +180,7 @@ class RoomSyncStoreTest {
     val bornBefore = db.one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'")!!
     // The backup was made before the second item, and before sync was on: its tables go in as they were.
     db.write { sql ->
-      val before = SyncRestore.before(sql)
+      val before = SyncRestore.before(sql, phone)
       SyncTriggers.drop(sql)
       for (table in listOf("sync_clock", "sync_rows", "sync_fields", "sync_held")) sql.exec("DELETE FROM `$table`")
       sql.exec("DELETE FROM items WHERE uid = '7a000000-0000-4000-8000-000000000022'")
@@ -199,8 +199,8 @@ class RoomSyncStoreTest {
   /** A backup file's rows and sync tables, copied out and put back in the order a restore uses. */
   private suspend fun WaypointDatabase.copyOut() = write { sql -> (Sync.BOOKKEEPING + "items").associateWith { sql.rows("SELECT * FROM `$it`") } }
 
-  private suspend fun WaypointDatabase.restore(copy: Map<String, List<Map<String, Any?>>>, at: Instant) = write { sql ->
-    val before = SyncRestore.before(sql)
+  private suspend fun WaypointDatabase.restore(copy: Map<String, List<Map<String, Any?>>>, at: Instant, device: String? = phone) = write { sql ->
+    val before = SyncRestore.before(sql, device)
     for ((table, rows) in copy) {
       sql.exec("DELETE FROM `$table`")
       for (row in rows) sql.exec("INSERT INTO `$table` (${row.keys.joinToString()}) VALUES (${row.keys.joinToString { "?" }})", *row.values.toTypedArray())
@@ -321,6 +321,31 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_backup_restored_after_stop_syncing_doesnt_beat_newer_changes_on_the_pc() = SyncDbTesting.withDatabase { db ->
+    val renamed = "7a000000-0000-4000-8000-000000000051"
+    val added = "7a000000-0000-4000-8000-000000000052"
+    db.item(renamed, "Pay rent")
+    store(db).turnOn(now)
+    db.exec("UPDATE sync_rows SET via = ?", pc)
+    val copy = db.copyOut()
+    val backedUp = db.one("SELECT hlc FROM sync_rows WHERE uid = ?", renamed)!!
+    // Since the backup it was renamed and another was added, and both reached the PC.
+    db.exec("UPDATE items SET title = 'Rent paid' WHERE uid = ?", renamed)
+    db.item(added, "Made after the backup")
+    db.exec("UPDATE sync_rows SET via = ?", pc)
+
+    // Stop syncing forgets the pairing and leaves the change log. Then the backup is restored, and the phone pairs
+    // again, which gives it a new id.
+    db.restore(copy, now + 4.days, device = null)
+    val again = RoomSyncStore(db, VectorSchema.schema, MemorySyncIdentity("88e1f2bb2b3c4d5e8f60718293a4b5c6"), zone = { TimeZone.UTC }) {}
+    again.turnOn(now + 5.days)
+
+    val sent = again.readFeed(pc, SyncCursor("x", 0), 10, 1_000_000).records
+    assertEquals(listOf(renamed to null), sent.map { it.uid to it.gone }, "What the backup doesn't hold isn't deleted on the PC")
+    assertEquals(backedUp, sent.single().groups.getValue("text").stamp, "The old title keeps its old stamp, so the PC's newer one wins")
+  }
+
+  @Test
   fun a_restore_deletes_neither_what_the_pc_canceled_nor_its_bank_profiles() = SyncDbTesting.withDatabase { db ->
     val kept = MemoryPrivateRows()
     val store = store(db, kept)
@@ -340,7 +365,7 @@ class RoomSyncStoreTest {
     assertNull(store.mergeStaged(pc, SyncCursor("pc-epoch", 1), now).refused)
 
     // A backup with everything in it, made just now, is restored.
-    db.write { sql -> SyncRestore.after(sql, VectorSchema.schema, SyncRestore.before(sql), now.toEpochMilliseconds() + 60_000) }
+    db.write { sql -> SyncRestore.after(sql, VectorSchema.schema, SyncRestore.before(sql, phone), now.toEpochMilliseconds() + 60_000) }
     val gone = { uid: String -> "SELECT gone FROM sync_rows WHERE uid = '$uid'" }
     assertNotNull(db.one(gone(here)), "What was deleted on this phone goes as deleted")
     assertNull(db.one(gone(onPc)), "What the PC only canceled stays in its History")
@@ -350,7 +375,7 @@ class RoomSyncStoreTest {
 
     // One from before the PC sent them: they come again with the PC's feed, and aren't deleted anywhere.
     db.write { sql ->
-      val before = SyncRestore.before(sql)
+      val before = SyncRestore.before(sql, phone)
       sql.exec("DELETE FROM sync_rows WHERE uid = 'pref:bank_profiles'")
       SyncRestore.after(sql, VectorSchema.schema, before, now.toEpochMilliseconds() + 120_000)
     }

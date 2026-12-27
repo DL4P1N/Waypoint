@@ -136,9 +136,11 @@ object BackupSql {
    * changed_at. Rows that aren't in the backup leave tombstones, as any delete does, and the backup's own tombstones
    * come back with it. Then sync's restore rule (docs/design/sync-design.md 2.9): this phone keeps its sync identity, takes a
    * new epoch, and what the backup holds wins on every device, except a preference that doesn't sync, which it drops. The caller resets the peers' cursors once it's committed.
+   * [syncDevice] is the id this phone is paired under, or null when it isn't paired: then nothing is stamped, and
+   * the newer change wins when it pairs.
    */
-  suspend fun replace(target: SyncSql, backup: SQLiteConnection, syncSchema: SyncSchema?, nowMs: Long) {
-    val syncBefore = SyncRestore.before(target)
+  suspend fun replace(target: SyncSql, backup: SQLiteConnection, syncSchema: SyncSchema?, nowMs: Long, syncDevice: String?) {
+    val syncBefore = SyncRestore.before(target, syncDevice)
     val backupTables = backup.prepare(SCHEMA_SQL).use { s -> buildList { while (s.step()) if (s.getText(0) == "table") add(BackupFormat.tableName(s.getText(1))) } }.toSet()
     val targetTables = schema(target).filter { it.first == "table" }.map { BackupFormat.tableName(it.second) }
     for (table in BackupFormat.restoredTables(targetTables)) {

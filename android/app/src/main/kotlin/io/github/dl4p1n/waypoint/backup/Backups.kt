@@ -49,6 +49,8 @@ class Backups(
   var afterRestore: suspend () -> Unit = {},
   /** sync/schema.json, for the sync restore rule; null leaves sync's tables as the backup has them. */
   private val syncSchema: () -> SyncSchema? = { null },
+  /** The id this phone is paired under, or null when it isn't paired, which decides how a restore is stamped. */
+  private val syncDevice: () -> String? = { null },
 ) {
   private val lock = Mutex()
   private val listed = MutableStateFlow(list())
@@ -145,7 +147,7 @@ class Backups(
         val backup =
           Room.databaseBuilder(context, WaypointDatabase::class.java, file.absolutePath).addMigrations(*Migrations.ALL).build()
         try {
-          DatabaseCopy.replace(db, backup.openHelper.writableDatabase, syncSchema(), instant().toEpochMilli())
+          DatabaseCopy.replace(db, backup.openHelper.writableDatabase, syncSchema(), instant().toEpochMilli(), syncDevice())
         } finally {
           backup.close()
         }

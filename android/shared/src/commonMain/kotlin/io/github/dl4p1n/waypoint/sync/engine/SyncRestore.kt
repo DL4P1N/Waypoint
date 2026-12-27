@@ -14,7 +14,9 @@ import io.github.dl4p1n.waypoint.sync.PairCrypto
  *
  * A phone that isn't paired has no other devices to put back, and may only pair weeks later. A backup restored there
  * that came from a phone that synced keeps its own stamps, so pairing then merges it for what it is: the newer change
- * wins, whichever device has it.
+ * wins, whichever device has it. That goes for a phone that has synced and isn't paired now, after Stop syncing or
+ * once the PC removed it: its change log is still there, but stamping the backup fresh would put it over everything
+ * the PC has when the phone pairs again.
  */
 object SyncRestore {
   /**
@@ -27,9 +29,14 @@ object SyncRestore {
   /** What sync knew just before a restore: the clock, and every live record with its birth stamp. */
   data class Before(val clock: RoomSyncStore.Clock, val live: Map<Pair<String, String>, String>)
 
-  suspend fun before(sql: SyncSql): Before? {
+  /**
+   * [device] is the id this phone is paired under now ([SyncIdentityFile.pairedDevice]), or null when it isn't paired.
+   * Only a change log kept under that id is a paired phone's: one left by Stop syncing, or that came with a backup,
+   * is restored over as on a phone that never paired.
+   */
+  suspend fun before(sql: SyncSql, device: String?): Before? {
     val clock = RoomSyncStore.clock(sql) ?: return null
-    if (clock.epoch.startsWith(UNPAIRED)) {
+    if (clock.epoch.startsWith(UNPAIRED) || device == null || clock.device != device.take(8)) {
       // The rows about to go and come in aren't changes made here.
       SyncTriggers.drop(sql)
       return null

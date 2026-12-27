@@ -296,7 +296,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
    * set again from the restored rows. The pages read the database as it changes, so they show the restored rows.
    */
   val backups: PhoneBackups =
-    iosPhoneBackups(db, prefs, IosSync.appVersion(), syncSchema = { sync.schemaForRestore() }) {
+    iosPhoneBackups(db, prefs, IosSync.appVersion(), syncSchema = { sync.schemaForRestore() }, syncDevice = { sync.pairedDevice() }) {
       runCatching { sync.afterRestore() }.onFailure { CrashLog.record("Resetting sync after a restore failed", it) }
       requestRefill()
     }

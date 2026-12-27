@@ -115,7 +115,7 @@ class SyncStoreRoomTest {
       item("7a000000-0000-4000-8000-000000000022", "Made after the backup")
       val epoch = store.epoch()
       val bornBefore = one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'")!!
-      DatabaseCopy.replace(db, backup.openHelper.writableDatabase, SyncRoomTesting.schema, now.toEpochMilliseconds() + 60_000)
+      DatabaseCopy.replace(db, backup.openHelper.writableDatabase, SyncRoomTesting.schema, now.toEpochMilliseconds() + 60_000, syncDevice = "77d0e1aa")
       assertNotEquals("A restore makes a new epoch, so peers read the feed again", epoch, store.epoch())
       assertEquals("It keeps this phone's id", "77d0e1aa", sql.withSyncSql { RoomSyncStore.clock(it) }!!.device)
       val born = one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'")!!

@@ -561,6 +561,7 @@ private class FuzzPhone(val name: String, private val port: Int, private val fol
       now = { phoneNow() },
       zone = { TimeZone.UTC },
       syncSchema = { VectorSchema.schema },
+      syncDevice = { identity.pairedDevice },
       afterRestore = { if (identity.exists) identity.resetCursors() },
     )
 

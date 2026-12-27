@@ -50,6 +50,7 @@ fun iosPhoneBackups(
   prefs: KeyValues,
   appVersion: String,
   syncSchema: () -> SyncSchema?,
+  syncDevice: () -> String?,
   afterRestore: suspend () -> Unit,
 ): PhoneBackups {
   val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as String?
@@ -66,6 +67,7 @@ fun iosPhoneBackups(
     appVersion = appVersion,
     oldest = PhoneBackups.OLDEST,
     syncSchema = syncSchema,
+    syncDevice = syncDevice,
     afterRestore = afterRestore,
   )
 }

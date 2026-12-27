@@ -122,12 +122,13 @@ object DatabaseCopy {
    * Replaces the data in [live] with the rows of [backup], which must already be at the app's own schema version, in
    * one transaction: anything that fails leaves everything as it was. Each row keeps its uid and changed_at. Rows that
    * aren't in the backup leave tombstones, as any delete does, and the backup's own tombstones come back with it.
-   * Tombstones go first, so the ones the deletes leave for rows that are going stay.
+   * Tombstones go first, so the ones the deletes leave for rows that are going stay. [syncDevice] is the id this phone
+   * is paired under, or null when it isn't paired: then nothing is stamped, and the newer change wins when it pairs.
    */
-  fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema? = null, nowMs: Long = System.currentTimeMillis()) {
+  fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema? = null, nowMs: Long = System.currentTimeMillis(), syncDevice: String? = null) {
     live.runInTransaction(Runnable {
       val target = live.openHelper.writableDatabase
-      val syncBefore = target.withSyncSql { SyncRestore.before(it) }
+      val syncBefore = target.withSyncSql { SyncRestore.before(it, syncDevice) }
       val backupTables = tables(backup)
       for (table in restoredTables(tables(target))) {
         target.execSQL("DELETE FROM `$table`")
