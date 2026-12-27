@@ -176,7 +176,7 @@ fun WaypointTheme(look: LookChoice? = null, content: @Composable () -> Unit) {
   val colors = calm(remember(background, accent) { WaypointColors.of(Look(background, accent)) })
   val textSize by (look?.textSize ?: remember { MutableStateFlow(TextSize.Normal) }).collectAsState()
   val phone = LocalDensity.current
-  val density = remember(phone, textSize) { if (textSize == TextSize.Normal) phone else TextSizedDensity(phone, textSize.scale) }
+  val density = remember(phone, textSize) { textSize.onPhone(phone.fontScale).let { by -> if (by == 1f) phone else TextSizedDensity(phone, by) } }
   CompositionLocalProvider(
     LocalDensity provides density,
     LocalWaypointColors provides colors,

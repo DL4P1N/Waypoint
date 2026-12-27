@@ -1,13 +1,17 @@
 package io.github.dl4p1n.waypoint.composeapp
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
+import io.github.dl4p1n.waypoint.composeapp.ui.LocalBackWay
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
 import io.github.dl4p1n.waypoint.composeapp.ui.Motion
 import platform.Foundation.NSNotificationCenter
@@ -27,6 +31,15 @@ fun startWaypoint() {
   WaypointPhone.get()
   StartupSteps.step("started; waiting for the screen")
 }
+
+/**
+ * The left-edge swipe and VoiceOver's scrub go back (GoesBack): Compose listens for them while its back handler is
+ * asked for. It's the one this version of Compose has in reach here; its newer name is in a library the app doesn't
+ * take.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Suppress("DEPRECATION")
+private val composeBackWay: @Composable (Boolean, () -> Unit) -> Unit = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) }
 
 /**
  * The iPhone app's root screen. Swift calls this as `MainViewControllerKt.MainViewController()`. It shows the pages
@@ -73,7 +86,7 @@ fun MainViewController(): UIViewController {
         }
       onDispose { NSNotificationCenter.defaultCenter.removeObserver(observer) }
     }
-    CompositionLocalProvider(LocalReduceMotion provides Motion.reduced) {
+    CompositionLocalProvider(LocalReduceMotion provides Motion.reduced, LocalBackWay provides composeBackWay) {
       WaypointApp(
         phone.todo,
         phone.lists,

@@ -41,6 +41,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
 import io.github.dl4p1n.waypoint.composeapp.notify.NotificationsOffNote
+import io.github.dl4p1n.waypoint.composeapp.ui.GoesBack
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalOverlayCount
 import io.github.dl4p1n.waypoint.composeapp.ui.LocalReduceMotion
 import io.github.dl4p1n.waypoint.composeapp.ui.OverlayCount
@@ -357,7 +358,7 @@ fun WaypointApp(
         // little in from the right, and going back to the pager fades it away.
         CompositionLocalProvider(LocalOverlayCount provides overlays) {
           val slide = pageSlidePx()
-          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize().then(if (editing != null || savingSpot) Modifier.clearAndSetSemantics {} else Modifier), transitionSpec = { arrive(slide) }, label = "page") { shown ->
+          AnimatedContent(targetState = page.takeIf { it !in TabPages }, modifier = Modifier.fillMaxSize().then(if (editing != null || savingSpot || moreOpen) Modifier.clearAndSetSemantics {} else Modifier), transitionSpec = { arrive(slide) }, label = "page") { shown ->
             if (shown == null) {
               TabPager(pager, swipeable = PageSwipe.allowed(free = !moreOpen && barShown && overlays.open == 0, swiping), content = pageContent)
             } else {
@@ -432,6 +433,7 @@ private val KeepSidewaysInPage =
  */
 @Composable
 private fun MoreOverlay(open: Boolean, onClose: () -> Unit, sheet: @Composable () -> Unit) {
+  GoesBack(enabled = open, onBack = onClose)
   Box(Modifier.fillMaxSize()) {
     AnimatedVisibility(open, Modifier.fillMaxSize().ignoringTaps(!open), enter = fadeIn(Motion.calm(Motion.MEDIUM)), exit = fadeOut(Motion.calm(Motion.MEDIUM))) {
       Box(

@@ -135,7 +135,7 @@ fun HomeScreen(
   val calendar by calendarFlow.collectAsState(null)
   val items = remember(state) { state.groups.flatMap { it.rows } }
   val upNext = remember(items, today, waits) { HomeGlance.upNext(items, today, waits) }
-  val latest = remember(notesState) { NoteRows.rows(notesState, Place.All, null).firstOrNull() }
+  val latest = remember(notesState) { NoteRows.newest(notesState, Place.All) }
   val latestData = remember(notesState, latest) { latest?.let { row -> notesState.rows.firstOrNull { it.id == row.id } } }
 
   Column(Modifier.fillMaxSize().background(colors.background)) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.composeapp.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.core.SmartPunctuation
 
 /*
  * Form fields, the style guide's input as [Input] (Parts.kt) draws it: square, the surface, a 1 dp #7A7A7A frame, 2 dp
@@ -74,7 +75,8 @@ fun Field(
     if (label != null) Words(label, WaypointTheme.type.labelMedium, Modifier.padding(bottom = 6.dp), color = colors.secondaryText)
     BasicTextField(
       value = value,
-      onValueChange = onValueChange,
+      // The iPhone keyboard's curly quotes go in straight, as the PC and Android type them, so a search finds them.
+      onValueChange = { typed -> onValueChange(SmartPunctuation.straightQuotes(typed)) },
       enabled = enabled,
       singleLine = singleLine,
       maxLines = maxLines,
