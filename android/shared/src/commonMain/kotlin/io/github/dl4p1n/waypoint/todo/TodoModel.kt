@@ -6,6 +6,7 @@ import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.calendar.CorrectionReply
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.calendar.EventType
+import io.github.dl4p1n.waypoint.core.capture.Capture
 import io.github.dl4p1n.waypoint.core.capture.CaptureResult
 import io.github.dl4p1n.waypoint.core.capture.QuickCapture
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -274,10 +275,14 @@ class TodoModel(
   }
 
   private fun addLine(text: String): Boolean {
+    // Something added while one of the user's own filters is open is filed there, so it lands where it's looked for.
+    val filed = state.value.filter?.takeIf { it.source == FilterSource.Custom }?.id
+    suspend fun put(capture: Capture) = store.add(capture).also { if (filed != null) filters?.file(it.id, filed) }
+
     // "dentist friday 3pm and gym saturday at 9am" is two things, each added with its own day and time, as on the PC.
     QuickCapture.parseApart(text, store.now())?.let { several ->
       scope.launch {
-        val added = several.map { store.add(it) }
+        val added = several.map { put(it) }
         say(several.joinToString(". ") { it.confirmation }) { added.forEach { store.delete(it.id) } }
       }
       return true
@@ -289,11 +294,8 @@ class TodoModel(
         false
       }
       is CaptureResult.Added -> {
-        // Something added while one of the user's own filters is open is filed there, so it lands where it's looked for.
-        val filed = state.value.filter?.takeIf { it.source == FilterSource.Custom }?.id
         scope.launch {
-          val added = store.add(result.capture)
-          if (filed != null) filters?.file(added.id, filed)
+          val added = put(result.capture)
           say(listOfNotNull(result.capture.confirmation, result.more).joinToString(". ")) { store.delete(added.id) }
         }
         true
