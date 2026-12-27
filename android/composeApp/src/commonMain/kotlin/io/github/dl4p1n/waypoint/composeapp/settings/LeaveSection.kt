@@ -39,7 +39,7 @@ object LeaveWords {
 
 /**
  * Settings, Time to leave: Android's per-calendar Minutes to get there and Time to leave, here for each calendar in
- * use and each regular class, exam or appointment (work shifts get none, since you work from home). Save keeps them,
+ * use and each regular class, exam or appointment (work shifts get none). Save keeps them,
  * they sync, and the notifications follow straight away (the refill watches these tables).
  */
 @Composable

@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.calendar
 
+import io.github.dl4p1n.waypoint.core.calendar.CalendarCorrections
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
@@ -55,6 +56,15 @@ class RegularScheduleTest {
     assertFalse(shift.leaveAlerts)
     assertFalse(ScheduleRules.offersLeave(EventType.Shift))
     assertEquals("Work shift", ScheduleRules.typeName(EventType.Shift))
+  }
+
+  /** The notes are read by people who travel to work too, so they say what happens and don't guess why. */
+  @Test
+  fun the_notes_about_work_shifts_dont_assume_the_person_works_from_home() {
+    for (note in listOf(ScheduleRules.WORK_NOTE, ScheduleRules.LIST_NOTE, CalendarCorrections.OPTIONS_NOTE)) {
+      assertFalse(note.contains("from home", ignoreCase = true), note)
+      assertTrue(note.contains("Work shifts get no"), note)
+    }
   }
 
   @Test

@@ -34,6 +34,17 @@ public sealed class CalendarCorrectionsTests : IDisposable
         }
     }
 
+    /// <summary>The notes are read by people who travel to work too, so they say what happens and don't guess why.</summary>
+    [Fact]
+    public void The_notes_about_work_shifts_dont_assume_the_person_works_from_home()
+    {
+        foreach (var note in new[] { CorrectionWords.OptionsNote, Waypoint.Core.Schedule.RegularSchedule.WorkNote })
+        {
+            Assert.DoesNotContain("from home", note, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Work shifts get no", note);
+        }
+    }
+
     private static string Timed(string uid, string title, DateTime start, DateTime end, string extra = "") =>
         $"BEGIN:VEVENT\r\nDTSTART:{start.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}\r\nDTEND:{end.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}\r\nUID:{uid}\r\nSUMMARY:{title}\r\n{extra}END:VEVENT\r\n";
 
