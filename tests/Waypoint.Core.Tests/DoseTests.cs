@@ -402,6 +402,60 @@ public sealed class DoseTests : IDisposable
         Assert.Empty(Assert.Single(_database.GetDoses()).Taken);
     }
 
+    private List<(DateOnly? Day, HistoryAction Action)> HistoryOf(StoredItem item) =>
+        _database.GetHistory(500).Where(entry => entry.ItemId == item.Id).OrderBy(entry => entry.DueDate).Select(entry => (entry.DueDate, entry.Action)).ToList();
+
+    [Fact]
+    public void A_pc_off_across_two_midnights_keeps_each_night_and_a_late_Took_it_leaves_tonights()
+    {
+        // Off from two nights ago until 12:30 this morning: nothing looked at either midnight.
+        var dose = StoreDose("Made up night pill", Today.AddDays(-2), new TimeOnly(22, 0));
+
+        _database.MoveOnPastDoses(At(Today, 0, 30));
+
+        Assert.Equal(Today, Reload(dose).DueDate);
+        Assert.Equal([(Today.AddDays(-2), HistoryAction.Past), (Today.AddDays(-1), HistoryAction.Past)], HistoryOf(dose));
+
+        // Last night's, taken 2 hours 40 minutes late, is last night's. Tonight's reminder still comes.
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 0, 40)).Recorded);
+        Assert.Equal(Today.AddDays(-1), Assert.Single(Assert.Single(_database.GetDoses()).Taken).DueOn);
+        Assert.Equal(Today, Reload(dose).DueDate);
+        Assert.Equal(Today, Assert.Single(_database.GetDueReminders(At(Today, 22, 0)), due => due.Item.Id == dose.Id).DoseDay);
+        Assert.Equal([(Today.AddDays(-2), HistoryAction.Past), (Today.AddDays(-1), HistoryAction.Done)], HistoryOf(dose));
+    }
+
+    [Fact]
+    public void After_a_long_absence_only_the_last_month_is_kept_night_by_night_and_last_nights_is_one_of_them()
+    {
+        var dose = StoreDose("Made up night pill", Today.AddDays(-45), new TimeOnly(22, 0));
+
+        _database.MoveOnPastDoses(At(Today, 0, 30));
+
+        // The night it was left on, then each of the last 30 nights: the two weeks between aren't written out.
+        var history = HistoryOf(dose);
+        Assert.Equal(Doses.KeepDays + 1, history.Count);
+        Assert.Equal(Today.AddDays(-45), history[0].Day);
+        Assert.Equal(Enumerable.Range(1, Doses.KeepDays).Select(back => (DateOnly?)Today.AddDays(-back)).Reverse(), history.Skip(1).Select(entry => entry.Day));
+        Assert.All(history, entry => Assert.Equal(HistoryAction.Past, entry.Action));
+
+        Assert.True(_database.TakeDose(Reload(dose), At(Today, 0, 40)).Recorded);
+        Assert.Equal(Today.AddDays(-1), Assert.Single(Assert.Single(_database.GetDoses()).Taken).DueOn);
+        Assert.Equal(Today, Reload(dose).DueDate);
+        Assert.Single(_database.GetDueReminders(At(Today, 22, 0)), due => due.Item.Id == dose.Id);
+    }
+
+    [Fact]
+    public void Catching_up_a_dose_every_other_day_only_keeps_the_days_it_was_due()
+    {
+        _database.CompleteCapture(_database.AddCapture("Made up patch"), [new SortedItem(ItemKind.Reminder, "Made up patch", Today.AddDays(-5), null, new TimeOnly(8, 0), Recurs: new Recurrence(RecurrenceUnit.Day, 2), Dose: true)]);
+        var dose = _database.GetOpenItems().Single(item => item.Title == "Made up patch");
+
+        _database.MoveOnPastDoses(At(Today, 9, 0));
+
+        Assert.Equal(Today.AddDays(1), Reload(dose).DueDate);
+        Assert.Equal([(Today.AddDays(-5), HistoryAction.Past), (Today.AddDays(-3), HistoryAction.Past), (Today.AddDays(-1), HistoryAction.Past)], HistoryOf(dose));
+    }
+
     [Fact]
     public void Taken_times_are_pruned_after_about_a_month()
     {

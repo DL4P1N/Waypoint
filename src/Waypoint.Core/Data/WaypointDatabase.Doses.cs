@@ -92,18 +92,23 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// A dose left unanswered moves on once its day is over, the same as a repeating reminder that went past, so a
-    /// missed day is simply gone. Today's still comes if today has one. Old taken times are pruned here too.
+    /// A dose left unanswered moves on once its day is over, the same as a repeating reminder that went past. It leaves
+    /// what looking every midnight would have, as the phones' DoseStore.catchUp does: each day that went by gets its own
+    /// Past in History, so a late Took it, or a card still up for one of them, counts for that day and never uses up the
+    /// next. Today's still comes if today has one. Days further back than taken times are kept
+    /// (<see cref="Doses.KeepDays"/>) aren't written out one by one: after a long time away the dose goes from the day
+    /// it was left on straight to the first day inside that month. Old taken times are pruned here too.
     /// </summary>
     public void MoveOnPastDoses(DateTime now)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+        var today = DateOnly.FromDateTime(now);
         var past = new List<StoredItem>();
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"SELECT {ItemColumns} FROM items WHERE dose = 1 AND done = 0 AND canceled = 0 AND recurrence IS NOT NULL AND due_date < $today";
-            command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$today", today.ToString("O", CultureInfo.InvariantCulture));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -111,9 +116,23 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        foreach (var item in past)
+        var kept = today.AddDays(-Doses.KeepDays);
+        foreach (var late in past)
         {
-            SettleQuietly(connection, item, () => Finish(connection, item, now, HistoryAction.Past, keepToday: true));
+            var item = late;
+            while (item.DueDate is { } due && due < today)
+            {
+                // The midnight that ended this day, or the one that started the month still kept, whichever is later.
+                var asOf = (due.AddDays(1) < kept ? kept : due.AddDays(1)).ToDateTime(TimeOnly.MinValue);
+                var from = item;
+                SettleQuietly(connection, from, () => Finish(connection, from, now, HistoryAction.Past, keepToday: true, asOf: asOf));
+                if (FindItem(connection, ItemSource.Capture, item.Id) is not { Dose: true, Recurs: not null, DueDate: { } next } moved || next <= due)
+                {
+                    break;
+                }
+
+                item = moved;
+            }
         }
 
         PruneDoses(connection, now);
