@@ -40,8 +40,23 @@ public static partial class ItemGroups
             .ToList();
 
     /// <summary>An item's open steps, in the order they should be done.</summary>
-    public static IReadOnlyList<StoredItem> StepsOf(StoredItem parent, IEnumerable<StoredItem> items) =>
-        items.Where(item => item.ParentRef == ItemRef.Format(parent)).OrderBy(item => item.Id).ToList();
+    public static IReadOnlyList<StoredItem> StepsOf(StoredItem parent, IEnumerable<StoredItem> items)
+    {
+        // Worked out once. The pages ask this for every row, and writing the ref out again for every item it was
+        // compared with made a list of a few thousand take seconds to show.
+        var parentRef = ItemRef.Format(parent);
+        return items.Where(item => item.ParentRef == parentRef).OrderBy(item => item.Id).ToList();
+    }
+
+    /// <summary>
+    /// <see cref="StepsOf"/> for a page that asks about every one of its rows: the items are read through once here,
+    /// and each row's answer is then looked up rather than found by reading them all again.
+    /// </summary>
+    public static Func<StoredItem, IReadOnlyList<StoredItem>> StepsFinder(IEnumerable<StoredItem> items)
+    {
+        var byParent = items.Where(item => item.ParentRef is not null).OrderBy(item => item.Id).ToLookup(item => item.ParentRef!, StringComparer.Ordinal);
+        return parent => byParent[ItemRef.Format(parent)].ToList();
+    }
 
     /// <summary>Open items with finished ones mixed back in by date, after the open ones of each day.</summary>
     public static IReadOnlyList<StoredItem> WithFinished(IEnumerable<StoredItem> open, IEnumerable<StoredItem> finished) =>

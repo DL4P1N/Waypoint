@@ -109,7 +109,7 @@ object CalendarCorrections {
   const val REMINDERS = "Reminders from this calendar"
   const val LEAVE = "Time to leave"
   const val OPTIONS_NOTE =
-    "Time to leave comes before its classes, exams and appointments, earlier by the minutes to get there. Work shifts get none, since you work from home."
+    "Time to leave comes before its classes, exams and appointments, earlier by the minutes to get there. Work shifts get none."
   const val CHECK_NOTE = "Waypoint wasn't sure what these are. Pick one and it sticks for the whole series."
   const val HIDDEN_TITLE = "Hidden"
   const val MAX_TRAVEL = 240

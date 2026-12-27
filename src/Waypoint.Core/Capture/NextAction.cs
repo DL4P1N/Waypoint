@@ -216,6 +216,7 @@ public static class NextAction
     private static IEnumerable<Candidate> Candidates(IReadOnlyList<StoredItem> open, DateTime now, IReadOnlyCollection<string> skipped, SuggestionHabits habits)
     {
         var today = DateOnly.FromDateTime(now);
+        var stepsOf = ItemGroups.StepsFinder(open);
         foreach (var item in open)
         {
             if (item.Done || item.ParentRef is not null || item.Recurs is not null || item.Kind is not (ItemKind.Task or ItemKind.Deadline or ItemKind.Exam))
@@ -240,7 +241,7 @@ public static class NextAction
                 continue;
             }
 
-            var steps = ItemGroups.StepsOf(item, open).Count(step => !step.Done);
+            var steps = stepsOf(item).Count(step => !step.Done);
             yield return steps > 0
                 ? new Candidate(item, steps, habits.StepMinutes, steps * habits.StepMinutes, Usual(habits.LearnedStepMinutes, "steps usually take you about {0} min"))
                 : item.Kind switch

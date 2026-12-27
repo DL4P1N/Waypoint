@@ -379,6 +379,23 @@ public sealed partial class WaypointDatabase
             LastDay: last >= 0 && DateOnly.Parse(reader.GetString(last), CultureInfo.InvariantCulture) is var through && through > date ? through : null);
     }
 
+    /// <summary>
+    /// A local date and time as a moment. One in the last hours of year 9999, or the first of year 1, has no moment
+    /// in this PC's time zone, so it's taken as it stands: one item typed with such a date must never stop every
+    /// other item from being read.
+    /// </summary>
+    private static DateTimeOffset LocalMoment(DateTime local)
+    {
+        try
+        {
+            return new DateTimeOffset(local);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return new DateTimeOffset(local, TimeSpan.Zero);
+        }
+    }
+
     private static StoredItem ReadItem(SqliteDataReader reader)
     {
         DateOnly? date = reader.IsDBNull(3) ? null : DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture);
@@ -391,7 +408,7 @@ public sealed partial class WaypointDatabase
             date,
             reader.IsDBNull(4) ? null : reader.GetInt64(4),
             reader.GetInt64(5) != 0,
-            DueAt: date is { } day && time is { } clock ? new DateTimeOffset(day.ToDateTime(clock)) : null,
+            DueAt: date is { } day && time is { } clock ? LocalMoment(day.ToDateTime(clock)) : null,
             ParentRef: reader.IsDBNull(7)
                 ? reader.IsDBNull(8) ? null : ItemRef.Format(ItemSource.Calendar, reader.GetInt64(8))
                 : ItemRef.Format(ItemSource.Capture, reader.GetInt64(7)),

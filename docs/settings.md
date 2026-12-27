@@ -64,7 +64,7 @@ AI apps on this PC, such as Claude Desktop or Claude Code, can use Waypoint's to
 - **Share budget numbers** allows safe to spend, spending, bills, and balances.
 - **Add to Claude Desktop** writes Waypoint's entry into Claude Desktop's settings (keeping a `.bak` copy). For other apps, copy the MCP settings shown, or the one-line command for Claude Code.
 
-Nothing is ever deleted, and money can only be read. Waypoint has to be open for the tools to work, and sends nothing on its own.
+Nothing is ever deleted, and money can only be read. Waypoint has to be open for the tools to work, and sends nothing on its own. A date more than 100 years from today is refused, and one in another year, or already gone, is said back with its year and today's date, so an AI app that has the year wrong can tell.
 
 ## Connections
 

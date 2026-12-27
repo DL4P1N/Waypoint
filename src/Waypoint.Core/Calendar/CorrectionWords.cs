@@ -20,7 +20,7 @@ public static class CorrectionWords
     public const string Travel = "Minutes to get there";
     public const string Reminders = "Reminders from this calendar";
     public const string Leave = "Time to leave";
-    public const string OptionsNote = "Time to leave comes before its classes, exams and appointments, earlier by the minutes to get there. Work shifts get none, since you work from home.";
+    public const string OptionsNote = "Time to leave comes before its classes, exams and appointments, earlier by the minutes to get there. Work shifts get none.";
     public const string TravelProblem = "Minutes to get there has to be between 0 and 240.";
 
     /// <summary>The six types in the order the menus list them.</summary>

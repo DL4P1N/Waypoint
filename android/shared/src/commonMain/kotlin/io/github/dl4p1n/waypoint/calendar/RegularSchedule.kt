@@ -77,9 +77,8 @@ object ScheduleRules {
       "to get there. Changes are used straight away."
   /** Under the list in Settings, where there's no form to save. */
   const val LIST_NOTE =
-    "Time to leave comes before each one that has it turned on, earlier by the minutes to get there. Work shifts get none, " +
-      "since you work from home."
-  const val WORK_NOTE = "Work shifts get no Time to leave, since you work from home."
+    "Time to leave comes before each one that has it turned on, earlier by the minutes to get there. Work shifts get none."
+  const val WORK_NOTE = "Work shifts get no Time to leave."
 
   /** The types a regular entry can be (plan 1.3). Exams and deadlines come from a calendar or To do. */
   val TYPES = listOf(EventType.Class, EventType.Shift, EventType.Appointment, EventType.Event)

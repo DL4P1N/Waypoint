@@ -60,6 +60,41 @@ public sealed class AutomationNamesTests
         }
     }
 
+    /// <summary>Every button, box, list and row under <paramref name="root"/> the keyboard can reach that a screen reader would hear with no name.</summary>
+    private static List<string> Unnamed(UIElement root)
+    {
+        var found = new List<string>();
+        Walk(UIElementAutomationPeer.CreatePeerForElement(root));
+        return found;
+
+        void Walk(AutomationPeer? peer, int depth = 0)
+        {
+            if (peer is null || depth > 80)
+            {
+                return;
+            }
+
+            var reached = peer.GetAutomationControlType() is AutomationControlType.Button or AutomationControlType.Edit or AutomationControlType.CheckBox
+                or AutomationControlType.ComboBox or AutomationControlType.RadioButton or AutomationControlType.List or AutomationControlType.ListItem
+                or AutomationControlType.Slider or AutomationControlType.Hyperlink;
+            if (reached && peer.IsKeyboardFocusable() && !peer.IsOffscreen() && string.IsNullOrWhiteSpace(peer.GetName()))
+            {
+                found.Add($"{peer.GetClassName()} {peer.GetAutomationId()}".Trim());
+            }
+
+            foreach (var child in peer.GetChildren() ?? [])
+            {
+                Walk(child, depth + 1);
+            }
+        }
+    }
+
+    private static void AllNamed(string page, UIElement root)
+    {
+        var found = Unnamed(root);
+        Assert.True(found.Count == 0, $"{page} has controls with no name for a screen reader: {string.Join(" | ", found)}");
+    }
+
     /// <summary>Shows a form off screen without taking focus, the way the pages are hosted.</summary>
     private static void ShowOffscreen(UiTest ui, Window form)
     {
@@ -90,6 +125,8 @@ public sealed class AutomationNamesTests
         today.Refresh(null);
         ui.Pump();
         NoCodeNames((today));
+        AllNamed("To do", today);
+        Assert.Equal("To do lists", UiTest.Named<NestedColumn>(today, "Column").ListLabel);
         Window.GetWindow(today).Close();
 
         var budget = new BudgetView();
@@ -97,6 +134,8 @@ public sealed class AutomationNamesTests
         budget.Connect(new LocalBudgetData(database), () => { });
         ui.Pump();
         NoCodeNames((budget));
+        AllNamed("Budget", budget);
+        Assert.Equal("Budget pages", UiTest.Named<NestedColumn>(budget, "Column").ListLabel);
         Window.GetWindow(budget).Close();
 
         var lists = new ListsView();
@@ -105,6 +144,7 @@ public sealed class AutomationNamesTests
         lists.Refresh(force: true);
         ui.Pump();
         NoCodeNames((lists));
+        AllNamed("Lists", lists);
         Window.GetWindow(lists).Close();
 
         var history = new HistoryView();
@@ -113,6 +153,8 @@ public sealed class AutomationNamesTests
         history.Refresh();
         ui.Pump();
         NoCodeNames((history));
+        AllNamed("History", history);
+        Assert.Equal("History views", UiTest.Named<NestedColumn>(history, "Column").ListLabel);
         Window.GetWindow(history).Close();
 
         var notes = new NotesView();
@@ -121,6 +163,8 @@ public sealed class AutomationNamesTests
         notes.Refresh(force: true);
         ui.Pump();
         NoCodeNames((notes));
+        AllNamed("Notes", notes);
+        Assert.Equal("Folders and lists", UiTest.Named<NestedColumn>(notes, "Column").ListLabel);
         Window.GetWindow(notes).Close();
 
         var settings = new SettingsView();
@@ -130,6 +174,8 @@ public sealed class AutomationNamesTests
         ui.Pump();
         Assert.NotEmpty(UiTest.Named<ItemsControl>(settings, "WeeklyRows").Items);
         NoCodeNames((settings));
+        AllNamed("Settings", settings);
+        Assert.Equal("Settings sections", UiTest.Named<NestedColumn>(settings, "Column").ListLabel);
     });
 
     [Fact]

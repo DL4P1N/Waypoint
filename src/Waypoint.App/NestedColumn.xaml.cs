@@ -119,6 +119,14 @@ public partial class NestedColumn : UserControl
         InitializeComponent();
         Entries.ItemsSource = _rows;
         AddLabel = _addLabel;
+        ListLabel = "Sections";
+    }
+
+    /// <summary>What a screen reader calls the list of entries itself, such as "To do lists", so it isn't only "list".</summary>
+    public string ListLabel
+    {
+        get => AutomationProperties.GetName(Entries);
+        set => AutomationProperties.SetName(Entries, value);
     }
 
     /// <summary>The page picked a different entry, by hand or because the selected one went away.</summary>

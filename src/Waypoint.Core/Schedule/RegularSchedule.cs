@@ -30,7 +30,7 @@ public static class RegularSchedule
     public const string Leave = "Time to leave";
     public const string PlanNight = "Plan my night around it";
     public const string Note = "Save keeps what's typed above. Time to leave comes before each one that has it turned on, earlier by the minutes to get there. Changes are used straight away.";
-    public const string WorkNote = "Work shifts get no Time to leave, since you work from home.";
+    public const string WorkNote = "Work shifts get no Time to leave.";
 
     /// <summary>The types an entry can be. Exams and deadlines come from a calendar or To do.</summary>
     public static readonly IReadOnlyList<EventType> Types = [EventType.Class, EventType.Shift, EventType.Appointment, EventType.Event];

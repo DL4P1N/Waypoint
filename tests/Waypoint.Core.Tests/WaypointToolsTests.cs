@@ -440,6 +440,60 @@ public sealed class WaypointToolsTests : IDisposable
             McpSettings.DescribeLastUse(_database.GetPreference(McpSettings.LastUsedKey), Now.AddMinutes(3)));
     }
 
+    [Theory]
+    [InlineData("0001-01-01")]
+    [InlineData("1899-06-01")]
+    [InlineData("9999-12-31")]
+    public void A_date_at_the_edge_of_the_calendar_is_refused_plainly_and_names_today(string date)
+    {
+        var paper = Add("Paper", Today);
+
+        // A time on the last evening of the calendar used to fail inside Waypoint, which the AI app was told to try again.
+        var added = Call(WaypointTools.AddItem, new { text = "x", title = "Launch", kind = "Event", date, time = "23:30" });
+        var moved = Call(WaypointTools.Reschedule, new { @ref = ItemRef.Format(paper), date, time = "23:30" });
+        var listed = Call(WaypointTools.ListToDo, new { date });
+
+        Assert.All(new[] { added, moved, listed }, reply =>
+        {
+            Assert.False(reply.Ok);
+            Assert.Equal("date must be within 100 years of today, 2026-11-02.", reply.Text);
+        });
+        Assert.Equal(("Paper", (DateOnly?)Today), _database.GetOpenItems().Select(item => (item.Title, item.DueDate)).Single());
+        Assert.Empty(_database.GetAppChanges(10));
+    }
+
+    [Theory]
+    [InlineData("0001-01")]
+    [InlineData("9999-12")]
+    public void A_budget_month_at_the_edge_of_the_calendar_is_refused_plainly(string month)
+    {
+        Switch(McpSettings.BudgetKey, true);
+
+        var reply = Call(WaypointTools.BudgetSummary, new { month });
+
+        Assert.False(reply.Ok);
+        Assert.Equal("month must be within 100 years of today, 2026-11-02.", reply.Text);
+    }
+
+    [Fact]
+    public void A_date_in_another_year_or_already_gone_is_said_so_the_AI_app_can_tell_it_had_the_year_wrong()
+    {
+        // The AI app took this year for last year: "next Tuesday" came as a date eleven months back.
+        var added = Json(Call(WaypointTools.AddItem, new { text = "x", title = "Dentist", kind = "Event", date = "2025-12-09", time = "15:00" }));
+
+        Assert.Equal("Added Dentist, Tue, Dec 9, 2025 at 3:00 PM. That day has passed: today is 2026-11-02. The user can undo this from Waypoint's History.", added.GetProperty("said").GetString());
+
+        var paper = Add("Paper", Today);
+        var moved = Json(Call(WaypointTools.Reschedule, new { @ref = ItemRef.Format(paper), date = "2027-01-05" }));
+
+        Assert.Equal("Moved Paper to Tue, Jan 5, 2027. The user can undo this from Waypoint's History.", moved.GetProperty("said").GetString());
+
+        // This year and still to come is said as before.
+        var soon = Json(Call(WaypointTools.AddItem, new { text = "x", title = "Lab", date = "2026-11-06" }));
+
+        Assert.Equal("Added Lab, Fri, Nov 6. The user can undo this from Waypoint's History.", soon.GetProperty("said").GetString());
+    }
+
     [Fact]
     public void An_unknown_tool_is_refused()
     {

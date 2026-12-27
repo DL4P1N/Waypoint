@@ -41,6 +41,12 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
     private const string NotePrefix = "note:";
     private const int MaxTitle = 200;
     private const int MaxEntries = 50;
+
+    /// <summary>
+    /// How far from today a date may be. An AI app that has the year wrong by more than this, or sends a date at the
+    /// edge of the calendar, is told so plainly rather than the item going somewhere it would never be seen.
+    /// </summary>
+    private const int MaxYearsAway = 100;
     private static readonly ItemKind[] AddableKinds = [ItemKind.Task, ItemKind.Deadline, ItemKind.Reminder, ItemKind.Event, ItemKind.Exam];
     private static readonly ItemKind[] NotOnToDo = [ItemKind.Note, ItemKind.Shopping, ItemKind.Expense];
 
@@ -138,6 +144,11 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
             throw new ToolRefused("A time needs a date too.");
         }
 
+        if (date is { } day)
+        {
+            Args.InRange("date", day, now);
+        }
+
         long? filterId = null;
         if (args.Text("list") is { } listName)
         {
@@ -154,7 +165,7 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
 
         changes.Record(new AppChange(0, now, AppChangeAction.Added, client, item.Source, item.Id, item.Title));
         var result = Describe(item, ListNames());
-        result["said"] = $"Added {item.Title}{When(item)}.{repeatNote} The user can undo this from Waypoint's History.";
+        result["said"] = $"Added {item.Title}{When(item, now)}.{Passed(item.DueDate, now)}{repeatNote} The user can undo this from Waypoint's History.";
         return Answer(result);
     }
 
@@ -194,7 +205,7 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
             ? toDo.GetOpenItems().FirstOrDefault(open => open.Source == item.Source && open.Id == item.Id)
             : null;
         var said = next?.DueDate is { } again && again != item.DueDate
-            ? $"Checked off {item.Title}. It comes back {Day(again)}."
+            ? $"Checked off {item.Title}. It comes back {Day(again, now)}."
             : $"Checked off {item.Title}.";
         return Answer(new JsonObject { ["ref"] = ItemRef.Format(item), ["said"] = $"{said} The user can undo this from Waypoint's History." });
     }
@@ -219,7 +230,7 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
         {
             ["ref"] = ItemRef.Format(item),
             ["due"] = Due(moved),
-            ["said"] = $"Moved {item.Title} to {Day(date)}{(TimeOf(moved) is { } at ? $" at {Clock(at)}" : "")}. The user can undo this from Waypoint's History.",
+            ["said"] = $"Moved {item.Title} to {Day(date, now)}{(TimeOf(moved) is { } at ? $" at {Clock(at)}" : "")}.{Passed(date, now)} The user can undo this from Waypoint's History.",
         });
     }
 
@@ -318,7 +329,7 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
         var today = DateOnly.FromDateTime(now);
         var month = args.Text("month") is { } typed
             ? DateOnly.TryParseExact(typed.Trim() + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first)
-                ? first
+                ? Args.InRange("month", first, now)
                 : throw new ToolRefused("Month must be YYYY-MM, such as 2026-12.")
             : new DateOnly(today.Year, today.Month, 1);
         var page = budget.GetPage(month, today);
@@ -426,11 +437,17 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
         : TimeOf(item) is { } time ? $"{date.ToString("O", CultureInfo.InvariantCulture)} {time.ToString("HH:mm", CultureInfo.InvariantCulture)}"
         : date.ToString("O", CultureInfo.InvariantCulture);
 
-    private static string When(StoredItem item) => item.DueDate is not { } date ? ""
-        : TimeOf(item) is { } time ? $", {Day(date)} at {Clock(time)}"
-        : $", {Day(date)}";
+    private static string When(StoredItem item, DateTime now) => item.DueDate is not { } date ? ""
+        : TimeOf(item) is { } time ? $", {Day(date, now)} at {Clock(time)}"
+        : $", {Day(date, now)}";
 
-    private static string Day(DateOnly date) => date.ToString("ddd, MMM d", CultureInfo.InvariantCulture);
+    /// <summary>"Tue, Jan 5", with the year when it isn't this one, so a date sent with the wrong year is seen.</summary>
+    private static string Day(DateOnly date, DateTime now) =>
+        date.ToString(date.Year == now.Year ? "ddd, MMM d" : "ddd, MMM d, yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>Said after a day that's already gone, since an AI app that has today's date wrong can't tell otherwise.</summary>
+    private static string Passed(DateOnly? date, DateTime now) =>
+        date < DateOnly.FromDateTime(now) ? $" That day has passed: today is {DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture)}." : "";
 
     private static string Clock(TimeOnly time) => time.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
@@ -474,10 +491,16 @@ public sealed class WaypointTools(IToDoData toDo, IListsData lists, INotesData n
                 "today" => DateOnly.FromDateTime(now),
                 "tomorrow" => DateOnly.FromDateTime(now).AddDays(1),
                 _ => DateOnly.TryParseExact(clean, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                    ? date
+                    ? InRange(name, date, now)
                     : throw new ToolRefused($"{name} must be a date as YYYY-MM-DD, such as 2026-12-09."),
             };
         }
+
+        /// <summary>The date, when it's within <see cref="MaxYearsAway"/> years of today. One further off is refused, naming today.</summary>
+        public static DateOnly InRange(string name, DateOnly date, DateTime now) =>
+            Math.Abs(date.Year - now.Year) <= MaxYearsAway
+                ? date
+                : throw new ToolRefused($"{name} must be within {MaxYearsAway} years of today, {DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture)}.");
 
         /// <summary>24-hour HH:mm, or a time such as 3:00 PM.</summary>
         public TimeOnly? Time(string name)

@@ -220,9 +220,10 @@ public partial class TodayView
     /// <summary>"Hide 2 done", counting the done rows this filter and search would show, so it's clear what the box hides.</summary>
     private void ShowFinishedCount(IReadOnlyList<StoredItem> everything, ToDoFilter? filter, string search, DateOnly today)
     {
+        var stepsOf = ItemGroups.StepsFinder(everything);
         var finished = everything.Count(item => item.Done && item.ParentRef is null
             && Shows(filter, item) && PassesWaiting(item, search, today)
-            && ToDoFilters.MatchesSearch(search, item, Placement(item), ItemGroups.StepsOf(item, everything)));
+            && ToDoFilters.MatchesSearch(search, item, Placement(item), stepsOf(item)));
         HideFinishedText.Text = finished > 0 ? $"Hide {finished} done" : "Hide done";
     }
 }
