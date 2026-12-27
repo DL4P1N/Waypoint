@@ -32,8 +32,6 @@ object BudgetMath {
   val PAY_MATCH_SHARE: Decimal = Decimal.parse("0.2")
   val FREELANCE_TAX_SHARE: Decimal = Decimal.parse("0.25")
 
-  /** 52m / 12m as a .NET decimal: 4.3333333333333333333333333333, a hair under a third over four. */
-  private val weeksPerMonth = BudgetText.divide(Decimal.of(52), Decimal.of(12))
   private const val LONGEST_MOVE = 4
   private const val LOOK_AHEAD_DAYS = 400
 
@@ -51,13 +49,10 @@ object BudgetMath {
   private val typedMoment = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}""")
 
   /**
-   * A monthly cap as a weekly one, rounded up to a whole dollar. Worked out in .NET decimal as the PC does, so a cap
-   * whose week comes to a whole dollar, such as $286.00 a month, rounds up one more dollar there too ($67.00).
+   * A monthly cap as a weekly one (twelve months over 52 weeks), rounded up to a whole dollar. Worked out in whole
+   * cents, so a cap whose week is already a whole dollar, such as $286.00 a month, stays there ($66.00).
    */
-  fun weeklyCap(monthlyCents: Long): Long {
-    val perWeek = BudgetText.divide(BudgetText.divide(BudgetText.dec(monthlyCents), weeksPerMonth), Decimal.of(100))
-    return perWeek.setScale(0, RoundingMode.CEILING).toLong() * 100
-  }
+  fun weeklyCap(monthlyCents: Long): Long = (monthlyCents * 12 + 5199).floorDiv(5200) * 100
 
   fun weekStart(day: LocalDate): LocalDate = day.minusDays((day.dayOfWeek.isoDayNumber - 1).toLong())
 

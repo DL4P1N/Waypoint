@@ -535,7 +535,7 @@
   },
   {
    "name": "weekly_caps_across_a_month_boundary",
-   "about": "A week that starts in March, read on April 2 for the March page. A $286.00 weekly cap, which the PC's decimal math makes $67.00 a week. One-off, repaid, canceled and uncategorized purchases, and a card's balance on March 31.",
+   "about": "A week that starts in March, read on April 2 for the March page. A $286.00 monthly cap kept by the week, which is $66.00 a week exactly. One-off, repaid, canceled and uncategorized purchases, and a card's balance on March 31.",
    "today": "2026-04-02",
    "month": "2026-03-01",
    "tables": {
@@ -904,7 +904,7 @@
       "name": "Groceries",
       "cap": 28600,
       "month_cents": 3000,
-      "week_cap": 6700,
+      "week_cap": 6600,
       "week_cents": 7000,
       "period": "Week",
       "rows": [
@@ -996,9 +996,9 @@
       "rows": [
        [
         "Groceries",
-        "$70.00 of $67.00, $3.00 over",
+        "$70.00 of $66.00, $4.00 over",
         true,
-        "Groceries is $3.00 over this week's $67.00 budget."
+        "Groceries is $4.00 over this week's $66.00 budget."
        ],
        [
         "Meals out",
@@ -1071,7 +1071,7 @@
      }
     ],
     "attention": [
-     "Groceries is $3.00 over this week's $67.00 budget."
+     "Groceries is $4.00 over this week's $66.00 budget."
     ],
     "review": {
      "title": "SPENDING REVIEW",

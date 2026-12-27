@@ -34,10 +34,11 @@ class BudgetMathTest {
   }
 
   @Test
-  fun a_cap_whose_week_is_a_whole_dollar_rounds_up_one_more_dollar_as_the_dotnet_decimal_does() {
-    assertEquals(6700L, BudgetMath.weeklyCap(28600))
-    assertEquals(7000L, BudgetMath.weeklyCap(29900))
-    assertEquals(65200L, BudgetMath.weeklyCap(282100))
+  fun a_cap_whose_week_is_a_whole_dollar_is_not_rounded_up_another() {
+    assertEquals(6600L, BudgetMath.weeklyCap(28600))
+    assertEquals(6900L, BudgetMath.weeklyCap(29900))
+    assertEquals(65100L, BudgetMath.weeklyCap(282100))
+    assertEquals(6700L, BudgetMath.weeklyCap(28601))
   }
 
   @Test

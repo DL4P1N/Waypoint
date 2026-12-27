@@ -28,6 +28,9 @@ public sealed class BudgetTests : IDisposable
     [InlineData(15000, 3500)]
     [InlineData(5000, 1200)]
     [InlineData(0, 0)]
+    [InlineData(28600, 6600)] // A week that's already a whole dollar isn't rounded up another.
+    [InlineData(29900, 6900)]
+    [InlineData(28601, 6700)]
     public void Monthly_caps_round_up_to_weekly_dollars(long monthly, long weekly) =>
         Assert.Equal(weekly, BudgetMath.WeeklyCap(monthly));
 

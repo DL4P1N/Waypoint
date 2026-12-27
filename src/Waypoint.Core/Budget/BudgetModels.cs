@@ -227,7 +227,6 @@ public static class BudgetMath
     public const decimal PayMatchShare = 0.2m;
     public const decimal FreelanceTaxShare = 0.25m;
 
-    private const decimal WeeksPerMonth = 52m / 12m;
     private const int LongestMove = 4;
     private const int LookAheadDays = 400;
 
@@ -245,8 +244,11 @@ public static class BudgetMath
             ? at
             : null;
 
-    /// <summary>A monthly cap as a weekly one, rounded up to a whole dollar.</summary>
-    public static long WeeklyCap(long monthlyCents) => (long)Math.Ceiling(monthlyCents / WeeksPerMonth / 100m) * 100;
+    /// <summary>
+    /// A monthly cap as a weekly one (twelve months over 52 weeks), rounded up to a whole dollar. Worked out in whole
+    /// cents, so a cap whose week is already a whole dollar, such as $286.00 a month, stays there ($66.00).
+    /// </summary>
+    public static long WeeklyCap(long monthlyCents) => (long)Math.Ceiling(monthlyCents * 12 / 5200m) * 100;
 
     public static DateOnly WeekStart(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
