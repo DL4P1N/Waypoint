@@ -7,7 +7,7 @@
     "expect.held is sync_held afterwards. expect.send_back lists table/uid of records whose result differs from what the peer sent, so they go back to it. expect.written lists table/uid whose row in the user's own table was inserted, changed or deleted.",
     "expect.clock is the clock after the merge received the highest incoming stamp once (hlc/clock.json mergeReceive).",
     "A change the merge makes by itself (rule 4's deleted close, rule 5's child deleted or parent kept, rule 7's join) is stamped with derived (hlc/clock.json): one tick past the newest stamp of every record that change reads or writes, with the device 00000000. Every device that makes the same decision makes the same change with the same stamp, and it sorts after everything it was decided from.",
-    "Concurrent (rules 3 and 6 only): the stamps differ, they were made by different devices, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.",
+    "Concurrent (rules 3 and 6 only): the stamps differ, they were made by different devices, the incoming base isn't the local stamp, and the local base isn't the incoming stamp. A base that is a later stamp by the same device as the other value counts as that value.",
     "A current close (rules 3 and 4) is a live item_history row with action Done, Past or Canceled, not hidden, that no live row undoes, after the incoming set is in.",
     "devices names the kind of each stamps' device (8 hex), for the (from your phone) or (from your PC) after a note copy's title. via is a full device id.",
     "Every expected value was worked out by hand from the rules; a throwaway script outside the repo only wrote the JSON and the stamps.",

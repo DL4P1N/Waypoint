@@ -609,13 +609,26 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
 
     /**
      * Two values of a group are concurrent when neither change saw the other: their stamps differ, different devices
-     * made them, the incoming base isn't the local stamp, and the local base isn't the incoming stamp.
+     * made them, and neither's base is the other's stamp or a later one by the device that made it.
      */
     fun concurrent(local: SyncGroup, incoming: SyncGroup): Boolean =
       local.stamp != incoming.stamp &&
         local.stamp.substringAfterLast('-') != incoming.stamp.substringAfterLast('-') &&
-        incoming.base != local.stamp &&
-        local.base != incoming.stamp
+        !saw(incoming.base, local.stamp) &&
+        !saw(local.base, incoming.stamp)
+
+    /**
+     * Whether a change made over [seen], its base, knew of [stamp]: the base is that stamp, or a later one by the same
+     * device. A device's own changes to a group follow one another, so its later one was made knowing of its earlier
+     * one, and a device that missed versions in between isn't told it has two edits made at once. The merge's own
+     * stamps name no device, so they don't count.
+     */
+    private fun saw(seen: String?, stamp: String): Boolean {
+      if (seen == null) return false
+      if (seen == stamp) return true
+      val device = seen.substringAfterLast('-')
+      return device == stamp.substringAfterLast('-') && device != Stamp.MERGE_DEVICE && seen > stamp
+    }
   }
 }
 

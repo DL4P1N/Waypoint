@@ -752,6 +752,13 @@ they were stamped by different devices, the incoming base isn't the local stamp,
 incoming stamp. A device's own edits are never concurrent with each other, however its syncs fell between them. Only
 rules 3 and 6 ask this. Everywhere else the newer stamp simply wins.
 
+A base that is a later stamp by the same device as the other value counts as that value too. The PC writes a note,
+then changes it, and a phone changes that; a second phone that was away still has the first text. The edit coming
+in was made over the PC's second version, which the PC made after its own first, so it was made knowing of what the
+second phone has, and there is no copy. A base says nothing about another device's stamps, and the merge's own stamps
+(device `00000000`) name no device, so those still count as concurrent. A device on a version from before 2026-12-27
+still makes the copy.
+
 1. **Edits to different groups never conflict.** A rename on the phone and a new date on the PC both stay.
 2. **Done and an edit.** Done is the `close` group (`done`, `done_at`, `canceled` together), so edits to the title,
    date or anything else don't undo it, whatever their stamps. Only a newer Reopen or Undo, which writes `close`,

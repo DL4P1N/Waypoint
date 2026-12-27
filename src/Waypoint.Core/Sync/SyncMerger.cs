@@ -611,12 +611,26 @@ public sealed class SyncMerger
         return new MergeGroup(theirs.Stamp, theirs.Base, value);
     }
 
-    /// <summary>Neither change saw the other: different devices, and neither's base is the other's stamp.</summary>
+    /// <summary>
+    /// Neither change saw the other: different devices, and neither's base is the other's stamp or a later one by the
+    /// device that made it.
+    /// </summary>
     public static bool Concurrent(MergeGroup local, MergeGroup incoming) =>
         local.Stamp != incoming.Stamp
         && HlcStamp.DeviceOf(local.Stamp) != HlcStamp.DeviceOf(incoming.Stamp)
-        && incoming.Base != local.Stamp
-        && local.Base != incoming.Stamp;
+        && !Saw(incoming.Base, local.Stamp)
+        && !Saw(local.Base, incoming.Stamp);
+
+    /// <summary>
+    /// Whether a change made over <paramref name="seen"/>, its base, knew of <paramref name="stamp"/>: the base is
+    /// that stamp, or a later one by the same device. A device's own changes to a group follow one another, so its
+    /// later one was made knowing of its earlier one, and a device that missed versions in between isn't told it has
+    /// two edits made at once. The merge's own stamps name no device, so they don't count.
+    /// </summary>
+    private static bool Saw(string? seen, string stamp) =>
+        seen is not null
+        && (seen == stamp
+            || (HlcStamp.DeviceOf(seen) == HlcStamp.DeviceOf(stamp) && HlcStamp.DeviceOf(seen) != HlcStamp.Derived && HlcStamp.Compare(seen, stamp) > 0));
 
     /// <summary>
     /// Rule 6: a note's text changed in two places keeps both. The newer stays; the other becomes a new note named for
