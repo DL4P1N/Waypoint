@@ -12,6 +12,7 @@ import io.github.dl4p1n.waypoint.evening.EveningNotice
 import io.github.dl4p1n.waypoint.evening.EveningNotifications
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.evening.Summaries
+import io.github.dl4p1n.waypoint.sessions.Session
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +61,8 @@ data class RefillReport(
   val calendar: Int = 0,
   val leave: Int = 0,
   val money: Int = 0,
+  /** A Start session's check-in: one while its two minutes run, and none otherwise. */
+  val session: Int = 0,
   val cut: Boolean,
   /** How many were handed to the phone, and how many it holds afterwards. */
   val set: Int,
@@ -69,7 +72,7 @@ data class RefillReport(
   val problems: List<String> = emptyList(),
 ) {
   fun describe(): String =
-    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar leave=$leave money=$money cut=$cut set=$set pending=$pending shownNow=$shownNow" +
+    "access=$access planned=$planned todo=$todo evening=$evening calendar=$calendar leave=$leave money=$money session=$session cut=$cut set=$set pending=$pending shownNow=$shownNow" +
       if (problems.isEmpty()) "" else " problems=${problems.distinct().joinToString("; ")}"
 }
 
@@ -90,6 +93,9 @@ data class RefillReport(
  *    whenever the app opens or comes back, on the background refresh, when a notification is shown or answered.
  * 6. Does the same for the budget's own ([MoneyNotices]): what's due and unsaid is shown (after a sync too), what was
  *    answered on any device leaves the phone's list, and the rest take only places reminders leave free.
+ * 7. Sets the check-in of a Start session's two minutes ([SessionNotifications]) while they run. Once the session is
+ *    paused, ended or finished it's off the list, so the one waiting is taken away like anything else no longer
+ *    planned, and one that already went out leaves the phone's list.
  *
  * Nothing is set until notifications are allowed, and what comes due while they're off isn't taken as sent: once they're
  * back, the reminders missed are shown as [MissedReminders] says. Bedtime stays gentle: notifications only, nothing is locked, and
@@ -104,6 +110,8 @@ class NotificationRefill(
   private val calendar: CalendarPhoneReminders? = null,
   private val leave: LeavePhoneReminders? = null,
   private val money: MoneyNotices? = null,
+  /** The Start session that's going now, read with nothing changed, or null for a phone with no sessions. */
+  private val session: (suspend () -> Session?)? = null,
 ) {
   private val lock = Mutex()
   private val off = NotificationsOff(prefs)
@@ -163,13 +171,20 @@ class NotificationRefill(
         }
       }
 
+      // The session's check-in. A session that can't be read stops nothing else, and has no check-in.
+      val sessionNow = session?.let { read -> runCatching { read() }.onFailure { problems += "the session couldn't be read: $it" }.getOrNull() }
+      val checkIn = if (session == null) emptyList() else SessionNotifications.plan(sessionNow, now)
+      if (access == NotificationAccess.Allowed && session != null) {
+        SessionNotifications.toClear(delivered, sessionNow, now).takeIf { it.isNotEmpty() }?.let { center.removeDelivered(it) }
+      }
+
       val (rows, items) = reminders.open()
       val todo = reminders.planned(now)
       if (access == NotificationAccess.Allowed) clearClosed(delivered, rows, items)
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
       val leaveList = leave?.planned(now).orEmpty()
-      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty())
+      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty(), session = checkIn)
       var set = 0
       if (access == NotificationAccess.Allowed) {
         val keep = list.map { it.id }.toSet() + immediate.map { it.id } + moneyShown + going.map { it.first }
@@ -204,6 +219,7 @@ class NotificationRefill(
           calendar = list.count { it.kind == PhoneKind.Calendar },
           leave = list.count { it.kind == PhoneKind.Leave },
           money = list.count { it.kind == PhoneKind.Money },
+          session = list.count { it.kind == PhoneKind.Session },
           cut = list.any { it.id == NotificationSchedule.MORE_ID },
           set = set,
           pending = if (access == NotificationAccess.Allowed) center.pending().size else pending.size,

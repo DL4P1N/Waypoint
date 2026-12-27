@@ -121,6 +121,12 @@ class SessionStore(
     }
   }
 
+  /**
+   * The session that's going, read as it's stored with nothing changed (one left alone too long isn't paused here), so
+   * the notifications can look as often as they like. Null when none is, or it can't be read.
+   */
+  suspend fun goingNow(): Session? = sessions.newest(SessionStatus.Active.name)?.toSessionOrNull()
+
   /** When the next trial check-in is due. */
   suspend fun nextPromptAt(): LocalDateTime? = StoredForms.readMoment(sessions.nextPrompt())
 
