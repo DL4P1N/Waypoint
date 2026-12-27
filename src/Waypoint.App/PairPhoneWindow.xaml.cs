@@ -16,6 +16,12 @@ public partial class PairPhoneWindow : Window
     /// <summary>How long without a phone before the firewall and network are looked at.</summary>
     public static readonly TimeSpan HelpAfter = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// How long after a phone used the code without logging in the window offers a new one. A phone's first login
+    /// follows its pairing at once, so by then the pairing was cut off, and the code only works for that same phone.
+    /// </summary>
+    public static readonly TimeSpan NewCodeAfterUse = TimeSpan.FromSeconds(10);
+
     private readonly PcSync _sync;
     private readonly IFirewallCheck _firewall;
     private readonly Func<DateTimeOffset> _now;
@@ -23,6 +29,7 @@ public partial class PairPhoneWindow : Window
     private DateTimeOffset _shownAt;
     private DateTimeOffset _expires;
     private bool _checked;
+    private DateTimeOffset? _usedAt;
     private FirewallFinding _finding;
 
     internal PairPhoneWindow(Window? owner, PcSync sync, IFirewallCheck firewall, Func<DateTimeOffset>? now = null)
@@ -81,6 +88,15 @@ public partial class PairPhoneWindow : Window
             NewCode.Visibility = Visibility.Visible;
         }
 
+        if (_sync.CodeUsed)
+        {
+            _usedAt ??= now;
+            if (now - _usedAt >= NewCodeAfterUse)
+            {
+                NewCode.Visibility = Visibility.Visible;
+            }
+        }
+
         if (!_checked && _sync.Listens && now - _shownAt >= HelpAfter)
         {
             _checked = true;
@@ -114,6 +130,7 @@ public partial class PairPhoneWindow : Window
     private void ShowNewCode()
     {
         var text = _sync.BeginPairing();
+        _usedAt = null;
         _shownAt = _now();
         _expires = _shownAt + SyncPairing.Lifetime;
         Qr.Source = QrImage.Draw(text, (Brush)FindResource("PrimaryText"), (Brush)FindResource("WindowBackground"));

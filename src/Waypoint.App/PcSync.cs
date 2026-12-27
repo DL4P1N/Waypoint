@@ -94,16 +94,29 @@ internal sealed class PcSync : IAsyncDisposable
     /// <summary>What phones call this PC.</summary>
     public string Name => _service?.Identity.Name ?? DefaultName;
 
-    /// <summary>The paired phones, not counting this PC or any removed.</summary>
+    /// <summary>
+    /// The paired phones, not counting this PC, any removed, or one whose pairing was cut off before it ever logged
+    /// in (docs/design/sync-design.md 2.3).
+    /// </summary>
     public IReadOnlyList<SyncMember> Phones =>
         _service is { } service
-            ? service.Identity.Members.Devices.Where(device => device.Id != service.Identity.Device && !device.Removed).ToList()
+            ? service.Identity.Members.Devices.Where(device => device.Id != service.Identity.Device && service.Identity.HasLoggedIn(device.Id)).ToList()
             : [];
 
     public bool HasPhone => Phones.Count > 0;
 
+    /// <summary>
+    /// Whether any phone could log in: a paired one, or one a code let in that hasn't logged in yet. The PC goes on
+    /// listening for those too, since such a phone may have finished pairing on its side.
+    /// </summary>
+    private bool HasMember =>
+        _service is { } service && service.Identity.Members.Devices.Any(device => device.Id != service.Identity.Device && !device.Removed);
+
     /// <summary>Listening now. Never in a trial run.</summary>
     public bool IsListening => _service?.IsListening == true;
+
+    /// <summary>A phone used the code on show. Until it logs in, nothing says it's paired: the answer may not have reached it.</summary>
+    public bool CodeUsed => _service?.Pairing.Codes.Any(code => code.PairedWith is not null) == true;
 
     /// <summary>The Pair a phone window is open.</summary>
     public bool IsPairing => _pairing;
@@ -411,7 +424,7 @@ internal sealed class PcSync : IAsyncDisposable
 
     private void ListenIfNeeded()
     {
-        if (!Listens || _service is not { } service || service.IsListening || !(HasPhone || _pairing))
+        if (!Listens || _service is not { } service || service.IsListening || !(HasMember || _pairing))
         {
             Advertise();
             return;
@@ -423,7 +436,7 @@ internal sealed class PcSync : IAsyncDisposable
 
     private async Task StopIfUnneededAsync()
     {
-        if (_service is { IsListening: true } service && !HasPhone && !_pairing)
+        if (_service is { IsListening: true } service && !HasMember && !_pairing)
         {
             await service.StopListeningAsync();
         }
