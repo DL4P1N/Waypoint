@@ -54,13 +54,14 @@ public sealed partial class WaypointDatabase
 
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT id, message, follow_up FROM reminders WHERE item_id = $item AND remind_at = $at ORDER BY id LIMIT 1";
+            command.CommandText = "SELECT id, message, follow_up, due_on FROM reminders WHERE item_id = $item AND remind_at = $at ORDER BY id LIMIT 1";
             command.Parameters.AddWithValue("$item", item.Id);
             command.Parameters.AddWithValue("$at", at);
             using var reader = command.ExecuteReader();
             if (reader.Read())
             {
-                return new DueReminder(reader.GetInt64(0), item, reader.IsDBNull(1) ? null : reader.GetString(1), repeatMinutes, reader.GetInt64(2) != 0, at);
+                return new DueReminder(reader.GetInt64(0), item, reader.IsDBNull(1) ? null : reader.GetString(1), repeatMinutes, reader.GetInt64(2) != 0, at,
+                    reader.IsDBNull(3) ? null : DateOnly.Parse(reader.GetString(3), System.Globalization.CultureInfo.InvariantCulture));
             }
         }
 

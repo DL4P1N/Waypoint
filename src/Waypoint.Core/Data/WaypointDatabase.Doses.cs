@@ -15,6 +15,9 @@ public sealed partial class WaypointDatabase
     {
         AddColumnIfMissing("items", "dose", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing("sent_reminders", "due_on", "TEXT");
+
+        // The day the one Not now brings back was pressed for. Kept on this PC only: sync does not carry it.
+        AddColumnIfMissing("reminders", "due_on", "TEXT");
         Execute("""
             CREATE TABLE IF NOT EXISTS dose_taken (
                 item_id INTEGER NOT NULL REFERENCES items(id),
@@ -246,18 +249,26 @@ public sealed partial class WaypointDatabase
             : Doses.Marked(item.Title, now, day);
     }
 
-    /// <summary>The one Not now was bringing back for a day that's over goes once that day is answered. The next dose's stay.</summary>
+    /// <summary>
+    /// The one Not now was bringing back for a day that's over goes once that day is answered. The next dose's stay,
+    /// and so does a Not now pressed for the dose still waiting, such as on a reminder set an hour ahead of it. One with
+    /// no day of its own goes by the same rule as its card (<see cref="Doses.CardDay"/>).
+    /// </summary>
     private static void DropLateNotNow(SqliteConnection connection, StoredItem item)
     {
-        if (item.DueAt is not { } due)
+        if (item.DueAt is not { } due || item.DueDate is not { } day)
         {
             return;
         }
 
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM reminders WHERE item_id = $item AND follow_up = 1 AND remind_at < $due";
+        command.CommandText = """
+            DELETE FROM reminders WHERE item_id = $item AND follow_up = 1
+              AND CASE WHEN due_on IS NOT NULL THEN due_on < $day ELSE remind_at <= $early END
+            """;
         command.Parameters.AddWithValue("$item", item.Id);
-        command.Parameters.AddWithValue("$due", FormatReminder(due.DateTime));
+        command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$early", FormatReminder(due.DateTime - Doses.EarlyTakeWindow));
         command.ExecuteNonQuery();
     }
 
@@ -335,7 +346,7 @@ public sealed partial class WaypointDatabase
         // Once only: the card that comes back has no Not now.
         if (reminder?.IsFollowUp != true)
         {
-            AddFollowUp(connection, item, TransitionAssist.FollowUpAt(now));
+            AddFollowUp(connection, item, TransitionAssist.FollowUpAt(now), dueOn);
         }
 
         return $"Back once in {TransitionAssist.FollowUpMinutes} minutes: {item.Title}";

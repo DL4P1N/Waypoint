@@ -101,13 +101,15 @@ public sealed partial class WaypointDatabase
         return $"Back once in {TransitionAssist.FollowUpMinutes} minutes: {item.Title}";
     }
 
-    private static void AddFollowUp(SqliteConnection connection, StoredItem item, DateTime at)
+    /// <param name="dueOn">For a dose, the day Not now was pressed for, so the card that comes back answers for that day.</param>
+    private static void AddFollowUp(SqliteConnection connection, StoredItem item, DateTime at, DateOnly? dueOn = null)
     {
         ForgetAfterThis(connection, item.Source, item.Id);
         using var command = connection.CreateCommand();
         command.CommandText = item.Source == ItemSource.Calendar
             ? "INSERT INTO calendar_reminders (event_id, remind_at, message, follow_up) VALUES ($id, $at, NULL, 1)"
-            : "INSERT INTO reminders (item_id, remind_at, message, follow_up) VALUES ($id, $at, NULL, 1)";
+            : "INSERT INTO reminders (item_id, remind_at, message, follow_up, due_on) VALUES ($id, $at, NULL, 1, $dueOn)";
+        command.Parameters.AddWithValue("$dueOn", dueOn is { } day ? day.ToString("O", System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
         command.Parameters.AddWithValue("$id", item.Id);
         command.Parameters.AddWithValue("$at", FormatReminder(at));
         command.ExecuteNonQuery();

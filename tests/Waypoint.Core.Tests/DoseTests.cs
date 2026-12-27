@@ -365,6 +365,85 @@ public sealed class DoseTests : IDisposable
         Assert.Equal(Today.AddDays(1), Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 23, 50)), due => due.Item.Id == item.Id).DoseDay);
     }
 
+    /// <summary>A reminder an hour before the dose, as the phone's "Remind me" choice leaves on the PC after a sync.</summary>
+    private void AddEarlyReminder(StoredItem item, DateTime at)
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO reminders (item_id, remind_at, message) VALUES ($item, $at, NULL)";
+        command.Parameters.AddWithValue("$item", item.Id);
+        command.Parameters.AddWithValue("$at", at.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public void Not_now_on_an_early_reminder_comes_back_for_todays_dose_not_yesterdays()
+    {
+        var item = StoreDose("Made up morning pill", Today, new TimeOnly(10, 0));
+        AddEarlyReminder(item, At(Today, 9, 0));
+        var early = Assert.Single(_database.GetDueReminders(At(Today, 9, 0)), due => due.Item.Id == item.Id);
+        Assert.Equal(Today, early.DoseDay);
+
+        _database.AnswerDose(item.Id, early.DoseDay!.Value, DoseAnswer.NotNow, At(Today, 9, 0), early);
+
+        var back = Assert.Single(_database.GetDueReminders(At(Today, 9, 10)), due => due.Item.Id == item.Id);
+        Assert.True(back.IsFollowUp);
+        Assert.Equal(Today, back.DoseDay);
+        Assert.Equal("Made up morning pill: marked taken at 9:10 AM.", _database.AnswerDose(item.Id, back.DoseDay!.Value, DoseAnswer.Took, At(Today, 9, 10), back));
+        Assert.Equal(Today, Assert.Single(Assert.Single(_database.GetDoses()).Taken).DueOn);
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today, 23, 0)), due => due.Item.Id == item.Id);
+    }
+
+    [Fact]
+    public void The_day_a_Not_now_was_pressed_for_is_kept_with_it_whatever_the_clock_says()
+    {
+        // A 5 AM dose whose card stayed up all day and got Not now at 11:55 PM: it comes back at 12:05 AM, five hours
+        // before the next one, and is still for the day it was set.
+        var item = StoreDose("Made up early pill", Today, new TimeOnly(5, 0));
+        var card = Assert.Single(_database.GetDueReminders(At(Today, 5, 0)), due => due.Item.Id == item.Id);
+        _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today, 23, 55), card);
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+
+        var back = Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 5)), due => due.Item.Id == item.Id);
+        Assert.Equal(Today, back.DoseDay);
+    }
+
+    [Theory]
+    [InlineData("10:00", 0, "09:10", 0)] // from a reminder an hour early: today's
+    [InlineData("10:00", 0, "04:01", 0)] // less than six hours before: today's
+    [InlineData("10:00", 0, "04:00", -1)] // six hours before or more: the night before
+    [InlineData("23:50", 0, "00:03", -1)] // Not now at 11:53 PM, back after midnight moved the dose on
+    [InlineData("22:00", 0, "00:40", -1)] // Not now at 12:30 AM on a phone that hadn't moved the dose on yet
+    [InlineData("22:00", 0, "22:10", 0)] // after the dose's time, it's that day's
+    public void A_follow_up_that_came_by_sync_with_no_day_goes_by_how_near_the_dose_is(string doseTime, int dueIn, string backAt, int expected)
+    {
+        var item = new StoredItem(1, ItemKind.Reminder, "Made up pill", Today.AddDays(dueIn), null, false, DueAt: new DateTimeOffset(Today.AddDays(dueIn).ToDateTime(TimeOnly.Parse(doseTime))), Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true);
+        var at = Today.ToDateTime(TimeOnly.Parse(backAt)).ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(Today.AddDays(expected), new DueReminder(7, item, null, null, IsFollowUp: true, RemindAt: at).DoseDay);
+        Assert.Equal(Today.AddDays(dueIn), new DueReminder(7, item, null, null, IsFollowUp: false, RemindAt: at).DoseDay);
+    }
+
+    [Fact]
+    public void Answering_an_older_days_card_leaves_the_Not_now_set_for_todays()
+    {
+        var item = StoreDose("Made up morning pill", Today.AddDays(-1), new TimeOnly(10, 0));
+        var old = Assert.Single(_database.GetDueReminders(At(Today.AddDays(-1), 10, 0)), due => due.Item.Id == item.Id);
+        _database.MoveOnPastDoses(At(Today, 0, 0));
+        AddEarlyReminder(item, At(Today, 9, 0));
+        var early = Assert.Single(_database.GetDueReminders(At(Today, 9, 0)), due => due.Item.Id == item.Id && due.RemindAt != old.RemindAt);
+        _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today, 9, 0), early);
+
+        // Yesterday's card, still up, is answered at 9:05. The one coming back at 9:10 is about today's, so it stays.
+        _database.AnswerDose(item.Id, Today.AddDays(-1), DoseAnswer.Took, At(Today, 9, 5), old);
+
+        var back = Assert.Single(_database.GetDueReminders(At(Today, 9, 10)), due => due.Item.Id == item.Id);
+        Assert.True(back.IsFollowUp);
+        Assert.Equal(Today, back.DoseDay);
+    }
+
     [Fact]
     public void Taking_it_from_the_list_before_the_late_card_comes_back_calls_the_card_off()
     {

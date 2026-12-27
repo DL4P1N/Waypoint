@@ -45,6 +45,19 @@ public static partial class Doses
     /// </summary>
     public static readonly TimeSpan EarlyTakeWindow = LateTakeWindow;
 
+    /// <summary>
+    /// The day a dose's reminder is for when it carries none of its own: the dose's day, except for the one Not now
+    /// brings back (<paramref name="followUp"/>) when it goes off before the dose's time. Less than
+    /// <see cref="EarlyTakeWindow"/> before, it's still for that dose: it came from a reminder set ahead of it, such as
+    /// an hour before, and a Took it then would count for it anyway. Any earlier, the dose has moved on since Not now was
+    /// pressed, so it's for the night before: Not now at 11:53 PM comes back at 12:03 AM for the night it was set.
+    /// Only a reminder that came by sync has no day of its own, since sync doesn't carry it. The phones' Doses.cardDay.
+    /// </summary>
+    public static DateOnly CardDay(DateOnly day, TimeOnly? time, bool followUp, DateTime at) =>
+        !followUp || time is not { } clock || at >= day.ToDateTime(clock) || day.ToDateTime(clock) - at < EarlyTakeWindow
+            ? day
+            : DateOnly.FromDateTime(at).AddDays(-1);
+
     /// <summary>Said after a mark kept for another dose, when today's own has none.</summary>
     public const string TodayNotMarked = "Today's isn't marked.";
 

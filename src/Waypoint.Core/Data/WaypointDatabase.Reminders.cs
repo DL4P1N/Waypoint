@@ -19,7 +19,7 @@ public sealed partial class WaypointDatabase
         {
             command.CommandText = $"""
                 SELECT i.id, i.kind, i.title, i.due_date, i.amount_cents, i.done, i.due_time, i.parent_item_id, i.parent_event_id, i.recurrence, i.dose,
-                       r.id, r.message, i.repeat_minutes, r.remind_at, r.follow_up
+                       r.id, r.message, i.repeat_minutes, r.remind_at, r.follow_up, r.due_on
                 FROM reminders r JOIN items i ON i.id = r.item_id
                 WHERE i.done = 0 AND r.remind_at <= $now AND {StepIsLive}
                 """;
@@ -35,7 +35,8 @@ public sealed partial class WaypointDatabase
                     reader.IsDBNull(12) ? null : reader.GetString(12),
                     reader.IsDBNull(13) ? null : reader.GetInt32(13),
                     reader.GetInt64(15) != 0,
-                    reader.GetString(14))));
+                    reader.GetString(14),
+                    reader.IsDBNull(16) ? null : DateOnly.Parse(reader.GetString(16), CultureInfo.InvariantCulture))));
             }
         }
 

@@ -303,14 +303,17 @@ object Doses {
   fun earlyDay(item: ItemEntity, now: LocalDateTime): LocalDate? = nightAhead(item.dueAt, now)?.takeIf { nextDay(item, now.date) == it }
 
   /**
-   * The day a dose's reminder is for, the PC's DueReminder.DoseDay: the dose's own day, except that a follow-up (the
-   * one Not now brings back) going off before the dose's time on that day is for the night before. Not now at 11:53 PM
-   * comes back at 12:03 AM for the night it was set, though midnight has moved the dose on to tonight. Null with no day.
+   * The day a dose's reminder is for when it carries none of its own, the PC's Doses.CardDay: the dose's day, except
+   * for the one Not now brings back ([followUp]) when it goes off before the dose's time. Less than [EARLY_HOURS]
+   * before, it's still for that dose: it came from a reminder set ahead of it, such as an hour before, and a Took it
+   * then would count for it anyway. Any earlier, the dose has moved on since Not now was pressed, so it's for the night
+   * before: Not now at 11:53 PM comes back at 12:03 AM for the night it was set. Null with no day.
    */
   fun cardDay(dueOn: LocalDate?, dueAt: LocalTime?, followUp: Boolean, at: LocalDateTime): LocalDate? {
     val day = dueOn ?: return null
     val time = dueAt ?: return day
-    return if (followUp && at.isBefore(LocalDateTime(day, time))) at.date.minusDays(1) else day
+    val due = LocalDateTime(day, time)
+    return if (followUp && at.isBefore(due) && !at.plusHours(EARLY_HOURS).isAfter(due)) at.date.minusDays(1) else day
   }
 
   /**
