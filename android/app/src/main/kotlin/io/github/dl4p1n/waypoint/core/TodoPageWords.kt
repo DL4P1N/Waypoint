@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.core
 
 import io.github.dl4p1n.waypoint.filters.TodoFilter
+import io.github.dl4p1n.waypoint.todo.TodoWords
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -20,12 +21,12 @@ object TodoPageWords {
 
   /** While the setup card already says how to add a first task, the empty line doesn't say it again. */
   const val EMPTY_BESIDE_SETUP = "Nothing on To do yet."
-  const val NO_MATCHES = "Nothing matches that search."
+  const val NO_MATCHES = TodoWords.NO_MATCHES
 
   /** The capture box's hint, from the PC's quick capture window. */
   const val CAPTURE_HINT = "What's on your mind?"
 
-  fun nothingFor(filter: String) = "Nothing for $filter."
+  fun nothingFor(filter: String) = TodoWords.nothingFor(filter)
 
   /** What the empty page says: a search, a filter, or nothing at all yet. */
   fun empty(search: String, filter: TodoFilter?, setupShowsFirstTask: Boolean): String =
@@ -42,7 +43,7 @@ object TodoPageWords {
   fun topDate(date: LocalDate): String = topDate.format(date)
 
   /** "2 selected", over the rows while several are being picked. */
-  fun selected(count: Int) = "$count selected"
+  fun selected(count: Int) = TodoWords.selected(count)
 }
 
 /** One line on the setup card. [key] is what's remembered once it's been opened. */

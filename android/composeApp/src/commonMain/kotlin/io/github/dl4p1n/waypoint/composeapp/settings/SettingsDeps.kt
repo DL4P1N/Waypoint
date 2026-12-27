@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.composeapp.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.dl4p1n.waypoint.calendar.LeaveSettings
+import io.github.dl4p1n.waypoint.calendar.ScheduleStore
 import io.github.dl4p1n.waypoint.composeapp.theme.LookChoice
 import io.github.dl4p1n.waypoint.evening.EveningStore
 import io.github.dl4p1n.waypoint.sync.engine.PairFlow
@@ -54,6 +55,7 @@ class SettingsDeps(
   startPairing: Boolean = false,
   val look: LookChoice? = null,
   val leave: LeaveSettings? = null,
+  val schedule: ScheduleStore? = null,
   val backup: BackupAccess? = null,
 ) {
   private var pairAskedFor = startPairing

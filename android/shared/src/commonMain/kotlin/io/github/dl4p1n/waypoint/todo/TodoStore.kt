@@ -59,7 +59,8 @@ data class SavedEdit(val item: ItemEntity, val before: TodoSnapshot)
  * - [finish] and [reopen]: Done, logged in History, and its undo, logged as Reopened. A repeating item moves on to its
  *   next date instead (the shared RepeatRules), and History keeps the date and reminders it had so Undo puts them back.
  * - [rename], and [delete] (an open item is canceled; a done one only leaves the list), with [undoDelete].
- * - The Edit form's [add] and [saveEdit], and [stopReminders], with [snapshot] and [restore] for their Undo.
+ * - [reschedule], the Edit form's [add] and [saveEdit], and [stopReminders], with [snapshot] and [restore] for their
+ *   Undo.
  *
  * A dose's box is its Took it, kept by DoseStore, which moves the dose on through [finishIn]. [reopen] takes any close
  * back, a dose's Took it included, as Android's TodoRepository.reopen does: the dose gets back the date and reminders
@@ -145,6 +146,21 @@ class TodoStore(private val db: WaypointDatabase, private val clock: () -> Local
       items.update(changed)
       changed
     }
+  }
+
+  /**
+   * Moves an item to a new day, keeping its time, or to [time] too when one is given and it doesn't repeat
+   * ([Reschedule.moved]). A repeating one moves this time only, so its next date still counts from its usual one. Its
+   * reminders move with it. Null when the item is gone.
+   */
+  suspend fun reschedule(id: Long, date: LocalDate, time: LocalTime? = null): ItemEntity? = write {
+    val item = items.find(id) ?: return@write null
+    val at = now()
+    val usual = if (item.recurrence.isNullOrBlank()) null else item.usualDate ?: item.dueDate
+    val changed = Reschedule.moved(item, date, time).copy(usualDate = usual, editedAt = StoredForms.storeMoment(at))
+    items.update(changed)
+    replanReminders(changed, at)
+    items.find(id)
   }
 
   /** Puts a row back as it was before a change (a rename's Undo), body and all. */

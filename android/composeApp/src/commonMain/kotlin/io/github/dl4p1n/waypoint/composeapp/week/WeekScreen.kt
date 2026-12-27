@@ -287,6 +287,8 @@ fun WeekScreen(model: WeekModel, todo: TodoModel, prefs: KeyValues, topBar: Page
         Column(Modifier.fillMaxSize()) {
           FilterRow(view) { filter ->
             WeekPicks.save(prefs, filter?.id)
+            // To do shows the same filter.
+            todo.pickFilter(filter)
             model.pickFilter(filter)
           }
           Appearing(view.undatedLine) { line -> UndatedLine(line, onOpenTodo) }

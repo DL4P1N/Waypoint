@@ -33,7 +33,7 @@ object Messages {
 
   /** "Moved Pay rent to Fri, Nov 14", with the time when it has one. */
   fun moved(title: String, date: LocalDate, time: LocalTime?) =
-    "Moved $title to ${Formats.day(date)}${time?.let { " " + Formats.time(it) } ?: ""}"
+    io.github.dl4p1n.waypoint.todo.TodoWords.moved(title, date.toKotlinLocalDate(), time?.toKotlinLocalTime())
 
   /** A notification's Done. */
   fun doneReply(item: Item) = if (item.recurrence != null) DONE_THIS_TIME else "Done: ${item.title}"

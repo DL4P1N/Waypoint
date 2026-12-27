@@ -23,7 +23,6 @@ import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.SetupCard
 import io.github.dl4p1n.waypoint.filters.TodoFilters
-import io.github.dl4p1n.waypoint.core.REMOVE_FILTER
 import io.github.dl4p1n.waypoint.core.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.data.FilterRepository

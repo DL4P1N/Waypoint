@@ -20,6 +20,42 @@ class TodoFiltersTest {
   private fun item(id: Long, title: String, filterId: Long? = null) = ItemEntity(id, "Task", title, filterId = filterId)
 
   @Test
+  fun searchNeedsEveryWordInTheTitleOrAStepsTitle() {
+    val essay = item(1, "Made-up essay")
+    assertTrue(TodoFilters.matchesSearch("", essay))
+    assertTrue(TodoFilters.matchesSearch("ESSAY made", essay))
+    assertFalse(TodoFilters.matchesSearch("essay sources", essay))
+    assertTrue(TodoFilters.matchesSearch("essay sources", essay, listOf(item(2, "Find sources"))))
+  }
+
+  @Test
+  fun countsAreOfOpenRowsAndShowBesideTheName() {
+    val counts = TodoFilters.counts(filters, listOf(FiledRow(1, null), FiledRow(2, 2), FiledRow(3, 2), FiledRow(4, 99)))
+    assertEquals(mapOf(1L to 2, 2L to 2, 3L to 0), counts)
+    assertEquals("Work  \u00b7  2", TodoFilters.label(work, 2))
+    assertEquals("Home", TodoFilters.label(home, 0))
+  }
+
+  @Test
+  fun aNewFilterNeedsANameNobodyHas() {
+    assertEquals("A filter needs a name.", TodoFilters.problem("  ", filters))
+    assertEquals("The name work is already used.", TodoFilters.problem(" work ", filters))
+    assertNull(TodoFilters.problem("School", filters))
+  }
+
+  @Test
+  fun aRowCanMoveToPersonalOrOneOfYourOwnButNotWhereItIs() {
+    assertEquals(listOf("Work", "Home"), TodoFilters.moveChoices(null, filters).map { it.name })
+    assertEquals(listOf("Personal", "Home"), TodoFilters.moveChoices(2, filters).map { it.name })
+    assertTrue(TodoFilters.canMove(item(1, "a"), filters))
+    assertFalse(TodoFilters.canMove(item(1, "a").copy(done = true), filters))
+    assertFalse(TodoFilters.canMove(item(1, "a").copy(parentItemId = 5), filters))
+    assertFalse(TodoFilters.canMove(item(1, "a"), listOf(personal)))
+    assertEquals("Removed Work. Its items are under Personal now.", TodoFilters.removed(work))
+    assertEquals("Moved Made-up report to Work", TodoFilters.moved("Made-up report", work))
+  }
+
+  @Test
   fun personalComesFirstThenTheUsersOwnInOrder() {
     assertEquals(listOf("Personal", "Work", "Home"), TodoFilters.ordered(filters).map { it.name })
   }

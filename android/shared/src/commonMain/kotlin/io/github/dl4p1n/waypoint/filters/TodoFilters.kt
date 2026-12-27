@@ -2,18 +2,22 @@ package io.github.dl4p1n.waypoint.filters
 
 import io.github.dl4p1n.waypoint.core.CalendarGroup
 import io.github.dl4p1n.waypoint.core.StandInRow
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.data.ItemEntity
+import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.TodoFilterEntity
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 /*
  * To do's filters, which Week shares: the Android app's core/TodoFilters.kt and the read side of data/TodoFilters.kt,
- * ported for both phones. Typed items come as ItemEntity rows. The parts Week needs are here (which filters there are,
- * their order, and what each lets through); To do's own (search, counts, making and removing filters) stay on Android
- * for now.
+ * ported for both phones. Typed items come as ItemEntity rows. Which filters there are, their order, what each lets
+ * through, the search, the counts and the words are here, with [FilterStore] to make, remove and file into them.
  */
 
 /**
@@ -58,10 +62,66 @@ data class StandIn(val calendarId: Long, val group: String?)
 /** The filter, or null when its source is one this phone doesn't know, such as the PC's Class or Group filters. */
 fun TodoFilterEntity.toFilter(): TodoFilter? = FilterSource.entries.firstOrNull { it.stored && it.name == source }?.let { TodoFilter(id, name, it, position) }
 
+/**
+ * A To do row as the filters see it, typed or from a calendar: a typed item's own filter in [filterId], a calendar
+ * event's calendar in [calendarId] and its course in [course].
+ */
+data class FiledRow(val id: Long, val filterId: Long?, val calendarId: Long? = null, val course: String? = null)
+
 /** Which rows a filter lets through, ported from the Android app's TodoFilters (itself the PC's ToDoFilters). */
 object TodoFilters {
   const val PERSONAL = "Personal"
   const val ALL = "All"
+  const val NEW_FILTER = "New filter"
+  const val NAME_HINT = "Filter name, such as Work"
+  const val ADD = "Add"
+  const val REMOVE_FILTER = "Remove filter"
+  const val SEARCH_HINT = "Search to do"
+
+  /** Every word typed has to be in one of [titles] (a row's and its steps'), in any order, ignoring case. */
+  fun matchesSearch(search: String, titles: List<String>): Boolean {
+    val words = search.split(' ').map { it.trim() }.filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val text = titles.joinToString(" ")
+    return words.all { text.contains(it, ignoreCase = true) }
+  }
+
+  fun matchesSearch(search: String, item: ItemEntity, steps: List<ItemEntity> = emptyList()): Boolean = matchesSearch(search, listOf(item.title) + steps.map { it.title })
+
+  /** "Personal  ·  10", counting its open rows, or just the name when it has none. */
+  fun label(filter: TodoFilter, count: Int): String = if (count > 0) "${filter.name}  ·  $count" else filter.name
+
+  /** How many of [open], the open rows that aren't steps, each filter holds. */
+  fun counts(filters: List<TodoFilter>, open: List<FiledRow>, standIns: Map<Long, StandIn> = emptyMap()): Map<Long, Int> =
+    filters.associate { filter -> filter.id to open.count { matches(filter, it.id, it.filterId, it.calendarId, it.course, filters, standIns) } }
+
+  /** What's wrong with a new filter's name, or null when it can be made. A calendar's or group's name is taken too. */
+  fun problem(name: String, filters: List<TodoFilter>): String? {
+    val clean = name.trim()
+    return when {
+      clean.isEmpty() -> "A filter needs a name."
+      filters.any { it.name.equals(clean, ignoreCase = true) } -> "The name $clean is already used."
+      else -> null
+    }
+  }
+
+  /**
+   * The filters an item filed under [filterId] could move to: Personal and the user's own, but not the one it's in, so
+   * Personal only when it's in one of its own. Calendars and groups are never offered.
+   */
+  fun moveChoices(filterId: Long?, filters: List<TodoFilter>): List<TodoFilter> {
+    val current = placeOf(filterId, filters)
+    return ordered(filters).filter { it.source.stored && it.id != current?.id }
+  }
+
+  /** Whether the menu offers Move to filter: an open top row, when there's a filter of the user's own to put it in. */
+  fun canMove(isStep: Boolean, done: Boolean, filters: List<TodoFilter>): Boolean = !isStep && !done && filters.any { it.source == FilterSource.Custom }
+
+  fun canMove(item: ItemEntity, filters: List<TodoFilter>): Boolean = canMove(item.parentItemId != null, item.done, filters)
+
+  fun removed(filter: TodoFilter, personal: String = PERSONAL) = "Removed ${filter.name}. Its items are under $personal now."
+
+  fun moved(title: String, filter: TodoFilter) = "Moved $title to ${filter.name}"
 
   private val courseCode = Regex("^[A-Z]+ \\d{3,4}")
 
@@ -207,3 +267,48 @@ fun observeTodoFilters(db: WaypointDatabase, today: LocalDate): Flow<List<TodoFi
     val calendarFilters = TodoFilters.calendarFilters(calendars.map { FilterCalendar(it.id, it.name, it.position) }, groups)
     TodoFilters.ordered(stored.mapNotNull { it.toFilter() } + calendarFilters)
   }
+
+/** What making a filter did: the filter, or why it wasn't made. */
+data class FilterMade(val filter: TodoFilter?, val problem: String? = null)
+
+/**
+ * Making, removing and filing into To do's filters, for both phones. Personal is made the first time it's needed, as
+ * on the PC. [clock] is the phone's local time.
+ */
+class FilterStore(private val db: WaypointDatabase, private val clock: () -> LocalDateTime) {
+  private val filters = db.todoFilters()
+
+  /** The filters in order ([observeTodoFilters]), their groups counted from today on. */
+  fun observe(): Flow<List<TodoFilter>> = observeTodoFilters(db, clock().date)
+
+  /** Each typed item that stands in for a calendar event, by item id, so it shows under that calendar. */
+  fun observeStandIns(): Flow<Map<Long, StandIn>> = db.calendars().observeStandIns().map(TodoFilters::standIns)
+
+  /** Makes Personal if it isn't there yet. */
+  suspend fun ensurePersonal() {
+    write {
+      if (filters.active().none { it.source == FilterSource.Personal.name }) {
+        filters.insert(TodoFilterEntity(name = TodoFilters.PERSONAL, source = FilterSource.Personal.name, position = 0))
+      }
+    }
+  }
+
+  /** Adds a filter of the user's own, such as Work, after the others. */
+  suspend fun create(name: String): FilterMade = write {
+    val active = filters.active()
+    TodoFilters.problem(name, active.mapNotNull { it.toFilter() })?.let { return@write FilterMade(null, it) }
+    val position = (active.maxOfOrNull { it.position } ?: 0) + 1
+    val id = filters.insert(TodoFilterEntity(name = name.trim(), source = FilterSource.Custom.name, position = position))
+    FilterMade(TodoFilter(id, name.trim(), FilterSource.Custom, position))
+  }
+
+  /** Takes away one of the user's own. Its items show under Personal and keep their place, so [restore] puts it back. */
+  suspend fun remove(id: Long): Boolean = filters.remove(id, StoredForms.storeMoment(clock())!!) > 0
+
+  suspend fun restore(id: Long) = filters.restore(id)
+
+  /** Files an item under one of the user's own filters, or back under Personal with null. */
+  suspend fun file(itemId: Long, filterId: Long?): Boolean = filters.file(itemId, filterId) > 0
+
+  private suspend fun <R> write(block: suspend () -> R): R = db.useWriterConnection { it.immediateTransaction { block() } }
+}

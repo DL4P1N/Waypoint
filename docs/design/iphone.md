@@ -21,7 +21,7 @@ Each page's logic is in `shared`, with a model holding its state and Undo bar, d
 | Page | Logic in `shared` | Screen in `composeApp` |
 | --- | --- | --- |
 | Home | `HomeGlance`, `WeekStore.observeCommitments` | `home/HomeScreen.kt` |
-| To do | `todo`: `TodoRows`, `TodoStore`, `TodoModel`; `core.capture.QuickCapture`, `core.Recurrence`, `core.plan` | `todo/TodoScreen.kt` |
+| To do | `todo`: `TodoRows`, `TodoStore`, `TodoModel`, `RowActions` (the row menu, picking several, Reschedule), `filters`: `TodoFilters`, `FilterStore`; `core.capture.QuickCapture`, `core.Recurrence`, `core.plan` | `todo/TodoScreen.kt` |
 | Add and Edit | `todo`: `ItemForm` (the rules, which Android runs too), `EditModel` | `todo/EditScreen.kt`, over any page |
 | Doses | `doses`: `Doses`, `DoseStore` (which Android runs too) | To do's and Home's rows, notifications |
 | Week | `week`: `WeekModel`, `WeekStore`; `calendar.SeriesCorrections`, `TimeToLeave` | `week/WeekScreen.kt` |
@@ -30,7 +30,7 @@ Each page's logic is in `shared`, with a model holding its state and Undo bar, d
 | Lists | `lists`: `ListsStore`, `ListsModel` | `lists/ListsScreen.kt`, `lists/DragOrder.kt` |
 | Notes | `notes`: `NoteStore`, `NoteRows`, `NotesModel`, `NoteEditorModel`; `core/notes` for Markdown | `notes/` |
 | Bedtime | `evening`: `EveningStore`, `BedtimeChoices`, `BedtimeRoutine`, `StoredEveningCalendar` | `bedtime/` |
-| Settings | `EveningStore` (work hours), sync and backup | `settings/` |
+| Settings | `EveningStore` (work hours), `calendar.ScheduleRules` and `ScheduleStore` (the regular schedule), sync and backup | `settings/` |
 
 `nav/Pages.kt` lists every page and the bar's tabs; `WaypointApp.kt` routes each page to its screen. `ui/Parts.kt` has the shared parts (done box, marks, headings, buttons), `ui/Motion.kt` the timings, and `theme/` the palette from `shared/look/themes.json`. Selawik is bundled under `composeResources/font` with its OFL licence.
 
