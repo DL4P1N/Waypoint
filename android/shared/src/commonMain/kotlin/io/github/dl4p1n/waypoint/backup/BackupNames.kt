@@ -52,15 +52,17 @@ object BackupNames {
   fun isDue(copies: List<SavedCopy>, now: LocalDateTime): Boolean = copies.none { !it.beforeRestore && it.at.date == now.date }
 
   /**
-   * The copies to remove: daily ones past the newest [BackupFormat.KEPT] that are also that many days old or more, and
-   * copies from before a restore past the newest [BackupFormat.BEFORE_RESTORE_KEPT]. [keep] is never removed.
+   * The copies to remove: daily ones past the newest [BackupFormat.KEPT], and copies from before a restore past the
+   * newest [BackupFormat.BEFORE_RESTORE_KEPT], once they are [BackupFormat.KEPT] days old or more. Both go only by
+   * age, as on the PC: looking through several backups in a row leaves a before-restore copy each time, and the
+   * first of them is the only one holding how things really were. [keep] is never removed.
    */
   fun toRemove(copies: List<SavedCopy>, now: LocalDateTime, keep: String? = null): List<SavedCopy> {
     val sorted = copies.sortedByDescending { it.at }
     val cutoff: LocalDate = now.date.minus(DatePeriod(days = BackupFormat.KEPT))
-    val oldDaily = sorted.filter { !it.beforeRestore }.drop(BackupFormat.KEPT).filter { it.at.date <= cutoff }
+    val oldDaily = sorted.filter { !it.beforeRestore }.drop(BackupFormat.KEPT)
     val oldBefore = sorted.filter { it.beforeRestore }.drop(BackupFormat.BEFORE_RESTORE_KEPT)
-    return (oldDaily + oldBefore).filter { it.name != keep }
+    return (oldDaily + oldBefore).filter { it.at.date <= cutoff && it.name != keep }
   }
 
   /** How a copy is shown: "Tuesday, Dec 8 at 9:00 AM", and "(before a restore)" after one taken just before a restore. */

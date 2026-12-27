@@ -82,7 +82,8 @@ While "Keep a daily copy on this phone" is on (it is by default), the app makes 
 runs or a reminder fires that day. They're kept in the app's files folder, under `backups/`, with the PC's rules:
 
 - Daily copies older than 14 days go, but the newest 14 always stay.
-- Copies from before a restore are counted apart, and the newest 3 stay. They never push out a daily one.
+- Copies from before a restore are counted apart: all of them stay for 14 days, however many backups you look through,
+  and the newest 3 after that. They never push out a daily one.
 
 Uninstalling the app removes them, so "Back up now" is the way to keep one somewhere else.
 

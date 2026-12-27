@@ -19,7 +19,7 @@ object BackupFiles {
   /** Daily copies older than this many days go, but the newest this many always stay. */
   const val KEPT = BackupFormat.KEPT
 
-  /** Copies taken just before a restore are kept apart from the daily ones, the newest this many. */
+  /** Copies taken just before a restore are kept apart from the daily ones: all of them for [KEPT] days, and the newest this many after that. */
   const val BEFORE_RESTORE_KEPT = BackupFormat.BEFORE_RESTORE_KEPT
 
   const val PREFIX = BackupFormat.PREFIX
@@ -62,15 +62,17 @@ object BackupFiles {
     copies.none { !it.beforeRestore && it.at.toLocalDate() == now.toLocalDate() }
 
   /**
-   * The copies to remove: daily ones past the newest [KEPT] that are also [KEPT] days old or more, and copies from
-   * before a restore past the newest [BEFORE_RESTORE_KEPT]. [keep] is never removed, such as the one just restored.
+   * The copies to remove: daily ones past the newest [KEPT], and copies from before a restore past the newest
+   * [BEFORE_RESTORE_KEPT], once they are [KEPT] days old or more. Both go only by age, as on the PC: looking through
+   * several backups in a row leaves a before-restore copy each time, and the first of them is the only one holding
+   * how things really were. [keep] is never removed, such as the one just restored.
    */
   fun toRemove(copies: List<BackupCopy>, now: LocalDateTime, keep: String? = null): List<BackupCopy> {
     val sorted = copies.sortedByDescending { it.at }
     val cutoff = now.toLocalDate().minusDays(KEPT.toLong())
-    val oldDaily = sorted.filter { !it.beforeRestore }.drop(KEPT).filter { !it.at.toLocalDate().isAfter(cutoff) }
+    val oldDaily = sorted.filter { !it.beforeRestore }.drop(KEPT)
     val oldBefore = sorted.filter { it.beforeRestore }.drop(BEFORE_RESTORE_KEPT)
-    return (oldDaily + oldBefore).filter { it.name != keep }
+    return (oldDaily + oldBefore).filter { !it.at.toLocalDate().isAfter(cutoff) && it.name != keep }
   }
 
   /** How a copy is shown: "Tuesday, Dec 8 at 9:00 AM", and "(before a restore)" after one taken just before a restore. */

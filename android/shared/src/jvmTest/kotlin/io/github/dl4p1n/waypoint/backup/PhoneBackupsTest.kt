@@ -159,6 +159,33 @@ class PhoneBackupsTest {
   }
 
   @Test
+  fun looking_through_several_backups_keeps_the_copy_from_before_the_first_restore() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val backups = backups(db)
+    assertTrue(backups.backUpIfDue())
+    val older = backups.copies.value.single()
+    clock += 60.seconds
+    db.exec("INSERT INTO notes (title, body, created_at, uid, changed_at) VALUES ('Made up lecture from today', 'Made up notes', '2026-12-08T14:06:00', '7b000000-0000-4000-8000-000000000009', '2026-12-08T14:06:00Z')")
+
+    // The same older copy is looked at again and again, more times than before-restore copies are counted.
+    repeat(BackupFormat.BEFORE_RESTORE_KEPT + 3) {
+      clock += 60.seconds
+      val choice = backups.prepare(older)
+      assertIs<BackupChoice.Ready>(choice)
+      assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    }
+
+    val first = backups.copies.value.last { it.beforeRestore }
+    assertEquals("waypoint-2026-12-08-140709-before-restore.db", first.name, "The copy from before the first restore is still there")
+    clock += 60.seconds
+    val back = backups.prepare(first)
+    assertIs<BackupChoice.Ready>(back)
+    assertEquals(BackupWords.RESTORED, backups.restore(back.chosen))
+    assertEquals("Made up lecture from today", db.one("SELECT title FROM notes WHERE uid = '7b000000-0000-4000-8000-000000000009'"))
+  }
+
+  @Test
   fun a_chosen_file_that_is_gone_or_spoiled_by_the_time_restore_is_tapped_changes_nothing() = runBlocking<Unit> {
     val db = database("phone")
     db.seed()
