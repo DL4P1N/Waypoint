@@ -1,0 +1,31 @@
+{
+  "about": "\"I want X for $N\" lines that park a purchase on the wait list with no AI, for the PC (LocalCaptureExtras.ReadWant) and the phones (WantRules). name null means the line isn't one, so it's read as anything else is.",
+  "cases": [
+    { "in": "I want headphones for $80", "name": "headphones", "cents": 8000 },
+    { "in": "i want a new keyboard for $45.50.", "name": "new keyboard", "cents": 4550 },
+    { "in": "I want tickets to the show for $1,200!", "name": "tickets to the show", "cents": 120000 },
+    { "in": "I want some desk lamps for $ 30", "name": "desk lamps", "cents": 3000 },
+    { "in": "I want to save $500 for a car", "name": null },
+    { "in": "I want to buy headphones for $80", "name": null },
+    { "in": "I want headphones", "name": null },
+    { "in": "I want headphones for 80", "name": null },
+    { "in": "I want headphones for $0", "name": null },
+    { "in": "I want headphones for $80 a month", "name": null },
+    { "in": "I want headphones for $80?", "name": null },
+    { "in": "I want headphones for $80 and shoes for $50", "name": null },
+    { "in": "I want headphones but not for $80", "name": null },
+    { "in": "I want Sam to pay me back for $20", "name": null },
+    { "in": "I want my money back for $30", "name": null },
+    { "in": "I want paid for $80", "name": null },
+    { "in": "I want this for $80", "name": null },
+    { "in": "I want them fixed for $40", "name": null },
+    { "in": "I want $20 for lunch", "name": null },
+    { "in": "I don't want headphones for $80", "name": null },
+    { "in": "Sam says I want headphones for $80", "name": null },
+    { "in": "I want an emergency fund for $1000", "name": null },
+    { "in": "I want pizza tonight for $20", "name": null },
+    { "in": "I want a class every week for $20", "name": null },
+    { "in": "I want a yacht for $2,000,000,000,000", "name": null },
+    { "in": "I want 100 for $20", "name": null }
+  ]
+}

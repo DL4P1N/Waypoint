@@ -202,6 +202,7 @@ fun WeekScreen(found: LocalDate? = null) {
         filterStore = FilterRepository(app.database, TodoRepository.systemNow),
         lists = app.lists,
         calendar = app.calendarHooks(),
+        budget = app.budget,
       )
     }
   val view by week.state.collectAsStateWithLifecycle()

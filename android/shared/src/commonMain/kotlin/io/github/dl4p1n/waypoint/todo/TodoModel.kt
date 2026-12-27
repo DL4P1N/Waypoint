@@ -1,11 +1,13 @@
 package io.github.dl4p1n.waypoint.todo
 
+import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.calendar.AlsoLikeIt
 import io.github.dl4p1n.waypoint.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.calendar.CalendarTodoRow
 import io.github.dl4p1n.waypoint.calendar.CorrectionReply
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListCaptureRules
+import io.github.dl4p1n.waypoint.core.WantRules
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.capture.Capture
 import io.github.dl4p1n.waypoint.core.capture.CaptureResult
@@ -140,7 +142,7 @@ data class TodoState(
  * own) and Move to filter; with [waiting], the Waiting on entry, and a row waiting on someone stays off the page
  * until its follow-up day. The search, picking several rows and a row's full text need neither. Hide done and the
  * filter picked are remembered in [prefs]. With [lists], a line such as "add milk to shopping" or "buy milk" goes on a
- * list ([ListCaptureRules]), as on Android.
+ * list ([ListCaptureRules]), as on Android. With [budget], "I want headphones for \$80" goes on the wait list ([WantRules]).
  */
 class TodoModel(
   private val store: TodoStore,
@@ -151,6 +153,7 @@ class TodoModel(
   private val waiting: WaitingStore? = null,
   private val prefs: KeyValues? = null,
   private val lists: ListsStore? = null,
+  private val budget: BudgetStore? = null,
   private val today: () -> LocalDate,
 ) {
   /** The user's lists' names, so "add sunscreen to packing" can go on Packing. */
@@ -288,6 +291,16 @@ class TodoModel(
         scope.launch {
           val added = lists.addFromCapture(toList)
           say(added.message, if (added.changed) ({ lists.undoAdd(added) }) else null)
+        }
+        return true
+      }
+    }
+    // "I want headphones for $80" goes on the wait list, as on the PC.
+    if (budget != null) {
+      WantRules.read(text)?.let { want ->
+        scope.launch {
+          val parked = budget.park(want)
+          say(parked.message) { say(budget.unpark(parked.id)) }
         }
         return true
       }

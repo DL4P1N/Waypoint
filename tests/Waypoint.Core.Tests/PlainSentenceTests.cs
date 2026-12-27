@@ -28,6 +28,19 @@ public sealed partial class PlainCaptureTests
         }
     }
 
+    /// <summary>The cases the phones' WantRules reads too.</summary>
+    [Fact]
+    public void Every_shared_want_case_reads_as_expected()
+    {
+        using var vectors = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "vectors", "want-capture.json")));
+        foreach (var item in vectors.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            var typed = item.GetProperty("in").GetString()!;
+            var expected = item.GetProperty("name").GetString() is { } name ? new WantRequest(name, item.GetProperty("cents").GetInt64()) : null;
+            Assert.True(expected == LocalCaptureExtras.ReadWant(typed), $"\"{typed}\": expected {expected?.ToString() ?? "nothing"}");
+        }
+    }
+
     private IReadOnlyList<string> On(string list) => _database.GetListEntries(list).Select(entry => entry.Text).ToList();
 
     [Fact]
