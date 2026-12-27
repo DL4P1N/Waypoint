@@ -44,6 +44,30 @@ final class UpNextRenderTests: XCTestCase {
         XCTAssertEqual(sameDay.when, "Tomorrow · 9:00 AM")
     }
 
+    /// The day's change is planned at any hour, not only when a reload lands in the hour before midnight.
+    func testTheDayChangeIsPlannedAtAnyHour() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Chicago"))
+        let afternoon = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 14, minute: 30)))
+        let dates = UpNextProvider.entryDates(from: afternoon, calendar: calendar)
+        XCTAssertEqual(dates.count, 3)
+        XCTAssertEqual(dates[0], afternoon)
+        let first = calendar.dateComponents([.day, .hour, .minute], from: dates[1])
+        XCTAssertEqual([first.day, first.hour, first.minute], [9, 0, 1])
+        let second = calendar.dateComponents([.day, .hour, .minute], from: dates[2])
+        XCTAssertEqual([second.day, second.hour, second.minute], [10, 0, 1])
+    }
+
+    /// A day is read in the phone's time zone as it is now, and anything that isn't a day is left out.
+    func testADayIsReadAsTheStartOfThatDayHere() throws {
+        let day = try XCTUnwrap(SnapshotDays.parse("2026-12-16"))
+        let read = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: day)
+        XCTAssertEqual([read.year, read.month, read.day, read.hour, read.minute], [2026, 12, 16, 0, 0])
+        XCTAssertNil(SnapshotDays.parse("2026-13-01"))
+        XCTAssertNil(SnapshotDays.parse("soon"))
+        XCTAssertNil(SnapshotDays.parse("2026-12"))
+    }
+
     /// The app's JSON with the later days written out, as the shared WidgetSnapshot writes it now.
     private let laterJson = """
     {"version":1,"today":"2026-12-08","title":"Up next","colors":{"background":"#000000","text":"#FFFFFF","secondaryText":"#B8B8B8","rule":"#2A2A2A","urgent":"#FF7A70","soon":"#FFFFFF","dark":true},"rows":[{"title":"Made-up lecture","day":"Tomorrow","time":"9:00 AM","due":"2026-12-09","mark":null,"spoken":"Made-up lecture, Tomorrow, 9:00 AM","tomorrow":null,"dueDay":{"day":"Today","mark":null,"spoken":"Made-up lecture, Today, 9:00 AM"},"pastDue":{"day":"Overdue","mark":"overdue","spoken":"Made-up lecture, 9:00 AM, Overdue"}},{"title":"Lab report","day":"Tomorrow","time":null,"due":"2026-12-09","mark":null,"spoken":"Lab report, Tomorrow","tomorrow":null,"dueDay":{"day":"Today","mark":"today","spoken":"Lab report, Today, Due today"},"pastDue":{"day":"Overdue","mark":"overdue","spoken":"Lab report, Overdue"}}],"more":0,"empty":"Nothing up next."}
