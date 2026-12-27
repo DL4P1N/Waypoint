@@ -171,7 +171,7 @@ public static class SeveralRows
         var taken = 0;
         foreach (var item in items)
         {
-            if (item.Dose)
+            if (item is { Dose: true, Recurs: not null })
             {
                 taken += database.TakeDose(item, DateTime.Now).Recorded ? 1 : 0;
                 continue;

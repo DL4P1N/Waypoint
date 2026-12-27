@@ -96,6 +96,19 @@ public sealed class SeveralRowsTests : IDisposable
     }
 
     [Fact]
+    public void A_dose_that_no_longer_repeats_is_finished_like_anything_else()
+    {
+        var once = Store(new SortedItem(ItemKind.Reminder, "Made up vitamin", Today, null, new TimeOnly(8, 0), Dose: true));
+
+        var result = SeveralRows.Finish(_database, [once]);
+
+        Assert.Equal(1, result.Changed);
+        Assert.False(IsOpen("Made up vitamin"));
+        result.Undo!();
+        Assert.True(IsOpen("Made up vitamin"));
+    }
+
+    [Fact]
     public void Dropping_several_and_undoing_puts_them_all_back()
     {
         var paper = Store(new SortedItem(ItemKind.Task, "paper", Today.AddDays(-3), null));
