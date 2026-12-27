@@ -954,6 +954,9 @@ public partial class TodayView : UserControl
 
         public int RowCount => ScheduledRows.Count + ToDoRows.Count;
 
+        /// <summary>Every row drawn so far, in order.</summary>
+        public IEnumerable<ItemRow> OnPage => ScheduledDrawn.Concat(ToDoDrawn);
+
         public int Drawn => ScheduledDrawn.Count + ToDoDrawn.Count;
 
         /// <summary>Draws its first <paramref name="count"/> rows, or all of them when it has fewer.</summary>

@@ -358,7 +358,11 @@ public partial class TodayView
                 _selected.Clear();
             }
 
-            foreach (var inRange in _rowOrder.Skip(Math.Min(from, to)).Take(Math.Abs(to - from) + 1))
+            // While a long day is still being drawn, the day after it can already be on the page right under what's
+            // drawn so far. The rows still to come between them can't be seen, so they're never picked: Delete would
+            // take them too.
+            var onPage = _shownGroups.SelectMany(group => group.OnPage).SelectMany(shown => shown.Steps.Prepend(shown)).ToHashSet();
+            foreach (var inRange in _rowOrder.Skip(Math.Min(from, to)).Take(Math.Abs(to - from) + 1).Where(onPage.Contains))
             {
                 _selected.Add(inRange.Key);
             }

@@ -199,6 +199,64 @@ public sealed class TodayLongListTests
         Assert.Equal(where, Top(view, box), 0.5);
     });
 
+
+    /// <summary>A click on a row with Ctrl and Shift held, which selects from the last row clicked, or just it when there's none.</summary>
+    private static void ShiftClick(CheckBox box)
+    {
+        UiTest.SetModifiersShownHeld(true);
+        try
+        {
+            box.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Left)
+            {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+            });
+        }
+        finally
+        {
+            UiTest.SetModifiersShownHeld(false);
+        }
+    }
+
+    [Fact]
+    public void Shift_click_across_rows_not_drawn_yet_selects_and_deletes_only_the_ones_on_the_page() => Ui.Run(ui =>
+    {
+        var today = Enumerable.Range(0, 300).Select(index => Add(ui, $"Made-up task {index:000}", 0)).ToList();
+        Add(ui, "Made-up task tomorrow", 1);
+        var view = Shown(ui);
+        ui.Pump();
+        Assert.Equal(301, view.RowsDrawn);
+
+        // Today changes and is drawn again from the top, while tomorrow stays, so for a moment it's right under a part of today.
+        ui.Database.ChangeItem(new ItemChange(ItemSource.Capture, today[2].Id, ChangeAction.Update, "Made-up task, renamed"), DateTime.Now);
+        view.Refresh(null);
+        DrawOnly();
+        var boxes = Boxes(view);
+        Assert.InRange(boxes.Count, 15, 60);
+        Assert.Equal("Made-up task tomorrow", UiTest.Prop<string>(boxes[^1].DataContext!, "Title"));
+
+        ShiftClick(boxes[^3]);
+        ShiftClick(boxes[^1]);
+        var seen = boxes.TakeLast(3).Select(box => UiTest.Prop<string>(box.DataContext!, "Title")!).ToList();
+        Assert.True(ui.Press(boxes[^1], System.Windows.Input.Key.Delete));
+
+        var open = ui.Database.GetOpenItems().Select(item => item.Title).ToList();
+        Assert.Equal(298, open.Count);
+        Assert.Empty(open.Intersect(seen));
+    });
+
+    [Fact]
+    public void Shift_click_on_a_list_drawn_in_full_selects_every_row_between() => Ui.Run(ui =>
+    {
+        AddDays(ui, 5);
+        var view = Shown(ui);
+        ui.Pump();
+
+        ShiftClick(Boxes(view)[3]);
+        ShiftClick(Boxes(view)[42]);
+
+        Assert.Equal(Enumerable.Range(3, 40), Boxes(view).Select((box, index) => (box, index)).Where(found => UiTest.Prop<bool>(found.box.DataContext!, "IsSelected")).Select(found => found.index));
+    });
+
     [Fact]
     public void The_weeks_no_date_link_goes_to_that_day_at_the_end_of_a_long_list() => Ui.Run(ui =>
     {
