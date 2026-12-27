@@ -42,7 +42,7 @@ internal object MarkdownBlocks {
   private val setext = Regex("^ {0,3}(?:=+|-+)[ \t]*$")
   private val item = Regex("^( {0,3})([-*+]|(\\d{1,9})([.)]))(?=[ \t]|$)")
   private val definition =
-    Regex("^ {0,3}\\[((?:[^\\]\\\\]|\\\\.)+)]:[ \t]*(<[^>\n]*>|\\S+)(?:[ \t]+(\"[^\"]*\"|'[^']*'|\\([^)]*\\)))?[ \t]*$")
+    Regex("^ {0,3}\\[((?:[^\\]\\\\]++|\\\\.)++)]:[ \t]*(<[^>\n]*>|\\S+)(?:[ \t]+(\"[^\"]*\"|'[^']*'|\\([^)]*\\)))?[ \t]*$")
   private val tableDelimiter = Regex("^ {0,3}\\|?[ \t]*:?-+:?[ \t]*(?:\\|[ \t]*:?-+:?[ \t]*)*\\|?[ \t]*$")
   private val htmlRaw = Regex("^ {0,3}<(?:script|pre|style|textarea)(?:[ \t>]|$)", RegexOption.IGNORE_CASE)
   private val htmlComment = Regex("^ {0,3}<!--")
