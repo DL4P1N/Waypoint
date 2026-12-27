@@ -52,6 +52,10 @@ public sealed record WaypointSettings(
                 : "";
             problem = $"settings.json couldn't be read{where}, so Waypoint started without it. The file wasn't changed: fix it at {path} and restart Waypoint.";
         }
+        catch (BadEntryException exception)
+        {
+            problem = $"settings.json couldn't be used: {exception.Message}, so Waypoint started without it. The file wasn't changed: fix it at {path} and restart Waypoint.";
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             problem = $"settings.json couldn't be opened ({exception.Message}), so Waypoint started without it. The file wasn't changed: check {path} and restart Waypoint.";
@@ -61,5 +65,40 @@ public sealed record WaypointSettings(
     }
 
     public static WaypointSettings Parse(string json) =>
-        JsonSerializer.Deserialize<WaypointSettings>(json, Options) ?? new WaypointSettings();
+        Checked(JsonSerializer.Deserialize<WaypointSettings>(json, Options) ?? new WaypointSettings());
+
+    /// <summary>
+    /// What reading lets through but nothing after it can use: a null or left-out value inside the schedule or bedtime.
+    /// One with a plain meaning is filled in, and a class that can't be told what it is makes the file unusable.
+    /// </summary>
+    private static WaypointSettings Checked(WaypointSettings settings)
+    {
+        if (settings.Schedule is { } schedule)
+        {
+            for (var i = 0; i < schedule.Meetings.Length; i++)
+            {
+                var meeting = schedule.Meetings[i];
+                var wrong = meeting is null ? "is empty"
+                    : meeting.Course is null ? "has no \"course\""
+                    : meeting.Days is null ? "has no \"days\""
+                    : null;
+                if (wrong is not null)
+                {
+                    throw new BadEntryException($"entry {i + 1} under \"meetings\" in \"schedule\" {wrong}");
+                }
+            }
+
+            // A room left out is a class with no room.
+            settings = settings with { Schedule = schedule with { Meetings = schedule.Meetings.Select(meeting => meeting.Room is null ? meeting with { Room = "" } : meeting).ToArray() } };
+        }
+
+        if (settings.Bedtime is { RoutineSteps: { } steps } bedtime)
+        {
+            settings = settings with { Bedtime = bedtime with { RoutineSteps = steps.Where(step => step is not null).ToArray() } };
+        }
+
+        return settings;
+    }
+
+    private sealed class BadEntryException(string message) : Exception(message);
 }
