@@ -114,6 +114,69 @@ public sealed class TransferCheckTests : IDisposable
         Assert.Equal([Investing.Label], statuses.Select(status => status.Label));
     }
 
+    private IReadOnlyList<CashFlow> Forecast(DateOnly today) =>
+        BudgetMath.Flows(today, 45, _database.GetForecastSchedule(today), [], _database.GetPayDeposits());
+
+    private void SeedSavingsOnTheThird()
+    {
+        // $350.00 in checking on Dec 30, $100.00 to savings on the 3rd, paid on the 6th.
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 35000, new DateOnly(2026, 12, 30)));
+        _database.AddScheduledItem(new ScheduledItem("Savings transfer", -10000, [3]), AddedLongAgo);
+        _database.AddScheduledItem(new ScheduledItem("Paycheck", 85000, [6]), AddedLongAgo);
+    }
+
+    [Fact]
+    public void A_transfer_seen_leaving_early_is_out_of_the_forecast_once()
+    {
+        SeedSavingsOnTheThird();
+        var today = new DateOnly(2026, 12, 31);
+        var third = new DateOnly(2027, 1, 3);
+
+        // Not seen, it's still expected.
+        Assert.Contains(Forecast(today), flow => flow.Date == third && flow.Cents == -10000);
+
+        // Jan 3 is a Sunday, so it was sent on Dec 31, and the checking export shows it.
+        _database.ImportChecking([new CheckingRow(today, "TRANSFER TO NORTHWIND SAVINGS", -10000, CheckingKind.Other)]);
+
+        var flows = Forecast(today);
+        Assert.DoesNotContain(flows, flow => flow.Date == third);
+        Assert.Single(flows, flow => flow.Label == "Savings transfer" && flow.Date == new DateOnly(2027, 2, 3));
+        var checking = _database.GetCurrentAccounts(today).Single(account => account.Kind == AccountKind.Checking).BalanceCents;
+        Assert.Equal(25000, checking);
+        Assert.Equal(25000, BudgetMath.UntilPayday(checking, today, _database.GetForecastSchedule(today), [], _database.GetPayDeposits()).LowestCents);
+        Assert.Contains("$200.00", _database.CheckAffordable(5000, null, today).Text);
+
+        // Once the 3rd has passed it's confirmed by the same row, and February's is still expected once.
+        var after = new DateOnly(2027, 1, 4);
+        var status = Assert.Single(_database.GetTransferStatuses(after), status => status.Due == third);
+        Assert.Equal(TransferState.Confirmed, status.State);
+        Assert.Single(Forecast(after), flow => flow.Label == "Savings transfer" && flow.Date == new DateOnly(2027, 2, 3));
+    }
+
+    [Fact]
+    public void One_early_transfer_takes_only_one_date_out_of_the_forecast()
+    {
+        // Weekly on Mondays: the one row seen on Saturday Jan 2 stands for Monday Jan 4, and Jan 11 is still expected.
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 35000, new DateOnly(2026, 12, 30)));
+        _database.AddScheduledItem(new ScheduledItem("Savings transfer", -10000, [], false, PayPattern.Weekly, new DateOnly(2026, 12, 28)), new DateOnly(2026, 12, 29));
+        _database.ImportChecking([new CheckingRow(new DateOnly(2027, 1, 2), "TRANSFER TO NORTHWIND SAVINGS", -10000, CheckingKind.Other)]);
+
+        var flows = Forecast(new DateOnly(2027, 1, 2)).Where(flow => flow.Date <= new DateOnly(2027, 1, 18)).Select(flow => flow.Date).ToList();
+
+        Assert.Equal([new DateOnly(2027, 1, 11), new DateOnly(2027, 1, 18)], flows);
+    }
+
+    [Fact]
+    public void A_row_that_confirmed_a_past_transfer_doesnt_stand_for_the_next_one_too()
+    {
+        // Twice a month, on the 28th and the 31st: the row on Dec 29 is the 28th's, so the 31st is still expected.
+        _database.SaveBudgetAccount(new BudgetAccount("Northwind Bank checking", AccountKind.Checking, 35000, new DateOnly(2026, 12, 20)));
+        _database.AddScheduledItem(new ScheduledItem("Savings transfer", -10000, [28, 31]), AddedLongAgo);
+        _database.ImportChecking([new CheckingRow(new DateOnly(2026, 12, 29), "TRANSFER TO NORTHWIND SAVINGS", -10000, CheckingKind.Other)]);
+
+        Assert.Contains(Forecast(new DateOnly(2026, 12, 30)), flow => flow.Date == new DateOnly(2026, 12, 31) && flow.Cents == -10000);
+    }
+
     [Fact]
     public void The_budget_shows_transfers_and_coming_up_says_how_the_last_one_went()
     {

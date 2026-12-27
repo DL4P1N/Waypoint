@@ -81,6 +81,7 @@ public enum PayPattern
 /// bill whose card was taken off the budget does.
 /// Amounts are estimates for particular dates, such as a paycheck worked out from the shifts in its period,
 /// and AmountCents covers every other date.
+/// Sent are dates of a transfer already seen leaving checking ahead of time, which the forecast leaves out.
 /// </summary>
 public sealed record ScheduledItem(
     string Label,
@@ -92,7 +93,8 @@ public sealed record ScheduledItem(
     long Id = 0,
     IReadOnlyList<DateOnly>? Dates = null,
     string? Account = null,
-    IReadOnlyDictionary<DateOnly, long>? Amounts = null)
+    IReadOnlyDictionary<DateOnly, long>? Amounts = null,
+    IReadOnlySet<DateOnly>? Sent = null)
 {
     public bool IsBill => AmountCents < 0;
 
@@ -500,9 +502,13 @@ public static class BudgetMath
         }
     }
 
-    /// <summary>Whether money expected on a day already came. Only income arrives: a bill that shares its name, such as Rent, is still to pay.</summary>
+    /// <summary>
+    /// Whether money expected on a day already came, or a transfer due that day was already seen leaving checking.
+    /// Only income arrives: a bill that shares its name, such as Rent, is still to pay.
+    /// </summary>
     private static bool Arrived(ScheduledItem item, DateOnly day, IReadOnlyList<PayDeposit>? received) =>
-        item.AmountCents > 0 && received?.Any(deposit => deposit.Label == item.Label && (deposit.DueOn == day || CalendarMoved(item, deposit, day))) == true;
+        item.Sent?.Contains(day) == true
+        || (item.AmountCents > 0 && received?.Any(deposit => deposit.Label == item.Label && (deposit.DueOn == day || CalendarMoved(item, deposit, day))) == true);
 
     /// <summary>A deposit matched before a calendar came in may sit a few days off the calendar's date for it.</summary>
     private static bool CalendarMoved(ScheduledItem item, PayDeposit deposit, DateOnly day) =>

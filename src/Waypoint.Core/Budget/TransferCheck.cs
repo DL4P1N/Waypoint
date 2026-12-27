@@ -62,34 +62,13 @@ public static partial class TransferCheck
         IReadOnlyList<TransferSighting> sightings,
         DateOnly? checkingThrough)
     {
-        var due = new List<(ScheduledItem Item, DateOnly Day)>();
-        foreach (var item in schedule.Where(item => item.IsBill && item.Account is null && SavingsPlan.IsTransfer(item.Label)))
-        {
-            var from = today.AddDays(-LookBackDays);
-            if (addedOn.TryGetValue(item.Id, out var added) && added > from)
-            {
-                from = added;
-            }
-
-            for (var day = from; day < today; day = day.AddDays(1))
-            {
-                if (BudgetMath.Falls(item, day))
-                {
-                    due.Add((item, day));
-                }
-            }
-        }
-
         var unused = Join(sightings).ToList();
         var statuses = new List<TransferStatus>();
-        foreach (var (item, day) in due.OrderBy(entry => entry.Day))
+        foreach (var (item, day) in Past(today, schedule, addedOn))
         {
             var cents = -item.AmountOn(day);
             var investing = SavingsPlan.IsInvesting(item.Label);
-            var seen = unused
-                .Where(sighting => Fits(sighting, item.Label, day, cents))
-                .OrderBy(sighting => Math.Abs(sighting.Date.DayNumber - day.DayNumber))
-                .FirstOrDefault();
+            var seen = Take(unused, item, day);
             if (seen is not null)
             {
                 unused.Remove(seen);
@@ -119,6 +98,82 @@ public static partial class TransferCheck
         }
 
         return statuses;
+    }
+
+    /// <summary>Whether this is a transfer out of checking that's checked against what was seen.</summary>
+    public static bool Watches(ScheduledItem item) => item.IsBill && item.Account is null && SavingsPlan.IsTransfer(item.Label);
+
+    /// <summary>
+    /// The dates of coming transfers that were already seen leaving checking, by schedule id: one sent a few days early,
+    /// ahead of a weekend say, whose money is out of the checking balance before its date. The forecast leaves those
+    /// dates out so the money isn't taken off twice. Past transfers take the rows that are theirs first, as
+    /// <see cref="Check"/> gives them, and each row left stands for one date, the nearest. A deposit email doesn't
+    /// count, since it shows money arriving at the brokerage and takes nothing off checking here.
+    /// </summary>
+    public static IReadOnlyDictionary<long, IReadOnlySet<DateOnly>> SeenEarly(
+        DateOnly today,
+        IReadOnlyList<ScheduledItem> schedule,
+        IReadOnlyDictionary<long, DateOnly> addedOn,
+        IReadOnlyList<TransferSighting> sightings)
+    {
+        var unused = Join(sightings).ToList();
+        foreach (var (item, day) in Past(today, schedule, addedOn))
+        {
+            if (Take(unused, item, day) is { } taken)
+            {
+                unused.Remove(taken);
+            }
+        }
+
+        unused.RemoveAll(sighting => sighting.FromEmail || sighting.Date > today);
+        var early = new Dictionary<long, IReadOnlySet<DateOnly>>();
+        for (var day = today; unused.Count > 0 && day <= today.AddDays(EarlyDays); day = day.AddDays(1))
+        {
+            foreach (var item in schedule.Where(item => Watches(item) && BudgetMath.Falls(item, day)))
+            {
+                if (Take(unused, item, day) is { } taken)
+                {
+                    unused.Remove(taken);
+                    early[item.Id] = new HashSet<DateOnly>(early.TryGetValue(item.Id, out var days) ? days : []) { day };
+                }
+            }
+        }
+
+        return early;
+    }
+
+    /// <summary>Each watched transfer's dates in the last few weeks, before today and since it was added, oldest first.</summary>
+    private static List<(ScheduledItem Item, DateOnly Day)> Past(DateOnly today, IReadOnlyList<ScheduledItem> schedule, IReadOnlyDictionary<long, DateOnly> addedOn)
+    {
+        var due = new List<(ScheduledItem Item, DateOnly Day)>();
+        foreach (var item in schedule.Where(Watches))
+        {
+            var from = today.AddDays(-LookBackDays);
+            if (addedOn.TryGetValue(item.Id, out var added) && added > from)
+            {
+                from = added;
+            }
+
+            for (var day = from; day < today; day = day.AddDays(1))
+            {
+                if (BudgetMath.Falls(item, day))
+                {
+                    due.Add((item, day));
+                }
+            }
+        }
+
+        return due.OrderBy(entry => entry.Day).ToList();
+    }
+
+    /// <summary>The unused sighting that fits a transfer's date, the nearest one, or null.</summary>
+    private static TransferSighting? Take(List<TransferSighting> unused, ScheduledItem item, DateOnly day)
+    {
+        var cents = -item.AmountOn(day);
+        return unused
+            .Where(sighting => Fits(sighting, item.Label, day, cents))
+            .OrderBy(sighting => Math.Abs(sighting.Date.DayNumber - day.DayNumber))
+            .FirstOrDefault();
     }
 
     /// <summary>

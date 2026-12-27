@@ -43,7 +43,8 @@ public sealed partial class WaypointDatabase
     /// The schedule plus any open recurring item that already carries an amount, at its next date. A to-do with the
     /// same name as a bill on the schedule is that bill, so it isn't counted twice. Once an hourly rate is set, the main
     /// paycheck is estimated from the shifts in each pay period, and keeps its flat amount for a period with none.
-    /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck.
+    /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck. A transfer already seen
+    /// leaving checking ahead of its date is left out for that date, since the balance is already down by it.
     /// </summary>
     public IReadOnlyList<ScheduledItem> GetForecastSchedule(DateOnly? today = null)
     {
@@ -51,8 +52,12 @@ public sealed partial class WaypointDatabase
         var saved = GetSchedule();
         var main = MainPaycheck(saved);
         var rate = GetHourlyRate();
+        var sent = saved.Any(TransferCheck.Watches)
+            ? TransferCheck.SeenEarly(day, saved, GetScheduleAddedOn(), GetTransferSightings(day.AddDays(-TransferCheck.LookBackDays - 7)))
+            : new Dictionary<long, IReadOnlySet<DateOnly>>();
         var schedule = saved
             .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, GetShifts) : item)
+            .Select(item => sent.TryGetValue(item.Id, out var dates) ? item with { Sent = dates } : item)
             .ToList();
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var bills = GetOpenItems()
