@@ -101,6 +101,7 @@ public partial class App
 
         if (change.Written.Any(row => row.StartsWith("calendars/", StringComparison.Ordinal) || row.StartsWith("calendar_type_rules/", StringComparison.Ordinal)))
         {
+            _database.ReplanSyncedRules(change.Written);
             _worker.CalendarRulesArrived(_database.CalendarsTouchedBySync(change.Written));
         }
 

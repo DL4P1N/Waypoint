@@ -348,6 +348,40 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public void A_deadline_reminder_the_user_asked_for_doesnt_wait_out_the_night()
+    {
+        var early = new ClassMeeting("Biology", "B 2", [DayOfWeek.Thursday], new TimeOnly(8, 0), new TimeOnly(9, 0), 15);
+        var schedule = new ClassSchedule(new DateOnly(2026, 9, 14), new DateOnly(2026, 12, 18), [early], []);
+        var worker = Worker(new WaypointSettings(Schedule: schedule, Bedtime: new BedtimeSettings(QuietAfterWrapUp: true)));
+        _now = new DateTime(2026, 11, 4, 23, 50, 0);
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_folder, "waypoint.db")}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+
+            // "Remind me before" was chosen for the form. The essay's is one of Waypoint's own nudges.
+            command.CommandText = """
+                INSERT INTO calendars (id, name, added_at) VALUES (90, 'Made up calendar', '2026-11-01T09:00:00');
+                INSERT INTO calendar_events (id, calendar_id, event_uid, title, due_date, due_at, type, nudges) VALUES
+                  (901, 90, 'made-up-901', 'Made up essay', '2026-11-05', '2026-11-05T00:30:00.0000000', 'Deadline', 'planned'),
+                  (904, 90, 'made-up-904', 'Made up form', '2026-11-05', '2026-11-05T00:30:00.0000000', 'Deadline', 'planned');
+                INSERT INTO calendar_type_rules (calendar_id, scope, key, hidden, remind_before, title, created_at)
+                VALUES (90, 'series', 'made-up-904', 0, 45, 'Made up form', '2026-11-04T12:00:00');
+                INSERT INTO calendar_reminders (event_id, remind_at) VALUES (901, '2026-11-04T23:45:00'), (904, '2026-11-04T23:45:00');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        Assert.True(worker.BedtimeSchedule.IsQuiet(_now));
+        for (var check = 0; check < 3; check++)
+        {
+            worker.CheckAlerts();
+        }
+
+        Assert.Equal("Made up form", Assert.Single(_host.Reminders).Reminder.Item.Title);
+    }
+
+    [Fact]
     public void The_briefing_goes_out_once_a_day_and_not_before_its_time()
     {
         var worker = Worker();

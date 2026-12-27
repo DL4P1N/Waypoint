@@ -173,6 +173,39 @@ public sealed class CalendarCommitmentsTests : IDisposable
     }
 
     [Fact]
+    public async Task Remind_me_before_changed_on_the_phone_is_planned_again_here_for_any_type()
+    {
+        await Read();
+        _database.SetRemindBefore(EventId("picnic"), 60, DateTime.Now);
+        _database.PlanCalendarReminders(DateTime.Now);
+        var start = _day.AddDays(1).AddHours(9);
+        Assert.Equal("Event", Text("SELECT type FROM calendar_events WHERE event_uid = 'picnic'"));
+        Assert.Equal([start.AddHours(-1)], RemindersFor("picnic"));
+        const string uid = "7c000000-0000-4000-8000-0000000000c1";
+
+        // The phone makes it 15 minutes, which comes by sync.
+        Set("UPDATE calendar_type_rules SET remind_before = 15, uid = '7c000000-0000-4000-8000-0000000000c1' WHERE key = 'picnic'");
+        _database.ReplanSyncedRules([$"calendar_type_rules/{uid}", "items/whatever"]);
+        _database.PlanCalendarReminders(DateTime.Now);
+        Assert.Equal([start.AddMinutes(-15)], RemindersFor("picnic"));
+
+        // Then takes it away.
+        Set("UPDATE calendar_type_rules SET remind_before = NULL WHERE key = 'picnic'");
+        _database.ReplanSyncedRules([$"calendar_type_rules/{uid}"]);
+        _database.PlanCalendarReminders(DateTime.Now);
+        Assert.Empty(RemindersFor("picnic"));
+    }
+
+    private void Set(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={_path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
     public async Task Remind_me_before_fires_and_stops_when_the_calendars_reminders_are_off()
     {
         var id = await Read();

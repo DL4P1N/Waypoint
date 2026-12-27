@@ -488,5 +488,27 @@ public sealed partial class WaypointDatabase
         return [.. ids];
     }
 
+    /// <summary>
+    /// After a sync merge brings corrections: the reminders already planned for those series go, so a "Remind me before"
+    /// changed or taken away on the phone is planned again here, whatever the series' type, as it is when it's changed
+    /// on this PC. It's only ever set on a series, so other rules are left to <see cref="ApplyTypeRules(long)"/>.
+    /// </summary>
+    public void ReplanSyncedRules(IEnumerable<string> written)
+    {
+        const string Rules = "calendar_type_rules/";
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        foreach (var uid in written.Where(key => key.StartsWith(Rules, StringComparison.Ordinal)).Select(key => key[Rules.Length..]))
+        {
+            const string Rule = "FROM calendar_type_rules WHERE uid = $id AND scope = 'series'";
+            if (ScalarText(connection, $"SELECT key {Rule}", uid) is { } series)
+            {
+                ReplanSeries(connection, ScalarLong(connection, "SELECT calendar_id FROM calendar_type_rules WHERE uid = $v", uid), series);
+            }
+        }
+
+        transaction.Commit();
+    }
+
     private static string ScopeText(TypeRuleScope scope) => scope.ToString().ToLowerInvariant();
 }

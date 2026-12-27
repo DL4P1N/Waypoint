@@ -49,13 +49,14 @@ public sealed record PlannedReminder(DateTime At, string? Message);
 /// IsFollowUp is set on the one that comes back after "10 more minutes", which doesn't offer more time again.
 /// </summary>
 /// <param name="DueOn">For the one Not now brings back on a dose, the day it was pressed for, kept with the reminder on this PC.</param>
-public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null, DateOnly? DueOn = null)
+/// <param name="Asked">The user chose "Remind me before" for this calendar event's series, so it isn't one of Waypoint's own nudges.</param>
+public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null, DateOnly? DueOn = null, bool Asked = false)
 {
     /// <summary>
     /// A nudge for a calendar's deadline, which waits out the quiet part of the night. An exam or appointment doesn't:
-    /// held until morning, it could come after the event.
+    /// held until morning, it could come after the event. Nor does one the user asked for.
     /// </summary>
-    public bool WaitsOutTheNight => Item is { Source: ItemSource.Calendar, Kind: ItemKind.Deadline };
+    public bool WaitsOutTheNight => !Asked && Item is { Source: ItemSource.Calendar, Kind: ItemKind.Deadline };
 
     /// <summary>
     /// The day a dose's card is for, or null when it isn't a dose. One that Not now brings back is for the day Not now
