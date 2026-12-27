@@ -303,8 +303,8 @@ public partial class ListsView : UserControl
     }
 
     /// <summary>
-    /// What an empty list says: where to type, and for Shopping the same said to Ask. Ask takes "buy milk" with AI
-    /// off; "add something to packing" it only takes with AI on, so that isn't offered.
+    /// What an empty list says: where to type, and for Shopping the same said to Ask, which takes "buy milk" with AI
+    /// off too.
     /// </summary>
     internal static string EmptyText(string list) =>
         list == WaypointDatabase.ShoppingList
