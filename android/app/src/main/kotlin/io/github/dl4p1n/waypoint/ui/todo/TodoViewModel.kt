@@ -17,7 +17,9 @@ import io.github.dl4p1n.waypoint.filters.FilterSource
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemGroup
 import io.github.dl4p1n.waypoint.core.ItemGroups
+import io.github.dl4p1n.waypoint.budget.BudgetStore
 import io.github.dl4p1n.waypoint.core.ListCaptureRules
+import io.github.dl4p1n.waypoint.core.WantRules
 import io.github.dl4p1n.waypoint.core.Messages
 import io.github.dl4p1n.waypoint.core.QuickCapture
 import io.github.dl4p1n.waypoint.data.ListsRepository
@@ -226,6 +228,7 @@ class TodoViewModel(
   private val calendarDone: suspend (occurrenceId: Long, done: Boolean) -> Unit = { _, _ -> },
   private val extras: TodoExtras? = null,
   private val calendar: CalendarHooks? = null,
+  private val budget: BudgetStore? = null,
 ) : ViewModel() {
   /** Typed items that show for a calendar event too, whose menu has Not the same. */
   val matchedItems: StateFlow<Set<Long>> = calendar?.matchedItems?.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet()) ?: MutableStateFlow(emptySet())
@@ -635,6 +638,16 @@ class TodoViewModel(
         viewModelScope.launch {
           val added = lists.addFromCapture(toList)
           say(UiMessage(added.message, if (added.changed) ({ lists.undoAdd(added) }) else null))
+        }
+        return true
+      }
+    }
+    // "I want headphones for $80" goes on the wait list, as on the PC.
+    if (budget != null) {
+      WantRules.read(text)?.let { want ->
+        viewModelScope.launch {
+          val parked = budget.park(want)
+          say(UiMessage(parked.message) { say(UiMessage(budget.unpark(parked.id))) })
         }
         return true
       }

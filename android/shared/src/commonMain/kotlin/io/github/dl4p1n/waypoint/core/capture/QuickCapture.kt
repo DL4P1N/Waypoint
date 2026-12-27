@@ -366,6 +366,7 @@ object QuickCapture {
   private val partAfterDay = rx("""$DAY_GAP[\s$TIME_GAP]+(morning|afternoon|evening|night)\b(?!['\u2019])""")
   private val partFirst = rx("""^\s*$DAY_GAP\s+(?:morning|afternoon|evening|night)\b""")
   private val toNext = rx("""^\s+to\b""")
+  private val nothingAfter = rx("""^[\s,.;:!?)$DAY_GAP$TIME_GAP]*$""")
   private val thisPart = rx("""\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])""")
 
   /**
@@ -861,6 +862,9 @@ object QuickCapture {
         }
         if (isAfternoon && read.hour == 12) clock = read.copy(exact = true)
       }
+      // "trash every thursday night": as in "every night", the part of the day says when, not what. One with more after
+      // it, such as "night shift", may be the thing's name.
+      if (clock == null && recurrence != null) work.takeDay(partAfterDay) { _, _, after -> nothingAfter.containsMatchIn(after) }
     }
 
     // "dentist fri 3pm": once the time is out, a short day name that ends the line is the day.

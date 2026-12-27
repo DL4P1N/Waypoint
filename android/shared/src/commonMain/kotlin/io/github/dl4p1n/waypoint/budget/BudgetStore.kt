@@ -4,6 +4,7 @@ import androidx.room.deferredTransaction
 import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
+import io.github.dl4p1n.waypoint.core.Want
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.budget.BudgetAccountEntity
 import io.github.dl4p1n.waypoint.data.budget.BudgetCategoryEntity
@@ -156,6 +157,26 @@ class BudgetStore(
     val wait = dao.allWaits().firstOrNull { it.uid == uid && !it.checkedIn } ?: return@write false
     dao.updateWait(wait.copy(checkedIn = true))
     true
+  }
+
+  /** A purchase parked by a typed line: what to say, and the wait list row Undo takes off. */
+  data class Parked(val id: Long, val message: String)
+
+  /** Parks a typed "I want headphones for $80" on the wait list for the default wait, as the PC does. */
+  suspend fun park(want: Want): Parked = write {
+    val at = clock()
+    val data = read()
+    val hours = BudgetBook(data, zone, null).defaultWaitHours().coerceIn(1, BudgetMath.MAX_WAIT_HOURS)
+    val result = BudgetOps(data, at.date, at, zone).addWait(want.name, want.cents, hours.toString(), "")
+    result.writes.forEach { apply(it) }
+    Parked(dao.allWaits().last().id, result.reply.text)
+  }
+
+  /** Undo for [park]: takes the wait off again, unless it has been decided since. The reply is the PC's. */
+  suspend fun unpark(id: Long): String = write {
+    val wait = dao.allWaits().firstOrNull { it.id == id && it.decision == null } ?: return@write "That's already off the wait list"
+    dao.deleteWait(wait)
+    "Took ${wait.description} off the wait list"
   }
 
   /**
@@ -328,6 +349,7 @@ class BudgetStore(
         }
       }
       is BudgetWrite.DeleteCheckingActivity -> dao.checkingByKey(write.importKey).forEach { dao.deleteCheckingActivity(it) }
+      is BudgetWrite.SetCheckingCents -> dao.checkingByKey(write.importKey).forEach { dao.updateCheckingActivity(it.copy(cents = write.cents)) }
       is BudgetWrite.ImportExpense -> write.row.let { row ->
         dao.insertExpense(
           ExpenseEntity(

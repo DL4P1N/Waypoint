@@ -1,5 +1,8 @@
 package io.github.dl4p1n.waypoint.budget
 
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+
 /**
  * The shape of a bank or card CSV, as the PC's StatementShape: the line with the column names, what's between the
  * cells, and how the amounts are written. A file read wrongly is worse than one refused, so where the direction of an
@@ -7,6 +10,8 @@ package io.github.dl4p1n.waypoint.budget
  */
 internal class StatementShape private constructor(
   text: String,
+  /** The column names' line and the lines about the account above it. */
+  private val top: String,
   /** The line the column names are on, as written. */
   val headerLine: String,
   private val delimiter: Char,
@@ -36,6 +41,13 @@ internal class StatementShape private constructor(
 
   val hasPair: Boolean get() = findPair(headers) != null
 
+  /** Every cell of the columns named for a date, or of the first column when none is. */
+  fun dateCells(): List<String> {
+    val names = dateNames + CardExports.dateHeaders()
+    val columns = headers.indices.filter { headers[it] in names }.ifEmpty { listOf(0) }
+    return rows.flatMap { row -> columns.map { cell(row, it) } }
+  }
+
   /**
    * A checking export's columns. They're the first three unless the names say the amounts are elsewhere: a column
    * called Amount, or a column each for money out and money in.
@@ -52,11 +64,11 @@ internal class StatementShape private constructor(
   }
 
   /** The rows with each amount in one column, after refusing a file that can't be read right. */
-  fun amounts(columns: Columns): Amounts {
+  fun amounts(columns: Columns, today: LocalDate): Amounts {
     val (date, text, amount) = columns
     val pair = if (amount < 0) findPair(headers) else null
-    val dated = rows.filter { row -> !row.broken && cell(row, date).any { it in '0'..'9' } }
-    assertDates(dated.map { cell(it, date) }, delimiter)
+    val dated = rows.filter { row -> !row.broken && cell(row, date).any { it in '0'..'9' } && !StatementCsv.isSummary(cell(row, text)) }
+    assertDates(dated.map { cell(it, date) }, delimiter, today, top)
     val amountColumns = if (pair != null) listOf(pair.first, pair.second) else listOf(amount)
     if (dated.any { row -> amountColumns.any { centsComma.containsMatchIn(cell(row, it)) } }) throw StatementProblem(CENTS_COMMA)
     if (pair != null) {
@@ -67,7 +79,7 @@ internal class StatementShape private constructor(
     val indicator = indicator(dated, date, text, amount) ?: return Amounts(rows, amount, false)
     return appended { row ->
       val value = cell(row, amount)
-      if (isDebit(cell(row, indicator)) && value.isNotEmpty()) "-" + value.trim('+', '$', ' ') else value
+      if (isDebit(cell(row, indicator)) && value.isNotEmpty()) "-" + value.trim('+', '$', '£', ' ') else value
     }
   }
 
@@ -95,7 +107,7 @@ internal class StatementShape private constructor(
     val left = if (moneyOut.isEmpty()) 0 else StatementCsv.readAmount(moneyOut)?.signum() ?: return "?"
     val came = if (moneyIn.isEmpty()) 0 else StatementCsv.readAmount(moneyIn)?.signum() ?: return "?"
     if (left != 0 && came != 0) return "?"
-    val signs = charArrayOf('-', '+', '(', ')', '$', ' ')
+    val signs = charArrayOf('-', '+', '(', ')', '$', '£', ' ')
     return when {
       left != 0 -> "-" + moneyOut.trim(*signs)
       came != 0 -> moneyIn.trim(*signs)
@@ -148,7 +160,9 @@ internal class StatementShape private constructor(
     )
 
     /** A date of numbers that doesn't start with the year. */
-    private val numericDate = Regex("""^([0-9]{1,2})([/.-])([0-9]{1,2})(?:\2[0-9]{2,4})?$""")
+    private val numericDate = Regex("""^([0-9]{1,2})([/.-])([0-9]{1,2})(?:\2([0-9]{2,4}))?$""")
+
+    private val saysDayFirst = Regex("""(?<![a-z])dd *[/.-] *mm(?: *[/.-] *(?:yy){1,2})?(?![a-z])""", RegexOption.IGNORE_CASE)
 
     /** A comma with one or two digits to the end of the number, as in 12,34 or 1.234,56. */
     val centsComma = Regex(""",[0-9]{1,2}[^0-9.,]*$""")
@@ -161,12 +175,12 @@ internal class StatementShape private constructor(
           for (delimiter in delimiters) {
             val cells = StatementCsv.cells(lines[at], delimiter)
             if (cells.size >= 3 && (if (known) isHeader(names(cells)) else CheckingExports.hasHeaders(lines[at]))) {
-              return StatementShape(if (at == 0) csv else lines.drop(at).joinToString("\n"), lines[at], delimiter)
+              return StatementShape(if (at == 0) csv else lines.drop(at).joinToString("\n"), lines.take(at + 1).joinToString("\n"), lines[at], delimiter)
             }
           }
         }
       }
-      return StatementShape(csv, lines[0], ',')
+      return StatementShape(csv, lines[0], lines[0], ',')
     }
 
     private fun names(cells: List<String>): List<String> = cells.map { it.trim().trim('\uFEFF').lowercase() }
@@ -182,20 +196,47 @@ internal class StatementShape private constructor(
 
     /**
      * Refuses dates that put the day first, such as 31/12, since the ones before the 13th would read as other days.
-     * Between semicolons, where the day often comes first, some date also has to show the month does.
+     * Between semicolons, where the day often comes first, some date also has to show the month does. A file with no
+     * number past 12 is read month first unless something shows the day is first ([showsDayFirst]), which is looked for
+     * when [today] is given.
      */
-    fun assertDates(cells: List<String>, delimiter: Char = ',') {
-      var numeric = 0
+    fun assertDates(cells: List<String>, delimiter: Char = ',', today: LocalDate? = null, top: String = "") {
+      val numeric = ArrayList<MatchResult>()
       var monthShown = false
       for (cell in cells) {
         val match = numericDate.matchEntire(StatementCsv.withoutTime(cell)) ?: continue
         val first = match.groupValues[1].toInt()
         val second = match.groupValues[3].toInt()
         if (first in 13..31 && second <= 12) throw StatementProblem(DAY_FIRST)
-        numeric++
+        numeric += match
         if (second > 12) monthShown = true
       }
-      if (delimiter == ';' && numeric > 0 && !monthShown) throw StatementProblem(UNCLEAR_DATES)
+      if (delimiter == ';' && numeric.isNotEmpty() && !monthShown) throw StatementProblem(UNCLEAR_DATES)
+      if (!monthShown && numeric.isNotEmpty() && today != null && showsDayFirst(numeric, today, top)) throw StatementProblem(DAY_FIRST)
     }
+
+    /**
+     * For dates that could be read either way: the file says the day is first ("DD/MM/YYYY") on or above its column
+     * names, a date is still to come read month first and none is read day first, or three or more dates are in order
+     * only when read day first.
+     */
+    private fun showsDayFirst(dates: List<MatchResult>, today: LocalDate, top: String): Boolean {
+      if (saysDayFirst.containsMatchIn(top)) return true
+      val monthFirst = ArrayList<LocalDate>()
+      val dayFirst = ArrayList<LocalDate>()
+      for (match in dates) {
+        val year = match.groupValues[4].let { if (it.isEmpty()) "" else "/$it" }
+        val one = StatementCsv.readDate(match.value, today) ?: continue
+        val other = StatementCsv.readDate("${match.groupValues[3]}/${match.groupValues[1]}$year", today) ?: continue
+        monthFirst += one
+        dayFirst += other
+      }
+      fun toCome(day: LocalDate) = today.daysUntil(day) > StatementCsv.DAYS_AHEAD
+      return (monthFirst.any(::toCome) && dayFirst.none(::toCome)) ||
+        (monthFirst.distinct().size >= 3 && !inOrder(monthFirst) && inOrder(dayFirst))
+    }
+
+    /** Oldest first or newest first all the way down. */
+    private fun inOrder(days: List<LocalDate>): Boolean = days == days.sorted() || days == days.sortedDescending()
   }
 }

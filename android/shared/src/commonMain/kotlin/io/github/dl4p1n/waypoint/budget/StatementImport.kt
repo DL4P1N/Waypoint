@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.budget
 
 import io.github.dl4p1n.waypoint.core.budget.GroceryPurchases
 import io.github.dl4p1n.waypoint.core.budget.RestaurantPurchases
+import io.github.dl4p1n.waypoint.core.crypto.Sha256
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
@@ -27,7 +28,7 @@ class StatementImport(
   data: BudgetData,
   private val today: LocalDate,
   private val now: LocalDateTime,
-  zone: TimeZone = TimeZone.currentSystemDefault(),
+  private val zone: TimeZone = TimeZone.currentSystemDefault(),
   private val newUid: () -> String = ::randomUid,
 ) {
   private val book = BudgetBook(data, zone, null)
@@ -38,6 +39,7 @@ class StatementImport(
   private val payments = data.cardPayments.sortedBy { it.id }.toMutableList()
   private val deposits = data.payDeposits.toMutableList()
   private val repayments = data.repayments.sortedBy { it.id }.toMutableList()
+  private var readDays = data.preferences[READ_DAYS_KEY].orEmpty().split(',').filter { it.isNotEmpty() }
   private val waits = data.waitList.filter { it.decision == null }.sortedBy { it.addedAt }.toMutableList()
   private val categories = data.categories
   private val rules = data.merchantRules
@@ -51,6 +53,20 @@ class StatementImport(
 
   /** Imports a card or checking export, skipping anything already counted. Throws [StatementProblem] for a file it can't read. */
   fun importStatement(csv: String): ImportResult {
+    // A date with no year is read as of the day its file was first imported, so the same file imported again after New
+    // Year gives the same dates, and nothing in it is counted twice.
+    val yearless = if (StatementCsv.hasYearlessDates(csv, today)) Sha256.digest(csv.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') } else null
+    val first = yearless?.let { hash -> readDays.firstOrNull { it.startsWith("$hash:") } }
+    val readOn = first?.let { LocalDate.parse(it.substringAfter(':')) } ?: today
+    val result = importStatement(csv, readOn)
+    if (yearless != null && first == null) {
+      readDays = (readDays + "$yearless:$readOn").takeLast(READ_DAYS_KEPT)
+      writes += BudgetWrite.SetPreference(READ_DAYS_KEY, readDays.joinToString(","))
+    }
+    return result
+  }
+
+  private fun importStatement(csv: String, today: LocalDate): ImportResult {
     // The payment app's own export only brings money that came in, to ask what each was.
     if (PaymentAppExports.isExport(csv)) {
       val (money, unreadable) = PaymentAppExports.read(csv, today)
@@ -449,13 +465,31 @@ class StatementImport(
         key = deposits.firstOrNull { it.label == label && it.dueOn == due }?.typedKey
       }
       if (key != null) {
-        if (checking.removeAll { it.importKey == key }) writes += BudgetWrite.DeleteCheckingActivity(key)
+        // Except one typed on the day the balance was set, after it was set, and deposited that same day: the typed row
+        // is what counts it, as the real row of that day is taken to be in the balance already. So it stays in the real
+        // one's place, with the real amount, until the balance is set again.
+        val at = checking.indexOfFirst { it.importKey == key }
+        if (at >= 0 && typedSinceBalance(checking[at], row.date)) {
+          checking[at] = checking[at].copy(cents = row.cents)
+          writes += BudgetWrite.SetCheckingCents(key, row.cents)
+        } else if (at >= 0) {
+          checking.removeAll { it.importKey == key }
+          writes += BudgetWrite.DeleteCheckingActivity(key)
+        }
       }
       val deposit = PayDepositRow(label, due, row.date.toString(), row.cents, null)
       deposits.removeAll { it.label == label && it.dueOn == due }
       deposits += deposit
       writes += BudgetWrite.RecordDeposit(deposit)
     }
+  }
+
+  /** Whether a typed paycheck's row is of [day], the day checking's balance was set, and was typed after that moment. */
+  private fun typedSinceBalance(row: CheckingActivityRow, day: LocalDate): Boolean {
+    val balance = checkingBalance ?: return false
+    val setAt = balance.setAt?.wallTimeIn(zone) ?: return false
+    if (setAt.date != balance.updatedOn || day != balance.updatedOn || BudgetText.date(row.postedOn) != day) return false
+    return BudgetMath.typedPayAt(row.description)?.let { it > setAt } == true
   }
 
   /** A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one rules it out. */
@@ -506,6 +540,10 @@ class StatementImport(
 
     /** A bank row and a bank sync row this many days apart, for the same amount, are the same money. */
     const val SAME_MONEY_DAYS = 2
+
+    /** The day each statement with a date without a year was first read, by the file's hash. Stays on this phone. */
+    const val READ_DAYS_KEY = "statement_read_days"
+    private const val READ_DAYS_KEPT = 100
 
     /**
      * The start of a payment's same_money when a bank row showed it (a checking export or bank sync): bank|date|cents|n,

@@ -185,7 +185,7 @@ public sealed class CaptureOutageTests : IDisposable
     [InlineData("hey can you remind me to call mom at 5pm", "Call mom")]
     [InlineData("remind me to call mom at 5pm. Thanks!", "Call mom")]
     [InlineData("remind me in 20 minutes", "Remind me in 20 minutes")]
-    [InlineData("take out trash every thursday night", "Take out trash night")]
+    [InlineData("take out trash every thursday night", "Take out trash")]
     [InlineData("remind me that rent is due tomorrow at 9am", "Rent is due")]
     [InlineData("remind me to turn in the essay and lab report by friday at 5pm", "Turn in the essay and lab report")]
     public async Task One_request_is_set_at_once_however_it_is_put(string typed, string title)

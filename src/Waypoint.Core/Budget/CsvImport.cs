@@ -175,8 +175,9 @@ public static partial class CsvImport
     /// A card export's purchases, its payments and rewards credits, and how many rows couldn't be read (no date or
     /// amount where the columns say), so those are counted rather than quietly left out.
     /// </summary>
-    public static CardExport Read(string csv)
+    public static CardExport Read(string csv, DateOnly? today = null)
     {
+        var readOn = today ?? DateOnly.FromDateTime(DateTime.Now);
         var shape = StatementShape.Of(csv);
         if (shape.IsEmpty)
         {
@@ -200,7 +201,7 @@ public static partial class CsvImport
             throw new FormatException(BankAccountExport);
         }
 
-        var (rows, amountColumn, bankSigned) = shape.Amounts(date, description, amount);
+        var (rows, amountColumn, bankSigned) = shape.Amounts(date, description, amount, readOn);
         var negativeIsSpending = bankSigned || HasTypeColumn(headers);
         var transactions = new List<ImportedTransaction>();
         var payments = new List<ImportedTransaction>();
@@ -209,7 +210,7 @@ public static partial class CsvImport
 
         foreach (var record in rows)
         {
-            switch (ReadRow(record, date, amountColumn, description, out var day, out var value))
+            switch (ReadRow(record, date, amountColumn, description, readOn, out var day, out var value))
             {
                 case RowRead.Skip:
                     continue;
@@ -289,7 +290,7 @@ public static partial class CsvImport
     /// as unreadable: a row only counts as unreadable when it has an amount and something date-like that can't be read,
     /// or when its line was broken, such as by a stray quote.
     /// </summary>
-    internal static RowRead ReadRow(CsvRecord record, int dateColumn, int amountColumn, int textColumn, out DateOnly day, out decimal value)
+    internal static RowRead ReadRow(CsvRecord record, int dateColumn, int amountColumn, int textColumn, DateOnly today, out DateOnly day, out decimal value)
     {
         day = default;
         value = 0;
@@ -301,22 +302,28 @@ public static partial class CsvImport
         var cells = record.Cells;
         var dateCell = dateColumn < cells.Count ? cells[dateColumn].Trim() : "";
         var amountCell = amountColumn < cells.Count ? cells[amountColumn].Trim() : "";
-        if (amountCell.Length == 0 || !dateCell.Any(char.IsAsciiDigit))
+        if (amountCell.Length == 0 || !dateCell.Any(char.IsAsciiDigit) || (textColumn < cells.Count && IsSummary(cells[textColumn])))
         {
             return RowRead.Skip;
         }
 
-        return textColumn < cells.Count && TryReadDate(dateCell, DateOnly.FromDateTime(DateTime.Now), out day) && TryReadAmount(amountCell, out value)
+        return textColumn < cells.Count && TryReadDate(dateCell, today, out day) && TryReadAmount(amountCell, out value)
             ? RowRead.Transaction
             : RowRead.Unreadable;
     }
+
+    /// <summary>A line that sums others up, such as "Total" or "Total purchases", and not a shop with total in its name.</summary>
+    internal static bool IsSummary(string description) => Summary().IsMatch(description.Trim());
+
+    [GeneratedRegex(@"^(?:(?:grand|statement|sub)[ -]?)?totals?(?: +(?:purchases?|payments?|debits?|credits?|charges?|fees?|amount|spent|spending|deposits?|withdrawals?|transactions?))?(?: +for +(?:the +)?(?:period|month|statement))? *:?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Summary();
 
     private static readonly Regex TimeAfterDate = new(@"\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AP]M)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TwentyNine = new(@"(?<!\d)29(?!\d)", RegexOptions.CultureInvariant);
 
     /// <summary>How far ahead a date with no year may be and still be this year's.</summary>
-    private const int DaysAhead = 7;
+    internal const int DaysAhead = 7;
 
     /// <summary>
     /// A row's date, month first, with or without a time after it. A date without a year ("12/30") is this year's, or
@@ -327,10 +334,9 @@ public static partial class CsvImport
     {
         var text = WithoutTime(cell);
 
-        // "12/30" and "Dec 30" have no year, and .NET gives them the current one. "12/30/26" and "Dec 30 26" have one.
         var numbers = Regex.Matches(text, @"\d+");
         var named = text.Any(char.IsAsciiLetter);
-        var yearless = numbers.All(number => number.Length <= 2) && numbers.Count == (named ? 1 : 2);
+        var yearless = IsYearless(text);
 
         // For the same reason .NET refuses February 29 with no year outside a leap year, so the 28th is read for its month.
         if (!DateOnly.TryParse(text, CultureInfo.InvariantCulture, out day)
@@ -355,6 +361,17 @@ public static partial class CsvImport
         return found is not null;
     }
 
+    /// <summary>"12/30" and "Dec 30" have no year, and .NET gives them the current one. "12/30/26" and "Dec 30 26" have one.</summary>
+    private static bool IsYearless(string text)
+    {
+        var numbers = Regex.Matches(text, @"\d+");
+        return numbers.All(number => number.Length <= 2) && numbers.Count == (text.Any(char.IsAsciiLetter) ? 1 : 2);
+    }
+
+    /// <summary>Whether any date in a statement has no year, so what it's read as depends on the day it's read.</summary>
+    internal static bool HasYearlessDates(string csv) =>
+        StatementShape.Of(csv).DateCells().Select(WithoutTime).Any(text => IsYearless(text) && TryReadDate(text, DateOnly.FromDateTime(DateTime.Now), out _));
+
     /// <summary>A date cell without a time after it, and without spaces around the marks in a date of numbers ("03 / 02 / 2026").</summary>
     internal static string WithoutTime(string cell)
     {
@@ -365,19 +382,19 @@ public static partial class CsvImport
     [GeneratedRegex(@"^[0-9]{1,4} *([/.-]) *[0-9]{1,2}(?: *\1 *[0-9]{1,4})?$")]
     private static partial Regex SpacedNumbers();
 
-    /// <summary>A sign with the dollar sign after it, as in "- $12.00".</summary>
-    [GeneratedRegex(@"([-+])\s*\$\s*")]
+    /// <summary>A sign with the dollar or pound sign after it, as in "- $12.00".</summary>
+    [GeneratedRegex(@"([-+])\s*[$£]\s*")]
     private static partial Regex SignThenDollar();
 
     /// <summary>
-    /// A cell's amount in dollars. One past a trillion dollars, or with an exponent past 28, can't be read, and nor
+    /// A cell's amount, with a dollar or pound sign or neither, as a plain number: nothing is converted. One past a trillion dollars, or with an exponent past 28, can't be read, and nor
     /// can one with a comma for the cents, which would read a hundred times over.
     /// </summary>
     internal static bool TryReadAmount(string cell, out decimal value)
     {
         value = 0;
         return !StatementShape.CommaForCents().IsMatch(cell.Trim())
-            && Cents.TryParse(SignThenDollar().Replace(cell, "$1").Replace("$", "").Replace(",", ""), NumberStyles.Any, out value)
+            && Cents.TryParse(SignThenDollar().Replace(cell, "$1").Replace("$", "").Replace("£", "").Replace(",", ""), NumberStyles.Any, out value)
             && Cents.Of(value, MidpointRounding.ToEven) is not null;
     }
 

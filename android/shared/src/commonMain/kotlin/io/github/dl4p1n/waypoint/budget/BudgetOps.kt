@@ -66,6 +66,7 @@ sealed interface BudgetWrite {
 
   /** A synced setting, kept as the row with uid pref:<key>. */
   data class SetPreference(val key: String, val value: String) : BudgetWrite
+  data class SetCheckingCents(val importKey: String, val cents: Long) : BudgetWrite
 
   /** A new schedule row; its id is ignored. */
   data class AddSchedule(val row: ScheduleRow) : BudgetWrite

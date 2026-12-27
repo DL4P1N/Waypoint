@@ -66,6 +66,7 @@ fun TodoPage() {
         calendarDone = { id, done -> app.schedule.setDone(id, done) },
         extras = TodoExtras(app.doses, app.waiting, app.feedback),
         calendar = app.calendarHooks(),
+        budget = app.budget,
       )
     }
   val suggestion = viewModel {

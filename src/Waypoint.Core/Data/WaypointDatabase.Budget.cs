@@ -266,7 +266,7 @@ public sealed partial class WaypointDatabase
         }
 
         var result = ImportTransactions(connection, CheckingImport.CheckingAccount, spending, waiting);
-        ConfirmDeposits(connection, deposits);
+        ConfirmDeposits(connection, deposits, fromExport: true);
         transaction.Commit();
         return result with { Skipped = result.Skipped + repeatsKept, Questions = questions };
     }

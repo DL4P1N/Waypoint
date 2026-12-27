@@ -358,6 +358,7 @@ public static class LocalCaptureParser
     private static readonly Regex PartAfterDay = Rx($@"{DayGap}[\s{TimeGap}]+(morning|afternoon|evening|night)\b(?!['\u2019])");
     private static readonly Regex PartFirst = Rx($@"^\s*{DayGap}\s+(?:morning|afternoon|evening|night)\b");
     private static readonly Regex ToNext = Rx(@"^\s+to\b");
+    private static readonly Regex NothingAfter = Rx($@"^[\s,.;:!?){DayGap}{TimeGap}]*$");
     private static readonly Regex ThisPart = Rx(@"\bthis\s+(morning|afternoon|evening)\b(?!['\u2019])");
 
     /// <summary>
@@ -909,6 +910,12 @@ public static class LocalCaptureParser
                 {
                     clock = read with { Exact = true };
                 }
+            }
+            else if (recurrence is not null)
+            {
+                // "trash every thursday night": as in "every night", the part of the day says when, not what. One with
+                // more after it, such as "night shift", may be the thing's name.
+                work.TakeDay(PartAfterDay, (_, _, after) => NothingAfter.IsMatch(after));
             }
         }
 

@@ -218,8 +218,14 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   val listsStore = ListsStore(db, ::localNow)
 
+  // Budget reads the bank profiles the PC sends through sync, from sync's private rows, again after each sync that
+  // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
+  // through sync too: the iPhone talks to no bank. These types are written out because budget, sync and the
+  // notifications refer to each other, which the compiler cannot work out by itself.
+  val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
+
   // To do has the PC's filters and the Waiting on entry, and remembers Hide done and its filter (which Week shares).
-  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs, lists = listsStore) { localNow().date }
+  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs, lists = listsStore, budget = budgetStore) { localNow().date }
   val lists = ListsModel(listsStore, scope)
 
   /** The regular schedule and calendar commitments from [day] on, for Home's next figure. */
@@ -229,11 +235,6 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   val waiting = WaitingModel(waitingStore, scope) { localNow().date }
   // History remembers its view between launches, under Android's key.
   val history = HistoryModel(HistoryStore(db, todoStore), scope, prefs)
-  // Budget reads the bank profiles the PC sends through sync, from sync's private rows, again after each sync that
-  // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
-  // through sync too: the iPhone talks to no bank. These types are written out because budget, sync and the
-  // notifications refer to each other, which the compiler cannot work out by itself.
-  val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
   val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch, events = { findEvents(db, localNow().date, TimeZone.currentSystemDefault()) }), scope)
   private val spotStore = SpotStore(db, ::localNow)

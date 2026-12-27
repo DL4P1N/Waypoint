@@ -209,6 +209,54 @@ class BudgetStoreTest {
   }
 
   @Test
+  fun a_file_without_years_imported_again_after_New_Year_counts_once() {
+    val place = databaseTestPlace() ?: return
+    val db = inMemoryWaypointDatabaseBuilder(place).build()
+    var at = LocalDateTime(2026, 12, 31, 12, 0, 0)
+    try {
+      runBlocking {
+        val store = BudgetStore(db, { at }, zone)
+        val file = StatementFile.read("card.csv", "Transaction Date,Description,Amount\n01/02,CORNER SHOP,25.00\n".encodeToByteArray())
+        store.importStatements(listOf(file))
+        at = LocalDateTime(2027, 1, 1, 12, 0, 0)
+        store.importStatements(listOf(file))
+        assertEquals(listOf<String?>("2026-01-02"), db.budget().allExpenses().map { it.dueDate })
+      }
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun a_paycheck_typed_after_the_balance_was_set_that_day_stays_counted_once_its_deposit_is_imported() {
+    val place = databaseTestPlace() ?: return
+    val db = inMemoryWaypointDatabaseBuilder(place).build()
+    var at = now
+    try {
+      runBlocking {
+        val store = BudgetStore(db, { at }, zone)
+        store.change { setPaySchedule("biweekly", emptyList(), 120000, now.date) }
+        store.change { addAccount("Northwind checking", AccountKind.Checking, 50000) }
+        at = LocalDateTime(2026, 12, 8, 10, 30, 0)
+        store.change { confirmPayTyped(115000) }
+        val file = StatementFile.read(
+          "checking.csv",
+          "Date,Details,Amount,Balance\n12/08/2026,PINECREST CLINIC PAYROLL,\"1,180.00\",1680.00\n".encodeToByteArray(),
+        )
+        store.importStatements(listOf(file))
+        store.importStatements(listOf(file))
+        assertEquals(
+          listOf("typed|Paycheck|2026-12-08" to 118000L),
+          db.budget().allCheckingActivitys().filter { it.importKey.startsWith("typed|") }.map { it.importKey to it.cents },
+        )
+        assertEquals(168000L, BudgetBook(store.snapshot(), zone, null).currentAccounts(at.date).single().balanceCents)
+      }
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
   fun too_big_a_file_is_not_read() {
     val file = StatementFile.read("huge.csv", ByteArray(StatementText.MAX_BYTES.toInt() + 1))
     assertNull(file.text)

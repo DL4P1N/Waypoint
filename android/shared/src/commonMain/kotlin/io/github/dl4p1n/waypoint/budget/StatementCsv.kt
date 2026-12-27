@@ -227,12 +227,20 @@ object StatementCsv {
     val cells = record.cells
     val dateCell = if (dateColumn < cells.size) cells[dateColumn].trim() else ""
     val amountCell = if (amountColumn < cells.size) cells[amountColumn].trim() else ""
-    if (amountCell.isEmpty() || dateCell.none { it in '0'..'9' }) return Read(RowRead.Skip)
+    if (amountCell.isEmpty() || dateCell.none { it in '0'..'9' } || (textColumn < cells.size && isSummary(cells[textColumn]))) return Read(RowRead.Skip)
     if (textColumn >= cells.size) return Read(RowRead.Unreadable)
     val day = readDate(dateCell, today) ?: return Read(RowRead.Unreadable)
     val value = readAmount(amountCell) ?: return Read(RowRead.Unreadable)
     return Read(RowRead.Transaction, day, value)
   }
+
+  /** A line that sums others up, such as "Total" or "Total purchases", and not a shop with total in its name. */
+  fun isSummary(description: String): Boolean = summary.matches(description.trim())
+
+  private val summary = Regex(
+    """^(?:(?:grand|statement|sub)[ -]?)?totals?(?: +(?:purchases?|payments?|debits?|credits?|charges?|fees?|amount|spent|spending|deposits?|withdrawals?|transactions?))?(?: +for +(?:the +)?(?:period|month|statement))? *:?$""",
+    RegexOption.IGNORE_CASE,
+  )
 
   /** Cents as the PC rounds them: Math.Round on a decimal, halves to even. For an amount [readAmount] gave, never past [Cents.MAX]. */
   fun cents(value: Decimal): Long = checkNotNull(Cents.of(value, RoundingMode.HALF_EVEN)) { "An amount past the most there can be" }
@@ -240,14 +248,14 @@ object StatementCsv {
   private val amountPattern = Regex("""^(\()?([+-])?(\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?\s*([+-])?(\))?$""")
 
   /**
-   * An amount as exports write it, with or without a dollar sign and thousands commas, read as .NET's decimal.TryParse
+   * An amount as exports write it, with or without a dollar or pound sign (nothing is converted) and thousands commas, read as .NET's decimal.TryParse
    * with NumberStyles.Any does: a sign before or after, parentheses for a negative, and an exponent. An exponent past
    * 28 either way, more than decimal holds, or an amount past [Cents.MAX] is null, so its row counts as unreadable.
    */
   fun readAmount(cell: String): Decimal? {
     // A comma for the cents would read a hundred times over once the commas are taken out.
     if (StatementShape.centsComma.containsMatchIn(cell.trim())) return null
-    val text = cell.replace(signThenDollar, "$1").replace("$", "").replace(",", "").replace("¤", "").trim()
+    val text = cell.replace(signThenDollar, "$1").replace("$", "").replace("£", "").replace(",", "").replace("¤", "").trim()
     val match = amountPattern.matchEntire(text) ?: return null
     val (open, lead, number, exponent, trail, close) = match.destructured
     if (open.isEmpty() != close.isEmpty()) return null
@@ -260,8 +268,8 @@ object StatementCsv {
     return if (negative) value.negate() else value
   }
 
-  /** A sign with the dollar sign after it, as in "- $12.00". */
-  private val signThenDollar = Regex("""([-+])\s*\$\s*""")
+  /** A sign with the dollar or pound sign after it, as in "- $12.00". */
+  private val signThenDollar = Regex("""([-+])\s*[$£]\s*""")
 
   private val iso = Regex("""^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:T\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$""")
   private val numeric = Regex("""^(\d{1,4})([/.-])(\d{1,2})(?:\2(\d{1,4}))?$""")
@@ -351,7 +359,16 @@ object StatementCsv {
   private val timeAfterDate = Regex("""\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[AaPp][Mm])?$""")
 
   /** How far ahead a date with no year may be and still be this year's. */
-  private const val DAYS_AHEAD = 7
+  internal const val DAYS_AHEAD = 7
+
+  /** Whether any date in a statement has no year, so what it's read as depends on the day it's read. */
+  internal fun hasYearlessDates(csv: String, today: LocalDate): Boolean = StatementShape.of(csv).dateCells().map(::withoutTime).any { text ->
+    val named = text.any { it in 'a'..'z' || it in 'A'..'Z' }
+    val numbers = digits.findAll(text).toList()
+    numbers.size == (if (named) 1 else 2) && numbers.all { it.value.length <= 2 } && readDate(text, today) != null
+  }
+
+  private val digits = Regex("""\d+""")
 
   /** The year is picked first and the date made in it, so February 29 is never moved to the 28th. */
   private fun withoutYear(month: Int, day: Int, today: LocalDate): LocalDate? {
@@ -447,7 +464,7 @@ object CardExports {
     // A running balance beside money out and money in is a bank account, where a deposit isn't a refund.
     if (shape.hasPair && headers.any { "balance" in it || "running bal" in it }) throw StatementProblem(BANK_ACCOUNT_EXPORT)
 
-    val amounts = shape.amounts(StatementShape.Columns(date, description, amount))
+    val amounts = shape.amounts(StatementShape.Columns(date, description, amount), today)
     val negativeIsSpending = amounts.bankSigned || hasTypeColumn(headers)
     val purchases = ArrayList<ImportedTransaction>()
     val payments = ArrayList<ImportedTransaction>()
@@ -513,7 +530,7 @@ object CheckingExports {
     profiles().referenceSuffixPattern ?: throw StatementProblem(PATTERN_PROBLEM)
     val shape = StatementShape.of(csv)
     val columns = shape.checkingColumns()
-    val amounts = shape.amounts(columns)
+    val amounts = shape.amounts(columns, today)
     val rows = ArrayList<CheckingRow>()
     var unreadable = 0
     for (record in amounts.rows) {

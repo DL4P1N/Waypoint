@@ -69,7 +69,7 @@ public sealed class ImportVectorsTests
             {
                 try
                 {
-                    results.Add(database.ImportStatement(File.ReadAllText(Shared("import", file!.GetValue<string>()))));
+                    results.Add(database.ImportStatement(File.ReadAllText(Shared("import", file!.GetValue<string>())), today: DateOnly.Parse(testCase["today"]!.GetValue<string>(), CultureInfo.InvariantCulture)));
                 }
                 catch (FormatException exception)
                 {

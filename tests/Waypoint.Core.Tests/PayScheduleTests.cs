@@ -696,4 +696,43 @@ public sealed class PayScheduleTests : IDisposable
         Assert.Equal(new BudgetOp(BudgetOpKind.AddWait, "Keyboard", 6000, null, 24, "mine broke"), result.BudgetOps!.Single());
         Assert.Equal(AssistantOpKind.AffordCheck, result.Ops!.Single().Kind);
     }
+
+    [Fact]
+    public void A_paycheck_typed_after_the_balance_was_set_that_day_stays_counted_once_its_deposit_is_imported()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        var checking = _database.GetBudgetAccounts().Single(account => account.Kind == AccountKind.Checking);
+        var set = payday.ToDateTime(new TimeOnly(9, 0));
+        _database.SaveBudgetAccount(checking with { BalanceCents = 50000, UpdatedOn = payday, SetAt = new DateTimeOffset(set) });
+        _database.ConfirmPayTyped(85000, payday, set.AddHours(1));
+        Assert.Equal(135000, CheckingOn(payday));
+
+        // The real amount, which the typed one only rounded.
+        _database.ImportChecking([Deposit(payday, 85612)]);
+        _database.ImportChecking([Deposit(payday, 85612)]);
+
+        Assert.False(Assert.Single(_database.GetPayDeposits()).Typed);
+        Assert.Equal(135612, CheckingOn(payday));
+        Assert.Equal(135612, CheckingOn(payday.AddDays(3)));
+
+        // A balance set again holds it.
+        _database.SaveBudgetAccount(checking with { BalanceCents = 135612, UpdatedOn = payday, SetAt = new DateTimeOffset(set.AddHours(5)) });
+        Assert.Equal(135612, CheckingOn(payday.AddDays(3)));
+    }
+
+    [Fact]
+    public void A_deposit_from_before_the_day_the_balance_was_set_is_in_the_balance_already()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        var checking = _database.GetBudgetAccounts().Single(account => account.Kind == AccountKind.Checking);
+        var set = payday.AddDays(1).ToDateTime(new TimeOnly(9, 0));
+        _database.SaveBudgetAccount(checking with { BalanceCents = 135000, UpdatedOn = payday.AddDays(1), SetAt = new DateTimeOffset(set) });
+        _database.ConfirmPayTyped(85000, payday.AddDays(1), set.AddHours(1));
+
+        _database.ImportChecking([Deposit(payday, 85000)]);
+
+        Assert.Equal(135000, CheckingOn(payday.AddDays(3)));
+    }
 }
