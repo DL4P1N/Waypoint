@@ -158,14 +158,13 @@ public sealed partial class CaptureService
     {
         var said = database.InOneWrite(write =>
         {
-            // Only what's still open is touched, so something bought or checked off since stays in History.
-            var lines = new List<string>();
             if (undo.WaitItem is { } wait)
             {
-                lines.Add(write.RemoveWaitItem(wait) is { } name ? $"Took {name} off the wait list" : "That's already off the wait list");
-                return lines[0];
+                return write.RemoveWaitItem(wait) is { } name ? $"Took {name} off the wait list" : "That's already off the wait list";
             }
 
+            // Only what's still open is touched, so something bought or checked off since stays in History.
+            var lines = new List<string>();
             var off = StillOpen(write, undo.Added);
             foreach (var entry in off)
             {
