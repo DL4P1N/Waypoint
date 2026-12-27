@@ -66,6 +66,9 @@ public partial class App
             return System.Threading.Tasks.Task.FromResult(true);
         },
 
+        // A phone's push still being merged lands before the restore looks at what's there.
+        _ => StopPhoneSyncForRestoreAsync(),
+
         // Discord events already read are finished, then what they handed to this thread, as when closing.
         async limit =>
         {

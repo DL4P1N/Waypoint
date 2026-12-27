@@ -65,6 +65,18 @@ public partial class App
         }
     }
 
+    /// <summary>The restore's stop for phone sync, which waits for a session still writing what a phone sent.</summary>
+    private async System.Threading.Tasks.Task<bool> StopPhoneSyncForRestoreAsync()
+    {
+        _answeredCheck?.Stop();
+        if (_phoneSync is { } sync)
+        {
+            await sync.HoldForRestoreAsync();
+        }
+
+        return true;
+    }
+
     private void ReleasePhoneSync()
     {
         _presence?.Dispose();

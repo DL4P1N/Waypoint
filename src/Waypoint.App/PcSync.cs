@@ -51,6 +51,7 @@ internal sealed class PcSync : IAsyncDisposable
     private System.Threading.Timer? _addressesSettle;
     private string? _typedFind;
     private bool _pairing;
+    private volatile bool _held;
 
     /// <param name="listens">False in a trial run, which never listens or advertises.</param>
     /// <param name="post">Runs an action on the window's thread.</param>
@@ -278,6 +279,21 @@ internal sealed class PcSync : IAsyncDisposable
             : new PhoneSeen(null, null, null);
     }
 
+    /// <summary>
+    /// Stops for a restore, and stays stopped until Waypoint has started again. It ends only once every session with a
+    /// phone has, so nothing from a phone is written after the restore has looked at what's there.
+    /// </summary>
+    public Task HoldForRestoreAsync()
+    {
+        _held = true;
+        if (_profilesWatcher is { } watcher)
+        {
+            watcher.EnableRaisingEvents = false;
+        }
+
+        return StopAsync();
+    }
+
     /// <summary>Stops listening and advertising, for closing or a restore.</summary>
     public async Task StopAsync()
     {
@@ -326,6 +342,11 @@ internal sealed class PcSync : IAsyncDisposable
     /// </summary>
     internal void CopyBankProfiles()
     {
+        if (_held)
+        {
+            return;
+        }
+
         try
         {
             if (BankProfilesSync.Copy(_database, _folder) is { } said)
@@ -424,7 +445,7 @@ internal sealed class PcSync : IAsyncDisposable
 
     private void ListenIfNeeded()
     {
-        if (!Listens || _service is not { } service || service.IsListening || !(HasMember || _pairing))
+        if (!Listens || _held || _service is not { } service || service.IsListening || !(HasMember || _pairing))
         {
             Advertise();
             return;
