@@ -13,7 +13,7 @@ Budget has its own page: [budget.md](budget.md). Discord is in [discord.md](disc
 
 ## Installing and updating
 
-You need the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. On a PC with an Arm processor, such as a Snapdragon laptop, also install the **x64** .NET 10 Desktop Runtime from the same [download page](https://dotnet.microsoft.com/download/dotnet/10.0), since Waypoint is an x64 app. The installer stops and names what's missing. Then run:
+You need Windows 10 (version 2004 or newer) or Windows 11, the code (on GitHub, **Code** then **Download ZIP**, or clone it with git), and the .NET 10 SDK, which includes the .NET 10 Desktop Runtime the app runs on. On a PC with an Arm processor, such as a Snapdragon laptop, also install the **x64** .NET 10 Desktop Runtime from the same [download page](https://dotnet.microsoft.com/download/dotnet/10.0), since Waypoint is an x64 app. The installer stops and names what's missing. Then run this in PowerShell, in the repo folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -21,13 +21,13 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 The installer:
 
-1. runs the Core tests and stops, changing nothing, if any fail (`-SkipTests` skips them);
+1. runs the Core tests, which can take half an hour, and stops, changing nothing, if any fail (`-SkipTests` skips them);
 2. builds `Waypoint.exe` and `waypoint-mcp.exe` into `%LOCALAPPDATA%\Programs\Waypoint`;
 3. adds a Start Menu shortcut, starts the app, and the first time opens its window and sets it to run at sign-in (later installs leave that as you set it).
 
 If that folder already holds something that isn't Waypoint, it stops and changes nothing.
 
-Run it again after changing the code. To try changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
+To update, get the newest code and run it again. To try code changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
 
 An update leaves your data alone, even if you keep it inside the install folder: it only removes files that an earlier version put there. It stops, changing nothing, if your data folder is the install folder, holds it, or is inside its `versions` folder.
 
@@ -45,6 +45,8 @@ An update can't leave a half-copied install behind:
 
 To try the installer itself, give it a folder of its own with `-InstallRoot <folder>` (new, empty, or one it installed into before). It then leaves the shortcut and sign-in entry alone and starts that copy as a trial run on its own data folder (`-DataDir`, or `data` inside the install folder), so it never opens your data. `-RunKey <registry key>` keeps that trial's sign-in entry in a key of its own, and `-PublishedFolder <folder>` installs an already-built folder instead of building.
 
+A fresh copy shows a **Getting set up** card on To do: add a first task, add work hours, say how you're paid, and connect Discord. Each line opens the right place and goes away once done. **Hide this** puts the card away for good.
+
 ### Uninstalling
 
 ```powershell
@@ -54,8 +56,6 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 It asks a running Waypoint to close the usual way, then removes what the installer put there: the program files in `%LOCALAPPDATA%\Programs\Waypoint` and its `versions`, the Start Menu shortcut, and the **Start with Windows** entry. Anything else you keep in that folder stays. A shortcut or sign-in entry that starts a copy somewhere else stays too, and if the folder doesn't look like a Waypoint install, nothing is changed. If something has a file open, such as an AI app using `waypoint-mcp.exe`, it says which; close it and run the script again. If you used **Add to Claude Desktop**, take Waypoint's entry out of Claude Desktop's settings yourself, since the installer didn't add it.
 
 Your data is never removed, even when it's inside the install folder. It's in `%LOCALAPPDATA%\Waypoint`, or the folder you set as `WAYPOINT_DATA_DIR`, and the script says where. To delete it for good, delete that folder yourself. Without it, installing again starts fresh.
-
-A fresh copy shows a **Getting set up** card on To do: add a first task, add work hours, say how you're paid, and connect Discord. Each line opens the right place and goes away once done. **Hide this** puts the card away for good.
 
 ## Getting around
 
@@ -70,7 +70,7 @@ The side list has **Home**, **To do**, **Notes**, **Budget**, **History**, and *
 | Ctrl+E | Show a note's Markdown, or the formatted note again |
 | Ctrl+Alt+Space | Open Ask from anywhere. If another app has those keys, Ask opens from the tray menu. |
 | Ctrl+Alt+M | Mark a moment while recording |
-| Ctrl+Alt+R | Bring the newest corner card forward. Esc on a card gives the gentlest answer (Not now, 10 more minutes, Still waiting) or closes it. |
+| Ctrl+Alt+R | Bring the newest [reminder card](#reminder-cards), the small window in the corner of the screen, forward. Esc on a card gives the gentlest answer (Not now, 10 more minutes, Still waiting) or closes it. |
 
 Animations are short and calm, and follow Windows' Animation effects setting.
 
