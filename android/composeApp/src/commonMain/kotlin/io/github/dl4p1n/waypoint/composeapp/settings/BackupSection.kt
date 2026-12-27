@@ -60,6 +60,9 @@ class BackupState(private val access: BackupAccess) {
 
   private val backups get() = access.backups
 
+  /** Whether this phone is paired, read when the question comes up: a restore then reaches the other devices too. */
+  val paired: Boolean get() = backups.paired
+
   private fun run(work: suspend () -> Unit) {
     busy = true
     status = null
@@ -171,6 +174,7 @@ internal fun BackupSection(state: BackupState, backups: PhoneBackups) {
 internal fun BoxScope.RestoreDialog(state: BackupState) {
   CenterDialog(state.chosen, onClose = state::cancel, heading = { BackupWords.RESTORE_TITLE }) { chosen ->
     Words(BackupWords.replaceEverything(chosen.fromWhen), WaypointTheme.type.bodyLarge)
+    if (state.paired) Words(BackupWords.OTHER_DEVICES, WaypointTheme.type.bodyLarge)
     Note(BackupWords.SAFETY_NOTE)
     DialogButtons(BackupWords.RESTORE_CONFIRM, onConfirm = state::confirm, onDismiss = state::cancel)
   }

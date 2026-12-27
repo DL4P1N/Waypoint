@@ -6,6 +6,7 @@ import androidx.sqlite.SQLITE_DATA_FLOAT
 import androidx.sqlite.SQLITE_DATA_INTEGER
 import androidx.sqlite.SQLITE_DATA_NULL
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteException
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.execSQL
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -139,8 +140,14 @@ object BackupSql {
    * [syncDevice] is the id this phone is paired under, or null when it isn't paired: then nothing is stamped, and
    * the newer change wins when it pairs.
    */
-  suspend fun replace(target: SyncSql, backup: SQLiteConnection, syncSchema: SyncSchema?, nowMs: Long, syncDevice: String?) {
-    val syncBefore = SyncRestore.before(target, syncDevice)
+  suspend fun replace(target: SyncSql, backup: SQLiteConnection, syncSchema: SyncSchema?, nowMs: Long, syncDevice: String?) =
+    fill(target, backup, syncSchema, nowMs, SyncRestore.before(target, syncDevice))
+
+  /**
+   * The same into a [target] that isn't the data being replaced: a new database made for a restore over damaged data
+   * ([StagedRestore]). [syncBefore] is what sync knew in the damaged one, as far as it could be read.
+   */
+  suspend fun fill(target: SyncSql, backup: SQLiteConnection, syncSchema: SyncSchema?, nowMs: Long, syncBefore: SyncRestore.Before?) {
     val backupTables = backup.prepare(SCHEMA_SQL).use { s -> buildList { while (s.step()) if (s.getText(0) == "table") add(BackupFormat.tableName(s.getText(1))) } }.toSet()
     val targetTables = schema(target).filter { it.first == "table" }.map { BackupFormat.tableName(it.second) }
     for (table in BackupFormat.restoredTables(targetTables)) {
@@ -150,6 +157,25 @@ object BackupSql {
     if ("preferences" in targetTables) target.exec(BackupFormat.DROP_NEVER_KEPT_SQL)
     if (syncSchema != null) SyncRestore.after(target, syncSchema, syncBefore, nowMs)
   }
+
+  /**
+   * Whether [e] is SQLite saying the data it read is damaged: "database disk image is malformed" (11) or "file is not a
+   * database" (26), the two the PC reads that way. Anything else, such as a full disk (13), isn't.
+   */
+  fun isDamage(e: Throwable): Boolean {
+    var at: Throwable? = e
+    repeat(8) {
+      val error = at ?: return false
+      if (error is SQLiteException) {
+        val code = Regex("""Error code: (\d+)""").find(error.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+        if (code != null && (code and 0xff) in DAMAGE_CODES) return true
+      }
+      at = error.cause
+    }
+    return false
+  }
+
+  private val DAMAGE_CODES = setOf(11, 26)
 
   private suspend fun copyRows(from: SQLiteConnection, to: SyncSql, table: String) {
     val columns = to.rows("PRAGMA table_info(`$table`)").map { it["name"] as String }.toSet()

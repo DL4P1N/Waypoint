@@ -57,6 +57,7 @@ object BackupTags {
   const val DAILY = "backup-daily"
   const val STATUS = "backup-status"
   const val CONFIRM = "backup-confirm"
+  const val OTHER_DEVICES = "backup-other-devices"
 
   fun copy(name: String) = "backup-copy-$name"
 }
@@ -153,6 +154,7 @@ fun BackupSection(backups: Backups, scope: CoroutineScope) {
   pending?.let { ready ->
     RestoreDialog(
       question = BackupWords.replaceEverything(ready.fromWhen),
+      otherDevices = backups.paired,
       onRestore = {
         pending = null
         run { status = backups.restore(ready) }
@@ -175,7 +177,7 @@ private fun CopyRow(copy: BackupCopy, enabled: Boolean, onRestore: () -> Unit) {
 
 /** The PC's plain question before a restore, with Cancel and Restore. */
 @Composable
-private fun RestoreDialog(question: String, onRestore: () -> Unit, onCancel: () -> Unit) {
+private fun RestoreDialog(question: String, otherDevices: Boolean, onRestore: () -> Unit, onCancel: () -> Unit) {
   AlertDialog(
     onDismissRequest = onCancel,
     shape = RectangleShape,
@@ -186,6 +188,10 @@ private fun RestoreDialog(question: String, onRestore: () -> Unit, onCancel: () 
     text = {
       Column {
         Text(question, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text)
+        // Only while this phone is paired: the restore then takes what's newer off the other devices too.
+        if (otherDevices) {
+          Text(BackupWords.OTHER_DEVICES, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text, modifier = Modifier.padding(top = 8.dp).testTag(BackupTags.OTHER_DEVICES))
+        }
         Note(BackupWords.SAFETY_NOTE, Modifier.padding(top = 8.dp))
       }
     },

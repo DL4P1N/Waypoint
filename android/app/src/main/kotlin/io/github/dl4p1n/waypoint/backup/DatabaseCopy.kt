@@ -2,12 +2,15 @@ package io.github.dl4p1n.waypoint.backup
 
 import android.content.ContentValues
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncSchema
 import io.github.dl4p1n.waypoint.data.sync.withSyncSql
+import io.github.dl4p1n.waypoint.sync.engine.RoomSyncStore
 import io.github.dl4p1n.waypoint.sync.engine.SyncRestore
 import java.io.File
 import java.time.Instant
@@ -18,6 +21,18 @@ sealed interface BackupCheck {
   data class Ok(val schemaVersion: Int, val madeAt: Instant?) : BackupCheck
 
   data class Problem(val message: String) : BackupCheck
+}
+
+/** What's wrong with the data a restore is about to replace, found before Room meets it ([DatabaseCopy.damage]). */
+enum class Damage {
+  /** Nothing found. */
+  NONE,
+
+  /** Every row can be read, so the usual copy can be made, but the file isn't whole (an index, say), so a write into it may fail. */
+  WRITES,
+
+  /** Rows can't be read, so the usual copy can't be made. */
+  ROWS,
 }
 
 /**
@@ -125,10 +140,17 @@ object DatabaseCopy {
    * Tombstones go first, so the ones the deletes leave for rows that are going stay. [syncDevice] is the id this phone
    * is paired under, or null when it isn't paired: then nothing is stamped, and the newer change wins when it pairs.
    */
-  fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema? = null, nowMs: Long = System.currentTimeMillis(), syncDevice: String? = null) {
+  fun replace(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema? = null, nowMs: Long = System.currentTimeMillis(), syncDevice: String? = null) =
+    fill(live, backup, syncSchema, nowMs) { target -> target.withSyncSql { SyncRestore.before(it, syncDevice) } }
+
+  /**
+   * The same into a [live] that isn't the data being replaced: a new database made for a restore over damaged data
+   * (the shared StagedRestore). [syncBefore] gives what sync knew in the data being replaced.
+   */
+  fun fill(live: WaypointDatabase, backup: SupportSQLiteDatabase, syncSchema: SyncSchema?, nowMs: Long, syncBefore: (SupportSQLiteDatabase) -> SyncRestore.Before?) {
     live.runInTransaction(Runnable {
       val target = live.openHelper.writableDatabase
-      val syncBefore = target.withSyncSql { SyncRestore.before(it, syncDevice) }
+      val syncBefore = syncBefore(target)
       val backupTables = tables(backup)
       for (table in restoredTables(tables(target))) {
         target.execSQL("DELETE FROM `$table`")
@@ -140,6 +162,104 @@ object DatabaseCopy {
       if (syncSchema != null) target.withSyncSql { SyncRestore.after(it, syncSchema, syncBefore, nowMs) }
     })
   }
+
+  /**
+   * Android's own answer to a damaged database is to delete its file, the moment any statement finds the damage. A
+   * connection opened with this leaves the file alone, and the statement only fails.
+   */
+  private val LEAVE_IT = DatabaseErrorHandler { }
+
+  /**
+   * Whether the database in [file] is damaged, found the way a copy would find it (by reading every row) and then by
+   * SQLite's own check, through a connection of its own that never deletes the file. Room's connection would: a restore
+   * that met the damage there would lose the damaged data and have nothing left to keep. Anything else that goes
+   * wrong here (the file is busy, say) counts as nothing found, and the restore goes the usual way.
+   */
+  fun damage(file: File): Damage {
+    if (!file.exists()) return Damage.NONE
+    try {
+      SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY, LEAVE_IT).use { db ->
+        try {
+          val tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+          for (table in tables) db.rawQuery("SELECT * FROM `$table`", null).use { c -> while (c.moveToNext()) Unit }
+        } catch (_: SQLiteDatabaseCorruptException) {
+          return Damage.ROWS
+        }
+        return try {
+          val integrity = db.rawQuery("PRAGMA integrity_check", null).use { if (it.moveToFirst()) it.getString(0) else null }
+          if (integrity == "ok") Damage.NONE else Damage.WRITES
+        } catch (_: SQLiteDatabaseCorruptException) {
+          Damage.WRITES
+        }
+      }
+    } catch (_: SQLiteDatabaseCorruptException) {
+      // It doesn't even open: not a database any more.
+      return Damage.ROWS
+    } catch (_: SQLiteException) {
+      return Damage.NONE
+    }
+  }
+
+  /**
+   * What sync knew in the damaged database in [file], as far as it can be read, by the PC's rule
+   * ([SyncRestore.beforeFromDamaged]): what was read up to the damage is kept, and what's missed is only not sent as
+   * deleted. Read through a connection of its own, which leaves the file as it is.
+   */
+  fun syncBeforeDamaged(file: File, device: String?): SyncRestore.Before? {
+    if (device == null) return null
+    var clock: RoomSyncStore.Clock? = null
+    var clockRead = false
+    val logged = ArrayList<SyncRestore.Logged>()
+    try {
+      SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY, LEAVE_IT).use { db ->
+        try {
+          db.rawQuery("SELECT device, wall, counter, seq, epoch FROM sync_clock WHERE id = 1", null).use { c ->
+            if (c.moveToFirst()) clock = RoomSyncStore.Clock(c.getString(0), c.getLong(1), c.getInt(2), c.getLong(3), c.getString(4))
+          }
+          clockRead = true
+        } catch (_: SQLiteDatabaseCorruptException) {
+          // The id this phone is paired under stands in.
+        }
+        try {
+          db.rawQuery("SELECT table_name, uid, born, hlc, gone FROM sync_rows", null).use { c ->
+            while (c.moveToNext()) logged += SyncRestore.Logged(c.getString(0), c.getString(1), c.getString(2), c.getString(3), if (c.isNull(4)) null else c.getString(4))
+          }
+        } catch (_: SQLiteDatabaseCorruptException) {
+          // What was read up to the damage is kept.
+        }
+      }
+    } catch (_: SQLiteDatabaseCorruptException) {
+      // Nothing of it can be read.
+    }
+    return SyncRestore.beforeFromDamaged(device, clock, clockRead, logged)
+  }
+
+  /**
+   * Makes the database in [file] one file on its own, with nothing left in a log beside it, and checks it's whole
+   * ([whole]). Throws when it isn't.
+   */
+  fun seal(file: File) {
+    SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE, LEAVE_IT).use { db ->
+      db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+      val mode = db.rawQuery("PRAGMA journal_mode = DELETE", null).use { if (it.moveToFirst()) it.getString(0) else null }
+      check(mode.equals("delete", ignoreCase = true)) { "The restored data is still in its log" }
+    }
+    check(whole(file)) { "The restored data didn't come out whole" }
+  }
+
+  /**
+   * Whether [file] is a whole database the app can open, read without changing or deleting it. One made by the app
+   * before an update is still taken: the app brings it up to date when it opens it, as it would its own.
+   */
+  fun whole(file: File): Boolean =
+    try {
+      SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY, LEAVE_IT).use { db ->
+        val integrity = db.rawQuery("PRAGMA integrity_check", null).use { if (it.moveToFirst()) it.getString(0) else null }
+        integrity == "ok" && db.version in 1..WaypointDatabase.VERSION
+      }
+    } catch (_: SQLiteException) {
+      false
+    }
 
   private fun tables(db: SupportSQLiteDatabase): Set<String> = schema(db).filter { it.first == "table" }.map { tableName(it.second) }.toSet()
 

@@ -63,6 +63,8 @@ class BackupSectionTest {
 
       compose.waitUntil(5_000) { compose.onAllNodes(hasText(BackupWords.replaceEverything("Monday, Dec 7 at 9:00 AM"))).fetchSemanticsNodes().isNotEmpty() }
       compose.onNodeWithText(BackupWords.SAFETY_NOTE).assertExists()
+      // This phone isn't paired, so there are no other devices to say anything about.
+      compose.onNodeWithText(BackupWords.OTHER_DEVICES).assertDoesNotExist()
       compose.onNode(hasText(BackupWords.RESTORE_CONFIRM) and hasAnyAncestor(hasTestTag(BackupTags.CONFIRM))).performClick()
 
       compose.waitUntil(10_000) { compose.onAllNodes(hasText(BackupWords.RESTORED)).fetchSemanticsNodes().isNotEmpty() }
@@ -72,6 +74,35 @@ class BackupSectionTest {
     } finally {
       fileDb.close()
       context.deleteDatabase("look-backup-test.db")
+      folder.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun a_paired_phone_is_told_the_other_devices_follow_before_it_restores() {
+    val fileDb = FileDatabase.open(context, "look-backup-paired-test.db")
+    val now = LocalDateTime.of(2026, 12, 8, 9, 0)
+    val repo = TodoRepository(fileDb, Now { now })
+    val folder = File(context.cacheDir, "section-test-paired-copies").apply { deleteRecursively() }
+    try {
+      runBlocking { repo.add(Item(0, ItemKind.Task, "Made up errand", now.toLocalDate())) }
+      folder.mkdirs()
+      val name = BackupFiles.name(now.minusDays(1))
+      DatabaseCopy.write(fileDb, File(folder, name), Instant.parse("2026-12-07T09:00:00Z"), "test")
+      // Paired, as the identity file says it: a made-up device id.
+      val backups = Backups(context, fileDb, Now { now }, folder, context.getSharedPreferences("section-test", Context.MODE_PRIVATE), syncDevice = { "77d0e1aa-made-up" })
+      compose.setContent { WaypointTheme { BackupSection(backups, CoroutineScope(Dispatchers.Main)) } }
+
+      compose.onNodeWithTag(BackupTags.copy(name)).performClick()
+      compose.waitUntil(5_000) { compose.onAllNodes(hasText(BackupWords.replaceEverything("Monday, Dec 7 at 9:00 AM"))).fetchSemanticsNodes().isNotEmpty() }
+      compose.onNodeWithTag(BackupTags.OTHER_DEVICES).assertExists()
+      compose.onNodeWithText(BackupWords.OTHER_DEVICES).assertExists()
+      compose.onNodeWithText(BackupWords.SAFETY_NOTE).assertExists()
+      // Nothing is restored: the question was all this looks at.
+      assertEquals("Made up errand", runBlocking { repo.find(1)?.title })
+    } finally {
+      fileDb.close()
+      context.deleteDatabase("look-backup-paired-test.db")
       folder.deleteRecursively()
     }
   }

@@ -915,6 +915,13 @@ re-stamping, since it may be behind) and asks to pair again: "This phone was res
 your PC again." Its rows then merge by uid, and anything deleted elsewhere since goes, because those deletes are
 newer.
 
+**A restore over damaged data.** Damaged data is a good reason to restore, so a part of it that can't be read never
+stops one. What sync knew is read up to the damage and kept. What's missed is only not passed on: a row that was here
+and isn't in the backup isn't sent as deleted, so it stays on the other devices and comes back from them at the next
+sync. The PC does this in `ReadSyncBeforeRestore`. A phone does the same (`SyncRestore.beforeDespiteDamage`) when it
+makes the restore ready as a new database for its next start (android/docs/backup-format.md); if the clock itself
+can't be read, the device id comes from the identity file and the clock starts from now.
+
 **A backup restored on a phone that isn't paired**: one that never paired, or that has synced and isn't paired now
 (Stop syncing, or the PC removed it), whose change log is still in its database. Which it is comes from the identity
 file, not from the change log. There is no "every device" to put back, and the backup may be

@@ -8,6 +8,7 @@ import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
 import io.github.dl4p1n.waypoint.backup.PhoneBackups
 import io.github.dl4p1n.waypoint.backup.iosPhoneBackups
+import io.github.dl4p1n.waypoint.backup.putWaitingRestoreInPlace
 import io.github.dl4p1n.waypoint.composeapp.settings.BackupAccess
 import io.github.dl4p1n.waypoint.composeapp.settings.SettingsDeps
 import io.github.dl4p1n.waypoint.composeapp.theme.LookChoice
@@ -158,6 +159,7 @@ import platform.darwin.dispatch_get_main_queue
 class WaypointPhone private constructor(val launch: LaunchOptions) {
   private val place = DatabasePlace()
   val db: WaypointDatabase
+  private val restoredAtStart: Boolean
   /** The app's work. What fails in it is written down ([CrashLog]) and the rest goes on. */
   val scope = MainScope() + CrashLog.handler
 
@@ -167,6 +169,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       StartupSteps.step("deleting the database for a demo launch")
       deleteDatabase(place)
     }
+    // A restore made over damaged data waits for a start, since the file can't change while the app has it open.
+    restoredAtStart = !launch.demo && putWaitingRestoreInPlace(place)
+    if (restoredAtStart) StartupSteps.step("a restore that was waiting went in")
     StartupSteps.step("opening the database")
     db = waypointDatabaseBuilder(place).build()
     StartupSteps.step("database made")
@@ -299,7 +304,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
    * set again from the restored rows. The pages read the database as it changes, so they show the restored rows.
    */
   val backups: PhoneBackups =
-    iosPhoneBackups(db, prefs, IosSync.appVersion(), syncSchema = { sync.schemaForRestore() }, syncDevice = { sync.pairedDevice() }) {
+    iosPhoneBackups(db, place, prefs, IosSync.appVersion(), syncSchema = { sync.schemaForRestore() }, syncDevice = { sync.pairedDevice() }) {
       runCatching { sync.afterRestore() }.onFailure { CrashLog.record("Resetting sync after a restore failed", it) }
       requestRefill()
     }
@@ -363,6 +368,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
     scope.launch {
       // A test launch's made-up rows go in first, so the first notifications are set from them.
       step("the test launch's rows") { seedTestLaunch() }
+      // What follows a restore that went in at this start: sync's cursors start over before sync does, and the
+      // notifications are set from the restored rows.
+      step("after a restore that waited for this start") { backups.finishRestore(restoredAtStart) }
       // The day's copy on the phone, as on Android, once a day while it's on. A demo launch keeps none.
       if (!launch.demo) step("the daily backup") { backups.backUpIfDue() }
       // Syncs with the PC on launch, on coming back to the front, and after changes, once paired.

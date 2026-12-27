@@ -33,6 +33,12 @@ object BackupFormat {
   const val EXTENSION = ".db"
   const val BEFORE_RESTORE = "-before-restore"
 
+  /**
+   * On the damaged database kept as it was, file for file, when a restore replaces it. It isn't a backup and can't be
+   * restored, so it's never listed with the copies.
+   */
+  const val DAMAGED_COPY = "-damaged"
+
   /** Tables a copy never holds: SQLite's and Android's own, Room's change log, and the info table, which is written last. */
   val NOT_COPIED: Set<String> = setOf("android_metadata", "room_table_modification_log", INFO_TABLE)
 
@@ -115,13 +121,25 @@ object BackupWords {
   const val RESTORE_FAILED = "The restore didn't work, so nothing was changed. Try again, or pick another backup."
   const val DAMAGED = "That backup is damaged, so nothing was changed."
   const val NOT_A_BACKUP = "That file isn't a Waypoint backup, so nothing was changed."
+  const val NO_ROOM = "This phone is too full to copy that backup in, so nothing was changed. Free up some space, then try again."
+  const val CANT_COPY = "Waypoint couldn't copy that file in to check it, so nothing was changed. Try again, or pick another backup."
   const val FROM_THE_PC = "That's a backup from Waypoint on a PC. The phone can't restore those yet, so nothing was changed."
   const val NEWER = "That backup is from a newer Waypoint. Update the app, then restore it. Nothing was changed."
   const val OLDER = 
     "That backup is from an older Waypoint, which the iPhone can't bring up to date yet. Restore it in Waypoint on Android, then make a new backup there. Nothing was changed."
   const val RESTORED = "Restored. How things were before is saved under Copies on this phone, so you can switch back."
 
+  /** After a restore over damaged data, which goes in at the next start (StagedRestore). */
+  const val RESTORE_WAITS =
+    "Waypoint's data on this phone is damaged, so the restore finishes the next time Waypoint starts. Close Waypoint and open it again. Anything you change before then isn't kept."
+
   fun backedUp(name: String) = "Backed up. Saved a copy as $name."
+
+  /**
+   * Under the question, only while this phone is paired: sync's restore rule (docs/design/sync-design.md 2.9) takes
+   * what the backup doesn't hold off the other devices too. The PC says the same.
+   */
+  const val OTHER_DEVICES = "Anything newer than the backup is removed from your other devices too."
 
   /** The question before a restore, as the PC asks it: "Replace everything in Waypoint with the backup from Tuesday, Dec 8 at 9:00 AM?" */
   fun replaceEverything(fromWhen: String?) =

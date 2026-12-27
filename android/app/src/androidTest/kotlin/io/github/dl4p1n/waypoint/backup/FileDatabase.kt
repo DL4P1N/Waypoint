@@ -9,10 +9,13 @@ import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.installTriggers
 
-/** A test database in a file of its own, set up as the app's is, since a backup copies a file. Starts empty. */
+/**
+ * A test database in a file of its own, set up as the app's is, since a backup copies a file. Starts empty, unless
+ * [startEmpty] is off, which opens the file as it was left, as the app's next start does.
+ */
 object FileDatabase {
-  fun open(context: Context, name: String): WaypointDatabase {
-    context.deleteDatabase(name)
+  fun open(context: Context, name: String, startEmpty: Boolean = true): WaypointDatabase {
+    if (startEmpty) context.deleteDatabase(name)
     return Room.databaseBuilder(context, WaypointDatabase::class.java, name)
       .addMigrations(*Migrations.ALL)
       .addCallback(

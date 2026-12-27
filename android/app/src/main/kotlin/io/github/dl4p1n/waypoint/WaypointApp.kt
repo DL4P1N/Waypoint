@@ -21,6 +21,7 @@ import io.github.dl4p1n.waypoint.data.toItem
 import io.github.dl4p1n.waypoint.sync.engine.RingReminder
 import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import io.github.dl4p1n.waypoint.backup.Backups
+import io.github.dl4p1n.waypoint.backup.WaitingRestore
 import io.github.dl4p1n.waypoint.data.ListsRepository
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -94,7 +95,14 @@ import kotlinx.datetime.toKotlinLocalDateTime
 
 /** Holds the one database and repository the app, its alarms and its notifications share. */
 class WaypointApp : Application() {
-  val database: WaypointDatabase by lazy { WaypointDatabase.open(this) }
+  val database: WaypointDatabase by lazy {
+    // A restore made over damaged data waits for a start, since the file can't change while the app has it open.
+    restoredAtStart = WaitingRestore.putInPlace(this)
+    WaypointDatabase.open(this)
+  }
+
+  /** Whether a waiting restore went in when the database was opened, so what follows a restore still has to run. */
+  @Volatile private var restoredAtStart = false
 
   val alarms: ReminderAlarms by lazy {
     ReminderAlarms(this, nextReminder = { nextWake() }, onCleared = { ids -> scope.launch { cards.closed(ids) } })
@@ -380,6 +388,9 @@ class WaypointApp : Application() {
     bankProfiles.follow(scope)
     // Only a paired phone schedules anything; an unpaired one just reads its own file.
     scope.launch {
+      // What follows a restore that went in at this start: sync's cursors start over before sync is scheduled, and
+      // the alarms are set from the restored reminders. Nothing here may stop the rest of the start.
+      runCatching { backups.finishRestore(restoredAtStart) }
       if (sync.refresh().state == PairState.PAIRED) SyncWork.schedule(this@WaypointApp)
       watchForChanges()
     }

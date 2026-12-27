@@ -108,6 +108,33 @@ class BackupFilesTest {
   }
 
   @Test
+  fun a_paired_phone_and_the_pc_say_the_same_about_the_other_devices() {
+    assertEquals("Anything newer than the backup is removed from your other devices too.", BackupWords.OTHER_DEVICES)
+    // The PC asks its own question, in its own code.
+    val pc = java.io.File("../../src/Waypoint.Core/Background/ExclusiveRestore.cs").readText()
+    assertTrue("public const string OtherDevices = \"${BackupWords.OTHER_DEVICES}\";" in pc)
+    // Both phones show it only while paired.
+    val android = java.io.File("src/main/kotlin/io/github/dl4p1n/waypoint/ui/settings/BackupSection.kt").readText()
+    assertTrue("otherDevices = backups.paired," in android)
+    val iphone = java.io.File("../composeApp/src/commonMain/kotlin/io/github/dl4p1n/waypoint/composeapp/settings/BackupSection.kt").readText()
+    assertTrue("if (state.paired) Words(BackupWords.OTHER_DEVICES" in iphone)
+  }
+
+  @Test
+  fun a_file_that_couldnt_be_copied_in_is_never_called_not_a_backup() {
+    for (said in listOf(BackupWords.NO_ROOM, BackupWords.CANT_COPY)) {
+      assertTrue(said, "isn't a Waypoint backup" !in said && said.contains("nothing was changed"))
+    }
+    assertTrue(BackupWords.NO_ROOM.contains("too full"))
+  }
+
+  @Test
+  fun a_damaged_database_kept_before_a_restore_is_not_a_copy() {
+    assertEquals(null, BackupFiles.parse("waypoint-2026-12-08-140509-damaged.db"))
+    assertEquals(emptyList<BackupCopy>(), BackupFiles.copies(listOf("waypoint-2026-12-08-140509-damaged.db", "waypoint-2026-12-08-140509-damaged.db-wal")))
+  }
+
+  @Test
   fun a_file_is_checked_before_anything_changes() {
     val ours = setOf("items", "item_history", "reminders", "tombstones", "room_master_table")
     val info = mapOf("format" to "waypoint-backup", "format_version" to "1", "made_at" to "2026-12-08T14:05:09Z")

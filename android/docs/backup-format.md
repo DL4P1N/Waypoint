@@ -76,6 +76,10 @@ The PC's names: `waypoint-yyyy-MM-dd-HHmmss.db` in the phone's local time, and
 second get the next free second. A file is written as `<name>.partial` first and renamed when it's done, so a copy
 cut short never looks finished.
 
+`waypoint-yyyy-MM-dd-HHmmss-damaged.db`, with a `-wal` file beside it, isn't a backup. It's the app's own database
+kept as it was, file for file, when a restore found it damaged (see Restoring). It's never listed under "Copies on
+this phone" and can't be restored there.
+
 ## Daily copies
 
 While "Keep a daily copy on this phone" is on (it is by default), the app makes one copy a day, the first time it
@@ -84,6 +88,7 @@ runs or a reminder fires that day. They're kept in the app's files folder, under
 - Daily copies older than 14 days go, but the newest 14 always stay.
 - Copies from before a restore are counted apart: all of them stay for 14 days, however many backups you look through,
   and the newest 3 after that. They never push out a daily one.
+- A damaged database kept before a restore goes once it's 14 days old.
 
 Uninstalling the app removes them, so "Back up now" is the way to keep one somewhere else.
 
@@ -93,7 +98,10 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
    `PRAGMA integrity_check` must say `ok`, and it must be a phone backup (`backup_info.format`, or Room's
    `room_master_table` with `items` and `item_history`). A file from a newer app (`user_version` or `format_version`
    higher than this app knows) is turned down, and so is a PC database (it has a `captures` table).
-2. The app asks: "Replace everything in Waypoint with the backup from {day and time}?"
+   A file that couldn't be copied in was never looked at, so it isn't called "not a Waypoint backup": a phone that's
+   too full says so, and any other failed copy says the file couldn't be copied in.
+2. The app asks: "Replace everything in Waypoint with the backup from {day and time}?" On a paired phone it adds
+   "Anything newer than the backup is removed from your other devices too.", the PC's words for the same thing.
 3. How things are right now is saved as a before-restore copy, which shows under "Copies on this phone".
 4. An older file is brought up to date with the app's migrations.
 5. In one transaction, every table of the app is emptied and filled from the file, each row keeping its id, uid and
@@ -107,6 +115,31 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
    On a phone that isn't paired (never paired, or after Stop syncing) nothing is stamped: a backup from a phone that synced keeps its own stamps, so when
    this phone pairs later, anything changed or deleted since the backup stays that way.
 7. The alarms (Android) or notifications (iPhone) are set again for the restored reminders.
+
+### When the phone's own data is damaged
+
+Step 3 reads every row, so it fails on a damaged database, and step 5 can't write into one. A restore is the way out
+of that, so it goes on, another way:
+
+1. Only when the before-restore copy fails because SQLite says the data is damaged (`SQLITE_CORRUPT` or
+   `SQLITE_NOTADB`), the database file and its `-wal` are copied as they are to `...-damaged.db` under `backups/`.
+   That stands in for the before-restore copy. Anything else that stops the copy, such as a full phone, stops the
+   restore with nothing changed, and so does a damaged file that can't be kept. Android asks its own read-only
+   opening of the file whether it's damaged before Room touches it, because Android deletes a database the moment
+   Room meets damage in it.
+2. The backup's rows go into a new, empty database in the app's work folder, with the same sync rule as step 6, from
+   what sync knew in the damaged data as far as that could be read (docs/design/sync-design.md 2.9).
+3. The new database is made one file (`wal_checkpoint(TRUNCATE)`, `journal_mode = DELETE`), checked with
+   `integrity_check`, and renamed to wait: `<database>.restored` beside the database on the iPhone, and in
+   `noBackupFilesDir` on Android. Up to that rename nothing has changed. The app says the restore finishes the next
+   time Waypoint starts, and to close and open it again. It doesn't say "Restored".
+4. At the next start, before the database is opened, a waiting file that's whole takes the database's place: the
+   old `-wal`, `-shm` and `-journal` are deleted, then one rename, which either happened or didn't. One that isn't
+   whole is dropped, and the old data stays. Then sync's cursors start over and the reminders are set again (step 7),
+   once, even if the app is closed in between.
+
+Damage that leaves every row readable but stops the write, such as in an index, ends the same way, with the usual
+before-restore copy. A restore that goes straight in drops one that was still waiting.
 
 Settings, such as the accent theme and the text size, are kept in Android's preferences and aren't in the file yet.
 

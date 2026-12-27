@@ -4,6 +4,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import androidx.sqlite.SQLiteException
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
 import io.github.dl4p1n.waypoint.data.SharedMigrations
@@ -16,10 +18,13 @@ import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.write
 import io.github.dl4p1n.waypoint.sync.engine.VectorSchema
 import io.github.dl4p1n.waypoint.sync.engine.rows
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -56,14 +61,23 @@ class PhoneBackupsTest {
     paired: Boolean = syncOn,
     oldest: Int = PhoneBackups.OLDEST,
     migrations: List<Migration> = SharedMigrations.ALL.toList(),
+    disk: BackupDisk = FileBackupDisk(),
+    open: (String) -> SQLiteConnection = { driver.open(it) },
+    prefs: KeyValues = MemoryKeyValues(),
+    live: String? = null,
+    afterRestore: suspend () -> Unit = {},
   ) =
     PhoneBackups(
       db = db,
       folder = File(home, "copies").path,
       workFolder = File(home, "work").path,
-      disk = FileBackupDisk(),
-      open = { driver.open(it) },
-      prefs = MemoryKeyValues(),
+      disk = disk,
+      open = open,
+      prefs = prefs,
+      afterRestore = afterRestore,
+      livePath = live,
+      // As the iPhone makes the new database a restore over damaged data goes into.
+      fresh = live?.let { { folder: String -> waypointDatabaseBuilder(DatabasePlace(folder)).build() } },
       madeBy = madeBy,
       appVersion = "0.1",
       now = { clock },
@@ -317,7 +331,7 @@ class PhoneBackupsTest {
     val backups = backups(db)
     val garbage = File(home, "garbage.db").apply { writeBytes(ByteArray(4096) { (it * 31 + 7).toByte() }) }
     assertEquals(BackupChoice.Problem(BackupWords.NOT_A_BACKUP), backups.prepare(garbage.path))
-    assertEquals(BackupChoice.Problem(BackupWords.NOT_A_BACKUP), backups.prepare(File(home, "not-there.db").path))
+    assertEquals(BackupChoice.Problem(BackupWords.CANT_COPY), backups.prepare(File(home, "not-there.db").path), "A file that's gone was never looked at")
 
     val file = File(backups.backUp())
     val cut = File(home, "cut.db").apply { writeBytes(file.readBytes().copyOf(file.length().toInt() / 3)) }
@@ -439,5 +453,314 @@ class PhoneBackupsTest {
     // An older Android file with no backup_info, only Room's record, is still read as a phone backup.
     driver.open(file).let { it.execSQL("DROP TABLE backup_info"); it.close() }
     assertIs<BackupChoice.Ready>(backups.prepare(file).also { if (it is BackupChoice.Ready) backups.discard(it.chosen) })
+  }
+
+  // A restore over damaged data (StagedRestore). The damage is written over the closed file, as a failing disk would.
+
+  private fun liveFile(name: String) = File(home, "$name/${WaypointDatabase.FILE_NAME}")
+
+  private fun waitingFile(name: String) = File(liveFile(name).path + StagedRestore.ENDING)
+
+  private fun copiesFolder() = File(home, "copies")
+
+  private fun close(db: WaypointDatabase) {
+    db.close()
+    opened -= db
+  }
+
+  /** Writes [length] bytes of rubbish over the closed database of [name], from [at]. */
+  private fun spoil(name: String, at: Long, length: Int) {
+    RandomAccessFile(liveFile(name), "rw").use { f ->
+      f.seek(at)
+      f.write(ByteArray(length) { (it * 31 + 7).toByte() })
+    }
+  }
+
+  /** Where "notes" damage starts in the file of [name], and how long it is. */
+  private fun spoiled(name: String) = liveFile(name).length() / 2 / 4096 * 4096 to 4096 * 6
+
+  private fun slice(file: File, at: Long, length: Int): ByteArray = RandomAccessFile(file, "r").use { f -> ByteArray(length).also { f.seek(at); f.readFully(it) } }
+
+  /** Whether reading [query] from the file at [path] meets damage. */
+  private fun damagedAt(path: String, query: String): Boolean = runCatching { fileRows(path, query) }.exceptionOrNull()?.let(BackupSql::isDamage) == true
+
+  /** Rows enough that the notes fill most of the file, so rubbish in its middle lands in them and nowhere else. */
+  private suspend fun WaypointDatabase.fill() {
+    seed()
+    for (i in 1..80) exec("INSERT INTO notes (title, body, created_at, uid, changed_at) VALUES ('Made up filler $i', '${"made up ".repeat(700)}', '2026-12-01T10:00:00', '7c000000-0000-4000-8000-${i.toString().padStart(12, '0')}', '2026-12-01T10:00:00Z')")
+  }
+
+  private suspend fun WaypointDatabase.shape(): List<String> =
+    write { sql ->
+      sql.rows("SELECT title, uid, changed_at FROM items ORDER BY id").map { "item ${it["title"]} ${it["uid"]} ${it["changed_at"]}" } +
+        sql.rows("SELECT count(*) AS n, sum(length(body)) AS size FROM notes").map { "notes ${it["n"]} ${it["size"]}" } +
+        sql.rows("SELECT uid, value FROM preferences ORDER BY uid").map { "pref ${it["uid"]} ${it["value"]}" }
+    }
+
+  /** A paired phone with a backup, a row made after it, and then damage: in its notes, its header, or one index. */
+  private suspend fun damagedPhone(name: String, damage: String): Triple<String, List<String>, String?> {
+    val db = database(name)
+    db.fill()
+    SyncDbTesting.turnOn(db, "77d0e1aa", wall = clock.toEpochMilliseconds())
+    val expected = db.shape().filterNot { "pref:teller_setup" in it }
+    val file = File(home, "picked-$name.db").also { File(backups(db, syncOn = true).backUp()).copyTo(it) }.path
+    db.exec("INSERT INTO items (kind, title, done, canceled, uid) VALUES ('Task', 'Made up after', 0, 0, '7b000000-0000-4000-8000-000000000009')")
+    val epoch = db.one("SELECT epoch FROM sync_clock")
+    val index = db.one("SELECT rootpage FROM sqlite_master WHERE type = 'index' AND tbl_name = 'items' ORDER BY name LIMIT 1")!!.toLong()
+    close(db)
+    val live = liveFile(name)
+    when (damage) {
+      "notes" -> spoiled(name).let { (at, length) -> spoil(name, at, length) }
+      "header" -> spoil(name, 0, 100)
+      "index" -> spoil(name, (index - 1) * 4096, 4096)
+    }
+    clock += 60.seconds
+    assertEquals(expected.size, expected.toSet().size)
+    return Triple(file, expected, epoch)
+  }
+
+  /** The next start, as the app does it: the waiting restore goes in before the database is opened. */
+  private fun startAgain(name: String): Pair<Boolean, WaypointDatabase> {
+    val went = StagedRestore.putInPlace(FileBackupDisk(), liveFile(name).path) { driver.open(it) }
+    return went to database(name)
+  }
+
+  @Test
+  fun a_restore_over_damaged_data_keeps_it_as_it_was_and_goes_in_at_the_next_start() = runBlocking<Unit> {
+    val (file, expected, epoch) = damagedPhone("phone", "notes")
+    val (at, length) = spoiled("phone")
+    val rubbish = slice(liveFile("phone"), at, length)
+    val db = database("phone")
+    val prefs = MemoryKeyValues()
+    val backups = backups(db, syncOn = true, live = liveFile("phone").path, prefs = prefs)
+    assertFalse(backups.backUpIfDue(), "The rows can't all be read")
+
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_WAITS, backups.restore(choice.chosen), "It isn't called restored yet")
+
+    // The damaged database is kept file for file, damage and all, and isn't offered as a copy to restore.
+    val kept = File(copiesFolder(), "waypoint-2026-12-08-140609-damaged.db")
+    assertContentEquals(rubbish, slice(kept, at, length))
+    assertEquals("Made up after", fileRows(kept.path, "SELECT title FROM items WHERE uid = '7b000000-0000-4000-8000-000000000009'").single(), "What can still be read of it is all there")
+    assertTrue(damagedAt(kept.path, "SELECT sum(length(body)) FROM notes"))
+    assertEquals(emptyList(), backups.copies.value)
+    // Nothing has changed yet, and the restore waits beside the database, whole.
+    assertEquals("Made up after", db.one("SELECT title FROM items WHERE uid = '7b000000-0000-4000-8000-000000000009'"))
+    close(db)
+    assertContentEquals(rubbish, slice(liveFile("phone"), at, length))
+    assertTrue(waitingFile("phone").exists())
+    assertEquals(listOf("delete"), fileRows(waitingFile("phone").path, "PRAGMA journal_mode"), "One file on its own")
+    assertFalse(File(home, "work/restored").list().orEmpty().isNotEmpty(), "Nothing is left where it was made ready")
+
+    val (went, restored) = startAgain("phone")
+    assertTrue(went)
+    assertFalse(waitingFile("phone").exists())
+    assertEquals(expected, restored.shape(), "Everything the backup holds is back")
+    assertEquals("ok", restored.one("PRAGMA integrity_check"), "The damage is gone with the old file")
+    // Sync's restore rule, from what the damaged data could still say.
+    assertEquals("77d0e1aa", restored.one("SELECT device FROM sync_clock"), "Still this phone, so the pairing holds")
+    assertNotEquals(epoch, restored.one("SELECT epoch FROM sync_clock"))
+    assertNull(restored.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"))
+    assertTrue(restored.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'") != null, "What the backup doesn't hold, and sync knew of, is deleted everywhere")
+
+    // What follows a restore runs once the app is up, once.
+    var after = 0
+    val next = backups(restored, syncOn = true, live = liveFile("phone").path, prefs = prefs, afterRestore = { after++ })
+    next.finishRestore(putInPlace = went)
+    next.finishRestore()
+    assertEquals(1, after)
+    assertTrue(next.backUpIfDue(), "Copies work again")
+  }
+
+  @Test
+  fun data_that_is_no_longer_a_database_is_restored_over_and_sends_nothing_as_deleted() = runBlocking<Unit> {
+    val (file, expected, _) = damagedPhone("phone", "header")
+    val db = database("phone")
+    val backups = backups(db, syncOn = true, live = liveFile("phone").path)
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_WAITS, backups.restore(choice.chosen))
+    assertTrue(damagedAt(File(copiesFolder(), "waypoint-2026-12-08-140609-damaged.db").path, "SELECT count(*) FROM items"))
+    close(db)
+
+    // A start is a new process. Here the old one's failed opening still holds the file (on Windows nothing can
+    // take a held file's place), so the start is played in a copy of the folder.
+    File(home, "phone").copyRecursively(File(home, "started"))
+    assertTrue(damagedAt(liveFile("started").path, "SELECT count(*) FROM items"), "Nothing has changed yet")
+    val (went, restored) = startAgain("started")
+    assertTrue(went)
+    assertEquals(expected, restored.shape())
+    // Nothing of sync's could be read: the id it's paired under stands in, and what was here is not sent as deleted.
+    assertEquals("77d0e1aa", restored.one("SELECT device FROM sync_clock"))
+    assertEquals("0", restored.one("SELECT count(*) FROM sync_rows WHERE gone IS NOT NULL"))
+    assertEquals("0", restored.one("SELECT count(*) FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'"))
+    assertNull(restored.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"), "What the backup holds is stamped to win")
+  }
+
+  @Test
+  fun damage_that_stops_the_write_but_not_the_copy_ends_the_same_way_with_the_usual_copy() = runBlocking<Unit> {
+    val (file, expected, _) = damagedPhone("phone", "index")
+    val db = database("phone")
+    val backups = backups(db, syncOn = true, live = liveFile("phone").path)
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_WAITS, backups.restore(choice.chosen))
+    assertEquals(listOf("waypoint-2026-12-08-140609-before-restore.db"), backups.copies.value.map { it.name }, "Every row could be read, so the copy is a real one")
+    assertEquals(emptyList(), copiesFolder().list().orEmpty().filter { BackupFormat.DAMAGED_COPY in it })
+    assertEquals("Made up after", db.one("SELECT title FROM items WHERE uid = '7b000000-0000-4000-8000-000000000009'"), "The write was undone")
+    close(db)
+
+    val (went, restored) = startAgain("phone")
+    assertTrue(went)
+    assertEquals(expected, restored.shape())
+    assertEquals("ok", restored.one("PRAGMA integrity_check"))
+  }
+
+  @Test
+  fun a_copy_that_fails_for_another_reason_still_stops_the_restore_with_nothing_changed() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val healthy = backups(db, live = liveFile("phone").path)
+    val file = File(home, "picked.db").also { File(healthy.backUp()).copyTo(it) }.path
+    db.exec("INSERT INTO items (kind, title, done, canceled) VALUES ('Task', 'Made up later', 0, 0)")
+    val before = db.dump()
+    clock += 60.seconds
+
+    // The phone is full: the copy from before the restore can't be written.
+    val full = backups(db, live = liveFile("phone").path, open = { if (it.endsWith("-before-restore.db.partial")) throw SQLiteException("Error code: 13, message: database or disk is full") else driver.open(it) })
+    val choice = full.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_FAILED, full.restore(choice.chosen))
+    assertEquals(before, db.dump())
+    assertEquals(emptyList(), copiesFolder().list().orEmpty().toList(), "No copy of any kind is left")
+    assertFalse(waitingFile("phone").exists())
+  }
+
+  @Test
+  fun damaged_data_that_cant_be_kept_stops_the_restore_too() = runBlocking<Unit> {
+    val (file, _, _) = damagedPhone("phone", "notes")
+    val db = database("phone")
+    val fullDisk =
+      object : BackupDisk by FileBackupDisk() {
+        override fun copy(from: String, to: String) = if (BackupFormat.DAMAGED_COPY in to) throw NoRoomException() else FileBackupDisk().copy(from, to)
+      }
+    val backups = backups(db, syncOn = true, live = liveFile("phone").path, disk = fullDisk)
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_FAILED, backups.restore(choice.chosen))
+    assertEquals(emptyList(), copiesFolder().list().orEmpty().toList())
+    assertFalse(waitingFile("phone").exists())
+    assertEquals("Made up after", db.one("SELECT title FROM items WHERE uid = '7b000000-0000-4000-8000-000000000009'"), "Nothing changed")
+    close(db)
+    val (went, _) = startAgain("phone")
+    assertFalse(went, "Nothing waits for the next start")
+  }
+
+  @Test
+  fun a_restore_cut_short_at_any_point_leaves_the_old_data_or_the_whole_restore() = runBlocking<Unit> {
+    val (file, expected, _) = damagedPhone("phone", "notes")
+    val live = liveFile("phone").path
+    val disk = FileBackupDisk()
+    val open = { path: String -> driver.open(path) }
+    val db = database("phone")
+    var after = 0
+    val prefs = MemoryKeyValues()
+    val backups = backups(db, syncOn = true, live = live, prefs = prefs, afterRestore = { after++ })
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORE_WAITS, backups.restore(choice.chosen))
+    close(db)
+    val ready = waitingFile("phone").readBytes()
+    val damaged = liveFile("phone").readBytes()
+
+    // Killed while the restore was still being named: the half-named file is cleared, and the old data stays.
+    waitingFile("phone").renameTo(File(waitingFile("phone").path + ".partial"))
+    assertFalse(StagedRestore.putInPlace(disk, live, open))
+    assertFalse(File(waitingFile("phone").path + ".partial").exists())
+    assertContentEquals(damaged, liveFile("phone").readBytes())
+
+    // The phone lost power and the waiting file came back cut short: it's dropped, and the old data stays.
+    waitingFile("phone").writeBytes(ready.copyOf(ready.size / 2))
+    assertFalse(StagedRestore.putInPlace(disk, live, open))
+    assertFalse(waitingFile("phone").exists())
+    assertContentEquals(damaged, liveFile("phone").readBytes())
+    // While a restore still waits, what follows one doesn't run.
+    waitingFile("phone").writeBytes(ready)
+    backups.finishRestore()
+    assertEquals(0, after)
+
+    // Killed after the old log and journal went but before the rename: the next start carries on. A log left from
+    // the old file never reaches the restored one.
+    File("$live-wal").writeBytes(ByteArray(4096) { 1 })
+    File("$live-journal").writeBytes(ByteArray(512) { 2 })
+    assertTrue(StagedRestore.putInPlace(disk, live, open))
+    assertFalse(File("$live-wal").exists() || File("$live-journal").exists())
+    assertContentEquals(ready, liveFile("phone").readBytes())
+    assertFalse(StagedRestore.putInPlace(disk, live, open), "Once in, a start changes nothing more")
+
+    // Killed after the rename, before what follows a restore ran: the start after that still runs it, once.
+    val restored = database("phone")
+    assertEquals(expected, restored.shape())
+    val next = backups(restored, syncOn = true, live = live, prefs = prefs, afterRestore = { after++ })
+    next.finishRestore(putInPlace = false)
+    next.finishRestore(putInPlace = false)
+    assertEquals(1, after)
+  }
+
+  @Test
+  fun a_restore_that_goes_in_at_once_drops_one_still_waiting_and_clears_out_old_damaged_files() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val backups = backups(db, live = liveFile("phone").path)
+    val file = backups.backUp()
+    waitingFile("phone").writeBytes(ByteArray(10))
+    copiesFolder().mkdirs()
+    val old = listOf("waypoint-2026-11-24-090000-damaged.db", "waypoint-2026-11-24-090000-damaged.db-wal", "waypoint-2026-11-20-090000-damaged.db.partial").map { File(copiesFolder(), it).apply { writeBytes(ByteArray(10)) } }
+    val recent = File(copiesFolder(), "waypoint-2026-11-25-090000-damaged.db").apply { writeBytes(ByteArray(10)) }
+
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertFalse(waitingFile("phone").exists(), "The older restore would have gone in over this one at the next start")
+    assertEquals(emptyList(), old.filter { it.exists() }, "Kept for ${BackupFormat.KEPT} days")
+    assertTrue(recent.exists())
+    assertEquals(listOf("waypoint-2026-12-08-140509-before-restore.db"), backups.copies.value.map { it.name }, "A damaged file is never listed")
+  }
+
+  @Test
+  fun only_damage_is_read_as_damage() {
+    assertTrue(BackupSql.isDamage(SQLiteException("Error code: 11, message: database disk image is malformed")))
+    assertTrue(BackupSql.isDamage(SQLiteException("Error code: 26, message: file is not a database")))
+    assertTrue(BackupSql.isDamage(SQLiteException("Error code: 267, message: database disk image is malformed")), "A narrower code for the same thing")
+    assertTrue(BackupSql.isDamage(IllegalStateException("Made up wrapper", SQLiteException("Error code: 11"))))
+    assertFalse(BackupSql.isDamage(SQLiteException("Error code: 13, message: database or disk is full")))
+    assertFalse(BackupSql.isDamage(SQLiteException("Error code: 5, message: database is locked")))
+    assertFalse(BackupSql.isDamage(IllegalStateException("Error code: 11")))
+  }
+
+  @Test
+  fun a_file_that_cant_be_copied_in_says_what_happened() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    val file = backups(db).backUp()
+    var problem: Exception = NoRoomException()
+    val failing =
+      object : BackupDisk by FileBackupDisk() {
+        override fun copy(from: String, to: String): Unit = throw problem
+      }
+    val backups = backups(db, disk = failing)
+    assertEquals(BackupChoice.Problem(BackupWords.NO_ROOM), backups.prepare(file), "The phone is full: the file was never looked at")
+    problem = IllegalStateException("Made up: the file couldn't be read")
+    assertEquals(BackupChoice.Problem(BackupWords.CANT_COPY), backups.prepare(file))
+    assertTrue("isn't a Waypoint backup" !in BackupWords.NO_ROOM + BackupWords.CANT_COPY)
+    assertFalse(File(home, "work/restore-pick.db").exists())
+
+    // The same for one of the copies on the phone.
+    val healthy = backups(db)
+    assertTrue(healthy.backUpIfDue())
+    problem = NoRoomException()
+    assertEquals(BackupChoice.Problem(BackupWords.NO_ROOM), backups.prepare(healthy.copies.value.single()))
+    assertEquals("2", db.one("SELECT count(*) FROM items"), "Nothing changed")
   }
 }
