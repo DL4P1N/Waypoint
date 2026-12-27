@@ -187,6 +187,8 @@ public sealed class TodayLongListTests
 
         view.Reveal(items[250]);
         DrawOnly();
+        // The scroll it asked for lands with the next layout, which can still be waiting for a frame late in a long run.
+        view.UpdateLayout();
 
         var box = Boxes(view).Single(found => UiTest.Prop<string>(found.DataContext!, "Title") == "Made-up task 250");
         Assert.InRange(Top(view, box), 0, Scroll(view).ViewportHeight - box.ActualHeight);
@@ -287,6 +289,7 @@ public sealed class TodayLongListTests
 
         UiTest.Call(view, "ShowUndated");
         DrawOnly();
+        view.UpdateLayout();
 
         var heading = UiTest.Descendants<TextBlock>(UiTest.Named<ItemsControl>(view, "Groups")).Single(text => text.Text == "No date");
         Assert.InRange(Top(view, heading), -1, Scroll(view).ViewportHeight - 40);
