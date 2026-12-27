@@ -73,8 +73,10 @@ object NoteListing {
     text = link.replace(text, "$1")
     text = code.replace(text, "$1")
     text = underline.replace(text, "")
-    text = paired.replace(text, "$2")
-    text = starred.replace(text, "$1")
+    // Both look behind each place they try, which the iPhone pays for by the line's length, so they only run on a
+    // line that holds their marks.
+    if ("**" in text || "__" in text || "~~" in text) text = paired.replace(text, "$2")
+    if ('*' in text) text = starred.replace(text, "$1")
 
     val plain = StringBuilder(text.length)
     for (c in text) plain.append(if (c >= HELD_BASE && c - HELD_BASE < held.size) held[c - HELD_BASE] else c)

@@ -59,6 +59,19 @@ object NoteRows {
   /** The notes in a place, newest first, each with the line the PC shows under its title. */
   fun rows(ui: NotesState, place: Place, matches: Set<Long>?): List<NoteRow> {
     val known = ui.folders.associate { it.folder.id to it.folder.name }
+    return here(ui, place, matches, known.keys).map { row(it, place, known) }.toList()
+  }
+
+  /** The newest note in a place as its row, or null. Only that one note's line is worked out, where [rows] reads them all. */
+  fun newest(ui: NotesState, place: Place): NoteRow? {
+    val known = ui.folders.associate { it.folder.id to it.folder.name }
+    return here(ui, place, null, known.keys).firstOrNull()?.let { row(it, place, known) }
+  }
+
+  /** How many notes a place holds, without working out any of their lines. */
+  fun count(ui: NotesState, place: Place): Int = here(ui, place, null, ui.folders.map { it.folder.id }.toSet()).count()
+
+  private fun here(ui: NotesState, place: Place, matches: Set<Long>?, known: Set<Long>): Sequence<NoteRowData> {
     val searching = matches != null
     val inside =
       if (place is Place.Folder) {
@@ -67,24 +80,24 @@ object NoteRows {
       } else {
         emptySet()
       }
-    return ui.rows
-      .filter { row ->
-        val folder = row.folderId?.takeIf { it in known }
-        val here =
-          when (place) {
-            Place.All -> true
-            Place.Unfiled -> folder == null
-            is Place.Folder -> folder != null && folder in inside
-          }
-        here && (matches == null || row.id in matches)
-      }
-      .map { row ->
-        val folder = row.folderId?.takeIf { it in known && !(place is Place.Folder && it == place.id) }?.let { known[it] }
-        val date = runCatching { StoredForms.readMoment(row.createdAt) }.getOrNull()?.let(::day) ?: ""
-        val start = if (folder == null) date else "$date  ·  $folder"
-        val first = NoteListing.preview(row.title, row.head)
-        NoteRow(row.id, row.title, if (first.isEmpty()) start else "$start  ·  $first", row.folderId)
-      }
+    return ui.rows.asSequence().filter { row ->
+      val folder = row.folderId?.takeIf { it in known }
+      val here =
+        when (place) {
+          Place.All -> true
+          Place.Unfiled -> folder == null
+          is Place.Folder -> folder != null && folder in inside
+        }
+      here && (matches == null || row.id in matches)
+    }
+  }
+
+  private fun row(row: NoteRowData, place: Place, known: Map<Long, String>): NoteRow {
+    val folder = row.folderId?.takeIf { it in known && !(place is Place.Folder && it == place.id) }?.let { known[it] }
+    val date = runCatching { StoredForms.readMoment(row.createdAt) }.getOrNull()?.let(::day) ?: ""
+    val start = if (folder == null) date else "$date  ·  $folder"
+    val first = NoteListing.preview(row.title, row.head)
+    return NoteRow(row.id, row.title, if (first.isEmpty()) start else "$start  ·  $first", row.folderId)
   }
 
   /** Where a note in [from] can move: Unfiled unless it's there, then every other folder. */

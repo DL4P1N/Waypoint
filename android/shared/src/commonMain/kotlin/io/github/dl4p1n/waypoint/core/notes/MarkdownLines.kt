@@ -19,10 +19,39 @@ object MarkdownLines {
   private val taskBox = Regex("^\\[([ xX])](?:[ \t]|$)")
   private val looksLikeBlock = Regex("^(?:#{1,6}(?:[ \t]|$)|[-+*](?:[ \t]|$)|>|```|~~~)")
   private val orderedStart = Regex("^(\\d{1,9})[.)](?:[ \t]|$)")
-  private val ruleOrUnderline = Regex("^[ \t]*([-=*_])(?:[ \t]*\\1)*[ \t]*$")
   private val taskStart = Regex("^\\[[ xX]](?:[ \t]|$)")
   private val entity = Regex("&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});")
   private val bareLink = Regex("^(?:https?://|www\\.)[^\\s<>\\[\\]()`*_~]*[^\\s<>\\[\\]()`*_~.,:;!?'\"]$")
+
+  /**
+   * Whether a line is nothing but one of [marks] repeated at least [least] times, with spaces or tabs between: a rule,
+   * or the line under a heading. It may start up to [indent] spaces in, or any spaces and tabs when that's -1. It's
+   * counted by hand: as a pattern, a line of a thousand marks ran the iPhone out of stack.
+   */
+  internal fun oneMarkLine(text: String, marks: String, least: Int, indent: Int): Boolean {
+    var at = 0
+    if (indent >= 0) {
+      while (at < text.length && text[at] == ' ') at++
+      if (at > indent) return false
+    }
+    var mark = ' '
+    var count = 0
+    for (i in at until text.length) {
+      val c = text[i]
+      if (c == ' ' || c == '\t') {
+        if (count == 0 && indent >= 0) return false
+        continue
+      }
+      if (count == 0) {
+        if (c !in marks) return false
+        mark = c
+      } else if (c != mark) {
+        return false
+      }
+      count++
+    }
+    return count >= least
+  }
 
   // Reading
 
@@ -765,7 +794,7 @@ object MarkdownLines {
       val ordered = orderedStart.find(text)
       if (ordered != null) return ordered.groupValues[1] + "\\" + text.substring(ordered.groupValues[1].length)
     }
-    if (where != LineStart.Heading && ruleOrUnderline.matches(text)) return "\\" + text
+    if (where != LineStart.Heading && oneMarkLine(text, "-=*_", least = 1, indent = -1)) return "\\" + text
     return if (where == LineStart.Item && taskStart.containsMatchIn(text)) "\\" + text else text
   }
 }

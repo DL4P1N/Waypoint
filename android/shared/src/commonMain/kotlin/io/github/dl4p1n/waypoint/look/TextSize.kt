@@ -14,7 +14,17 @@ enum class TextSize(val key: String, val label: String, val scale: Float) {
   Large("large", "Large", 1.15f),
   ExtraLarge("extra_large", "Extra large", 1.3f);
 
+  /**
+   * What to multiply the phone's own text size, [phone], by: [scale], or less where the two together would pass
+   * [MOST]. The iPhone's largest accessibility size is 1.8, and Extra large on top of it made text 2.34 times its
+   * size, which fixed-height rows and one-line buttons cut off. The phone's own size is never made smaller by it.
+   */
+  fun onPhone(phone: Float): Float = if (scale <= 1f || phone * scale <= MOST) scale else maxOf(1f, MOST / phone)
+
   companion object {
+    /** Text is at most this many times its designed size, the phone's setting and the pick here together. */
+    const val MOST = 2f
+
     /** Where the pick is kept. */
     const val KEY = "text_size"
 

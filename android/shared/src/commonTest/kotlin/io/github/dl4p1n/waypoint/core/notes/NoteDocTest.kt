@@ -508,4 +508,42 @@ class NoteDocTest {
     // Only a loose check that nothing is badly slow, wide enough for a busy machine.
     assertTrue(median(bigCost) < 200_000_000, "Typing and saving took ${median(bigCost) / 1e6} ms a key on a 10,000 line note")
   }
+
+  @Test
+  fun the_iphone_keyboards_curly_quotes_and_long_dash_stay_as_typed_in_code_and_in_show_markdown() {
+    // Prose keeps the keyboard's quotes and dashes.
+    val prose = NoteDoc("")
+    prose.type("Mom\u2019s list -")
+    prose.replace(0, 11, 12, "\u2014")
+    assertEquals("Mom\u2019s list \u2014", prose.md())
+
+    // Hyphens on a line of their own are a rule in the making: the keyboard's long dash is the two that were typed.
+    val rule = NoteDoc("above\n\n")
+    rule.atEnd()
+    rule.type("-")
+    rule.replace(rule.caret.line, 0, 1, "\u2014")
+    rule.type("-")
+    assertEquals("---", rule.lines.last().text)
+
+    val code = NoteDoc("```\nx\n```")
+    val block = code.lines.indexOfFirst { it.info.kind == LineKind.Code }
+    code.select(block, 1)
+    code.type(" = \u201Ca\u2019s\u201D -")
+    code.replace(block, code.caret.start - 1, code.caret.start, "\u2014")
+    assertEquals("```\nx = \"a's\" --\n```", code.md())
+
+    val inline = NoteDoc("say `it`")
+    inline.select(0, 6)
+    inline.type("\u2019")
+    assertEquals("say `it'`", inline.md())
+
+    val raw = NoteDoc("", raw = true)
+    raw.type("[a](b \u201Cc\u201D)")
+    assertEquals("[a](b \"c\")", raw.md())
+
+    // A paste is left alone, even in Show Markdown.
+    val pasted = NoteDoc("", raw = true)
+    pasted.replace(0, 0, 0, "\u201Cquoted\u201D \u2014 pasted")
+    assertEquals("\u201Cquoted\u201D \u2014 pasted", pasted.md())
+  }
 }

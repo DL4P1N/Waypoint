@@ -88,4 +88,14 @@ class NoteRowsTest {
     assertEquals("Jan 31", NoteRows.day(LocalDateTime(2027, 1, 31, 8, 0)))
     assertEquals("Dec 8", NoteRows.day(LocalDateTime(2026, 12, 8, 23, 59)))
   }
+
+  @Test
+  fun theNewestNoteAndTheCountMatchTheFullList() {
+    for (place in listOf(Place.All, Place.Unfiled, Place.Folder(1), Place.Folder(2), Place.Folder(3))) {
+      val rows = NoteRows.rows(ui, place, null)
+      assertEquals(rows.firstOrNull(), NoteRows.newest(ui, place), place.toString())
+      assertEquals(rows.size, NoteRows.count(ui, place), place.toString())
+    }
+    assertEquals(null, NoteRows.newest(NotesState(), Place.All))
+  }
 }
