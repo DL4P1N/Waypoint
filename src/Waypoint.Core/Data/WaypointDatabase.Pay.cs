@@ -505,7 +505,10 @@ public sealed partial class WaypointDatabase
                 continue;
             }
 
-            if (found.Key is { } key)
+            // The payday may hold a typed paycheck this deposit didn't find by its own date: typed just before the
+            // payday and deposited just after, each is near the payday and too far from the other. It's that payday's
+            // paycheck all the same, so its typed stand-in leaves checking as the real one is kept, in this one write.
+            if ((found.Key ?? TypedKeyOf(connection, found.Label, found.Due)) is { } key)
             {
                 using var remove = connection.CreateCommand();
                 remove.CommandText = "DELETE FROM checking_activity WHERE import_key = $key";
@@ -572,6 +575,16 @@ public sealed partial class WaypointDatabase
         return reader.Read()
             ? (reader.GetString(0), DateOnly.Parse(reader.GetString(1), CultureInfo.InvariantCulture), reader.GetString(2), reader.GetInt64(3))
             : null;
+    }
+
+    /// <summary>The checking key of the typed paycheck kept for this payday, or null when it has none or a real deposit.</summary>
+    private static string? TypedKeyOf(SqliteConnection connection, string label, DateOnly due)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT typed_key FROM pay_deposits WHERE label = $label AND due_on = $due AND typed_key IS NOT NULL";
+        command.Parameters.AddWithValue("$label", label);
+        command.Parameters.AddWithValue("$due", due.ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() as string;
     }
 
     private static bool DepositKnown(SqliteConnection connection, string label, DateOnly due)

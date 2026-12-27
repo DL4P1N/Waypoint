@@ -273,6 +273,41 @@ public sealed class PayScheduleTests : IDisposable
         Assert.Equal(135000, _database.GetCurrentAccounts(after).Single(account => account.Kind == AccountKind.Checking).BalanceCents);
     }
 
+    private long CheckingOn(DateOnly day) => _database.GetCurrentAccounts(day).Single(account => account.Kind == AccountKind.Checking).BalanceCents;
+
+    [Fact]
+    public void A_paycheck_typed_before_payday_and_deposited_after_it_counts_once()
+    {
+        // Typed two days before the 10th, deposited two days after: each within three days of payday, four apart.
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday.AddDays(-2));
+        Assert.Equal(135000, CheckingOn(payday.AddDays(4)));
+
+        _database.ImportChecking([Deposit(payday.AddDays(2), 85000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((false, 85000L, payday.AddDays(2)), (deposit.Typed, deposit.Cents, deposit.ReceivedOn));
+        Assert.Equal(135000, CheckingOn(payday.AddDays(4)));
+    }
+
+    [Fact]
+    public void A_second_real_deposit_near_payday_takes_nothing_away()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday.AddDays(-2));
+        _database.ImportChecking([Deposit(payday.AddDays(-1), 85000)]);
+        Assert.Equal(135000, CheckingOn(payday.AddDays(4)));
+
+        // The same amount again two days after payday is other money: the payday keeps its deposit, and both count.
+        _database.ImportChecking([Deposit(payday.AddDays(2), 85000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((false, payday.AddDays(-1)), (deposit.Typed, deposit.ReceivedOn));
+        Assert.Equal(220000, CheckingOn(payday.AddDays(4)));
+    }
+
     [Fact]
     public void Another_deposit_the_day_before_is_not_taken_as_the_typed_paycheck()
     {

@@ -442,8 +442,11 @@ class StatementImport(
         if (expected == null) continue
         label = expected.first
         due = expected.second.toString()
-        key = null
         if (deposits.any { it.label == label && it.dueOn == due && it.typedKey == null }) continue
+        // The payday may hold a typed paycheck this deposit did not find by its own date: typed just before the payday
+        // and deposited just after, each is near the payday and too far from the other. It is that payday's paycheck
+        // all the same, so its typed stand-in leaves checking as the real one is kept (the PC's ConfirmDeposits).
+        key = deposits.firstOrNull { it.label == label && it.dueOn == due }?.typedKey
       }
       if (key != null) {
         if (checking.removeAll { it.importKey == key }) writes += BudgetWrite.DeleteCheckingActivity(key)

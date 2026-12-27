@@ -930,6 +930,46 @@
     "wait_list": [],
     "questions": []
    }
+  },
+  {
+   "name": "paycheck_typed_early_and_deposited_late",
+   "about": "The $1,150.00 paycheck was typed two days before its payday and the real $1,180.00 lands two days after it: each is within three days of the payday and four days from the other. The deposit is that payday's all the same, so the typed one goes from checking as the real one is kept, and the money counts once.",
+   "today": "2026-03-11",
+   "files": [
+    "northwind-late-paycheck.csv"
+   ],
+   "tables": {
+    "budget_categories": [
+     {"name": "Meals out", "monthly_cents": 20000, "period": "Week", "position": 1}
+    ],
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}
+    ],
+    "items": [],
+    "checking_activity": [
+     {"import_key": "typed|Paycheck|2026-03-06", "posted_on": "2026-03-04", "description": "Paycheck (typed)", "cents": 115000}
+    ],
+    "budget_schedule": [
+     {"id": 1, "label": "Paycheck", "amount_cents": 120000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2026-03-06", "account": null, "added_on": "2026-02-01"}
+    ],
+    "pay_deposits": [
+     {"label": "Paycheck", "due_on": "2026-03-06", "received_on": "2026-03-04", "cents": 115000, "typed_key": "typed|Paycheck|2026-03-06"}
+    ]
+   },
+   "expected": {
+    "reply": "There was nothing to add from that file.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2026-03-08|PINECREST CLINIC PAYROLL|118000|1", "2026-03-08", "PINECREST CLINIC PAYROLL", 118000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2026-03-06", "2026-03-08", 118000, null]
+    ],
+    "wait_list": [],
+    "questions": []
+   }
   }
  ]
 }
