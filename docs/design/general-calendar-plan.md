@@ -375,6 +375,17 @@ Matching:
 | Work shift | Not on To do. In the top bar. | A block, Work color (as typed shifts today). | No |
 | Hidden series | Nowhere. Listed in Settings → Schedule → Hidden, with **Show again**. | Nowhere. | n/a |
 
+**Find anywhere** (the PC's `FindAnywhere.cs`, the phones' `find/FindAnywhere.kt`, with the same test cases) finds each event once:
+
+- One that To do lists now is found under To do, as To do has it ("To do, Dec 8").
+- Any other that's still to come, up to the 180 days a read looks ahead, is found under Week with its day and time ("Week, Dec 14, 2:00 PM"). A Class or Work shift is found this way, and so is an Appointment or Event more than a day off. One of several days that has begun is found on today.
+- The same title in the same course on several days is one line, its next time, and none under Week when To do has one of them now. So a weekly class or appointment never fills the results.
+- One that shows as a typed item is found as that item. A hidden series isn't found, and one that's done is in History.
+- A found event opens Week on its day (on the PC, To do's week view on that week).
+- The typed regular schedule isn't searched.
+
+The Android **Up next widget** lists To do's calendar rows among its own, by the same rules as the table above, and its box marks the event done. The iPhone's widget does the same without boxes.
+
 Row detail line, one plain line:
 
 - Deadline: "Due 11:59 PM · ENGL 101 · Canvas"

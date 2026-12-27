@@ -69,7 +69,7 @@ The protocol itself is in [sync-design.md](sync-design.md).
 
 The iPhone reads no calendar links. The PC's events come through sync, which keeps each record whole in `sync_held` since Android has no table for them. The shared `SyncedEvents` puts them in `calendar_occurrences`, the table Week, To do, the reminders, Time to leave and the summaries read, after each sync and when a correction changes. Done on one is written back into the kept record as a change made on this phone, so it reaches the PC. `EventMatches` then pairs typed items with events that are the same, as on Android, so each shows once. A phone that never paired is left alone.
 
-`TodoCalendar` picks the events To do shows; Home, the widget and Find take theirs from it too.
+`TodoCalendar` picks the events To do shows; Home and the widget take theirs from it too. Find reads the stored occurrences itself (`findEvents`) and puts the ones To do shows under To do and the rest that are still to come under Week (general-calendar-plan.md 2.6).
 
 ## The Up next widget
 

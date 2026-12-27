@@ -101,7 +101,7 @@ The pages work like the PC's, with the same words.
 - **Lists** has Shopping first, then your lists in their order. Check off, edit, drag to reorder, and **Start over**.
 - **Notes** has folders (nested), search, and an editor with the same Markdown formatting as the PC. Notes save as you type.
 - **History**, with its views and search; unchecking a row puts the item back.
-- **Find** searches To do, lists, notes, History, and purchases at once. A To do item opens in Edit. On the iPhone, open calendar events are found too, and open To do.
+- **Find** searches To do, calendar events, lists, notes, History, and purchases at once. A To do item opens in Edit. A calendar event is found once: under To do when To do lists it now, and otherwise under **Week** as its next time, so a weekly class is one line. Tapping one opens Week on its day.
 - **Bedtime** shows tonight's bed time and wind-down list, with Save my spot, Not now, and Skip tonight (the last two for this phone only), and holds the bedtime settings. **Bedtime reminders** there turns every bedtime notification off or on, on the PC and paired phones too. It only ever sends notifications; nothing is locked. An iPhone sets its notifications ahead, so when the switch is turned off on another device, it takes effect there once Waypoint has synced on that iPhone.
 - **Settings** has Look, Work hours, Bedtime, Morning and Sunday summaries, Sync, Backup, and About. Android adds the regular schedule and calendar links (each with its Time to leave) and Feedback. The iPhone gets its calendars and classes from the PC through sync, and has a Time to leave section for them.
 
@@ -124,7 +124,7 @@ When an Android phone is paired and you're at the PC, a reminder that comes due 
 
 ## Widgets and shortcuts
 
-- **Up next widget**, on both: the next few open items with their day and time, marked like To do. On Android, its boxes check items off. On the iPhone, tapping it opens Waypoint. On the iPhone it lists calendar events too, and it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
+- **Up next widget**, on both: the next few open items with their day and time, marked like To do. It lists the calendar events To do lists too, each once. On Android, its boxes check items and events off. On the iPhone, tapping it opens Waypoint, and it comes in small and medium for the home screen and as a lock screen rectangle; add it from the widget gallery. It needs SideStore's **Keep All**; without it the widget says this install can't share Up next.
 - **Android** also has a Quick Settings tile and a share target, both of which put text in To do's capture box. If you were in the middle of **Save my spot**, what you typed is there when you open it again.
 
 ## Sync with the PC

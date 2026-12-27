@@ -252,6 +252,27 @@ public sealed class PlainCaptureTests : IDisposable
 
     // 3. Questions
 
+    private sealed class FakeCalendar(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body) });
+    }
+
+    [Fact]
+    public async Task A_question_finds_a_calendar_event_that_is_not_on_to_do()
+    {
+        // Far enough off that To do doesn't list it yet, so only Week has it.
+        var day = DateTime.Today.AddDays(40);
+        var id = _database.AddCalendar("Made-up calendar", "https://example.test/made-up.ics", null, DateTime.Now);
+        var events = $"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:{day:yyyyMMdd}\r\nDTEND;VALUE=DATE:{day.AddDays(1):yyyyMMdd}\r\nUID:made-up-zine-fair\r\nSUMMARY:Made-up zine fair\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        await new Waypoint.Core.Calendar.CalendarLinkSync(new HttpClient(new FakeCalendar(events)), _database, readTime: TestLimits.CalendarRead).RefreshAsync(id);
+
+        var outcome = await Say("when is the zine fair?");
+
+        Assert.StartsWith("- Made-up zine fair (Week, ", outcome.Answer);
+        Assert.EndsWith(CaptureService.MatchesOnly, outcome.Answer);
+    }
+
     [Fact]
     public async Task A_question_shows_what_find_has_and_the_line()
     {

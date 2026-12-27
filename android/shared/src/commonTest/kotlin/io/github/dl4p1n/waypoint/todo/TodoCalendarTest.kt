@@ -14,6 +14,7 @@ import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.find.FindStore
+import io.github.dl4p1n.waypoint.find.findEvents
 import io.github.dl4p1n.waypoint.home.HomeGlance
 import io.github.dl4p1n.waypoint.lists.ListsStore
 import io.github.dl4p1n.waypoint.look.Look
@@ -158,10 +159,11 @@ class TodoCalendarTest {
     val widget = WidgetSnapshot.of(todo.observe().first(), today, Look(), calendar.rowsNow(today))
     assertEquals(items.map { it.title }, widget.rows.map { it.title } + List(widget.more) { "Chemistry exam" })
 
-    val find = FindStore(db, ListsStore(db) { now }, events = { calendar.rowsNow(now.date).map { it.toItem() } })
+    val find = FindStore(db, ListsStore(db) { now }, events = { findEvents(db, now.date, zone) })
     assertEquals(listOf("Office hours" to "To do, Dec 8"), find.look("office").found.map { it.title to it.where })
     assertEquals(1, find.look("paper").found.size)
-    assertEquals(0, find.look("lecture").found.size, "A class is never on To do")
+    assertEquals(listOf("Lecture" to "Week, Dec 8, 10:00 AM"), find.look("lecture").found.map { it.title to it.where }, "A class is never on To do, so it's found on Week")
+    assertEquals(listOf("To do, Dec 14", "Week, Dec 20"), find.look("exam").found.map { it.where } + find.look("far party").found.map { it.where })
 
     // Paper 2's reminders are the typed item's.
     val reminded = CalendarPhoneReminders(db, SharedFiles.rules, zone = { zone }).reminders(now).map { it.title }.toSet()

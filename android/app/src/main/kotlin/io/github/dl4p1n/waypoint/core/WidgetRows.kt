@@ -14,6 +14,10 @@ sealed interface WidgetLine {
  * What the home-screen widget lists: To do's Up next, as the page shows it with no filter or search, in the same
  * order and under the same day headings. Steps stay inside the app, so each row is one thing to check off. Done rows
  * stay crossed out, as on the page, unless Hide done is on, so a box checked by mistake can be unchecked.
+ *
+ * The calendars' events are among the rows as To do has them (calendar.CalendarTodo): a deadline, an exam within two
+ * weeks, an appointment or event today and tomorrow, each once. One that shows as a typed item is that item's row, and
+ * a class or a shift is never a row.
  */
 object WidgetRows {
   const val TITLE = TodoPageWords.UP_NEXT
@@ -25,8 +29,9 @@ object WidgetRows {
   const val ADD = "Add to To do"
   const val OPEN = "Open To do"
 
-  fun lines(items: List<Item>, today: LocalDate, hideDone: Boolean): List<WidgetLine> {
-    val tops = ItemGroups.visible(items, today, hideDone).filter { it.parentItemId == null && it.kind != ItemKind.Shopping }
+  /** [events] are the calendar's rows on [today], as core.calendar.CalendarTodo.rows gives them. */
+  fun lines(items: List<Item>, today: LocalDate, hideDone: Boolean, events: List<Item> = emptyList()): List<WidgetLine> {
+    val tops = ItemGroups.visible(items + events, today, hideDone).filter { it.parentItemId == null && it.kind != ItemKind.Shopping }
     val lines = mutableListOf<WidgetLine>()
     var rows = 0
     for (group in ItemGroups.byDay(tops, today)) {
