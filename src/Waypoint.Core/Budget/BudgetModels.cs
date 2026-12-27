@@ -1,3 +1,4 @@
+using System.Globalization;
 using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Budget;
@@ -226,12 +227,28 @@ public static class BudgetMath
     public const decimal PayMatchShare = 0.2m;
     public const decimal FreelanceTaxShare = 0.25m;
 
-    private const decimal WeeksPerMonth = 52m / 12m;
     private const int LongestMove = 4;
     private const int LookAheadDays = 400;
 
-    /// <summary>A monthly cap as a weekly one, rounded up to a whole dollar.</summary>
-    public static long WeeklyCap(long monthlyCents) => (long)Math.Ceiling(monthlyCents / WeeksPerMonth / 100m) * 100;
+    /// <summary>
+    /// What a typed paycheck's checking row is called: the label, and the moment it was typed as local wall time when
+    /// that's known. The moment is what lets it count on the day checking's balance was set.
+    /// </summary>
+    public static string TypedPay(string label, DateTime? at) =>
+        at is { } moment ? $"{label} (typed {moment.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)})" : $"{label} (typed)";
+
+    /// <summary>When a typed paycheck's row says it was typed, or null when it doesn't say.</summary>
+    public static DateTime? TypedPayAt(string description) =>
+        description.EndsWith(')') && description.LastIndexOf("(typed ", StringComparison.Ordinal) is >= 0 and var start
+            && DateTime.TryParseExact(description[(start + 7)..^1], "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            ? at
+            : null;
+
+    /// <summary>
+    /// A monthly cap as a weekly one (twelve months over 52 weeks), rounded up to a whole dollar. Worked out in whole
+    /// cents, so a cap whose week is already a whole dollar, such as $286.00 a month, stays there ($66.00).
+    /// </summary>
+    public static long WeeklyCap(long monthlyCents) => (long)Math.Ceiling(monthlyCents * 12 / 5200m) * 100;
 
     public static DateOnly WeekStart(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
@@ -297,7 +314,12 @@ public static class BudgetMath
             // Only the next autopay is known, since later statements haven't happened yet.
             foreach (var card in unpaid.Where(card => OnDay(day.Year, day.Month, card.AutopayDay!.Value) == day).ToList())
             {
-                flows.Add(new CashFlow(day, $"{card.Name} autopay", -(card.BalanceCents + charged.GetValueOrDefault(card.Name)), true));
+                // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
+                if (card.BalanceCents + charged.GetValueOrDefault(card.Name) is > 0 and var owed)
+                {
+                    flows.Add(new CashFlow(day, $"{card.Name} autopay", -owed, true));
+                }
+
                 unpaid.Remove(card);
             }
         }
@@ -384,7 +406,7 @@ public static class BudgetMath
     public static PaydayOutlook UntilPayday(long startCents, DateOnly today, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
     {
         var flows = Flows(today, ForecastDays, items, cards, received);
-        var payday = flows.FirstOrDefault(flow => flow.Cents > 0);
+        var payday = flows.FirstOrDefault(flow => flow.Cents > 0 && !flow.IsCard);
         var before = flows.Where(flow => payday is null || flow.Date < payday.Date).ToList();
 
         var balance = startCents;

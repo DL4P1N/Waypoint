@@ -140,6 +140,66 @@ public sealed class PcSyncStore : ISyncStore
             : null;
     }
 
+    /// <summary>How long a deleted record stays in the change log at least (docs/design/sync-design.md 2.6).</summary>
+    public static readonly TimeSpan KeepDeletes = TimeSpan.FromDays(400);
+
+    private DateTimeOffset? _droppedAt;
+
+    /// <summary>
+    /// Kept in the cursor file under "merged", for this feed's epoch only: a restore starts another epoch, the file
+    /// starts again with it, and nothing counts as merged until each phone has logged in again.
+    /// </summary>
+    /// <remarks>
+    /// What it says now counts even when it's less than before: a phone put back from an older backup needs the deletes
+    /// it had merged since, and one that names another epoch has merged nothing of this feed.
+    /// </remarks>
+    public void NoteMerged(string peer, SyncCursor merged)
+    {
+        var through = merged.Epoch == Epoch ? merged.Seq : 0;
+        lock (_gate)
+        {
+            var file = ReadCursors();
+            if (file["epoch"]?.GetValue<string>() != Epoch)
+            {
+                file = new JsonObject { ["epoch"] = Epoch, ["cursors"] = new JsonObject() };
+            }
+
+            var all = file["merged"] as JsonObject ?? [];
+            if (all[peer] is JsonValue known && known.TryGetValue<long>(out var seq) ? seq == through : through == 0)
+            {
+                return;
+            }
+
+            all[peer] = through;
+            if (all.Parent is null)
+            {
+                file["merged"] = all;
+            }
+
+            Platform.DurableFile.WriteAllText(_cursorFile, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    /// <summary>How far the peer has merged this feed, as it last said, or 0 when it hasn't for this epoch.</summary>
+    internal long MergedBy(string peer)
+    {
+        var file = ReadCursors();
+        return file["epoch"]?.GetValue<string>() == Epoch && file["merged"]?[peer] is JsonValue known && known.TryGetValue<long>(out var seq) ? seq : 0;
+    }
+
+    /// <summary>Looked at once a day at most, since it reads the whole change log.</summary>
+    public int DropOldDeletes(DateTimeOffset now, IReadOnlyCollection<string> peers)
+    {
+        if (_droppedAt is { } last && now - last < TimeSpan.FromDays(1) && now >= last)
+        {
+            return 0;
+        }
+
+        _droppedAt = now;
+        var merged = peers.Count == 0 ? long.MaxValue : peers.Min(MergedBy);
+        return merged <= 0 ? 0 : _database.DropOldSyncDeletes((now - KeepDeletes).ToUnixTimeMilliseconds(), merged);
+    }
+
     private void SaveCursor(string peer, SyncCursor through)
     {
         lock (_gate)

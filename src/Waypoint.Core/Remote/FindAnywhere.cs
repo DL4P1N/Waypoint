@@ -10,6 +10,7 @@ namespace Waypoint.Core.Remote;
 public enum FoundPage
 {
     ToDo,
+    Week,
     Lists,
     Notes,
     History,
@@ -37,11 +38,24 @@ public sealed record FoundThing(FoundPage Page, string Title, string Where)
 }
 
 /// <summary>Each page's data. A page that's missing is just not searched.</summary>
-public sealed record FindSources(IToDoData? ToDo, IListsData? Lists, INotesData? Notes, IHistoryData? History, IBudgetData? Budget);
+public sealed record FindSources(IToDoData? ToDo, IListsData? Lists, INotesData? Notes, IHistoryData? History, IBudgetData? Budget)
+{
+    /// <summary>
+    /// The calendars' events, for the ones To do doesn't list, found under Week. It's left out unless it's set, so a
+    /// search that never showed them stays as it was.
+    /// </summary>
+    public IToDoData? Week { get; init; }
+}
 
 /// <summary>
-/// Searches every page at once, with no Claude call: open to-dos, list entries, notes, History, and purchases.
-/// Each page is searched the way its own search box does it, through the same data calls the page uses.
+/// Searches every page at once, with no Claude call: open to-dos, calendar events, list entries, notes, History, and
+/// purchases. Each page is searched the way its own search box does it, through the same data calls the page uses.
+/// <para>
+/// A calendar event is found once. One that To do lists now is under To do, as To do has it. Any other that's still
+/// to come is under Week, and of the same thing on several days (a weekly class, a series) only the next one. An
+/// event that shows as a typed item is that item, and a hidden one isn't found. The phones' FindAnywhere.kt does the
+/// same.
+/// </para>
 /// </summary>
 public static class FindAnywhere
 {
@@ -51,7 +65,11 @@ public static class FindAnywhere
     /// <summary>Shorter than this and nearly everything would match.</summary>
     public const int MinLength = 2;
 
-    public static IReadOnlyList<FoundThing> Search(string? text, FindSources sources, int perPage = PerPage)
+    /// <summary>How far ahead an event is found: as far as a calendar is read.</summary>
+    public const int EventDays = Calendar.IcsParser.DaysAfter;
+
+    /// <param name="today">The day the search is made on, which decides the events still to come. Today when left out.</param>
+    public static IReadOnlyList<FoundThing> Search(string? text, FindSources sources, int perPage = PerPage, DateOnly? today = null)
     {
         var words = text?.Trim() ?? "";
         if (words.Length < MinLength)
@@ -59,9 +77,11 @@ public static class FindAnywhere
             return [];
         }
 
+        var open = sources.ToDo?.GetOpenItems() ?? [];
         return
         [
-            .. ToDo(sources.ToDo, words).Take(perPage),
+            .. ToDo(open, words).Take(perPage),
+            .. Week(sources.Week, open, words, today ?? DateOnly.FromDateTime(DateTime.Now)).Take(perPage),
             .. Lists(sources.Lists, words).Take(perPage),
             .. Notes(sources.Notes, words).Take(perPage),
             .. History(sources.History, words, perPage).Take(perPage),
@@ -70,11 +90,42 @@ public static class FindAnywhere
     }
 
     /// <summary>Notes, shopping, and purchases have their own pages, so To do only offers what it lists itself.</summary>
-    private static IEnumerable<FoundThing> ToDo(IToDoData? toDo, string words) =>
-        (toDo?.GetOpenItems() ?? [])
+    private static IEnumerable<FoundThing> ToDo(IReadOnlyList<StoredItem> open, string words) =>
+        open
             .Where(item => item.Kind is not (ItemKind.Note or ItemKind.Shopping or ItemKind.Expense))
             .Where(item => ToDoFilters.MatchesSearch(words, item, null))
             .Select(item => new FoundThing(FoundPage.ToDo, item.Title, item.DueDate is { } date ? $"To do, {Day(date)}" : "To do") { Item = item });
+
+    /// <summary>
+    /// The events still to come that To do doesn't list (<paramref name="open"/> has the ones it does), soonest first:
+    /// "Week, Dec 14, 2:00 PM". One title in one course is found once, as its next time, so a weekly class is one line
+    /// and not one for each week; and not at all when To do has one of them now. One of several days that has begun is
+    /// found on today.
+    /// </summary>
+    private static IEnumerable<FoundThing> Week(IToDoData? week, IReadOnlyList<StoredItem> open, string words, DateOnly today)
+    {
+        if (week is null)
+        {
+            return [];
+        }
+
+        var onToDo = open.Where(item => item.Source == ItemSource.Calendar).ToList();
+        var listed = onToDo.Select(item => item.Id).ToHashSet();
+        var taken = onToDo.Select(SameThing).ToHashSet();
+        return week.GetCalendarWeek(today, today.AddDays(EventDays))
+            .Where(item => !item.Done && !listed.Contains(item.Id) && !taken.Contains(SameThing(item)))
+            .Where(item => ToDoFilters.MatchesSearch(words, item, null))
+            .Select(item => item.DueDate < today ? item with { DueDate = today } : item)
+            .DistinctBy(SameThing)
+            .Select(item => new FoundThing(FoundPage.Week, item.Title, $"Week, {Day(item.DueDate ?? today)}{Time(item)}") { Item = item });
+    }
+
+    /// <summary>What makes two events the same thing on different days: one title in one course, whatever the letters' case.</summary>
+    private static (string Title, string Course) SameThing(StoredItem item) => (item.Title.Trim().ToLowerInvariant(), (item.Course ?? "").Trim().ToLowerInvariant());
+
+    /// <summary>", 2:00 PM" for an event with a time that starts on the day it's found on.</summary>
+    private static string Time(StoredItem item) =>
+        item.DueAt is { } at && DateOnly.FromDateTime(at.LocalDateTime) == item.DueDate ? ", " + at.LocalDateTime.ToString("h:mm tt", CultureInfo.InvariantCulture) : "";
 
     private static IEnumerable<FoundThing> Lists(IListsData? lists, string words)
     {

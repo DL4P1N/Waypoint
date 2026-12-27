@@ -139,11 +139,25 @@ class SyncClient(
 
       // The listener's changes, staged until the last page is in, then merged in one write.
       // A cursor from an old epoch is sent as it is: the listener answers with reset and its feed from the start.
-      var cursor = store.cursorFor(peer) ?: SyncCursor(welcome.epoch, 0)
+      // Pages kept from a session that broke off partway are still staged: this one goes on from where they end.
+      val from = store.cursorFor(peer)
+      val resumed = store.stagedThrough(peer, from, welcome.epoch)
+      staged = resumed != null
+      var cursor = resumed ?: from ?: SyncCursor(welcome.epoch, 0)
       var pulled = 0
       while (true) {
-        channel.send(SyncMessages.pull(cursor, pageRecords))
-        val changes = SyncMessages.read(channel.receive() ?: return failed(peer, staged, "closed")) as? Answer.Changes ?: return failed(peer, staged, "unexpected answer")
+        try {
+          channel.send(SyncMessages.pull(cursor, pageRecords))
+        } catch (e: ConnectionError) {
+          return cutOff(peer, staged, from, cursor, e.message ?: "connection")
+        }
+        val answer =
+          try {
+            channel.receive()
+          } catch (e: ConnectionError) {
+            return cutOff(peer, staged, from, cursor, e.message ?: "connection")
+          } ?: return cutOff(peer, staged, from, cursor, "closed")
+        val changes = SyncMessages.read(answer) as? Answer.Changes ?: return failed(peer, staged, "unexpected answer")
         if (changes.reset) {
           store.dropStaged(peer)
           pulled = 0
@@ -205,6 +219,12 @@ class SyncClient(
     val answer = SyncMessages.read(channel.receive() ?: return null)
     runCatching { channel.send(SyncMessages.bye()) }
     return answer
+  }
+
+  /** The connection broke while the listener's feed was coming in: what's staged is kept for the next session. */
+  private suspend fun cutOff(peer: String, staged: Boolean, from: SyncCursor?, through: SyncCursor, why: String): SessionResult.Failed {
+    if (staged) store.keepStaged(peer, from, through)
+    return SessionResult.Failed(why)
   }
 
   private suspend fun failed(peer: String, staged: Boolean, why: String): SessionResult.Failed {

@@ -110,6 +110,10 @@ class PairScanTest {
   fun when_android_wont_ask_again_it_offers_settings() {
     mayAsk = false
     access(grant = false)
+    // The first time may only be the prompt dismissed, which Android reports the same way, so scanning asks once more.
+    scan()
+    compose.onNodeWithTag(ScanTags.REFUSED).assertTextEquals(ScanWords.REFUSED)
+    compose.onNodeWithTag(ScanTags.OPEN_SETTINGS).assertDoesNotExist()
     scan()
     compose.onNodeWithTag(ScanTags.REFUSED).assertTextEquals(ScanWords.BLOCKED)
     compose.onNodeWithTag(ScanTags.OPEN_SETTINGS).performClick()

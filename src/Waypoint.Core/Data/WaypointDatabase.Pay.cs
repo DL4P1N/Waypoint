@@ -160,10 +160,14 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// "I got paid" with no export yet. It raises checking through a typed row, which the real
-    /// deposit replaces when it's imported, so the money only counts once.
+    /// deposit replaces when it's imported, so the money only counts once. The row carries the moment it was typed
+    /// (<see cref="BudgetMath.TypedPay"/>), so one typed on the day checking's balance was set, after it was set,
+    /// still counts, and stops counting when the balance is set again.
     /// </summary>
-    public OpReply ConfirmPayTyped(long? cents, DateOnly today)
+    public OpReply ConfirmPayTyped(long? cents, DateOnly today, DateTime? now = null)
     {
+        var at = now ?? DateTime.Now;
+        var typedAt = DateOnly.FromDateTime(at) == today ? at : (DateTime?)null;
         var match = IncomeNear(GetSchedule(), today)
             .Select(item => (Item: item, Due: BudgetMath.ExpectedNear(item, today, null)))
             .Where(entry => entry.Due is not null)
@@ -190,7 +194,7 @@ public sealed partial class WaypointDatabase
             activity.CommandText = "INSERT OR IGNORE INTO checking_activity (import_key, posted_on, description, cents) VALUES ($key, $date, $description, $cents)";
             activity.Parameters.AddWithValue("$key", key);
             activity.Parameters.AddWithValue("$date", today.ToString("O", CultureInfo.InvariantCulture));
-            activity.Parameters.AddWithValue("$description", $"{item.Label} (typed)");
+            activity.Parameters.AddWithValue("$description", BudgetMath.TypedPay(item.Label, typedAt));
             activity.Parameters.AddWithValue("$cents", amount);
             activity.ExecuteNonQuery();
         }
@@ -472,13 +476,29 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Ties real deposits to what was expected, so the forecast doesn't count them again. Rows are matched
-    /// by date and amount, and the key on each expected date makes a repeated export change nothing.
+    /// by date and amount, and the key on each expected date makes a repeated export change nothing. A typed paycheck
+    /// goes to the deposit nearest its amount, whatever the dates' order, so another deposit a day earlier can't take
+    /// its place and leave the real one unmatched.
     /// </summary>
     private static void ConfirmDeposits(SqliteConnection connection, IReadOnlyList<(CheckingRow Row, (string Label, DateOnly Due)? Expected)> deposits)
     {
-        foreach (var (row, expected) in deposits)
+        var typedFor = deposits.Select(deposit => FindTyped(connection, deposit.Row)).ToList();
+        var nearest = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < deposits.Count; index++)
         {
-            var typed = FindTyped(connection, row);
+            if (typedFor[index] is { } found && (!nearest.TryGetValue(found.Key, out var best)
+                || Math.Abs(deposits[index].Row.Cents - found.Cents) < Math.Abs(deposits[best].Row.Cents - found.Cents)))
+            {
+                nearest[found.Key] = index;
+            }
+        }
+
+        // The typed ones first, so a deposit that lost one to a nearer amount can't be written over it as the same payday.
+        var order = Enumerable.Range(0, deposits.Count).OrderBy(index => nearest.ContainsValue(index) ? 0 : 1).ToList();
+        foreach (var index in order)
+        {
+            var (row, expected) = deposits[index];
+            (string Label, DateOnly Due, string? Key)? typed = typedFor[index] is { } mine && nearest[mine.Key] == index ? (mine.Label, mine.Due, mine.Key) : null;
             var match = typed ?? (expected is { } near ? (near.Label, near.Due, null) : ((string Label, DateOnly Due, string? Key)?)null);
             if (match is not { } found || (found.Key is null && DepositKnown(connection, found.Label, found.Due)))
             {
@@ -534,14 +554,14 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one rules it out.</summary>
-    private static (string Label, DateOnly Due, string? Key)? FindTyped(SqliteConnection connection, CheckingRow row)
+    private static (string Label, DateOnly Due, string Key, long Cents)? FindTyped(SqliteConnection connection, CheckingRow row)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT label, due_on, typed_key FROM pay_deposits
+            SELECT label, due_on, typed_key, cents FROM pay_deposits
             WHERE typed_key IS NOT NULL AND received_on BETWEEN $from AND $through
               AND cents BETWEEN $cents / $ratio AND $cents * $ratio
-            ORDER BY received_on
+            ORDER BY ABS(cents - $cents), received_on
             """;
         command.Parameters.AddWithValue("$cents", row.Cents);
         command.Parameters.AddWithValue("$ratio", BudgetMath.TypedPayRatio);
@@ -550,7 +570,7 @@ public sealed partial class WaypointDatabase
 
         using var reader = command.ExecuteReader();
         return reader.Read()
-            ? (reader.GetString(0), DateOnly.Parse(reader.GetString(1), CultureInfo.InvariantCulture), reader.GetString(2))
+            ? (reader.GetString(0), DateOnly.Parse(reader.GetString(1), CultureInfo.InvariantCulture), reader.GetString(2), reader.GetInt64(3))
             : null;
     }
 

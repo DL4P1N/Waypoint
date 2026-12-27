@@ -340,18 +340,29 @@ class SyncEngine(
       for (endpoint in ordered.distinct()) {
         // Local Network is off: the other addresses would only wait and fail the same way.
         if (tries.denied) break
-        val channel = tries.attempt { connector.open(endpoint, listOf(invite.fingerprint)) {} } ?: continue
-        return@withContext channel.use { finishPairing(it, invite.key, invite.id, invite.group, invite.fingerprint, endpoint, invite.name) }
+        pairAt(tries, endpoint, true, invite.key, invite.id, invite.group, invite.fingerprint, invite.name)?.let { return@withContext it }
       }
       if (!tries.wrongPin && !tries.denied) {
         // The addresses in the code didn't answer: mDNS may know where the PC is now.
         for (endpoint in tries.attempt { finder().find("g", PairCrypto.groupHash(invite.group), findMs) }.orEmpty()) {
-          val channel = tries.attempt { connector.open(endpoint, listOf(invite.fingerprint)) {} } ?: continue
-          return@withContext channel.use { finishPairing(it, invite.key, invite.id, invite.group, invite.fingerprint, endpoint, invite.name) }
+          pairAt(tries, endpoint, true, invite.key, invite.id, invite.group, invite.fingerprint, invite.name)?.let { return@withContext it }
         }
       }
       PairOutcome.Problem(tries.problem())
     }
+
+  /**
+   * Pairs over a connection to [endpoint], or gives null when it can't be opened. A pairing whose answer never came
+   * (the connection broke after the PC took the code) is asked once more on a new connection, as the same device with
+   * the same key: the PC answers that again, and nothing is added there twice.
+   */
+  private suspend fun pairAt(tries: Tries, endpoint: Endpoint, countPin: Boolean, key: ByteArray, id: ByteArray, group: ByteArray, pin: ByteArray, name: String?): PairOutcome? {
+    repeat(PAIR_ASKS) {
+      val channel = tries.attempt(countPin) { connector.open(endpoint, listOf(pin)) {} } ?: return if (it == 0) null else PairOutcome.Problem(SyncWords.UNREACHABLE)
+      channel.use { open -> finishPairing(open, key, id, group, pin, endpoint, name) }?.let { outcome -> return outcome }
+    }
+    return PairOutcome.Problem(SyncWords.UNREACHABLE)
+  }
 
   /**
    * Pairs with a typed code: finds the PC by mDNS (TXT t=), learns its certificate on a first connection that the
@@ -379,22 +390,34 @@ class SyncEngine(
         // The first connection is refused on purpose (nothing is pinned yet), so it isn't a wrong PC.
         tries.attempt(countPin = false) { connector.open(endpoint, emptyList()) { seen = it }.close() }
         val pin = seen ?: continue
-        val channel = tries.attempt(countPin = false) { connector.open(endpoint, listOf(pin)) {} } ?: continue
-        return@withContext channel.use { finishPairing(it, typed.key, typed.id, ByteArray(0), pin, endpoint, null) }
+        pairAt(tries, endpoint, false, typed.key, typed.id, ByteArray(0), pin, null)?.let { return@withContext it }
       }
       PairOutcome.Problem(if (tries.denied) SyncWords.LOCAL_NETWORK_OFF else SyncWords.UNREACHABLE)
     }
 
-  private suspend fun finishPairing(channel: MessageChannel, key: ByteArray, id: ByteArray, group: ByteArray, pin: ByteArray, endpoint: Endpoint, name: String?): PairOutcome {
-    val credentials = Credentials(PairCrypto.newDeviceId(), PairCrypto.random(32))
+  /**
+   * The device id and key of a pairing that hasn't finished, by the PC's certificate. The PC may already have taken
+   * them (its answer got lost), so the next try with that PC, with this code or a new one, pairs as the same device
+   * and takes that entry's place there rather than leaving it beside a new one. Only touched under [lock].
+   */
+  private val unfinished = HashMap<String, Credentials>()
+
+  /** Null when the PC's answer never came, so the caller may ask again. */
+  private suspend fun finishPairing(channel: MessageChannel, key: ByteArray, id: ByteArray, group: ByteArray, pin: ByteArray, endpoint: Endpoint, name: String?): PairOutcome? {
+    val pinned = B64.encode(pin)
+    val credentials = unfinished.getOrPut(pinned) { Credentials(PairCrypto.newDeviceId(), PairCrypto.random(32)) }
     val result = client.pair(channel, PairAttempt(key, id, group, pin, credentials, phoneName()))
     val paired =
       when (result) {
         is PairResult.Paired -> result
         is PairResult.Refused -> return PairOutcome.Problem(SyncProblems.words(result.reason, name ?: SyncWords.YOUR_PC, result.protocol))
-        PairResult.WrongPc -> return PairOutcome.Problem(SyncWords.WRONG_PC)
-        is PairResult.Failed -> return PairOutcome.Problem(SyncWords.UNREACHABLE)
+        PairResult.WrongPc -> {
+          unfinished.remove(pinned)
+          return PairOutcome.Problem(SyncWords.WRONG_PC)
+        }
+        is PairResult.Failed -> return null
       }
+    unfinished.remove(pinned)
     val pc = paired.members.listeners.firstOrNull { listener -> listener.pins.any { B64.decode(it)?.let { p -> PairCrypto.same(p, pin) } == true } } ?: paired.members.find(paired.members.admin)
     val peer = pc?.id ?: paired.members.admin
     identity.savePairing(credentials.device, credentials.key, paired.group, peer, paired.members, endpoint)
@@ -504,5 +527,8 @@ class SyncEngine(
     const val ASK_MS = 3_000L
 
     private const val QUIET_MS = 3_000L
+
+    /** How many times one pairing asks the PC before it says it couldn't be reached. */
+    private const val PAIR_ASKS = 2
   }
 }

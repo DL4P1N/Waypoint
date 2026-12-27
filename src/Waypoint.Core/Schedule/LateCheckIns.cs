@@ -56,6 +56,10 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
     private DateTime? _lastInput;
     private DateTime? _unknownSince;
 
+    // The worker's check and the card's buttons, pressed on the UI thread, take turns: a check that had already read
+    // "not stopped" can't send one more card after Not tonight has answered.
+    private readonly Lock _gate = new();
+
     // Whether the log may still hold a time from a night that's over, so it's only cleared when there's something to clear.
     private bool _mayHoldTimes = true;
 
@@ -77,9 +81,17 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
     /// <summary>The check-in to send right now, if any. Each one returned is counted as sent.</summary>
     public LateCheckIn? Check(DateTime now)
     {
+        lock (_gate)
+        {
+            return CheckNow(now);
+        }
+    }
+
+    private LateCheckIn? CheckNow(DateTime now)
+    {
         if (Window(schedule, now) is not { } plan)
         {
-            Forget(now);
+            ForgetNow(now);
             return null;
         }
 
@@ -156,6 +168,14 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
     /// </summary>
     public void Forget(DateTime now)
     {
+        lock (_gate)
+        {
+            ForgetNow(now);
+        }
+    }
+
+    private void ForgetNow(DateTime now)
+    {
         if (!_mayHoldTimes || Window(schedule, now) is not null)
         {
             return;
@@ -180,6 +200,14 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
     /// <summary>Not tonight, or Save my spot and stop, for the night the card was sent. The next night starts as usual.</summary>
     public string StopTonight(DateOnly morning, DateTime now)
     {
+        lock (_gate)
+        {
+            return StopTonightNow(morning, now);
+        }
+    }
+
+    private string StopTonightNow(DateOnly morning, DateTime now)
+    {
         if (!IsCurrent(morning, now))
         {
             return RunOut;
@@ -191,6 +219,14 @@ public sealed class LateCheckIns(BedtimeSchedule schedule, ILateCheckInLog log, 
 
     /// <summary>One card at the time picked, and none before it.</summary>
     public string StopAt(DateOnly morning, DateTime at, DateTime now)
+    {
+        lock (_gate)
+        {
+            return StopAtNow(morning, at, now);
+        }
+    }
+
+    private string StopAtNow(DateOnly morning, DateTime at, DateTime now)
     {
         if (!IsCurrent(morning, now))
         {

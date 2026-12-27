@@ -87,7 +87,8 @@ public sealed class SyncViewTests : IDisposable
     }
 
     /// <summary>The phone pairs with the code the window shows, the way the phone app does, on the listener's own session code.</summary>
-    private static SyncSession PairPhone(PcSync sync, string qr, string name = "Made up phone")
+    /// <param name="hello">False for a pairing cut off before the phone heard the answer, so it never logs in.</param>
+    private static SyncSession PairPhone(PcSync sync, string qr, string name = "Made up phone", bool hello = true)
     {
         var invite = PairInvite.Parse(qr, DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Invite!;
         var key = Base64Url.Decode(invite.Key)!;
@@ -107,6 +108,11 @@ public sealed class SyncViewTests : IDisposable
             ["proof"] = Base64Url.Encode(proof),
         });
         Assert.Equal("paired", paired.Answer!["type"]!.GetValue<string>());
+        if (hello)
+        {
+            Assert.Equal("welcome", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        }
+
         return session;
     }
 
@@ -335,7 +341,17 @@ public sealed class SyncViewTests : IDisposable
         var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine));
         window.Show();
         // The window drew this code; the phone scans the same one.
-        var session = PairPhone(sync, sync.Service!.NewQr());
+        var session = PairPhone(sync, sync.Service!.NewQr(), hello: false);
+        ui.Pump();
+
+        // The PC has answered, but nothing says the phone heard it, so nothing says paired yet.
+        Assert.Equal(Visibility.Visible, UiTest.Named<StackPanel>(window, "CodePanel").Visibility);
+        Assert.Null(window.PairedPhone);
+        Assert.Empty(UiTest.Named<ItemsControl>(view, "SyncPhones").Items);
+
+        // The phone logs in on the same connection, as its first sync starts.
+        var syncedFrom = DateTime.Now;
+        Assert.Equal("welcome", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
         ui.Pump();
 
         Assert.Equal("Paired with Made up phone. Your phone and this PC now keep the same To do list, reminders and History.", UiTest.Named<TextBlock>(window, "Done").Text);
@@ -351,8 +367,6 @@ public sealed class SyncViewTests : IDisposable
 
         // The first sync after pairing goes on in the same session, and the row says when. The clock can tick over a
         // minute (or midnight) between the sync and the check, so the row is one of the words for a time in between.
-        var syncedFrom = DateTime.Now;
-        Assert.Equal("welcome", session.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
         session.Handle(new JsonObject { ["type"] = "bye" });
         session.End();
         ui.Pump();
@@ -361,6 +375,51 @@ public sealed class SyncViewTests : IDisposable
         Assert.Contains(row.Label, new[] { syncedFrom, checkedAt }.SelectMany(at => new[] { syncedFrom, checkedAt }.Select(now => SyncWords.Row("Made up phone", new DateTimeOffset(at), now))));
         Assert.Null(row.Note);
         window.Close();
+    });
+
+    [Fact]
+    public void A_pairing_cut_off_before_the_phone_heard_lists_no_phone_and_offers_a_new_code() => Ui.Run(ui =>
+    {
+        var sync = Sync(ui, listens: true);
+        var view = Open(ui, sync);
+        sync.TurnOn("Made up desk", new BedtimeSettings());
+        var now = DateTimeOffset.UtcNow;
+        var window = new PairPhoneWindow(null, sync, new FixedFirewall(FirewallFinding.Fine), () => now);
+        window.Show();
+        try
+        {
+            PairPhone(sync, sync.Service!.NewQr(), hello: false).End();
+            ui.Pump();
+
+            Assert.Null(window.PairedPhone);
+            Assert.Empty(sync.Phones);
+            Assert.False(sync.HasPhone);
+            Assert.Empty(UiTest.Named<ItemsControl>(view, "SyncPhones").Items);
+            Assert.Equal("Pair a phone", UiTest.Named<Button>(view, "SyncPair").Content);
+
+            // The code is used up for any other phone, so before long the window offers a new one.
+            window.Tick();
+            Assert.Equal(Visibility.Collapsed, UiTest.Named<Button>(window, "NewCode").Visibility);
+            now = now.AddSeconds(PairPhoneWindow.NewCodeAfterUse.TotalSeconds + 1);
+            window.Tick();
+            Assert.Equal(Visibility.Visible, UiTest.Named<Button>(window, "NewCode").Visibility);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        // That phone may have heard the answer all the same, so the PC goes on listening for it, and it can log in.
+        ui.Pump();
+        Thread.Sleep(200);
+        ui.Pump();
+        Assert.True(sync.IsListening);
+        var later = new SyncSession(sync.Service!.State);
+        Assert.Equal("welcome", later.Handle(Hello(sync)).Answer!["type"]!.GetValue<string>());
+        ui.Pump();
+        Assert.Equal("Made up phone", Assert.Single(sync.Phones).Name);
+        Assert.Single(UiTest.Named<ItemsControl>(view, "SyncPhones").Items);
+        Wait(ui, sync.StopAsync());
     });
 
     [Fact]

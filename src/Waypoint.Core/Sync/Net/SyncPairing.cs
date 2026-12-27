@@ -19,6 +19,9 @@ public sealed class PairingCode(byte[] id, byte[] key, long expires, bool typed)
 
     public bool Used { get; internal set; }
     public int Wrong { get; internal set; }
+
+    /// <summary>The device this code paired and its verifier (base64url), so the same phone can ask again when the answer was lost.</summary>
+    public (string Device, string Verifier)? PairedWith { get; internal set; }
 }
 
 /// <summary>
@@ -98,13 +101,18 @@ public sealed class SyncPairing
     /// Checks a phone's proof against the code with <paramref name="id"/>, and burns it on success or on the fifth
     /// wrong proof. <paramref name="proofFor"/> gives the expected proof for a code. The answer is null on success,
     /// else the refusal reason: used (also for an id that isn't live, so a guess learns nothing), expired or proof.
+    /// A code works once, but the answer to that one use can be lost on the way. So the device it paired, with the
+    /// same verifier, may ask again while the code hasn't run out, and <paramref name="again"/> says it did. Nobody
+    /// else can: the verifier is of a key only that phone holds.
     /// </summary>
-    public string? Check(byte[] id, byte[] proof, long nowSeconds, Func<PairingCode, byte[]> proofFor, out PairingCode? matched)
+    public string? Check(byte[] id, byte[] proof, long nowSeconds, Func<PairingCode, byte[]> proofFor, string device, string verifier, out PairingCode? matched, out bool again)
     {
         lock (_gate)
         {
+            again = false;
             matched = _codes.FirstOrDefault(code => SyncCrypto.Same(code.Id, id));
-            if (matched is null || matched.Used)
+            var same = matched?.PairedWith is { } with && with.Device == device && with.Verifier == verifier;
+            if (matched is null || (matched.Used && !same))
             {
                 return "used";
             }
@@ -116,20 +124,25 @@ public sealed class SyncPairing
 
             if (!SyncCrypto.Same(proofFor(matched), proof))
             {
-                matched.Wrong++;
-                if (matched.Wrong >= PairingCode.WrongProofsAllowed)
+                if (!matched.Used)
                 {
-                    matched.Used = true;
+                    matched.Wrong++;
+                    if (matched.Wrong >= PairingCode.WrongProofsAllowed)
+                    {
+                        matched.Used = true;
+                    }
                 }
 
                 return "proof";
             }
 
+            again = matched.Used;
             foreach (var code in _codes)
             {
                 code.Used = true;
             }
 
+            matched.PairedWith = (device, verifier);
             return null;
         }
     }

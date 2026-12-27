@@ -71,6 +71,20 @@ public interface ISyncStore
     bool FixClockAhead(DateTimeOffset now) => false;
 
     /// <summary>
+    /// The peer says, at login, how far it has merged this device's feed. Kept for <see cref="DropOldDeletes"/>.
+    /// </summary>
+    void NoteMerged(string peer, SyncCursor merged)
+    {
+    }
+
+    /// <summary>
+    /// Retention (docs/design/sync-design.md 2.6): deleted records older than 400 days go from the change log, but only
+    /// those every one of <paramref name="peers"/> has already merged, so a device that was away can't miss a delete
+    /// and bring the record back. Returns how many went.
+    /// </summary>
+    int DropOldDeletes(DateTimeOffset now, IReadOnlyCollection<string> peers) => 0;
+
+    /// <summary>
     /// How far this device has merged the peer's feed, or null before the first merge. Cursors live beside the
     /// database, not in it (sync.json, docs/design/sync-design.md 1.5), so a restore can't move them back.
     /// </summary>

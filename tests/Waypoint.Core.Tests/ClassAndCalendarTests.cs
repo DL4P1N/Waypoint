@@ -284,6 +284,12 @@ public sealed class ClassAndCalendarTests : IDisposable
         _schedule.Use(RegularSchedule.ToSchedule(_database.GetRegularSchedule(), null));
         _database.RegularScheduleChanged();
 
+        // A reminder whose time has come may be a card that's still up, so a schedule change leaves it for Remind me again.
+        _database.PlanCalendarReminders(DateTime.Now, _schedule);
+        _database.RegularScheduleChanged(evening.AddMinutes(1));
+        Assert.Equal([evening], RemindersFor(physio));
+        Write("DELETE FROM calendar_reminders");
+
         // Remind me before on the series is the user's own, and is never dropped.
         _database.SetRemindBefore(physio, 60, DateTime.Now);
         _database.PlanCalendarReminders(DateTime.Now, _schedule);
@@ -382,6 +388,12 @@ public sealed class ClassAndCalendarTests : IDisposable
         var moved = Assert.Single(WeekBlocks(Day(1)));
         Assert.Equal(("CS 220 Lecture", new TimeOnly(8, 0), WeekBlockKind.Class), (moved.Title, moved.Start, moved.Kind));
         Assert.Equal(tuesday.AddHours(8), Night(tuesday).FirstClass!.Start);
+
+        // The same feed under a second calendar link has the moved meeting twice. It's still one class.
+        var once = _schedule.Calendar;
+        _schedule.Calendar = (first, last) => _database.GetCalendarSlots(first, last).SelectMany(slot => new[] { slot, slot with { EventId = slot.EventId + 1000 } }).ToList();
+        Assert.Single(_schedule.GetClasses(Day(1)));
+        _schedule.Calendar = once;
 
         // It is still the typed class: its 20 minutes to get there count, and Time to leave comes at its new time.
         var busy = Assert.Single(NextAction.Commitments(_monday.AddHours(12), _schedule, [], [], calendar: _database.GetCalendarWeek(Day(), Day(1))));
@@ -531,6 +543,33 @@ public sealed class ClassAndCalendarTests : IDisposable
         Assert.Equal("CS 220 Lecture", ClassOn());
         Assert.Equal("CS 220 Lecture", ClassOn(7));
         Assert.Equal(2, _reads);
+    }
+
+    [Fact]
+    public async Task The_kept_events_follow_a_matched_typed_item_being_cancelled_or_put_back()
+    {
+        await Read(Lecture() + Once("lab", "BIO 110 Lab", _monday.AddHours(14), _monday.AddHours(16)));
+        var seven = _monday.AddHours(7);
+        const string Both = "Class: CS 220 Lecture at 9:05 AM, BIO 110 Lab at 2:00 PM";
+        const string OnlyLecture = "Class: CS 220 Lecture at 9:05 AM";
+        var typed = _database.AddByHand(new HandAddedItem(ItemKind.Reminder, "BIO 110 Lab", Day()), DateTime.Now).Item!;
+        var other = _database.AddByHand(new HandAddedItem(ItemKind.Reminder, "Made up errand", Day()), DateTime.Now).Item!;
+        Write($"UPDATE calendar_events SET matched_item_id = {typed.Id}, match_source = 'auto' WHERE event_uid = 'lab'");
+        KeepCalendar();
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+        var stamp = _database.CalendarChangeStamp();
+
+        // Anything else on To do leaves the kept events alone.
+        Write($"UPDATE items SET canceled = 1 WHERE id = {other.Id}");
+        Write($"UPDATE items SET title = 'BIO 110 Lab, room 12' WHERE id = {typed.Id}");
+        _database.DeleteItem(other, DateTime.Now);
+        Assert.Equal(stamp, _database.CalendarChangeStamp());
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
+
+        Write($"UPDATE items SET canceled = 1 WHERE id = {typed.Id}");
+        Assert.Equal(Both, Briefing.Build(seven, [], _schedule, null));
+        Write($"UPDATE items SET canceled = 0 WHERE id = {typed.Id}");
+        Assert.Equal(OnlyLecture, Briefing.Build(seven, [], _schedule, null));
     }
 
     [Fact]

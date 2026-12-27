@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Waypoint.App;
+using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
 using Waypoint.Core.Notes;
@@ -34,7 +35,7 @@ public sealed class FindViewTests
         ui.Database.AddToList("Errands", ["dentist forms"], 0, DateTime.Now);
         var (view, box, results, hint) = Make(ui);
         Assert.Equal(FindView.StartHint, hint.Text);
-        Assert.Equal("Type to look through To do, Notes, lists, History, and Budget at once.", hint.Text);
+        Assert.Equal("Type to look through To do, Week, Notes, lists, History, and Budget at once.", hint.Text);
 
         FoundThing? chosen = null;
         view.Chosen += thing => chosen = thing;
@@ -50,6 +51,44 @@ public sealed class FindViewTests
         Assert.True(ui.Press(box, Key.Enter));
         Assert.Equal("Call the dentist", chosen!.Title);
         Assert.NotNull(chosen.Item);
+    });
+
+    [Fact]
+    public void A_calendar_event_later_on_is_found_under_week_and_opens_on_its_week() => Ui.Run(ui =>
+    {
+        var day = DateOnly.FromDateTime(DateTime.Now).AddDays(20);
+        var id = ui.Database.AddCalendar("Made up family", "", EventType.Event, DateTime.Now);
+        var noon = new DateTimeOffset(day.ToDateTime(new TimeOnly(12, 0)));
+        ui.Database.ReplaceCalendarEvents(
+            id,
+            [new(new CalendarOccurrence("picnic", "", "Made up picnic", "Made up picnic", null, false, day, noon, null, noon.AddHours(1), null, null, false, null), EventType.Event, EventType.Event, 100, TypeSource.User)],
+            CalendarWindow.For(DateTimeOffset.Now, TimeZoneInfo.Local));
+        var find = new FindView();
+        find.Connect(Sources(ui.Database) with { Week = new LocalToDoData(ui.Database) });
+        ui.Host(find);
+        ui.Pump();
+        FoundThing? chosen = null;
+        find.Chosen += thing => chosen = thing;
+        var box = UiTest.Named<TextBox>(find, "SearchBox");
+        box.Text = "picnic";
+        find.Search();
+        ui.Pump();
+        ui.Focus(box);
+        Assert.True(ui.Press(box, Key.Enter));
+
+        Assert.Equal(FoundPage.Week, chosen!.Page);
+        Assert.Equal($"Week, {day.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)}, 12:00 PM", chosen.Where);
+
+        // The window shows a found item on To do, which opens an event on its week.
+        var today = new TodayView();
+        today.Connect(ui.Database, () => { }, _ => { }, _ => { }, () => { });
+        ui.Host(today);
+        today.Refresh(null);
+        today.Reveal(chosen.Item!);
+        ui.Pump();
+        var week = UiTest.Named<WeekView>(today, "WeekPage");
+        Assert.True(week.IsVisible);
+        Assert.Equal(Waypoint.Core.Schedule.WeekLayout.StartOf(day), week.Start);
     });
 
     [Fact]

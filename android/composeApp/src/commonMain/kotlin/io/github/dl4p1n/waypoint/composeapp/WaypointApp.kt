@@ -107,7 +107,6 @@ import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingModel
 import io.github.dl4p1n.waypoint.composeapp.waiting.WaitingOnScreen
 import io.github.dl4p1n.waypoint.find.FoundTarget
 import io.github.dl4p1n.waypoint.find.FoundThing
-import io.github.dl4p1n.waypoint.calendar.CalendarTodo
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.core.prefs.KeyValues
@@ -278,8 +277,12 @@ fun WaypointApp(
     val money = remember(budgetState) { MoneyGlance.of(budgetState) }
     val openFound: (FoundThing) -> Unit = { thing ->
       when (val target = thing.target) {
-        // A calendar event has nothing to edit here, so it opens To do, which has its row.
-        is FoundTarget.TodoItem -> if (CalendarTodo.isCalendarRow(target.itemId)) go(Page.Todo) else todo.openEdit(target.itemId)
+        is FoundTarget.TodoItem -> todo.openEdit(target.itemId)
+        // A calendar event has nothing to edit, so it opens Week on its day.
+        is FoundTarget.Event -> {
+          week.weekOf(target.day)
+          go(Page.Week)
+        }
         is FoundTarget.ListEntry -> links.openList(target.listId)
         is FoundTarget.Note -> links.openNote(target.noteId)
         is FoundTarget.HistoryEntry -> {
@@ -515,7 +518,7 @@ private fun PageContent(
         commitments = commitments,
         session = sessions?.let { model -> { SessionCard(model) } },
       )
-    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) }, sessions = sessions)
+    Page.Todo -> TodoScreen(todo, topBar, waiting, onSaveSpot = saveSpot { todo.say(it) }, onFilter = week::pickFilter, sessions = sessions)
     Page.Week -> WeekScreen(week, todo, prefs, topBar, onOpenTodo = links.toDo, corrections = corrections)
     Page.Budget -> BudgetScreen(budget, topBar, statementPicker)
     Page.WaitingOn -> WaitingOnScreen(waiting, todo, topBar)

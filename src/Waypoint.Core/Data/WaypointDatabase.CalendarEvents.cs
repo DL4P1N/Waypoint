@@ -252,14 +252,15 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// After the regular schedule changes: the fixed reminders of the calendars' coming appointments are planned again,
-    /// since which of them a typed entry stands for may have changed. Ones the user moved keep theirs.
+    /// since which of them a typed entry stands for may have changed. Ones the user moved keep theirs, and so does one
+    /// whose time has come: its card may still be up, and "Remind me again" needs the row to move.
     /// </summary>
-    public void RegularScheduleChanged()
+    public void RegularScheduleChanged(DateTime? now = null)
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         RunSql(connection, $"""
-            DELETE FROM calendar_reminders WHERE follow_up = 0 AND event_id IN (
+            DELETE FROM calendar_reminders WHERE follow_up = 0 AND remind_at > '{FormatReminder(now ?? DateTime.Now)}' AND event_id IN (
                 SELECT id FROM calendar_events WHERE nudges = '{NudgesPlanned}' AND due_override IS NULL AND type = 'Appointment');
             UPDATE calendar_events SET nudges = NULL WHERE nudges = '{NudgesPlanned}' AND due_override IS NULL AND type = 'Appointment';
             """);

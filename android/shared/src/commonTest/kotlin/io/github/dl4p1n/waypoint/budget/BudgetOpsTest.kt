@@ -360,7 +360,7 @@ class BudgetOpsTest {
     assertEquals("Got it, \$850.00 paycheck counted", result.reply.text)
     assertEquals(
       listOf(
-        BudgetWrite.AddCheckingActivity(CheckingActivityRow("typed|Paycheck|2026-11-03", "2026-11-02", "Paycheck (typed)", 85000)),
+        BudgetWrite.AddCheckingActivity(CheckingActivityRow("typed|Paycheck|2026-11-03", "2026-11-02", "Paycheck (typed 2026-11-02T14:30:05)", 85000)),
         BudgetWrite.RecordDeposit(PayDepositRow("Paycheck", "2026-11-03", "2026-11-02", 85000, "typed|Paycheck|2026-11-03")),
       ),
       result.writes,

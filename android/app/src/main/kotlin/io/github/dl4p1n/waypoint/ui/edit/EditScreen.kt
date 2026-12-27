@@ -75,9 +75,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.ImeAction
 import io.github.dl4p1n.waypoint.core.PickDate
-import io.github.dl4p1n.waypoint.core.RescheduleChoice
-import io.github.dl4p1n.waypoint.core.RowAction
-import io.github.dl4p1n.waypoint.core.RowActions
+import io.github.dl4p1n.waypoint.todo.RescheduleChoice
+import io.github.dl4p1n.waypoint.todo.RowAction
+import io.github.dl4p1n.waypoint.todo.RowActions
 import io.github.dl4p1n.waypoint.data.extras.isDose
 import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.ui.common.PickTimeDialog

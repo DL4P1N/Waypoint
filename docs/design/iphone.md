@@ -21,7 +21,7 @@ Each page's logic is in `shared`, with a model holding its state and Undo bar, d
 | Page | Logic in `shared` | Screen in `composeApp` |
 | --- | --- | --- |
 | Home | `HomeGlance`, `WeekStore.observeCommitments` | `home/HomeScreen.kt` |
-| To do | `todo`: `TodoRows`, `TodoStore`, `TodoModel`; `core.capture.QuickCapture`, `core.Recurrence`, `core.plan` | `todo/TodoScreen.kt` |
+| To do | `todo`: `TodoRows`, `TodoStore`, `TodoModel`, `RowActions` (the row menu, picking several, Reschedule), `filters`: `TodoFilters`, `FilterStore`; `core.capture.QuickCapture`, `core.Recurrence`, `core.plan` | `todo/TodoScreen.kt` |
 | Add and Edit | `todo`: `ItemForm` (the rules, which Android runs too), `EditModel` | `todo/EditScreen.kt`, over any page |
 | Doses | `doses`: `Doses`, `DoseStore` (which Android runs too) | To do's and Home's rows, notifications |
 | Week | `week`: `WeekModel`, `WeekStore`; `calendar.SeriesCorrections`, `TimeToLeave` | `week/WeekScreen.kt` |
@@ -30,7 +30,7 @@ Each page's logic is in `shared`, with a model holding its state and Undo bar, d
 | Lists | `lists`: `ListsStore`, `ListsModel` | `lists/ListsScreen.kt`, `lists/DragOrder.kt` |
 | Notes | `notes`: `NoteStore`, `NoteRows`, `NotesModel`, `NoteEditorModel`; `core/notes` for Markdown | `notes/` |
 | Bedtime | `evening`: `EveningStore`, `BedtimeChoices`, `BedtimeRoutine`, `StoredEveningCalendar` | `bedtime/` |
-| Settings | `EveningStore` (work hours), sync and backup | `settings/` |
+| Settings | `EveningStore` (work hours), `calendar.ScheduleRules` and `ScheduleStore` (the regular schedule), sync and backup | `settings/` |
 
 `nav/Pages.kt` lists every page and the bar's tabs; `WaypointApp.kt` routes each page to its screen. `ui/Parts.kt` has the shared parts (done box, marks, headings, buttons), `ui/Motion.kt` the timings, and `theme/` the palette from `shared/look/themes.json`. Selawik is bundled under `composeResources/font` with its OFL licence.
 
@@ -69,7 +69,7 @@ The protocol itself is in [sync-design.md](sync-design.md).
 
 The iPhone reads the calendar links pasted into its own Settings (below). The events of every other calendar are the PC's, which come through sync, which keeps each record whole in `sync_held` since Android has no table for them. The shared `SyncedEvents` puts them in `calendar_occurrences`, the table Week, To do, the reminders, Time to leave and the summaries read, after each sync and when a correction changes. Done on one is written back into the kept record as a change made on this phone, so it reaches the PC. `EventMatches` then pairs typed items with events that are the same, as on Android, so each shows once. A phone that never paired is left alone, and so is every calendar the phone reads itself.
 
-`TodoCalendar` picks the events To do shows; Home, the widget and Find take theirs from it too.
+`TodoCalendar` picks the events To do shows; Home and the widget take theirs from it too. Find reads the stored occurrences itself (`findEvents`) and puts the ones To do shows under To do and the rest that are still to come under Week (general-calendar-plan.md 2.6).
 
 ## Calendar links
 

@@ -26,7 +26,7 @@ object Feedback {
   const val DIDNT_HELP = "This didn't help"
 
   /** The row menu's words, which open a line to add a note. */
-  const val MENU_LABEL = "$DIDNT_HELP..."
+  const val MENU_LABEL = io.github.dl4p1n.waypoint.todo.RowActions.DIDNT_HELP
   const val ASK = "Noted. Anything to add? You can leave this blank."
   const val ADD = "Add"
   const val NO_NOTE = "No note"

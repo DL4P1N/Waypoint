@@ -1,15 +1,20 @@
 package io.github.dl4p1n.waypoint.find
 
+import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.ListEntry
 import io.github.dl4p1n.waypoint.core.ListOverview
 import io.github.dl4p1n.waypoint.core.Lists
+import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.history.HistoryRow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 
 /** Find anywhere looks through every page at once, as the PC's FindAnywhereTests and SearchIndex say. The Android app's FindAnywhereTest. */
 class FindAnywhereTest {
@@ -68,11 +73,105 @@ class FindAnywhereTest {
     assertEquals(FoundTarget.HistoryEntry("Old essay"), found[8].target)
   }
 
+  private val today = LocalDate(2026, 12, 8)
+
+  /** A made-up calendar event: timed when [start] (an hour of the day, UTC) is given, else all day until [until]. */
+  private fun event(
+    id: Long,
+    uid: String,
+    title: String,
+    day: String,
+    type: EventType,
+    start: Int? = null,
+    until: String? = null,
+    group: String? = null,
+    done: Boolean = false,
+    hidden: Boolean = false,
+    item: Long? = null,
+  ): StoredOccurrence {
+    fun at(hour: Int) = Instant.parse("${day}T${hour.toString().padStart(2, '0')}:00:00Z")
+    return StoredOccurrence(
+      id = id, calendarId = 1, eventUid = uid, occurrence = day, title = title, group = group, allDay = start == null, start = start?.let(::at), end = start?.let { at(it + 1) },
+      date = LocalDate.parse(day), endDate = until?.let(LocalDate::parse), location = null, repeats = false, type = type, done = done, hidden = hidden, matchedItemId = item,
+    )
+  }
+
+  private fun events(vararg occurrences: StoredOccurrence) = FindEvents(occurrences.toList(), today, TimeZone.UTC)
+
+  // The PC's FindAnywhereTests has the same cases.
+  @Test
+  fun a_calendar_event_is_found_once_under_to_do_when_to_do_lists_it_and_under_week_when_it_doesnt() {
+    val calendar =
+      events(
+        event(1, "review", "Made-up review session", "2026-12-08", EventType.Appointment, start = 20),
+        event(2, "seminar", "Made-up review seminar", "2026-12-09", EventType.Class, start = 16),
+        event(3, "seminar", "Made-up review seminar", "2026-12-16", EventType.Class, start = 16),
+        event(4, "seminar", "Made-up review seminar", "2026-12-23", EventType.Class, start = 16),
+        event(5, "concert", "Made-up review concert", "2026-12-20", EventType.Event),
+        event(6, "old", "Made-up review last week", "2026-12-01", EventType.Event),
+      )
+    val result = FindAnywhere.look("review", FindData(openItems = emptyList(), events = calendar))
+    assertEquals(listOf(FoundPage.Todo, FoundPage.Week), result.searched)
+    assertEquals(
+      listOf(
+        "Made-up review session" to "To do, Dec 8",
+        "Made-up review seminar" to "Week, Dec 9, 4:00 PM",
+        "Made-up review concert" to "Week, Dec 20",
+      ),
+      result.found.map { it.title to it.where },
+    )
+    // Each opens Week on its day.
+    assertEquals(
+      listOf(FoundTarget.Event(1, today), FoundTarget.Event(2, LocalDate(2026, 12, 9)), FoundTarget.Event(5, LocalDate(2026, 12, 20))),
+      result.found.map { it.target },
+    )
+    // With no calendars, Week isn't a page that was searched.
+    assertEquals(listOf(FoundPage.Todo), FindAnywhere.look("review", FindData(openItems = emptyList())).searched)
+  }
+
+  @Test
+  fun a_weekly_event_on_to_do_now_isnt_under_week_as_well_and_two_courses_with_one_title_are_two() {
+    val calendar =
+      events(
+        // Tomorrow's is on To do, so next week's isn't found again.
+        event(1, "checkup", "Made-up checkup", "2026-12-09", EventType.Appointment, start = 9),
+        event(2, "checkup", "Made-up checkup", "2026-12-16", EventType.Appointment, start = 9),
+        event(3, "lab-a", "Made-up lab", "2026-12-10", EventType.Class, start = 14, group = "CS 220"),
+        event(4, "lab-a", "Made-up lab", "2026-12-17", EventType.Class, start = 14, group = "CS 220"),
+        event(5, "lab-b", "Made-up lab", "2026-12-11", EventType.Class, start = 10, group = "CHEM 101"),
+      )
+    val data = FindData(openItems = emptyList(), events = calendar)
+    assertEquals(listOf("Made-up checkup" to "To do, Dec 9"), FindAnywhere.look("checkup", data).found.map { it.title to it.where })
+    assertEquals(listOf("Week, Dec 10, 2:00 PM", "Week, Dec 11, 10:00 AM"), FindAnywhere.look("lab", data).found.map { it.where })
+  }
+
+  @Test
+  fun an_event_that_shows_as_a_typed_item_is_hidden_or_done_isnt_found_as_an_event() {
+    val calendar =
+      events(
+        event(1, "paper", "Made-up paper", "2026-12-30", EventType.Deadline, item = 7),
+        event(2, "club", "Made-up paper club", "2026-12-30", EventType.Event, hidden = true),
+        event(3, "talk", "Made-up paper talk", "2026-12-30", EventType.Event, done = true),
+        // One of several days that began before today is found on today while it goes on.
+        event(4, "fair", "Made-up paper fair", "2026-12-06", EventType.Class, until = "2026-12-11"),
+      )
+    val data = FindData(openItems = listOf(item(7, ItemKind.Deadline, "Made-up paper", due = "2026-12-30")), events = calendar)
+    val found = FindAnywhere.look("paper", data).found
+    assertEquals(listOf("Made-up paper" to "To do, Dec 30", "Made-up paper fair" to "Week, Dec 8"), found.map { it.title to it.where })
+    assertEquals(FoundTarget.TodoItem(7), found[0].target)
+  }
+
+  @Test
+  fun week_shows_at_most_six_events() {
+    val many = events(*(1L..9L).map { event(it, "talk-$it", "Made-up talk $it", "2026-12-2$it", EventType.Event) }.toTypedArray())
+    assertEquals(FindAnywhere.PER_PAGE, FindAnywhere.look("talk", FindData(events = many)).found.count { it.page == FoundPage.Week })
+  }
+
   @Test
   fun too_short_a_search_finds_nothing_and_says_how_to_start() {
     assertTrue(FindAnywhere.look("e", data).found.isEmpty())
     assertTrue(FindAnywhere.look(null, data).searched.isEmpty())
-    assertEquals("Type to look through To do, Lists, Notes and History at once.", FindAnywhere.hint("e", 0, hasBudget = false))
+    assertEquals("Type to look through To do, Week, Lists, Notes and History at once.", FindAnywhere.hint("e", 0, hasBudget = false))
     assertEquals("Nothing on any page matches \"zebra\".", FindAnywhere.hint(" zebra ", 0, hasBudget = false))
     assertEquals("3 found", FindAnywhere.hint("essay", 3, hasBudget = false))
   }

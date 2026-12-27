@@ -274,6 +274,19 @@ public sealed class PayScheduleTests : IDisposable
     }
 
     [Fact]
+    public void Another_deposit_the_day_before_is_not_taken_as_the_typed_paycheck()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday);
+
+        _database.ImportChecking([Deposit(payday.AddDays(-1), 50000, "MADE UP REFUND"), Deposit(payday, 85000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((false, 85000L, payday), (deposit.Typed, deposit.Cents, deposit.ReceivedOn));
+    }
+
+    [Fact]
     public void Typed_pay_with_nothing_expected_asks_instead_of_guessing()
     {
         SeedLive();

@@ -145,11 +145,115 @@ public sealed class SyncRestoreTests : IDisposable
 
         Database.RestoreBackup(backup, Now.AddMinutes(5));
 
+        // Each row keeps the uid the phones know it by, so there is one record of it everywhere, stamped by the restore.
         var after = new[] { ItemUid("Made up errand")!, ItemUid("Made up call")! };
-        Assert.All(after, uid => Assert.DoesNotContain(uid, before));
-        Assert.All(before, uid => Assert.False(Database.ReadSyncRecord("items", uid)!.Live));
+        Assert.Equal(before, after);
         var live = Database.ReadAllSyncRecords().Where(record => record.Table == "items" && record.Live).Select(record => record.Uid).Order();
         Assert.Equal(after.Order(), live);
+        Assert.Equal(2, CountItems("title LIKE 'Made up%'"));
+    }
+
+    private long CountItems(string where)
+    {
+        using var connection = new SqliteConnection($"Data Source={_place.Path_}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM items WHERE {where}";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    /// <summary>The record as a phone holds it after renaming it at <paramref name="at"/>, having last seen this PC's copy.</summary>
+    private static SyncRecord RenamedOnAPhone(MergeRecord seen, string title, DateTimeOffset at)
+    {
+        var stamp = new HlcStamp(at.ToUnixTimeMilliseconds(), 0, Phone[..8]).ToString();
+        var groups = seen.ToRecord().Groups.ToDictionary(pair => pair.Key, pair => pair.Value);
+        var text = (System.Text.Json.Nodes.JsonObject)groups["text"].Value.DeepClone();
+        text["title"] = title;
+        groups["text"] = new SyncGroup(stamp, groups["text"].Stamp, text);
+        return new SyncRecord(seen.Table, seen.Uid, seen.Born, null, groups);
+    }
+
+    [Fact]
+    public void APhoneChangeAfterARestoreFromBeforeSyncDoesNotDouble()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            // With sync on at every open there's no backup from before sync to restore.
+            return;
+        }
+
+        Add("Made up errand");
+        Add("Made up call");
+        var backup = Database.BackUpNow(Now);
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var seen = Database.ReadSyncRecord("items", ItemUid("Made up errand")!)!;
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        // The phone hasn't heard of the restore yet, and renames the errand it has had since the first sync.
+        var renamed = RenamedOnAPhone(seen, "Made up errand, renamed on the phone", DateTimeOffset.UtcNow.AddMinutes(1));
+        var outcome = Database.MergeSync(Phone, [renamed], DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds(), _ => "phone", TimeZoneInfo.Utc);
+
+        Assert.Null(outcome.Refused);
+        Assert.Equal(1, CountItems("title LIKE 'Made up errand%' AND canceled = 0"));
+        Assert.Equal(1, CountItems("title = 'Made up errand, renamed on the phone'"));
+        Assert.Equal(2, Database.ReadAllSyncRecords().Count(record => record.Table == "items" && record.Live));
+    }
+
+    [Fact]
+    public void ARowDeletedSinceABackupFromBeforeSyncComesBackUnderItsOwnUid()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            return;
+        }
+
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var uid = ItemUid("Made up errand")!;
+        var item = Database.GetOpenItems().Single();
+        Assert.NotNull(Database.DeleteItem(item, Now.AddMinutes(1)));
+        var gone = Database.ReadSyncRecord("items", uid)!;
+        Assert.False(gone.Live);
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        Assert.Equal(uid, ItemUid("Made up errand"));
+        var back = Database.ReadSyncRecord("items", uid)!;
+        Assert.True(back.Live);
+        Assert.True(HlcStamp.Compare(back.Born, gone.Gone!) > 0, "The restore is newer than the delete, so the row comes back on the phones too");
+    }
+
+    [Fact]
+    public void ARowIdGivenOutAgainSinceTheBackupDoesNotTakeAnotherRowsUid()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            return;
+        }
+
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+
+        // Since the backup the errand's row went, and its row id was given to something else.
+        using (var connection = new SqliteConnection($"Data Source={_place.Path_}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM reminders; DELETE FROM items;";
+            command.ExecuteNonQuery();
+        }
+
+        Add("Made up other thing");
+        Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
+        var other = ItemUid("Made up other thing")!;
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        Assert.NotEqual(other, ItemUid("Made up errand"));
+        Assert.False(Database.ReadSyncRecord("items", other)!.Live);
+        Assert.True(Database.ReadSyncRecord("items", ItemUid("Made up errand")!)!.Live);
     }
 
     [Fact]
@@ -209,10 +313,11 @@ public sealed class SyncRestoreTests : IDisposable
         Assert.True(result.Restored);
         Assert.Null(result.Warning);
         Assert.True(Database.SyncIsOn);
-        Assert.False(Database.ReadSyncRecord("items", before)!.Live);
 
-        // The next start finds sync on already, so nothing gets a second uid.
+        // The row keeps its uid, and the next start finds sync on already, so nothing gets a second one.
         var after = ItemUid("Made up errand")!;
+        Assert.Equal(before, after);
+        Assert.True(Database.ReadSyncRecord("items", before)!.Live);
         var next = new WaypointDatabase(_place.Path_);
         _ = new PcSyncStore(next, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
         Assert.Equal(after, ItemUid("Made up errand"));

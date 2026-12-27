@@ -56,6 +56,7 @@ import io.github.dl4p1n.waypoint.ui.history.HistoryFound
 import io.github.dl4p1n.waypoint.ui.lists.OpenList
 import io.github.dl4p1n.waypoint.ui.notes.NoteEditor
 import io.github.dl4p1n.waypoint.ui.theme.WaypointTheme
+import io.github.dl4p1n.waypoint.ui.week.WeekFound
 
 /** Test tags, so UI tests find Find anywhere's parts the way TalkBack does. */
 object FindTags {
@@ -69,15 +70,16 @@ object FindTags {
 @Composable
 fun FindScreen() {
   val app = WaypointApp.of(LocalContext.current)
-  val find = viewModel { FindViewModel(FindRepository(app.database, app.lists, budget = app.budget)::read, hasBudget = true) }
+  val find = viewModel { FindViewModel(FindRepository(app.database, app.lists, budget = app.budget, today = { app.repository.now().toLocalDate() })::read, hasBudget = true) }
   val nav = LocalAppNav.current
   FindRoute(find, onOpen = { openFound(nav, it) })
 }
 
-/** Shows a found thing on its page, as the PC does: an item in Edit, its list, the note, History searched for it, or a purchase on Budget. */
+/** Shows a found thing on its page, as the PC does: an item in Edit, a calendar event's day on Week, its list, the note, History searched for it, or a purchase on Budget. */
 fun openFound(nav: AppNav?, thing: FoundThing) {
   when (val target = thing.target) {
     is FoundTarget.TodoItem -> nav?.open(Edit(target.itemId))
+    is FoundTarget.Event -> nav?.open(WeekFound(target.day.toString()))
     is FoundTarget.ListEntry -> nav?.open(OpenList(target.listId))
     is FoundTarget.Note -> nav?.open(NoteEditor(target.noteId))
     is FoundTarget.HistoryEntry -> nav?.open(HistoryFound(target.title))

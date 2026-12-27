@@ -558,6 +558,17 @@ later is useless.
    QR.
 6. The session goes on as a normal sync, and the first exchange merges both sides' data (2.6).
 
+**A pairing cut off between steps 4 and 5.** The PC has taken the code and added the phone, but its answer may never
+reach the phone, and then no phone holds that key. So the PC shows a phone as paired only at its first `hello`: until
+then it's in `unconfirmed` in `sync.json`, beside the member list and never in it, the Pair a phone window keeps its
+code up (and offers a new one after 10 seconds), and the phone isn't listed or counted for reminder sounds. It is
+never taken off by itself: a phone that did hear the answer can log in whenever it next reaches the PC, which goes on
+listening for it. The phone the code paired may send the same `pair` again while the code hasn't run out (same device
+id and verifier), and is answered again with nothing added; anyone else is told `used`. The phone asks a second time
+by itself on a new connection, and keeps that device id and key for its next try with that PC until one finishes, so
+a new code replaces the PC's entry rather than adding one. Nothing on the wire changed: a phone or PC from before this
+pairs as before (an older phone's cut-off pairing leaves an entry that is never shown).
+
 The key in the QR does exactly one job: it shows the phone scanned this code, in time. Every later session is
 encrypted by TLS, the PC is proved by its pinned certificate, and the phone logs in with its own key. That gives
 forward secrecy, lets one phone be removed without re-pairing the rest, and means a leaked QR expires on its own.
@@ -646,8 +657,14 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   `via` stays empty and the record goes back, so the sender learns the result.
 - **Staging.** The receiver stages every page of a pull or push, in memory or a staging table, and merges them all in
   one write once the last page is in. Merging needs the whole set: a parent and its child, an item and the History
-  row that closed it, two lists to join. A session that breaks before the end merges nothing, and the next one starts
-  again from the same cursor.
+  row that closed it, two lists to join. A session that breaks before the end merges nothing. The phone keeps the pages it had while the
+  app stays in memory (`SyncStore.keepStaged`), and its next session with the same PC asks only for what comes after
+  them, so a long first sync cut off partway goes on from where it was. A record that changed on the PC in between
+  comes again and its latest copy counts. Pages from a feed that has since started over (another epoch) or from
+  another cursor are dropped. An app that was closed starts the download again; nothing is ever half merged.
+  Measured on this PC's JVM with 23,450 records (10,000 items): the first pairing takes about 9 s, of which the
+  merge decides in under 2 s and writes in about 4 s. Each record is written once, and again only when it names a row
+  that wasn't there yet.
 - **What a merge reads.** The PC's merge asks its database for each record as a rule needs it. The phone's merge is
   the same pure function over plain records, handed only what it can read or change (`MergeNeeds`): the records
   that came in and everything waiting, every record they name, the children of a record that is deleted, comes
@@ -688,10 +705,23 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   - PC: it only answers. It never starts a session.
 - **The first sync** after pairing is a union. Each side sends everything, and rows with different uids are all kept.
   The same task typed on both devices before pairing shows twice, and Delete fixes that.
-- **Retention.** Deleted records stay in `sync_rows` for 400 days, then go. A peer that hasn't synced for longer
-  than that starts over: it reads the whole feed, drops its own rows that the other side had already merged from it
-  but no longer has (deleted while it was away), then pushes only what changed here since its last sync. So an old
-  delete can't be undone by a device that missed it.
+- **Retention.** A deleted record stays in the PC's `sync_rows` for 400 days, and after that until every paired
+  device has merged the delete. Each phone says in `hello` how far it has merged the PC's feed (`yours`), the PC keeps
+  that beside its cursors (`merged` in `sync-cursors.json`, for the feed's present epoch only), and once a day at a
+  login it drops the deleted records older than 400 days whose change number every paired phone is past
+  (`PcSyncStore.DropOldDeletes`). So a phone that was away longer than 400 days still gets every delete it missed, and
+  an old copy it sends up loses to the delete as always: it can't bring a deleted thing back. A phone whose pairing was
+  cut off before it ever logged in (2.3) holds nothing and isn't waited for. A removed phone isn't either. A deleted
+  item the PC keeps out of sight for Undo keeps its record, and so does one waiting in `sync_held`.
+  - *Why not drop at 400 days whatever the phones have, and have a late phone start over* (read the whole feed, drop its
+    rows the PC no longer has, push only what changed since), as first planned: that has the phone delete rows on the
+    strength of the PC not having them, which is wrong the day the PC's database was replaced or lost. Waiting for the
+    phone deletes nothing on anyone's say-so. The cost is that a phone that is never coming back holds the old deletes
+    until it's removed in Settings, Sync.
+  - Not built: the phones keep their own deleted records for good, as before (they are small, and a first sync is a
+    phone's only large one). And a phone paired again as a new device more than 400 days later, or restored from a
+    backup older than that, is a union as any first sync is, so a thing deleted on the PC more than 400 days before can
+    come back with it. Nothing is lost; Delete takes it away again.
 
 ### 2.7 Conflict rules
 
@@ -823,8 +853,14 @@ data in one write. If any step fails, or Waypoint is killed before that write, n
    PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
 5. Every peer cursor goes back to 0.
 
-If the backup is from before sync, step 2 first turns sync on for it (1.7), which gives its rows new uids. Steps 3
-and 4 then replace the old uids everywhere with the new ones, so nothing doubles.
+If the backup is from before sync, step 2 first turns sync on for it (1.7). Its rows have no uids, and the phones
+already know them by the uids they were given since. So each row takes the uid the row with its row id had just before
+the restore (`KeepUids`), and step 3 stamps it like any restored row. New uids here would send the old ones as deleted,
+and a phone that changed one before hearing of the restore would bring it back beside the restored copy, since a change
+newer than a delete wins. A row id can be given out again after its row is deleted, so the uid is only kept when the
+row is still the same one: made at the same moment, and for an item from the same capture. Any other row gets a new uid
+and the old one is sent as deleted, as before. The same goes for the rows of a table that began to sync after the
+backup was made.
 
 The rule for the user: **a restore puts everything the backup holds back as it was, on every device.** Changes made
 on the phone that hadn't reached the PC before the restore are kept only for rows the backup doesn't have.

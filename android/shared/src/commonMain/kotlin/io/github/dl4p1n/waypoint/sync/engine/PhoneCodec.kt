@@ -134,12 +134,20 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
     return SyncRecord(table, uid, born, null, groups)
   }
 
+  /** How many rows [write] took out of a phone table (a record deleted, hidden, or moved to another table). */
+  var removed = 0
+    private set
+
   /**
    * Writes a record as the phone keeps it: its row (or none, once deleted or when it's held whole), its sync_rows
    * entry with [seq] and [via], and sync_fields for each group changed since birth or with held values. A row's
    * changed_at is set from the record's newest stamp, so it reads the same on every device.
+   *
+   * True when a reference in it names a row that isn't here (yet), so writing it again once the rest of the set is in
+   * may find it.
    */
-  suspend fun write(record: SyncRecord, seq: Long, via: String?, shown: Boolean) {
+  suspend fun write(record: SyncRecord, seq: Long, via: String?, shown: Boolean): Boolean {
+    var unresolved = false
     val spec = schema.table(record.table) ?: error("${record.table} isn't in sync/schema.json")
     val key = mapOf("table_name" to record.table, "uid" to record.uid)
     db.delete("sync_held", key)
@@ -149,7 +157,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
     if (record.gone != null || !shown) {
       removeRows(spec, record.uid, keep = null)
       if (record.gone == null) db.replace("sync_held", key + mapOf("record" to SyncJson.text(record), "waiting_for" to null))
-      return
+      return false
     }
     val kind = SyncMerger.text(record.groups["kind"]?.value?.get("kind"))
     val route = spec.androidRoutes.firstOrNull { kind in it.kinds }
@@ -182,7 +190,10 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
           field.isReference && columns.getValue(column).type.equals("TEXT", true) -> values[column] = SyncMerger.text(wire)
           field.isReference -> {
             val id = resolve(field, wire, flat)
-            if (id == null && wire !is JsonNull) heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!
+            if (id == null && wire !is JsonNull) {
+              heldByGroup.getOrPut(g.name) { LinkedHashMap() }[field.name] = wire!!
+              unresolved = true
+            }
             values[column] = id
           }
           else -> values[column] = toDb(route, field, wire)
@@ -207,6 +218,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
       if (group.stamp == record.born && group.base == null && held.isNullOrEmpty()) continue
       db.replace("sync_fields", key + mapOf("grp" to g.name, "stamp" to group.stamp, "base" to group.base, "held" to held?.takeIf { it.isNotEmpty() }?.let { text(JsonObject(it)) }))
     }
+    return unresolved
   }
 
   /**
@@ -317,6 +329,7 @@ class PhoneCodec(private val schema: SyncSchema, private val zone: TimeZone, pri
       }
       if (table == spec.android) for (e in spec.embedded) e.androidParentKey?.let { db.delete(e.name, mapOf(it to row["id"])) }
       db.delete(table, mapOf("id" to row["id"]))
+      removed++
     }
   }
 

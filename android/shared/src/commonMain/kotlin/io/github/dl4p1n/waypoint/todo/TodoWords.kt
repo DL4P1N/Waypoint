@@ -27,6 +27,9 @@ object TodoWords {
   /** "Sun, Nov 8". */
   fun day(date: LocalDate): String = "${weekday(date).take(3)}, ${months[date.month.ordinal].take(3)} ${date.day}"
 
+  /** "Friday, Nov 14", where several rows moved to. */
+  fun longDay(date: LocalDate): String = "${weekday(date)}, ${months[date.month.ordinal].take(3)} ${date.day}"
+
   /** The date at the top of the page, as in the PC's top bar: "Tuesday, December 8". */
   fun topDate(date: LocalDate): String = "${weekday(date)}, ${months[date.month.ordinal]} ${date.day}"
 
@@ -63,4 +66,22 @@ object TodoWords {
   fun saved(title: String) = "Saved $title"
 
   fun noMoreReminders(title: String) = "No more reminders for $title"
+
+  /** "Moved Pay rent to Fri, Nov 14", with the time when it has one. */
+  fun moved(title: String, date: LocalDate, time: LocalTime?) = "Moved $title to ${day(date)}${time?.let { " " + time(it) } ?: ""}"
+
+  const val NO_MATCHES = "Nothing matches that search."
+
+  fun nothingFor(filter: String) = "Nothing for $filter."
+
+  /** "2 selected", over the rows while several are being picked. */
+  fun selected(count: Int) = "$count selected"
+
+  /** What the empty page says: a search, a filter (by its name), or nothing at all yet. */
+  fun empty(search: String, filter: String?, nothingYet: String = EMPTY): String =
+    when {
+      search.isNotBlank() -> NO_MATCHES
+      filter != null -> nothingFor(filter)
+      else -> nothingYet
+    }
 }

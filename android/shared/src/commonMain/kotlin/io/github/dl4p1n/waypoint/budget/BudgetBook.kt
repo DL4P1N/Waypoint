@@ -197,6 +197,20 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
   }
 
   /**
+   * Paychecks typed ("I got paid") on the day checking's balance was set, after the moment it was set, which the
+   * balance can't have held. Setting the balance again, the same day or later, leaves them out, so one is never counted
+   * on top of a balance that has it. When either moment isn't known nothing can say which came first, so it's left out.
+   */
+  private fun lateTypedPay(checking: BudgetAccount, today: LocalDate): Long {
+    val setAt = checking.setAt?.wallTimeIn(zone) ?: return 0
+    if (checking.updatedOn > today || setAt.date != checking.updatedOn) return 0
+    return data.checkingActivity.sumOf { row ->
+      val typed = if (row.importKey.startsWith("typed|") && BudgetText.date(row.postedOn) == checking.updatedOn) BudgetMath.typedPayAt(row.description) else null
+      if (typed != null && typed > setAt) row.cents else 0L
+    }
+  }
+
+  /**
    * Accounts as they stand today, with card, checking, cushion and savings balances brought up to date. Transfers to
    * savings can't say which savings account they went to, so only the first one follows them.
    */
@@ -206,7 +220,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     return accounts.map { account ->
       when {
         account.kind == AccountKind.Card -> account.copy(balanceCents = cardBalance(account, today))
-        account.kind == AccountKind.Checking -> account.copy(balanceCents = account.balanceCents + checkingActivity(account.updatedOn, today))
+        account.kind == AccountKind.Checking -> account.copy(balanceCents = account.balanceCents + checkingActivity(account.updatedOn, today) + lateTypedPay(account, today))
         account.kind == AccountKind.Cushion -> account.copy(balanceCents = account.balanceCents + cushionActivity(account.updatedOn, today))
         account.kind == AccountKind.Savings && account == savings -> account.copy(balanceCents = account.balanceCents + savingsActivity(account.updatedOn, today))
         else -> account

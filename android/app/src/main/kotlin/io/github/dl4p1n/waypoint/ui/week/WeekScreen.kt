@@ -112,6 +112,7 @@ import java.time.temporal.ChronoUnit
 import io.github.dl4p1n.waypoint.data.toItem
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.serialization.Serializable
 
 object WeekTags {
   const val LABEL = "week-label"
@@ -176,9 +177,9 @@ class WeekActions(
   val showUndated: () -> Unit = {},
 )
 
-/** The Week page, wired to the app's data, To do's row menu and Settings' schedule form. */
+/** The Week page, wired to the app's data, To do's row menu and Settings' schedule form. [found] is a day Find anywhere opened it on. */
 @Composable
-fun WeekScreen() {
+fun WeekScreen(found: LocalDate? = null) {
   val context = LocalContext.current
   val app = WaypointApp.of(context)
   val nav = LocalAppNav.current
@@ -208,6 +209,7 @@ fun WeekScreen() {
   val paused by remember { app.sessions.observePausedItem() }.collectAsStateWithLifecycle(null)
   ShowsMessagesFromElsewhere(todo)
   LaunchedEffect(Unit) { app.schedule.refresh() }
+  LaunchedEffect(found) { found?.let(week::weekOf) }
   WeekContent(
     view = view,
     now = app.repository.now(),
@@ -669,4 +671,9 @@ private fun markOf(item: Item?, occurrence: StoredOccurrence?, type: EventType?,
  * Screens that open over the Week page, such as a form. Register each with entry<YourKey> { ... } here, with its
  * key in this package, and open it with LocalAppNav.current?.open(YourKey(...)).
  */
-fun EntryProviderScope<NavKey>.weekEntries() {}
+fun EntryProviderScope<NavKey>.weekEntries() {
+  entry<WeekFound> { key -> WeekScreen(found = runCatching { LocalDate.parse(key.day) }.getOrNull()) }
+}
+
+/** A calendar event Find anywhere opened: Week on the week of its [day], written 2026-12-09. */
+@Serializable data class WeekFound(val day: String) : NavKey

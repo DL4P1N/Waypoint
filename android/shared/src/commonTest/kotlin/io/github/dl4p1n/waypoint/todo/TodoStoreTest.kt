@@ -26,6 +26,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
@@ -193,6 +194,37 @@ class TodoStoreTest {
     assertEquals(1, db.reminders().forItem(added.id).size)
     assertNull(assertNotNull(store.stopReminders(added.id)).repeatMinutes)
     assertTrue(db.reminders().forItem(added.id).isEmpty() && db.reminders().forItem(step.id).isEmpty())
+  }
+
+  @Test
+  fun rescheduleMovesTheDayKeepsTheTimeAndMovesTheReminders() = withStore { db, store ->
+    val item = store.add(ItemEntity(kind = "Reminder", title = "Made-up call", dueDate = "2026-12-08", dueTime = "18:00"))
+    assertEquals(listOf("2026-12-08T18:00:00"), db.reminders().forItem(item.id).map { it.remindAt })
+
+    val moved = assertNotNull(store.reschedule(item.id, now.date.plus(2, DateTimeUnit.DAY)))
+    assertEquals("2026-12-10" to "18:00", moved.dueDate to moved.dueTime)
+    assertEquals("2026-12-08T09:30:00", moved.editedAt)
+    assertNull(moved.usualDate)
+    assertEquals(listOf("2026-12-10T18:00:00"), db.reminders().forItem(item.id).map { it.remindAt })
+
+    // With a time picked, an event keeps its length.
+    val event = store.add(ItemEntity(kind = "Event", title = "Made-up recital", dueDate = "2026-12-08", dueTime = "14:00", endTime = "15:30"))
+    val later = assertNotNull(store.reschedule(event.id, now.date.plus(1, DateTimeUnit.DAY), LocalTime(17, 0)))
+    assertEquals(listOf("2026-12-09", "17:00", "18:30"), listOf(later.dueDate, later.dueTime, later.endTime))
+    assertNull(store.reschedule(9_999, now.date))
+  }
+
+  @Test
+  fun aRepeatingItemMovedOnceStillCountsFromItsUsualDay() = withStore { _, store ->
+    val weekly = store.add(ItemEntity(kind = "Task", title = "Made-up bins", dueDate = "2026-12-08", recurrence = "Week/1/"))
+    val moved = assertNotNull(store.reschedule(weekly.id, now.date.plus(1, DateTimeUnit.DAY), LocalTime(7, 0)))
+    // It moves this time only, and never takes a new time here.
+    assertEquals(listOf("2026-12-09", null, "2026-12-08"), listOf(moved.dueDate, moved.dueTime, moved.usualDate))
+    // Moved again, the usual day stays the first one.
+    assertEquals("2026-12-08", store.reschedule(weekly.id, now.date.plus(2, DateTimeUnit.DAY))!!.usualDate)
+    // Done, it comes back a week after its usual day, not after the day it was moved to.
+    assertNotNull(store.finish(weekly.id))
+    assertEquals("2026-12-15", store.find(weekly.id)!!.dueDate)
   }
 
   @Test

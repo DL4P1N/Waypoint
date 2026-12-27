@@ -63,7 +63,8 @@ class BudgetVectorsTest {
     val today = LocalDate.parse(case.string("today")!!)
     var undo: (BudgetOps.() -> OpResult?)? = null
     val replies = case["steps"]?.jsonArray.orEmpty().map { step ->
-      val ops = BudgetOps(data, today, today.atTime(12, 0), zone)
+      val at = step.jsonObject.string("at")?.split(":")?.map { it.toInt() } ?: listOf(12, 0)
+      val ops = BudgetOps(data, today, today.atTime(at[0], at[1]), zone)
       val result = if (step.jsonObject.string("do") == "undo") undo!!(ops)!! else run(ops, step.jsonObject, today)
       result.reply.undo?.let { undo = it }
       data = apply(data, result.writes)
@@ -84,6 +85,7 @@ class BudgetVectorsTest {
     "balance" -> ops.setBalance(step.string("account")!!, step.long("cents")!!)
     "limit" -> ops.setCardLimit(step.string("card"), step.long("cents"), step.string("close"), step.string("autopay"))
     "bill" -> ops.setBill(step.string("name"), step.long("cents"), null, listOf(step.string("day")!!), null, step.string("account"))
+    "paid" -> ops.confirmPayTyped(step.long("cents"))
     "afford" -> OpResult(ops.checkAffordable(step.long("cents"), step.string("card")))
     "categorize" -> ops.categorizePurchase(step.long("id")!!, step.string("category")!!)
     "categorize_every" -> ops.categorizeMerchant(step.long("id")!!, step.string("category")!!)
@@ -106,6 +108,8 @@ class BudgetVectorsTest {
       is BudgetWrite.CategorizeMatching -> rows.copy(expenses = rows.expenses.map { if (write.covers(it.title)) it.copy(category = write.category) else it })
       is BudgetWrite.SaveMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match } + MerchantRuleRow(write.match, write.category))
       is BudgetWrite.DeleteMerchantRule -> rows.copy(merchantRules = rows.merchantRules.filter { it.match != write.match })
+      is BudgetWrite.AddCheckingActivity -> rows.copy(checkingActivity = rows.checkingActivity + write.row)
+      is BudgetWrite.RecordDeposit -> rows.copy(payDeposits = rows.payDeposits + write.row)
       else -> fail("These steps don't write $write")
     }
   }

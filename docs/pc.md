@@ -260,7 +260,9 @@ When you stop, the recording is transcribed on this PC with Whisper, and only th
 
 ### Find anywhere
 
-**Ctrl+K** (outside a note), or **Find** under the side list, searches open to-dos, every list, notes, History, and purchases from any month at once, without AI. Press Enter for the first result or pick one to open it on its page.
+**Ctrl+K** (outside a note), or **Find** under the side list, searches open to-dos, calendar events, every list, notes, History, and purchases from any month at once, without AI. Press Enter for the first result or pick one to open it on its page.
+
+A calendar event is found once. One that To do lists now is under To do. Any other that's still to come, a class or a shift included, is under **Week** with its day and time, and opens To do's week view on that week. A weekly class is one line, its next time, not one for each week. An event that shows as an item you typed is found as that item, and a hidden one isn't found.
 
 ## Classes, work, and bedtime
 

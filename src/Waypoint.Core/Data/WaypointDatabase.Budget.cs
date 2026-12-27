@@ -459,7 +459,9 @@ public sealed partial class WaypointDatabase
     /// alike. A balance read off the bank's site already holds that day's posted and pending charges, and CSV rows
     /// carry only a date, so a same-day row can't be told apart from one the balance has, and counting it would count
     /// it twice. The one exception is a card alert email that came in after the moment the balance was typed
-    /// (<see cref="BudgetAccount.SetAt"/>), which the balance can't have held, so it counts.
+    /// (<see cref="BudgetAccount.SetAt"/>), which the balance can't have held, so it counts. "I got paid" typed after
+    /// that moment counts for checking the same way. When either moment isn't known, nothing can say which came
+    /// first, so the paycheck is left out: the balance may be low until it's set again, and never too high.
     /// </remarks>
     public IReadOnlyList<BudgetAccount> GetCurrentAccounts(DateOnly today)
     {
@@ -471,7 +473,7 @@ public sealed partial class WaypointDatabase
             .Select(account => account.Kind switch
             {
                 AccountKind.Card => account with { BalanceCents = GetCardBalance(account, today) },
-                AccountKind.Checking => account with { BalanceCents = account.BalanceCents + CheckingActivity(account.UpdatedOn, today) },
+                AccountKind.Checking => account with { BalanceCents = account.BalanceCents + CheckingActivity(account.UpdatedOn, today) + LateTypedPay(account, today) },
                 AccountKind.Cushion => account with { BalanceCents = account.BalanceCents + CushionActivity(account.UpdatedOn, today) },
                 AccountKind.Savings when account == savings => account with { BalanceCents = account.BalanceCents + SavingsActivity(account.UpdatedOn, today) },
                 _ => account,
@@ -527,6 +529,35 @@ public sealed partial class WaypointDatabase
 
     /// <summary>Checking and card balances last set more than a week ago, in one line, or null.</summary>
     public string? GetStaleBalances(DateOnly today) => BudgetReport.StaleLine(GetBudgetAccounts(), today);
+
+    /// <summary>
+    /// Paychecks typed ("I got paid") on the day checking's balance was set, after the moment it was set, which the
+    /// balance can't have held. Setting the balance again, the same day or later, leaves them out, so one is never
+    /// counted on top of a balance that has it.
+    /// </summary>
+    private long LateTypedPay(BudgetAccount checking, DateOnly today)
+    {
+        if (checking.UpdatedOn > today || checking.SetAt is not { } setAt || DateOnly.FromDateTime(setAt.LocalDateTime) != checking.UpdatedOn)
+        {
+            return 0;
+        }
+
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT description, cents FROM checking_activity WHERE posted_on = $day AND import_key LIKE 'typed|%'";
+        command.Parameters.AddWithValue("$day", checking.UpdatedOn.ToString("O", CultureInfo.InvariantCulture));
+        var late = 0L;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (BudgetMath.TypedPayAt(reader.GetString(0)) is { } typed && typed > setAt.LocalDateTime)
+            {
+                late += reader.GetInt64(1);
+            }
+        }
+
+        return late;
+    }
 
     /// <summary>The net of checking activity after one day, through another.</summary>
     private long CheckingActivity(DateOnly after, DateOnly through)

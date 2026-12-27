@@ -24,6 +24,7 @@ import io.github.dl4p1n.waypoint.calendar.CalendarMatching
 import io.github.dl4p1n.waypoint.calendar.Commitments
 import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.LeaveSettings
+import io.github.dl4p1n.waypoint.calendar.ScheduleStore
 import io.github.dl4p1n.waypoint.calendar.SeriesCorrections
 import io.github.dl4p1n.waypoint.calendar.SyncedEvents
 import io.github.dl4p1n.waypoint.calendar.links.CalendarFetcher
@@ -52,6 +53,7 @@ import io.github.dl4p1n.waypoint.spots.SpotModel
 import io.github.dl4p1n.waypoint.spots.SpotStore
 import io.github.dl4p1n.waypoint.evening.StoreSyncedPrefs
 import io.github.dl4p1n.waypoint.find.FindStore
+import io.github.dl4p1n.waypoint.find.findEvents
 import io.github.dl4p1n.waypoint.history.HistoryStore
 import io.github.dl4p1n.waypoint.lists.ListsModel
 import io.github.dl4p1n.waypoint.lists.ListsStore
@@ -65,6 +67,7 @@ import io.github.dl4p1n.waypoint.notify.PhoneActions
 import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.notify.RefillReport
 import io.github.dl4p1n.waypoint.todo.TodoCalendar
+import io.github.dl4p1n.waypoint.filters.FilterStore
 import io.github.dl4p1n.waypoint.todo.TodoModel
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import io.github.dl4p1n.waypoint.todo.SharedIn
@@ -94,6 +97,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -174,6 +179,9 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   /** What is this? and Remind me before for a calendar event's series, on Week and To do, synced to the PC and Android. */
   val corrections = SeriesCorrections(db, calendarRules, ::localNow, afterChange = { requestRefill() })
 
+  /** One at a time: opening the app and a background refresh at once would both read a shared text and add it twice. */
+  private val takingChecks = Mutex()
+
   /**
    * Calendar links this phone reads itself (Settings, Calendar links), as Android does: only the addresses the user
    * pasted, only while Read calendar links is on, an hour apart at most. The links are kept in a file of their own
@@ -202,7 +210,10 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
 
   /** The calendars' events as To do has them, which Home, Up next's widget and Find show too. */
   private val todoCalendar = TodoCalendar(weekStore, corrections, matches, TimeZone::currentSystemDefault)
-  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar) { localNow().date }
+  private val waitingStore = WaitingStore(db, ::localNow)
+
+  // To do has the PC's filters and the Waiting on entry, and remembers Hide done and its filter (which Week shares).
+  val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs) { localNow().date }
   val listsStore = ListsStore(db, ::localNow)
   val lists = ListsModel(listsStore, scope)
 
@@ -210,7 +221,6 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   fun commitmentsFrom(day: LocalDate): Flow<Commitments> = weekStore.observeCommitments(day)
   val noteStore = NoteStore(db, ::localNow)
   val notes = NotesModel(noteStore, scope)
-  private val waitingStore = WaitingStore(db, ::localNow)
   val waiting = WaitingModel(waitingStore, scope) { localNow().date }
   // History remembers its view between launches, under Android's key.
   val history = HistoryModel(HistoryStore(db, todoStore), scope, prefs)
@@ -220,7 +230,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   // notifications refer to each other, which the compiler cannot work out by itself.
   val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
   val budget = BudgetModel(budgetStore, scope)
-  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch, events = { todoCalendar.rowsNow(localNow().date).map { it.toItem() } }), scope)
+  val find = FindModel(FindStore(db, listsStore, readPurchases = budgetStore::purchaseSearch, events = { findEvents(db, localNow().date, TimeZone.currentSystemDefault()) }), scope)
   private val spotStore = SpotStore(db, ::localNow)
   val evening: EveningStore =
     EveningStore(
@@ -288,6 +298,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
       startPairing = launch.pair,
       look = LookChoice(prefs, shown = launch.background?.let(Backgrounds::find), synced = StoreSyncedPrefs { evening }, scope = scope),
       leave = LeaveSettings(db),
+      schedule = ScheduleStore(db, ::localNow),
       backup = BackupAccess(backups, scope, export = backupFiles::export, pick = backupFiles::pick, forgetPicked = backupFiles::forgetPicked),
       calendars = CalendarAccess(calendarLinks, scope, afterChange = { requestRefill() }),
     )
@@ -526,7 +537,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
    * Marks done the rows checked off on the widget ([WidgetChecks]), each as its box on To do would, so the Undo bar
    * and the reminders follow. A row that's gone or already done is dropped. Then adds what was shared from other apps.
    */
-  private suspend fun takeWidgetChecks() {
+  private suspend fun takeWidgetChecks() = takingChecks.withLock {
     try {
       // On the main thread, as all of WidgetBridge is.
       withContext(Dispatchers.Main) {

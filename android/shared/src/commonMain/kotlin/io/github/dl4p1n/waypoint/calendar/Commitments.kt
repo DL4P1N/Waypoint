@@ -174,10 +174,12 @@ class Commitments(
       }
     }
     // An entry the calendar moved here, from another day or another time today, is still that entry.
+    // The same feed under two calendar links has the moved meeting twice: it's still one entry.
+    val moved = mutableSetOf<Pair<String, Instant?>>()
     for (slot in slots) {
       if (slot.ref in used) continue
       val entry = movedFrom(slot) ?: continue
-      if (used.add(slot.ref)) regular += asEntry(entry, date, slot)
+      if (used.add(slot.ref) && moved.add(entry.id to originalStart(slot))) regular += asEntry(entry, date, slot)
     }
     return (datedOn[date].orEmpty().filter { it.ref !in used || it.source != CommitmentSource.Calendar } + regular).filter { withDone || !it.done }.sortedBy { it.start }
   }

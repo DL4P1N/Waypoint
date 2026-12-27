@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.core
 
+import io.github.dl4p1n.waypoint.todo.Reschedule
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
