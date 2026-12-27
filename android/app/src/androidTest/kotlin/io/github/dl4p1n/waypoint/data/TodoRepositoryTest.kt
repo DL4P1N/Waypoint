@@ -258,6 +258,24 @@ class TodoRepositoryTest {
   }
 
   @Test
+  fun done_on_the_card_not_now_brought_back_keeps_tomorrows() = runTest {
+    val item = repo.add(Item(0, ItemKind.Reminder, "Made up stretch", today, LocalTime.of(9, 0), recurrence = Recurrence(RecurrenceUnit.Day)))
+    // The 9 AM card goes out and the item moves on to tomorrow. Not now on it, for today, brings it back at 9:10.
+    val first = repo.fireDue().single()
+    repo.notNow(item.id, first.reminder.id, first.dueOn)
+
+    now = now.plusMinutes(10)
+    val back = repo.fireDue().single()
+    assertEquals(today, back.dueOn)
+    repo.doneFromNotification(item.id, back.dueOn)
+
+    // Done was for today's: tomorrow's is still waiting, with its reminder, and today's is Done in History.
+    assertEquals(today.plusDays(1), repo.find(item.id)!!.dueDate)
+    assertEquals(listOf(today.plusDays(1).atTime(9, 0)), repo.remindersFor(item.id).map { it.at })
+    assertEquals(HistoryAction.DONE, history(item.id).single().action)
+  }
+
+  @Test
   fun two_missed_reminders_for_one_item_make_one_notification() = runTest {
     now = today.atTime(9, 0)
     val item = repo.add(Item(0, ItemKind.Reminder, "Made up call", today, LocalTime.of(9, 30), remindBeforeMinutes = 15))
