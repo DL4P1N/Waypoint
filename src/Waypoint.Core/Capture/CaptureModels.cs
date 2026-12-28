@@ -48,7 +48,10 @@ public sealed record PlannedReminder(DateTime At, string? Message);
 /// A pop-up that's ready to show. RepeatMinutes is set if it keeps coming back until the item is done.
 /// IsFollowUp is set on the one that comes back after "10 more minutes", which doesn't offer more time again.
 /// </summary>
-/// <param name="DueOn">For the one Not now brings back on a dose, the day it was pressed for, kept with the reminder on this PC.</param>
+/// <param name="DueOn">
+/// The day a dose's card is for, when it's known: for the one Not now brings back, the day it was pressed for, kept with
+/// the reminder on this PC, and for a card a phone's ring shows, the day the phone said.
+/// </param>
 /// <param name="Asked">The user chose "Remind me before" for this calendar event's series, so it isn't one of Waypoint's own nudges.</param>
 public sealed record DueReminder(long Id, StoredItem Item, string? Message, int? RepeatMinutes, bool IsFollowUp = false, string? RemindAt = null, DateOnly? DueOn = null, bool Asked = false)
 {
@@ -59,13 +62,14 @@ public sealed record DueReminder(long Id, StoredItem Item, string? Message, int?
     public bool WaitsOutTheNight => !Asked && Item is { Source: ItemSource.Calendar, Kind: ItemKind.Deadline };
 
     /// <summary>
-    /// The day a dose's card is for, or null when it isn't a dose. One that Not now brings back is for the day Not now
-    /// was pressed for (<see cref="DueOn"/>): just after midnight that's the night before, though the dose itself has
-    /// moved on to its next day. One with no day of its own, which a sync leaves, goes by <see cref="Doses.CardDay"/>.
+    /// The day a dose's card is for, or null when it isn't a dose. One that carries its day (<see cref="DueOn"/>) is for
+    /// that day, wherever the dose itself has moved on to since: the one Not now brings back just after midnight is for
+    /// the night before, and one a phone rang about is for the day the phone's reminder was for. One with no day of its
+    /// own, which a sync leaves, goes by <see cref="Doses.CardDay"/>.
     /// </summary>
     public DateOnly? DoseDay =>
         Item is not { Dose: true, Recurs: not null, DueDate: { } day } ? null
-        : IsFollowUp && DueOn is { } kept ? kept
+        : DueOn is { } kept ? kept
         : DateTime.TryParse(RemindAt, System.Globalization.CultureInfo.InvariantCulture, out var at)
             ? Doses.CardDay(day, Item.DueAt is { } due ? TimeOnly.FromDateTime(due.DateTime) : null, IsFollowUp, at)
             : day;

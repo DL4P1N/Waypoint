@@ -41,15 +41,18 @@ class DoseRepository(db: WaypointDatabase, clock: Now, var sync: ReminderSync = 
 
   /**
    * Every open dose whose day is over moves on, by the rule the iPhone uses too ([DoseStore.catchUp]): each day that
-   * went by is kept as Past, and a day another device already marked taken isn't asked about again, so its card goes.
-   * Returns whether any moved.
+   * went by is kept as Past, and a day another device already marked taken isn't asked about again. Its card goes
+   * with the others whose day is settled (ReminderHandOff.dropSettled), which looks at the day each card is for, so
+   * one that's up for another day of the same dose stays. Returns whether any moved.
    */
   suspend fun catchUp(): Boolean {
     val caught = store.catchUp()
-    if (caught.alreadyTaken.isNotEmpty()) sync.clear(caught.alreadyTaken)
     sync.rearm()
     return caught.moved.isNotEmpty()
   }
+
+  /** Whether a card for [day] of this dose has nothing left to answer ([DoseStore.cardSettled]). */
+  suspend fun cardSettled(itemId: Long, day: LocalDate): Boolean = store.cardSettled(itemId, day.toKotlinLocalDate())
 
   /** When the day of an open dose is over, so the alarm wakes to move it on, or null when none is waiting for that. */
   suspend fun nextMoveOnAt(): LocalDateTime? = store.nextMoveOnAt()?.toJavaLocalDateTime()

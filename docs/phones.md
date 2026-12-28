@@ -126,7 +126,7 @@ The pages work like the PC's, with the same words.
 
 Budget's notifications have amounts in them, and so do the summaries. What a locked screen shows is your phone's own setting: **Sensitive notifications** on Android, **Show Previews** on the iPhone.
 
-When an Android phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet. If it's still unanswered there after 2 hours, or 15 minutes for a dose, the phone rings. A waiting purchase does the same. An iPhone's notifications are set ahead, so it can't ask the PC first and shows them either way.
+When an Android phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet. If it's still unanswered there after 2 hours, or 15 minutes for a dose, the phone rings. A dose's card on the PC is for the day the phone's reminder was for, so one that comes late, or after midnight, never uses up the next day's. A dose already marked taken or skipped for that day isn't asked about again: the PC shows no card, and the phone's own goes once it has synced or you mark it from To do, while a card for another day of the same dose stays. A waiting purchase does the same. An iPhone's notifications are set ahead, so it can't ask the PC first and shows them either way.
 
 ## Widgets and shortcuts
 

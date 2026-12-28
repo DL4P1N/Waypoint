@@ -127,22 +127,17 @@ public partial class App
 
     /// <summary>
     /// A phone's ring while someone is here: each reminder shows now, unless its card is already up. A reminder the
-    /// phone already settled shows as a card for its item. One whose item isn't here yet can't show, so the phone's
-    /// check hears it isn't showing and rings.
+    /// phone already settled shows as a card for its item, and a dose's is for the day the phone's reminder was for.
+    /// One with nothing left to answer here, such as a dose already taken for that day, shows no card, and the phone's
+    /// check hears it was answered. One whose item isn't here yet can't show, so the check hears it isn't showing and
+    /// the phone rings.
     /// </summary>
     private void ShowRingCards(IReadOnlyList<RingRequest> requests)
     {
         foreach (var request in requests)
         {
-            var key = new RingReminder(request.Item, request.At);
-            if (_openCards?.Rung(key) == true)
+            if (_openCards?.ForRing(request) is not { } due)
             {
-                continue;
-            }
-
-            if (_database.FindRingReminder(request.Item, request.At) is not { } due)
-            {
-                _presence?.CardClosed(key, answered: false);
                 continue;
             }
 
@@ -153,7 +148,7 @@ public partial class App
             else if (!_worker.ShowNow(due) && _openCards?.IsUp(due) != true)
             {
                 // On its way to Discord. That card answers it, and the phone keeps checking.
-                _presence?.CardShown(key);
+                _presence?.CardShown(new RingReminder(request.Item, request.At));
             }
         }
     }

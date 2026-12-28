@@ -151,14 +151,26 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
   /**
    * Whether [day]'s card for an open dose has nothing left to answer: it was marked taken, or the dose moved on from
    * it with an answer, on that very day (Skip) or as Done elsewhere. One that only went past at midnight can still be
-   * answered with Took it.
+   * answered with Took it, and so can a day nothing here has any word of: in doubt the card stays, since a card too
+   * many is better than a dose nobody was asked about. The PC's DoseDaySettled.
    */
   suspend fun settled(item: ItemEntity, day: LocalDate): Boolean {
     if (doses.on(item.id, day.toString()) != null) return true
     val due = item.dueOn ?: return true
     if (!due.isAfter(day)) return false
-    val past = history.latestPast(item.id, day.toString())?.let { StoredForms.readMoment(it.happenedAt) } ?: return true
-    return !past.date.isAfter(day)
+    val close = history.closeOf(item.id, day.toString()) ?: return false
+    if (close.action == HistoryAction.DONE) return true
+    return StoredForms.readMoment(close.happenedAt)?.date?.isAfter(day) == false
+  }
+
+  /**
+   * Whether a card for [day] of the dose [itemId] has nothing left to answer ([settled]), for the Android app, which
+   * keeps one card to an item. False for an item that's done, deleted or no longer a dose, whose card goes its own
+   * way, so a card is only ever taken down for its own day.
+   */
+  suspend fun cardSettled(itemId: Long, day: LocalDate): Boolean {
+    val item = items.find(itemId)?.takeIf { !it.done && !it.canceled && Doses.isDose(it) } ?: return false
+    return settled(item, day)
   }
 
   private suspend fun past(now: LocalDateTime): List<ItemEntity> = doses.past(now.date.toString())

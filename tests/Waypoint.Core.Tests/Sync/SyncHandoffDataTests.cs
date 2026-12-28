@@ -1,5 +1,6 @@
 using Waypoint.Core.Background;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Data;
 using Waypoint.Core.Schedule;
 using System.Text.Json.Nodes;
 using Waypoint.Core.Sync;
@@ -58,14 +59,14 @@ public sealed class SyncHandoffDataTests : IDisposable
         var uid = _place.Database.ItemUid(errand.Id)!;
         var at = Now.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ss");
 
-        var found = _place.Database.FindRingReminder(uid, at)!;
+        var found = _place.Database.FindRingCard(uid, at).Reminder!;
         Assert.NotEqual(0, found.Id);
         Assert.Equal(at, found.RemindAt);
         Assert.Equal(errand.Id, found.Item.Id);
 
         // The phone settled it, so its row is gone here: the card is for the item.
         _place.Database.DismissReminder(found);
-        var bare = _place.Database.FindRingReminder(uid, at)!;
+        var bare = _place.Database.FindRingCard(uid, at).Reminder!;
         Assert.Equal(0, bare.Id);
         Assert.Equal(at, bare.RemindAt);
         Assert.Empty(_place.Database.OpenItemReminders(errand.Id)!);
@@ -74,10 +75,11 @@ public sealed class SyncHandoffDataTests : IDisposable
         _place.Database.SnoozeReminder(bare, Now.AddMinutes(10));
         Assert.Equal(["2099-12-09T15:10:00"], _place.Database.OpenItemReminders(errand.Id));
 
+        // Done here, there's nothing left to answer, which isn't the same as an item that never arrived.
         _place.Database.SetDone(errand, true);
-        Assert.Null(_place.Database.FindRingReminder(uid, at));
+        Assert.Equal(RingCard.Answered, _place.Database.FindRingCard(uid, at));
         Assert.Null(_place.Database.OpenItemReminders(errand.Id));
-        Assert.Null(_place.Database.FindRingReminder("no-such-uid", at));
+        Assert.Equal(RingCard.NotHere, _place.Database.FindRingCard("no-such-uid", at));
     }
 
     [Fact]
@@ -85,7 +87,7 @@ public sealed class SyncHandoffDataTests : IDisposable
     {
         var errand = Errand("Made up errand");
         Assert.Null(_place.Database.ItemUid(errand.Id));
-        Assert.Null(_place.Database.FindRingReminder("anything", "2099-12-09T15:00:00"));
+        Assert.Equal(RingCard.NotHere, _place.Database.FindRingCard("anything", "2099-12-09T15:00:00"));
     }
 
     [Fact]

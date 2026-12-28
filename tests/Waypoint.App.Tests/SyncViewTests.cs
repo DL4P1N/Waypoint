@@ -766,6 +766,101 @@ public sealed class SyncViewTests : IDisposable
         Assert.False(window.IsVisible);
     });
 
+    private static StoredItem Dose(UiTest ui, string title, DateOnly day, int hour, int minute)
+    {
+        ui.Database.CompleteCapture(ui.Database.AddCapture(title),
+            [new SortedItem(ItemKind.Reminder, title, day, null, new TimeOnly(hour, minute), Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true)]);
+        return ui.Database.GetOpenItems().Single(item => item.Title == title);
+    }
+
+    /// <summary>The item's record as a phone that hasn't synced since still has it, on <paramref name="day"/>.</summary>
+    private static JsonObject PhonesRecord(PcSync sync, string uid, DateOnly day)
+    {
+        var store = sync.Store!;
+        var record = SyncJson.ToJson(store.ReadFeed("someone else", new SyncCursor(store.Epoch, 0), 500, 1 << 20).Records.Last(record => record.Table == "items" && record.Uid == uid));
+        record["g"]!["schedule"]!["v"]!["due_date"] = day.ToString("yyyy-MM-dd");
+        return record;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_ring_about_a_dose_already_taken_here_puts_no_card_up_and_the_check_hears_answered(bool phoneSendsTheDay) => Ui.Run(ui =>
+    {
+        var presence = new PcPresence(new FakeIdle(), watchLock: false);
+        var sync = Paired(ui, presence);
+        var cards = new OpenReminderCards(ui.Database, presence, () => sync.IsOn, () => sync.HasPhone);
+        var shown = new List<DueReminder>();
+        presence.ShowCards = requests => shown.AddRange(requests.Select(cards.ForRing).OfType<DueReminder>());
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var taken = Dose(ui, "Made up morning pill", today, 8, 0);
+        var open = Dose(ui, "Made up vitamin", today, 8, 0);
+        ui.Database.TakeDose(taken, today.ToDateTime(new TimeOnly(7, 50)));
+        var at = today.ToString("yyyy-MM-dd") + "T08:00:00";
+        var (takenUid, openUid) = (ui.Database.ItemUid(taken.Id)!, ui.Database.ItemUid(open.Id)!);
+
+        // The phone hasn't heard of the Took it, so both alarms ring this PC. A phone from before the day was sent
+        // says neither it nor the follow-up mark, and its records still have both doses on today.
+        JsonObject Rung(string uid)
+        {
+            var reminder = new JsonObject { ["item"] = uid, ["at"] = at, ["record"] = PhonesRecord(sync, uid, today) };
+            if (phoneSendsTheDay)
+            {
+                reminder["day"] = today.ToString("yyyy-MM-dd");
+                reminder["follow_up"] = false;
+            }
+
+            return reminder;
+        }
+
+        var rang = LogIn(sync).Handle(new JsonObject { ["type"] = "ring", ["reminders"] = new JsonArray(Rung(takenUid), Rung(openUid)) }).Answer!;
+
+        Assert.Equal("pc", rang["answer"]!.GetValue<string>());
+        var card = Assert.Single(shown);
+        Assert.Equal(open.Id, card.Item.Id);
+        Assert.Equal(today, card.DoseDay);
+        var check = LogIn(sync).Handle(Ask("check", (takenUid, at), (openUid, at))).Answer!;
+        Assert.Equal(["answered", "showing"], check["each"]!.AsArray().Select(word => word!.GetValue<string>()));
+
+        // Tomorrow's is where it was, and nothing more is marked.
+        Assert.Equal(today.AddDays(1), ui.Database.GetOpenItems().Single(item => item.Id == taken.Id).DueDate);
+        Assert.Equal([today], ui.Database.GetDoses().Single(dose => dose.Item.Id == taken.Id).Taken.Select(mark => mark.DueOn));
+    });
+
+    [Fact]
+    public void A_dose_card_closes_once_a_sync_brings_its_days_answer_and_not_for_going_past_at_midnight() => Ui.Run(ui =>
+    {
+        var presence = new PcPresence(new FakeIdle(), watchLock: false);
+        var sync = Paired(ui, presence);
+        var cards = new OpenReminderCards(ui.Database, presence, () => sync.IsOn, () => sync.HasPhone);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var yesterday = today.AddDays(-1);
+        var dose = Dose(ui, "Made up night pill", yesterday, 23, 50);
+        ui.Database.MoveOnPastDoses(today.ToDateTime(TimeOnly.MinValue));
+        var uid = ui.Database.ItemUid(dose.Id)!;
+        var at = yesterday.ToString("yyyy-MM-dd") + "T23:50:00";
+
+        // The phone's late ring for last night's, which nobody answered.
+        var due = cards.ForRing(new RingRequest(uid, at, null, yesterday, false))!;
+        Assert.Equal(yesterday, due.DoseDay);
+        var window = new ReminderWindow(due, "Took it", 10, () => { }, () => { });
+        cards.Track(window, due);
+        window.Show();
+        Assert.Equal(0, cards.CloseAnswered());
+        Assert.True(window.IsVisible);
+
+        // Took it for last night on the phone, as its sync writes it: the time kept, and the reminders as they were.
+        ui.Database.AnswerDose(dose.Id, yesterday, DoseAnswer.Took, today.ToDateTime(new TimeOnly(0, 10)));
+        Assert.Equal(1, cards.CloseAnswered());
+        ui.Pump();
+        Assert.False(window.IsVisible);
+        Assert.Equal(ReminderState.Answered, presence.StateOf(new RingReminder(uid, at)));
+
+        // Rung about again, it stays down.
+        Assert.Null(cards.ForRing(new RingRequest(uid, at, null, yesterday, false)));
+        Assert.Equal(ReminderState.Answered, presence.StateOf(new RingReminder(uid, at)));
+    });
+
     [Fact]
     public void With_a_phone_paired_a_card_is_quiet_while_nobody_is_here() => Ui.Run(ui =>
     {

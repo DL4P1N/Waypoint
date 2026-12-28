@@ -9,12 +9,14 @@ import io.github.dl4p1n.waypoint.sync.engine.Answer
 import io.github.dl4p1n.waypoint.sync.engine.RingReminder
 import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import io.github.dl4p1n.waypoint.sync.madeUpItem
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,7 +85,22 @@ class ReminderHandOffTest {
   private val seen = Seen()
   private val store = MemoryHandOffStore()
   private val open = HashMap<Long, Item>()
-  private val handOff = ReminderHandOff(link, seen, store, openItem = { open[it] })
+  /** The dose days answered on the phone, as DoseStore.cardSettled would say. Empty, nothing is ever dropped. */
+  private val settled = HashSet<Pair<Long, LocalDate>>()
+  private val handOff = ReminderHandOff(link, seen, store, openItem = { open[it] }, settled = { id, day -> (id to day) in settled })
+
+  private val today: LocalDate = t0.toLocalDate()
+
+  private fun dose(id: Long) = item(id, "Made up pill $id").copy(dose = true)
+
+  /** A dose's reminder for [day], which a card carries whatever day it rings on. */
+  private fun doseFired(id: Long, day: LocalDate = today, followUp: Boolean = false, at: LocalDateTime = t0) =
+    FiredReminder(dose(id), StoredReminder(100 + id, id, at, message = null, followUp = followUp), day)
+
+  private fun doses(vararg ids: Long) {
+    ids.forEach { open[it] = dose(it) }
+    link.ringAnswer = { pc }
+  }
 
   private fun handTo(vararg ids: Long) {
     ids.forEach { open[it] = item(it) }
@@ -246,6 +263,151 @@ class ReminderHandOffTest {
     handOff.checkDue(t0.plusMinutes(15))
     assertEquals(listOf(1L), seen.rang)
     assertEquals("The other one is still the PC's", listOf(2L), store.handed.map { it.itemId })
+  }
+
+  @Test
+  fun a_dose_taken_before_its_reminder_rings_isnt_rung_or_handed_over() = runTest {
+    doses(1)
+    settled += 1L to today
+    handOff.deliver(listOf(doseFired(1)), t0)
+    assertTrue(seen.rang.isEmpty())
+    assertTrue(seen.quiet.isEmpty())
+    assertTrue(link.rings.isEmpty())
+    assertTrue(store.handed.isEmpty())
+    // Nothing of the item's is taken down either: a card up for another of its days stays.
+    assertTrue(seen.cleared.isEmpty())
+
+    // The same on a phone that isn't paired.
+    link.paired = false
+    handOff.deliver(listOf(doseFired(1)), t0)
+    assertTrue(seen.rang.isEmpty())
+  }
+
+  @Test
+  fun of_several_doses_due_at_once_only_the_answered_one_is_left_out() = runTest {
+    doses(1, 2, 3)
+    settled += 2L to today
+    handOff.deliver(listOf(doseFired(1), doseFired(2), doseFired(3)), t0)
+    assertEquals(listOf(uid(1), uid(3)), link.rings.single().map { it.item })
+    assertEquals(listOf(1L, 3L), seen.quiet)
+    assertEquals(listOf(1L, 3L), store.handed.map { it.itemId })
+
+    // And when the PC can't be reached, the other two ring here.
+    link.ringAnswer = { null }
+    handOff.deliver(listOf(doseFired(1), doseFired(2), doseFired(3)), t0)
+    assertEquals(listOf(1L, 3L), seen.rang)
+  }
+
+  @Test
+  fun the_ring_says_which_day_each_reminder_is_for_and_whether_not_now_brought_it_back() = runTest {
+    doses(1)
+    handTo(2)
+    // Not now at 11:53 PM, back at 12:03 AM: the card is for last night.
+    val late = doseFired(1, today.minusDays(1), followUp = true, at = today.atTime(0, 3))
+    handOff.deliver(listOf(late, fired(2)), today.atTime(0, 3))
+    val sent = link.rings.single()
+    assertEquals(listOf(today.minusDays(1).toString() to true, null to false), sent.map { it.day to it.followUp })
+    assertEquals(today.minusDays(1).toString(), store.handed.first { it.itemId == 1L }.dueOn)
+  }
+
+  @Test
+  fun tomorrows_dose_and_a_not_now_still_wanted_ring_though_another_day_is_answered() = runTest {
+    doses(1, 2)
+    // Today's is taken; the early reminder for tomorrow's and a comeback for a night nobody answered are not.
+    settled += 1L to today
+    settled += 2L to today
+    handOff.deliver(listOf(doseFired(1, today.plusDays(1)), doseFired(2, today.minusDays(1), followUp = true)), t0)
+    assertEquals(listOf(1L, 2L), seen.quiet)
+    link.checkAnswer = { asked -> Answer.Checked(asked.map { "not_showing" }, true) }
+    handOff.checkDue(t0.plusMinutes(5))
+    assertEquals(listOf(1L, 2L), seen.rang)
+    assertTrue(seen.cleared.isEmpty())
+  }
+
+  @Test
+  fun a_dose_taken_on_the_phone_while_the_pc_shows_it_isnt_checked_on_or_rung_again() = runTest {
+    doses(1, 2)
+    handOff.deliver(listOf(doseFired(1), doseFired(2)), t0)
+    // Took it from To do's row, or a sync that brought the PC's answer.
+    settled += 1L to today
+    link.checkAnswer = { asked -> Answer.Checked(asked.map { "showing" }, true) }
+    handOff.checkDue(t0.plusMinutes(5))
+    assertEquals(listOf(listOf(RingReminder(uid(2), ReminderHandOff.wire(t0)))), link.checks)
+    assertEquals(listOf(1L), seen.cleared)
+    handOff.checkDue(t0.plusMinutes(10))
+    handOff.checkDue(t0.plusMinutes(15))
+    // Only the one nobody answered rings after its 15 minutes.
+    assertEquals(listOf(2L), seen.rang)
+    assertTrue(store.handed.isEmpty())
+  }
+
+  @Test
+  fun after_a_sync_a_dose_card_goes_only_once_its_own_day_is_answered() = runTest {
+    doses(1, 2, 3, 4)
+    handOff.deliver(listOf(doseFired(1), doseFired(2)), t0)
+    // 1 and 2 show on the PC, 3 and 4 rang here. The sync says today's 1 and 3 are taken; 4's card is tomorrow's.
+    settled += listOf(1L to today, 3L to today, 4L to today)
+    val showing = mapOf(1L to today, 2L to today, 3L to today, 4L to today.plusDays(1))
+    assertEquals(setOf(1L, 3L), handOff.dropSettled(showing))
+    assertEquals(setOf(1L, 3L), seen.cleared.toSet())
+    assertEquals(listOf(2L), store.handed.map { it.itemId })
+
+    // Nothing more goes the second time, and the one left is still checked on.
+    assertTrue(handOff.dropSettled(showing - setOf(1L, 3L)).isEmpty())
+    link.checkAnswer = { asked -> Answer.Checked(asked.map { "showing" }, true) }
+    handOff.checkDue(t0.plusMinutes(5))
+    assertEquals(1, link.checks.size)
+  }
+
+  @Test
+  fun a_card_up_for_another_day_stays_when_the_day_the_pc_took_is_answered() = runTest {
+    doses(1)
+    // Last night's came back and went to the PC; since then today's early card rang here over its notice.
+    handOff.deliver(listOf(doseFired(1, today.minusDays(1), followUp = true)), t0)
+    settled += 1L to today.minusDays(1)
+    assertTrue(handOff.dropSettled(mapOf(1L to today)).isEmpty())
+    assertTrue(seen.cleared.isEmpty())
+    assertTrue("The PC isn't asked about last night's again", store.handed.isEmpty())
+
+    // With no card of its own to go by, the notice for the answered day goes.
+    handOff.deliver(listOf(doseFired(1, today.minusDays(2), followUp = true)), t0)
+    settled += 1L to today.minusDays(2)
+    assertEquals(setOf(1L), handOff.dropSettled())
+    assertEquals(listOf(1L), seen.cleared)
+  }
+
+  @Test
+  fun an_undone_took_it_rings_again() = runTest {
+    doses(1)
+    settled += 1L to today
+    handOff.deliver(listOf(doseFired(1)), t0)
+    assertTrue(link.rings.isEmpty())
+    settled.clear()
+    assertTrue(handOff.dropSettled(mapOf(1L to today)).isEmpty())
+    handOff.deliver(listOf(doseFired(1, followUp = true)), t0.plusMinutes(10))
+    assertEquals(listOf(1L), seen.quiet)
+  }
+
+  @Test
+  fun when_the_day_cant_be_told_or_asking_fails_the_reminder_rings() = runTest {
+    val broken = ReminderHandOff(link, seen, store, openItem = { open[it] }, settled = { _, _ -> throw IllegalStateException("The made-up database broke") })
+    link.ringAnswer = { null }
+    broken.deliver(listOf(doseFired(1)), t0)
+    assertEquals(listOf(1L), seen.rang)
+    assertTrue(broken.dropSettled(mapOf(1L to today)).isEmpty())
+
+    // A reminder that carries no day is never dropped, whatever is settled; neither is one kept by an older version.
+    val all = ReminderHandOff(link, seen, store, openItem = { open[it] }, settled = { _, _ -> true })
+    all.deliver(listOf(fired(2)), t0)
+    assertEquals(listOf(1L, 2L), seen.rang)
+    handTo(3)
+    all.deliver(listOf(fired(3)), t0)
+    assertFalse(store.handed.isEmpty())
+    assertTrue(all.dropSettled().isEmpty())
+    link.checkAnswer = { asked -> Answer.Checked(asked.map { "showing" }, true) }
+    all.checkDue(t0.plusMinutes(5))
+    assertEquals(1, link.checks.size)
+    assertTrue(seen.cleared.isEmpty())
   }
 
   @Test

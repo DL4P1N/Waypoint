@@ -333,6 +333,91 @@ class DoseStoreTest {
     assertEquals(listOf("2026-12-19T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
   }
 
+  @Test
+  fun a_card_has_nothing_left_to_answer_only_once_its_own_day_is_taken() = withDoses { db, todo, doses ->
+    val id = todo.add(morning).id
+    val today = LocalDate(2026, 12, 16)
+    val tomorrow = LocalDate(2026, 12, 17)
+    at(16, 7, 50)
+    assertFalse(doses.cardSettled(id, today))
+
+    // Took it at 7:50, from To do or by a sync: the 8:00 card for today is answered, and tomorrow's never is.
+    assertTrue(doses.take(id)!!.recorded)
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+    assertTrue(doses.cardSettled(id, today))
+    assertFalse(doses.cardSettled(id, tomorrow))
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 18)))
+
+    // Undo puts today's back to answer.
+    assertNotNull(todo.reopen(id))
+    assertFalse(doses.cardSettled(id, today))
+
+    // A mark another device made, here before the dose has moved on, settles it too.
+    db.doses().insert(DoseTakenEntity(itemId = id, dueOn = "2026-12-16", takenAt = "2026-12-16T07:55:00"))
+    assertTrue(doses.cardSettled(id, today))
+    assertFalse(doses.cardSettled(id, tomorrow))
+  }
+
+  @Test
+  fun skip_settles_its_day_and_going_past_at_midnight_doesnt() = withDoses { _, todo, doses ->
+    val skipped = todo.add(night).id
+    val missed = todo.add(night.copy(title = "Made up drops")).id
+    val day = LocalDate(2026, 12, 16)
+    at(16, 22, 5)
+    assertEquals("Skipped: Made up vitamin", doses.answer(skipped, day, DoseAnswer.Skip, followUp = false))
+    assertTrue(doses.cardSettled(skipped, day))
+    assertFalse(doses.cardSettled(missed, day))
+
+    // Midnight moves the other one on unanswered: its late card can still be answered with Took it.
+    at(17, 0, 2)
+    doses.catchUp()
+    assertEquals("2026-12-17", todo.find(missed)!!.dueDate)
+    assertFalse(doses.cardSettled(missed, day))
+    assertTrue(doses.cardSettled(skipped, day))
+    assertFalse(doses.cardSettled(skipped, LocalDate(2026, 12, 17)))
+
+    // Took it on the late card settles last night and leaves tonight's to answer.
+    at(17, 0, 10)
+    doses.answer(missed, day, DoseAnswer.Took, followUp = false)
+    assertTrue(doses.cardSettled(missed, day))
+    assertFalse(doses.cardSettled(missed, LocalDate(2026, 12, 17)))
+
+    // Undoing the Skip brings its day back.
+    assertNotNull(todo.reopen(skipped))
+    assertFalse(doses.cardSettled(skipped, day))
+  }
+
+  @Test
+  fun a_not_now_still_coming_back_is_wanted_until_its_night_is_answered() = withDoses { db, todo, doses ->
+    val id = notNowAcrossMidnight(db, todo, doses)
+    // 12:03 AM on the 17th: the card that comes back is for the 16th, which nobody answered.
+    at(17, 0, 3)
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 16)))
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 17)))
+    doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.Took, followUp = true)
+    assertTrue(doses.cardSettled(id, LocalDate(2026, 12, 16)))
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 17)))
+  }
+
+  @Test
+  fun a_day_nothing_is_known_about_and_an_item_that_isnt_an_open_dose_are_never_settled() = withDoses { db, todo, doses ->
+    val id = todo.add(morning).id
+    at(16, 9, 0)
+    // Moved to the 18th by hand: nothing says the 16th or 17th was answered.
+    todo.reschedule(id, LocalDate(2026, 12, 18))
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 16)))
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 17)))
+
+    val plain = todo.add(morning.copy(title = "Made up call", dose = false)).id
+    assertFalse(doses.cardSettled(plain, LocalDate(2026, 12, 16)))
+    assertFalse(doses.cardSettled(999, LocalDate(2026, 12, 16)))
+    db.doses().insert(DoseTakenEntity(itemId = id, dueOn = "2026-12-16", takenAt = "2026-12-16T08:05:00"))
+    assertTrue(doses.cardSettled(id, LocalDate(2026, 12, 16)))
+    // Deleted or done, its card goes the usual way, not as an answered day.
+    todo.delete(id)
+    assertFalse(doses.cardSettled(id, LocalDate(2026, 12, 16)))
+  }
+
   private fun withDoses(block: suspend (WaypointDatabase, TodoStore, DoseStore) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()

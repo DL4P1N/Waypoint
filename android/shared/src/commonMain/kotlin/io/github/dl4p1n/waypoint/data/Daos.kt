@@ -159,6 +159,20 @@ interface HistoryDao {
   )
   suspend fun latestPast(itemId: Long, dueDate: String): HistoryEntity?
 
+  /**
+   * How a repeating item's day ended, when anything says: its Done or Past that still stands, the newest when a sync
+   * left more than one. Null for a day the item was never closed on.
+   */
+  @Query(
+    """
+    SELECT * FROM item_history
+    WHERE item_id = :itemId AND action IN ('Done', 'Past') AND due_date = :dueDate
+      AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+    ORDER BY happened_at DESC, uid DESC, id DESC LIMIT 1
+    """
+  )
+  suspend fun closeOf(itemId: Long, dueDate: String): HistoryEntity?
+
   @Query("UPDATE item_history SET action = :action, happened_at = :at WHERE id = :id")
   suspend fun setAction(id: Long, action: String, at: String)
 

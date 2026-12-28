@@ -1,10 +1,24 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
 namespace Waypoint.Core.Sync.Net;
 
 /// <summary>A reminder as ring and check name it: its item's uid, and its moment as local wall time yyyy-MM-ddTHH:mm:ss.</summary>
 public sealed record RingReminder(string Item, string At);
 
 /// <summary>A reminder the phone asks the PC to show, with its item's record when the phone sent one.</summary>
-public sealed record RingRequest(string Item, string At, SyncRecord? Record);
+/// <param name="Day">The day the reminder is for, when the phone said: a dose or a repeating item may have moved on from it since.</param>
+/// <param name="FollowUp">Whether it's the one Not now or 10 more minutes brought back, when the phone said. A phone from before these says neither.</param>
+public sealed record RingRequest(string Item, string At, SyncRecord? Record, DateOnly? Day = null, bool? FollowUp = null)
+{
+    /// <summary>The day the item was on, on the phone, when it rang: its record's due date. Null without one.</summary>
+    public DateOnly? RecordDay =>
+        Record is { IsGone: false } record && record.Groups.TryGetValue("schedule", out var schedule)
+        && schedule.Value["due_date"] is JsonValue date && date.TryGetValue<string>(out var text)
+        && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day
+            : null;
+}
 
 /// <summary>Whether someone is at the PC (docs/design/sync-design.md 3), read on demand and kept nowhere.</summary>
 /// <param name="IdleSeconds">Seconds since the last keyboard, mouse or controller input.</param>

@@ -11,6 +11,12 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.time.TimeSource
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 /** The reminder hand-off's ask against the stand-in PC listener (docs/design/sync-design.md 3). */
 class HandOffEngineTest {
@@ -66,6 +72,42 @@ class HandOffEngineTest {
     assertEquals(3, listener.showing.size)
     // No push or pull: the ask is only hello, ring and bye.
     assertEquals(listOf("ring", "bye"), types.takeLastWhile { it != "hello" })
+  }
+
+  @Test
+  fun the_day_and_follow_up_mark_go_with_the_ring_and_a_pc_that_doesnt_know_them_answers_as_before() = runBlocking<Unit> {
+    pair()
+    // The stand-in reads only item and at, as a PC from before these were sent does.
+    val late = ringing(1).copy(at = "2026-12-08T00:03:00", day = "2026-12-07", followUp = true)
+    assertEquals(listener.device, engine().ring(listOf(late, ringing(2))))
+    assertEquals(listOf(RingReminder(late.item, late.at), RingReminder(ringing(2).item, ringing(2).at)), listener.showing.toList())
+
+    val sent = (listener.heard.last { (it["type"] as? JsonPrimitive)?.content == "ring" }["reminders"] as JsonArray).map { it.jsonObject }
+    assertEquals(JsonPrimitive("2026-12-07"), sent[0]["day"])
+    assertEquals(JsonPrimitive(true), sent[0]["follow_up"])
+    // One with neither is sent exactly as it always was.
+    assertEquals(setOf("item", "at", "record"), sent[1].keys)
+    assertEquals(setOf("item", "at", "day", "follow_up", "record"), sent[0].keys)
+  }
+
+  @Test
+  fun an_answer_with_fields_this_phone_doesnt_know_reads_as_it_always_did() {
+    val rang = buildJsonObject {
+      put("type", "ring")
+      put("answer", "pc")
+      put("in_use", true)
+      put("idle_seconds", 12)
+      put("each", JsonArray(listOf(JsonPrimitive("answered"))))
+      put("something_new", JsonObject(mapOf("day" to JsonPrimitive("2026-12-07"))))
+    }
+    assertEquals(Answer.Rang("pc", true, 12), SyncMessages.read(rang))
+    val checked = buildJsonObject {
+      put("type", "check")
+      put("each", JsonArray(listOf(JsonPrimitive("answered"), JsonPrimitive("showing"))))
+      put("in_use", true)
+      put("days", JsonArray(listOf(JsonPrimitive("2026-12-07"))))
+    }
+    assertEquals(Answer.Checked(listOf("answered", "showing"), true), SyncMessages.read(checked))
   }
 
   @Test

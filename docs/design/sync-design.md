@@ -713,7 +713,7 @@ Details of the chosen option:
 | `members` (admin only) | `ok` | A new member list |
 | `push` {records, through, more} | `took` {through, merged} | The client's changes, in pages |
 | `pull` {since, epoch, max} | `changes` {records, through, more, reset} | The listener's changes, in pages |
-| `ring` {reminders: [{item, at, record}]} | `ring` {answer: `pc` or `phone`, in_use, idle_seconds} | Hand-off (3) |
+| `ring` {reminders: [{item, at, record, day, follow_up}]} | `ring` {answer: `pc` or `phone`, in_use, idle_seconds} | Hand-off (3). `day` and `follow_up` are optional |
 | `check` {reminders: [{item, at}]} | `check` {each: `answered`, `showing` or `not_showing`, in_use} | Hand-off follow-up (3) |
 | `leave` | `ok` | Un-pair |
 | `bye` | | |
@@ -1088,9 +1088,12 @@ phone that never synced has no stamps, so its rows are new when the phone pairs,
    seconds, which lets it use the network even in Doze. `ReminderReceiver` uses `goAsync()`.
 2. The phone opens a session to the PC (last good address first, LAN or Tailscale) and sends `ring` with the due
    reminders. Each one carries its item's record, so the PC can show a reminder the phone made a minute ago that
-   hasn't synced yet. The whole try is limited to 3 seconds.
+   hasn't synced yet, and the day it's for with its follow-up mark (see "Which day a card is for" below). The whole
+   try is limited to 3 seconds. A dose whose day is already answered on the phone isn't sent, or rung, at all.
 3. The PC:
-   - If it's in use: merges the records, shows the cards now (not waiting for its next check), and answers `pc`.
+   - If it's in use: merges the records, shows the cards now (not waiting for its next check), and answers `pc`. A
+     reminder with nothing left to answer gets no card: its item is done or deleted, or it's a dose whose day is
+     already taken or skipped here. The check then says `answered` for it, so the phone's quiet notice goes.
    - If not: answers `phone`.
 4. The phone:
    - On `pc`: posts a **silent** notification on a low-importance channel, "Reminders shown on your PC", with the
@@ -1110,7 +1113,9 @@ phone that never synced has no stamps, so its rows are new when the phone pairs,
 - The PC still checks reminders from its own database on its own timer. With a phone paired, its card plays a sound
   only while it's in use. Shown while nobody is there, it's quiet, so the phone is the one that rings.
 - When sync brings an answer from the phone (the item done, or the reminder moved or gone), the PC closes that card.
-  That is the same "answered elsewhere" path `UnansweredCard.StillDue` already uses for Discord and To do.
+  That is the same "answered elsewhere" path `UnansweredCard.StillDue` already uses for Discord and To do. A dose's
+  card also closes when the day it's for is taken or skipped, which changes no reminder when the dose had already
+  moved on. A day that only went past at midnight isn't an answer, so a late card stays.
 - An answer on the PC card syncs to the phone at its next session, and the phone clears its notification.
 
 **Timing:**
@@ -1136,7 +1141,8 @@ phone that never synced has no stamps, so its rows are new when the phone pairs,
   pushed or pulled, so the listener answers right after `welcome`.
 - `item` is the item's uid and `at` the reminder's moment, `yyyy-MM-ddTHH:mm:ss` in the phone's wall time. The
   record is the item as it is after the phone settled the reminder, so the fired reminder may already be gone from
-  its `reminders` list or moved on. The PC shows the card from `{item, at}`.
+  its `reminders` list or moved on. The PC shows the card from `{item, at}`, with `day` and `follow_up` when they
+  come.
 - Only `pc` keeps the phone quiet. With more than one PC, the phone asks them in turn (the one it synced with last
   first) and stops at the first `pc`; the checks go only to that PC.
 - `check` answers one word per reminder, in the order asked. A list of another length counts as no answer, and
@@ -1146,6 +1152,37 @@ phone that never synced has no stamps, so its rows are new when the phone pairs,
   except for about 10 seconds after the reminder alarm went off, and the ask reached a stand-in listener on the host
   at `10.0.2.2` in that time. A process under instrumentation is never held back by Doze, so this was checked with
   the debug build's `HandOffProbeReceiver` instead.
+
+**Which day a card is for** (2026-12-28). The record doesn't say which day a reminder was for, or whether Not now
+brought it back: a reminder's `due_on` stays on its own device, and by the time the PC hears the ring its own copy of
+a dose may be on another day (taken early on the PC, moved on at midnight, or a phone that rang late). So:
+
+- Each reminder in a `ring` may carry `day` (`yyyy-MM-dd`, the day it's for) and `follow_up` (true for the one Not
+  now or 10 more minutes brought back). Both are optional. A PC from before them takes no notice: the listener reads
+  only the keys it knows, in `ring` as everywhere, and answers the same (`session/listener.json` has the case, which
+  the older listener passes unchanged). A `day` or `follow_up` that can't be read counts as left out. The answers
+  didn't change, and a phone reads an answer by its keys, so one with more in it reads the same.
+- The PC builds the card from them: a dose's card is for `day` whatever day the PC's dose is on, and `follow_up`
+  leaves Not now off the one that came back.
+- A phone from before them sends neither. The PC then goes by its own reminder row when it still has it, and
+  otherwise by the day the phone's record has the item on, but only when the dose's early and late rules (six hours)
+  agree the moment belongs to that day. When they don't, as with Not now back after midnight from an older phone, the
+  PC shows nothing and the check says `not_showing`, so the phone rings: a second reminder is better than a card
+  that credits the wrong day.
+- **Settled** means the day has an answer: it's marked taken, or the dose moved on from it as Done, or as Past
+  written on that same day (Skip). Past written after the day (midnight) isn't one, and neither is a day with no
+  word in History at all. The PC (`DoseDaySettled`) and the phones (`DoseStore.settled`) use the same rule. A settled
+  day gets no card on the PC, and undoing the answer brings it back.
+- An answer lands on the day the card is for, or changes nothing. Took it on a late card marks last night and leaves
+  tonight's dose and reminder alone; Skip on a day that's already over changes nothing. Done on another repeating
+  reminder's card, for a day the phone already moved it on from, turns that day's Past into Done and doesn't move
+  the item again.
+- The Android phone drops a dose's card once its own day is settled: after each sync, before a ring, and at each
+  check, by the day kept with the notification and with the hand-off's entry. It never drops one whose day isn't
+  settled: tomorrow's, the one Not now is bringing back for a night nobody answered, or one for a day that only went
+  past at midnight. If it can't tell, the card stays or the reminder rings.
+- Anything on the phone that takes an item's notification down because it was answered there (To do's row, the
+  widget, Home, a card button) also ends the checks on the PC for it, so it doesn't ring again 15 minutes later.
 
 **Discord.** A PC that sends reminders to Discord keeps doing so. Once a phone pairs, the PC asks once: "Your phone
 will ring for reminders now. Keep sending them to Discord too?" with **Keep Discord** and **Phone only**. It can be

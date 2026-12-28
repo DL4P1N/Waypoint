@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.sync.engine.Answer
 import io.github.dl4p1n.waypoint.sync.engine.RingReminder
 import io.github.dl4p1n.waypoint.sync.engine.SyncMessages
 import java.io.File
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -112,6 +113,11 @@ class MemoryHandOffStore : HandOffStore {
  * without an answer, or nobody at the PC. A reminder is never silenced without a PC that said it's in use and keeps
  * saying so, and one nobody answers there still rings here: after 15 minutes for a dose, after 2 hours for the rest. A
  * card can sit unseen behind a game or beside someone reading.
+ *
+ * A dose is only ever asked about for a day that still has something to answer. Once that day is marked taken, skipped
+ * or finished on this phone, from To do or by a sync, its reminder isn't rung, handed over or checked on, and its
+ * notice goes. A day that isn't settled is never dropped that way: tomorrow's, the one Not now is bringing back for a
+ * night nobody answered, and one that only went past at midnight all still ring.
  */
 class ReminderHandOff(
   private val link: HandOffLink,
@@ -120,17 +126,30 @@ class ReminderHandOff(
   /** The item, or null once it's done, canceled or gone: then there's nothing left to ring. */
   private val openItem: suspend (Long) -> Item?,
   private val askMs: Long = ASK_MS,
+  /**
+   * Whether the day a dose's card is for is settled on this phone (DoseStore.cardSettled). False for anything that
+   * isn't an open dose.
+   */
+  private val settled: suspend (itemId: Long, day: LocalDate) -> Boolean = { _, _ -> false },
 ) {
   private val lock = Mutex()
 
   /** The reminders that just came due: shown on the PC if it's in use, else rung here. */
-  suspend fun deliver(fired: List<FiredReminder>, now: LocalDateTime) {
-    if (fired.isEmpty()) return
+  suspend fun deliver(due: List<FiredReminder>, now: LocalDateTime) {
+    if (due.isEmpty()) return
     lock.withLock {
+      // A dose whose day was answered since its reminder was set has nothing to ring about, here or on the PC.
+      val fired = due.filterNot { isSettled(it.item.id, it.dueOn) }
+      if (fired.isEmpty()) return
       var asked: List<Pair<FiredReminder, SyncMessages.Ringing>> = emptyList()
       try {
         if (!link.paired()) return notices.ring(fired, now)
-        asked = fired.mapNotNull { f -> link.record(f.item.id)?.let { (uid, record) -> f to SyncMessages.Ringing(uid, wire(f.reminder.at), record) } }
+        // The PC builds its card from the day the reminder is for and its follow-up mark, since its own copy of the
+        // item may have moved on, and the record has neither.
+        asked =
+          fired.mapNotNull { f ->
+            link.record(f.item.id)?.let { (uid, record) -> f to SyncMessages.Ringing(uid, wire(f.reminder.at), record, f.dueOn?.toString(), f.reminder.followUp) }
+          }
         val pc = if (asked.isEmpty()) null else withTimeoutOrNull(askMs) { link.ring(asked.map { it.second }) }
         if (pc == null) return notices.ring(fired, now)
         val taken = asked.map { it.first }.toSet()
@@ -158,7 +177,10 @@ class ReminderHandOff(
         val open = due.associateWith { openItem(it.itemId) }
         // Done or gone here already: the answer came by sync.
         open.filterValues { it == null }.keys.takeIf { it.isNotEmpty() }?.let { gone -> notices.clear(gone.map { it.itemId }) }
-        for ((pc, entries) in open.filterValues { it != null }.keys.groupBy { it.pc }) {
+        // A dose whose day was answered here since, from To do or by a sync: there's nothing left to ask the PC about.
+        val answeredHere = open.filterValues { it != null }.keys.filter { isSettled(it.itemId, dayOf(it)) }
+        if (answeredHere.isNotEmpty()) notices.clear(answeredHere.map { it.itemId })
+        for ((pc, entries) in open.filterValues { it != null }.keys.filter { it !in answeredHere }.groupBy { it.pc }) {
           val answer = runCatching { withTimeoutOrNull(askMs) { link.check(pc, entries.map { RingReminder(it.item, it.at) }) } }.getOrNull()
           if (answer == null || answer.each.size != entries.size) {
             ring(entries, open, now)
@@ -199,8 +221,36 @@ class ReminderHandOff(
     }
   }
 
+  /**
+   * After a sync, or a dose answered somewhere else on the phone: each dose card whose own day is settled goes, with
+   * the checks on it. [showing] is the dose cards up on the phone by item, with the day each is for, the quiet notices
+   * for those on the PC among them. Where one is up, it alone says whether the notice goes, since an older reminder
+   * the PC took may be for another day of the same dose. Returns the items whose notices went.
+   */
+  suspend fun dropSettled(showing: Map<Long, LocalDate> = emptyMap()): Set<Long> =
+    lock.withLock {
+      val all = store.load()
+      val handed = all.filter { isSettled(it.itemId, dayOf(it)) }
+      if (handed.isNotEmpty()) store.save(all - handed.toSet())
+      val gone = (handed.map { it.itemId }.filter { it !in showing } + showing.filter { (itemId, day) -> isSettled(itemId, day) }.keys).toSet()
+      if (gone.isNotEmpty()) notices.clear(gone)
+      gone
+    }
+
   /** When the next check is due, for the alarm, or null when nothing is waiting on the PC. */
   fun nextCheckAt(): LocalDateTime? = store.load().minOfOrNull { at(it.next) }
+
+  /** In doubt it isn't settled: a card too many is better than a dose nobody was asked about. */
+  private suspend fun isSettled(itemId: Long, day: LocalDate?): Boolean =
+    try {
+      day != null && settled(itemId, day)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      false
+    }
+
+  private fun dayOf(entry: Handed): LocalDate? = entry.dueOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
   private suspend fun ring(entries: List<Handed>, open: Map<Handed, Item?>, now: LocalDateTime) {
     val fired = entries.mapNotNull { e -> (open[e] ?: openItem(e.itemId))?.let { fired(e, it) } }
@@ -223,10 +273,8 @@ class ReminderHandOff(
       next = wire(now.plusMinutes(CHECK_MINUTES)),
     )
 
-  private fun fired(e: Handed, item: Item): FiredReminder {
-    val dueOn = e.dueOn?.let(java.time.LocalDate::parse)
-    return FiredReminder(item, StoredReminder(e.reminderId, e.itemId, at(e.remindAt), e.message, e.followUp, e.cameBack, null), dueOn)
-  }
+  private fun fired(e: Handed, item: Item): FiredReminder =
+    FiredReminder(item, StoredReminder(e.reminderId, e.itemId, at(e.remindAt), e.message, e.followUp, e.cameBack, null), dayOf(e))
 
   companion object {
     /** The whole ask, connecting included. */

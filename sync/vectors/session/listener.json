@@ -11,7 +11,8 @@
     "listener_after and client_after list what must hold afterwards. then is a later session on that state.",
     "The member list here leaves the server out: there is no server in the group (decision 2). Its admin is the PC that made the group.",
     "Keys and proofs come from crypto.json; the certificate is crypto.json's made-up one.",
-    "A client that hasn't merged anything from the listener yet (just after pairing) sends yours as {\"epoch\": \"\", \"seq\": 0}, so a listener reads it as an old epoch and serves its feed from the start."
+    "A client that hasn't merged anything from the listener yet (just after pairing) sends yours as {\"epoch\": \"\", \"seq\": 0}, so a listener reads it as an old epoch and serves its feed from the start.",
+    "A ring's reminder may carry day (yyyy-MM-dd, the day it is for) and follow_up (Not now or 10 more minutes brought it back). Both are optional and change no answer: a listener from before them reads only item, at and record, and a phone from before them sends neither."
   ],
   "base": {
     "listener": {
@@ -2185,6 +2186,130 @@
           }
         }
       ]
+    },
+    {
+      "name": "ring with the day a reminder is for and its follow-up mark: answered as any other",
+      "listener": {},
+      "client": {},
+      "steps": [
+        {
+          "send": {
+            "type": "hello",
+            "protocol": 1,
+            "schema": 1,
+            "device": "77d0e1aa2b3c4d5e8f60718293a4b5c6",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+              "seq": 7
+            },
+            "members_version": 3,
+            "app": "1.0"
+          },
+          "expect": {
+            "type": "welcome",
+            "protocol": 1,
+            "schema": 1,
+            "device": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b",
+            "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+            "clock": 1796745900000,
+            "yours": {
+              "epoch": "UFFSU1RVVldYWVpbXF1eXw",
+              "seq": 4
+            },
+            "members_version": 3,
+            "presence": {
+              "in_use": true,
+              "idle_seconds": 12,
+              "showing": []
+            },
+            "sender": "3f2a9c1b5d4e4a7f9b216c8d0e1f2a3b"
+          }
+        },
+        {
+          "send": {
+            "type": "ring",
+            "reminders": [
+              {
+                "item": "1a000000-0000-4000-8000-000000000001",
+                "at": "2026-12-08T00:03:00",
+                "day": "2026-12-07",
+                "follow_up": true,
+                "record": {
+                  "t": "items",
+                  "u": "1a000000-0000-4000-8000-000000000001",
+                  "born": "1796745600000-0000-77d0e1aa",
+                  "gone": null,
+                  "g": {
+                    "kind": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "kind": "Task"
+                      }
+                    },
+                    "text": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "title": "Made up errand",
+                        "body": null,
+                        "edited_at": null
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "item": "1a000000-0000-4000-8000-000000000002",
+                "at": "2026-12-08T16:00:00",
+                "day": "2026-12-08",
+                "follow_up": false,
+                "record": {
+                  "t": "items",
+                  "u": "1a000000-0000-4000-8000-000000000002",
+                  "born": "1796745600000-0000-77d0e1aa",
+                  "gone": null,
+                  "g": {
+                    "kind": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "kind": "Task"
+                      }
+                    },
+                    "text": {
+                      "s": "1796745600000-0000-77d0e1aa",
+                      "v": {
+                        "title": "Made up call",
+                        "body": null,
+                        "edited_at": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "type": "ring",
+            "answer": "pc",
+            "in_use": true,
+            "idle_seconds": 12
+          }
+        }
+      ],
+      "listener_after": {
+        "showing": [
+          {
+            "item": "1a000000-0000-4000-8000-000000000001",
+            "at": "2026-12-08T00:03:00"
+          },
+          {
+            "item": "1a000000-0000-4000-8000-000000000002",
+            "at": "2026-12-08T16:00:00"
+          }
+        ]
+      }
     },
     {
       "name": "check: one still showing, one answered, one closed without an answer",

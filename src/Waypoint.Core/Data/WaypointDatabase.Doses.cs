@@ -103,7 +103,8 @@ public sealed partial class WaypointDatabase
     /// Past in History, so a late Took it, or a card still up for one of them, counts for that day and never uses up the
     /// next. Today's still comes if today has one. Days further back than taken times are kept
     /// (<see cref="Doses.KeepDays"/>) aren't written out one by one: after a long time away the dose goes from the day
-    /// it was left on straight to the first day inside that month. Old taken times are pruned here too.
+    /// it was left on straight to the first day inside that month. A Not now still coming back for a night that a phone
+    /// has since marked taken goes, as on the phones. Old taken times are pruned here too.
     /// </summary>
     public void MoveOnPastDoses(DateTime now)
     {
@@ -144,8 +145,54 @@ public sealed partial class WaypointDatabase
             }
         }
 
+        DropTakenNotNow(connection);
         PruneDoses(connection, now);
         transaction.Commit();
+    }
+
+    /// <summary>
+    /// The one Not now is still bringing back for a night that's over goes once that night is marked taken, wherever
+    /// that was: a sync brings a phone's Took it without touching the reminder, and its card would only say it's
+    /// already marked. One for a night nobody answered stays, and so do the next dose's. The phones' catchUp does the same.
+    /// </summary>
+    private static void DropTakenNotNow(SqliteConnection connection)
+    {
+        var late = new List<(long Id, StoredItem Item)>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT i.id, i.kind, i.title, i.due_date, i.amount_cents, i.done, i.due_time, i.parent_item_id, i.parent_event_id, i.recurrence, i.dose,
+                       r.id, r.remind_at, r.due_on
+                FROM reminders r JOIN items i ON i.id = r.item_id
+                WHERE r.follow_up = 1 AND i.dose = 1 AND i.done = 0 AND i.canceled = 0 AND i.recurrence IS NOT NULL
+                """;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (ReadItem(reader) is not { DueDate: { } current } item)
+                {
+                    continue;
+                }
+
+                var back = new DueReminder(reader.GetInt64(11), item, null, null, IsFollowUp: true, reader.GetString(12),
+                    reader.IsDBNull(13) ? null : DateOnly.Parse(reader.GetString(13), CultureInfo.InvariantCulture));
+                if (back.DoseDay is { } night && night < current && TakenOn(connection, item.Id, night) is not null)
+                {
+                    late.Add((back.Id, item));
+                }
+            }
+        }
+
+        foreach (var (id, item) in late)
+        {
+            SettleQuietly(connection, item, () =>
+            {
+                using var drop = connection.CreateCommand();
+                drop.CommandText = "DELETE FROM reminders WHERE id = $id";
+                drop.Parameters.AddWithValue("$id", id);
+                drop.ExecuteNonQuery();
+            });
+        }
     }
 
     /// <summary>Took it, kept once for <paramref name="dueOn"/>. Null when the item isn't a dose, so the caller finishes it as usual.</summary>

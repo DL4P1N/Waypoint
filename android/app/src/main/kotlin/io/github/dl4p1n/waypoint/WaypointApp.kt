@@ -120,7 +120,14 @@ class WaypointApp : Application() {
   @Volatile private var restoredAtStart = false
 
   val alarms: ReminderAlarms by lazy {
-    ReminderAlarms(this, nextReminder = { nextWake() }, onCleared = { ids -> scope.launch { cards.closed(ids) } })
+    // A card taken down because its item was answered here, from To do, the widget or anywhere else, is one the PC
+    // needn't be asked about again.
+    ReminderAlarms(this, nextReminder = { nextWake() }, onCleared = { ids ->
+      scope.launch {
+        cards.closed(ids)
+        handOff.forget(ids)
+      }
+    })
   }
 
   val repository: TodoRepository by lazy { TodoRepository(database, TodoRepository.systemNow, alarms) }
@@ -202,13 +209,17 @@ class WaypointApp : Application() {
   /** The PC's bank profiles, which Budget reads. */
   val bankProfiles: BankProfilesSource by lazy { BankProfilesSource(syncPrivate) }
 
-  /** The phone's side of PC sync. After a merge, alarms follow the merged reminders and finished items' notices go. */
+  /**
+   * The phone's side of PC sync. After a merge, alarms follow the merged reminders, and the notices go for finished
+   * items and for doses whose day was answered on another device.
+   */
   val syncStore: RoomSyncStore by lazy {
     RoomSyncStore(database, syncSchema, syncIdentity, log = { android.util.Log.w("WaypointSync", it) }, privateRows = syncPrivate) { summary ->
       // Corrections and calendar options from the PC apply straight away, and their calendars are read again.
       runCatching { schedule.afterSync(summary.written) }
       // A dose day the PC marked taken, which this phone had moved the dose onto, isn't asked about again.
       runCatching { doses.catchUp() }
+      runCatching { dropSettledDoseCards() }
       // What the budget brought is said now, before Android can put the app away. The PC isn't asked in the middle of its own sync.
       runCatching { moneyNotices.check(moneyNotifier) }
       alarms.rearm()
@@ -281,9 +292,22 @@ class WaypointApp : Application() {
           cards.closed(itemIds)
         }
       }
-    ReminderHandOff(link, notices, FileHandOffStore(File(noBackupFilesDir, "reminder-handoff.json")), openItem = { id ->
-      database.items().find(id)?.toItem()?.takeIf { !it.done && !it.canceled }
-    })
+    ReminderHandOff(
+      link,
+      notices,
+      FileHandOffStore(File(noBackupFilesDir, "reminder-handoff.json")),
+      openItem = { id -> database.items().find(id)?.toItem()?.takeIf { !it.done && !it.canceled } },
+      settled = { id, day -> doses.cardSettled(id, day) },
+    )
+  }
+
+  /**
+   * A dose's card goes once the day it's for is answered: taken or skipped on the PC and synced, or taken here from
+   * To do. Only for that day, so tomorrow's card, one Not now is bringing back, and one whose day only went past at
+   * midnight all stay. The checks on the PC's copy stop with it.
+   */
+  private suspend fun dropSettledDoseCards() {
+    handOff.dropSettled(notifier.doseCards())
   }
 
   /**
@@ -563,6 +587,7 @@ class WaypointApp : Application() {
     // A dose whose day ended unanswered moves on first, so today's reminder is there to go out. Nothing here may
     // stop the reminders below from going out.
     runCatching { doses.catchUp() }
+    runCatching { dropSettledDoseCards() }
     val canRemind = reminderRound.run()
     cards.holdUnanswered()
     checkIn.run()

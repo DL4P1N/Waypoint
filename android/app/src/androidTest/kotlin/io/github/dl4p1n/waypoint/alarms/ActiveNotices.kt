@@ -18,6 +18,9 @@ class ActiveNotices(context: Context) {
   fun shown(itemId: Long, matches: (Notification) -> Boolean = { true }): Notification? =
     until { manager.activeNotifications.firstOrNull { it.id == itemId.toInt() }?.notification?.takeIf(matches) }
 
+  /** Whether Android stops showing a notice for [itemId]. */
+  fun gone(itemId: Long): Boolean = until { manager.activeNotifications.none { it.id == itemId.toInt() }.takeIf { it } } == true
+
   /** Cancels every notice and waits until Android shows none. */
   fun clear() {
     manager.cancelAll()

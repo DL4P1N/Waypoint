@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +23,7 @@ import io.github.dl4p1n.waypoint.data.cards.CardRef
 import io.github.dl4p1n.waypoint.notify.MissedReminders
 import io.github.dl4p1n.waypoint.ui.card.ReminderCardActivity
 import io.github.dl4p1n.waypoint.ui.session.SessionActivity
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
@@ -111,6 +113,7 @@ class ReminderNotifier(
           // The card that came back is the same reminder again, so it comes up quietly, as on the PC.
           .setSilent(card.cameBack)
       plan.notificationButtons.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
+      keepDoseDay(builder, reminder)
       post(reminder.item.id, builder)
     }
   }
@@ -136,8 +139,29 @@ class ReminderNotifier(
           .setContentIntent(openCard(card))
           .setSilent(true)
       plan.buttons.filter { it in quietButtons }.forEach { button -> builder.addAction(0, button.label, action(button, card)) }
+      keepDoseDay(builder, reminder)
       post(reminder.item.id, builder)
     }
+  }
+
+  /**
+   * The dose cards up now, the quiet ones for those showing on the PC among them: each item with the day its card is
+   * for. A card is only ever taken down for that day (ReminderHandOff.dropSettled).
+   */
+  fun doseCards(): Map<Long, LocalDate> =
+    context.getSystemService(NotificationManager::class.java).activeNotifications
+      .filter { it.tag == null }
+      .mapNotNull { shown ->
+        val day = shown.notification.extras?.getString(EXTRA_DOSE_DAY)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        day?.let { shown.id.toLong() to it }
+      }
+      .toMap()
+
+  /** A dose's card carries the day it's for, so it can be told from tomorrow's once that day is answered elsewhere. */
+  private fun keepDoseDay(builder: NotificationCompat.Builder, fired: FiredReminder) {
+    if (!CardRules.isDoseCard(fired.item, fired.dueOn)) return
+    val day = fired.dueOn ?: fired.item.dueDate ?: return
+    builder.addExtras(Bundle().apply { putString(EXTRA_DOSE_DAY, day.toString()) })
   }
 
   /** One silent note naming the reminders that came while notifications were off (MissedReminders). Tapping it opens the app. */
@@ -344,6 +368,9 @@ class ReminderNotifier(
     const val SHOWING_ON_PC = "Showing on your PC."
     const val SESSION_NOTIFICATION = Int.MAX_VALUE - 1
     const val MISSED_NOTIFICATION = Int.MAX_VALUE - 2
+
+    /** On a dose's card: the day it's for, yyyy-MM-dd. */
+    const val EXTRA_DOSE_DAY = "waypoint.dose_day"
     private const val REPLY_SHOWS_MILLIS = 5_000L
     // A broadcast button's slot is its place in CardButton plus one, so these come after them all.
     private const val SLOTS = 16

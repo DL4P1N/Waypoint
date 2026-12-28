@@ -11,10 +11,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import io.github.dl4p1n.waypoint.core.Item
 import io.github.dl4p1n.waypoint.core.ItemKind
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.core.RecurrenceUnit
+import io.github.dl4p1n.waypoint.core.StoredReminder
 import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.TodoRepository
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
+import io.github.dl4p1n.waypoint.data.extras.DoseRepository
 import io.github.dl4p1n.waypoint.data.inMemory
 import io.github.dl4p1n.waypoint.sync.MemoryBox
 import io.github.dl4p1n.waypoint.sync.MemoryStore
@@ -157,5 +161,36 @@ class HandOffNoticeTest {
     Thread.sleep(ActiveNotices.UPDATE_GAP_MILLIS)
     notifier.show(fired, now)
     assertEquals(ReminderNotifier.CHANNEL_REMINDERS, active.shown(item.id) { it.channelId == ReminderNotifier.CHANNEL_REMINDERS }?.channelId)
+  }
+
+  @Test
+  fun a_dose_card_goes_once_its_day_is_taken_and_one_still_to_answer_stays() = runTest {
+    val doses = DoseRepository(db, Now { now })
+    val today = now.toLocalDate()
+    val daily = Recurrence(RecurrenceUnit.Day)
+    val taken = repo.add(Item(0, ItemKind.Reminder, "Made up pill", today, now.toLocalTime().minusMinutes(1), recurrence = daily))
+    val waiting = repo.add(Item(0, ItemKind.Reminder, "Made up drops", today, now.toLocalTime().minusMinutes(1), recurrence = daily))
+    val plain = repo.add(Item(0, ItemKind.Reminder, "Made up call", today, now.toLocalTime().minusMinutes(1)))
+    doses.setDose(taken.id, true)
+    doses.setDose(waiting.id, true)
+    fun card(item: Item, dose: Boolean) = FiredReminder(item.copy(dose = dose), StoredReminder(0, item.id, now.minusMinutes(1)), today)
+
+    // One rang here and one is showing on the PC: both carry the day they're for, and a plain reminder carries none.
+    notifier.show(listOf(card(taken, true), card(plain, false)), now)
+    notifier.showOnPc(listOf(card(waiting, true)), now)
+    assertNotNull(active.shown(taken.id))
+    assertNotNull(active.shown(waiting.id))
+    assertNotNull(active.shown(plain.id))
+    assertEquals(mapOf(taken.id to today, waiting.id to today), notifier.doseCards())
+
+    // Took it somewhere else, as a sync or To do's row leaves it: only that dose's card goes.
+    assertTrue(doses.take(taken.id)!!.recorded)
+    val handOff =
+      ReminderHandOff(unpairedLink(), notices, FileHandOffStore(File(dir, "reminder-handoff.json")), openItem = { null }, settled = { id, day -> doses.cardSettled(id, day) })
+    assertEquals(setOf(taken.id), handOff.dropSettled(notifier.doseCards()))
+    assertTrue(active.gone(taken.id))
+    assertEquals(mapOf(waiting.id to today), notifier.doseCards())
+    assertNotNull(active.shown(plain.id))
+    assertEquals(0, opened.get())
   }
 }

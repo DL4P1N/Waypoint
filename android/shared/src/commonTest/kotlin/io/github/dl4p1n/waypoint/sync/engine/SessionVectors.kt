@@ -144,12 +144,16 @@ object SessionVectors {
     if (case["client_after"]?.jsonObject?.get("forgets_key")?.jsonPrimitive?.booleanOrNull == true) assertTrue(SyncProblems.forgetsKey("removed"))
   }
 
+  /** A ring's reminder as the vector has it, with the day it's for and its follow-up mark when it carries them. */
+  private fun ringing(o: JsonObject) =
+    SyncMessages.Ringing(o.str("item"), o.str("at"), SyncJson.record(o.getValue("record").jsonObject), o["day"]?.jsonPrimitive?.content, o["follow_up"]?.jsonPrimitive?.booleanOrNull)
+
   /** The reminder hand-off's short session: hello, then one ring or check, read as the answer the phone acts on. */
   private fun askSession(client: JsonObject, pc: String, steps: List<JsonObject>) = runBlocking {
     val send = steps[1].getValue("send").jsonObject
     val question =
       if (send.str("type") == "ring")
-        SyncMessages.ring(send.getValue("reminders").jsonArray.map { r -> r.jsonObject.let { SyncMessages.Ringing(it.str("item"), it.str("at"), SyncJson.record(it.getValue("record").jsonObject)) } })
+        SyncMessages.ring(send.getValue("reminders").jsonArray.map { ringing(it.jsonObject) })
       else SyncMessages.check(send.getValue("reminders").jsonArray.map { RingReminder(it.jsonObject.str("item"), it.jsonObject.str("at")) })
     val channel = ScriptedChannel(steps)
     val store = VectorStore(client.str("epoch"), cursor(client["cursor"]), emptyList())
@@ -197,12 +201,7 @@ object SessionVectors {
           "hello" ->
             SyncMessages.hello(client.str("device"), B64.decode(client.str("key"))!!, client.str("epoch"), client.getValue("now").jsonPrimitive.long, cursor(client["cursor"]), client.getValue("members_version").jsonPrimitive.int, client.str("app"))
           "ring" ->
-            SyncMessages.ring(
-              send.getValue("reminders").jsonArray.map { r ->
-                val o = r.jsonObject
-                SyncMessages.Ringing(o.str("item"), o.str("at"), SyncJson.record(o.getValue("record").jsonObject))
-              }
-            )
+            SyncMessages.ring(send.getValue("reminders").jsonArray.map { ringing(it.jsonObject) })
           "check" -> SyncMessages.check(send.getValue("reminders").jsonArray.map { RingReminder(it.jsonObject.str("item"), it.jsonObject.str("at")) })
           "leave" -> SyncMessages.leave()
           "bye" -> SyncMessages.bye()

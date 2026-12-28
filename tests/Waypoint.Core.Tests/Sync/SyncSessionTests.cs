@@ -103,6 +103,53 @@ public sealed class SyncSessionTests
     }
 
     [Fact]
+    public void ARingCarriesTheDayAReminderIsForAndItsFollowUpMarkWhenThePhoneSendsThem()
+    {
+        var (state, _, presence) = Listener(admin: Pc);
+        JsonObject Reminder(string uid) => new() { ["item"] = uid, ["at"] = "2026-12-08T00:03:00", ["record"] = Item(uid) };
+        var back = Reminder("1a000000-0000-4000-8000-000000000001");
+        back["day"] = "2026-12-07";
+        back["follow_up"] = true;
+        var onTime = Reminder("1a000000-0000-4000-8000-000000000002");
+        onTime["day"] = "2026-12-08";
+        onTime["follow_up"] = false;
+
+        // A phone from before them sends neither, and one from after this version may send keys this one doesn't know:
+        // each is answered as any ring, and a day that can't be read counts as left out.
+        var older = Reminder("1a000000-0000-4000-8000-000000000003");
+        var newer = Reminder("1a000000-0000-4000-8000-000000000004");
+        newer["day"] = "the day after";
+        newer["follow_up"] = "yes";
+        newer["came_back"] = true;
+        newer["something_new"] = new JsonObject { ["more"] = new JsonArray(1, 2) };
+
+        var rang = LoggedIn(state, Phone, SyncListenerTests.PhoneKey).Handle(new JsonObject
+        {
+            ["type"] = "ring",
+            ["reminders"] = new JsonArray(back, onTime, older, newer),
+            ["something_new"] = 5,
+        });
+
+        JsonSame.Equal(new JsonObject { ["type"] = "ring", ["answer"] = "pc", ["in_use"] = true, ["idle_seconds"] = presence.IdleSeconds }, rang.Answer);
+        Assert.False(rang.Close);
+        Assert.Equal(
+            [(new DateOnly(2026, 12, 7), true), (new DateOnly(2026, 12, 8), false), (null, null), (null, null)],
+            presence.Shown.Select(request => (request.Day, request.FollowUp)));
+        Assert.Equal(4, presence.Showing.Count);
+    }
+
+    [Fact]
+    public void ARingsRecordSaysWhichDayThePhoneHasTheItemOn()
+    {
+        var record = Item("1a000000-0000-4000-8000-000000000001");
+        Assert.Null(new RingRequest("1a000000-0000-4000-8000-000000000001", "2026-12-08T08:00:00", SyncJson.FromJson(record)).RecordDay);
+        Assert.Null(new RingRequest("1a000000-0000-4000-8000-000000000001", "2026-12-08T08:00:00", null).RecordDay);
+
+        record["g"]!["schedule"] = new JsonObject { ["s"] = "1796745600000-0000-77d0e1aa", ["v"] = new JsonObject { ["due_date"] = "2026-12-08", ["due_time"] = "08:00" } };
+        Assert.Equal(new DateOnly(2026, 12, 8), new RingRequest("1a000000-0000-4000-8000-000000000001", "2026-12-08T08:00:00", SyncJson.FromJson(record)).RecordDay);
+    }
+
+    [Fact]
     public void ASessionThatEndsMidPushMergesNothingAndFreesTheDevice()
     {
         var (state, store, _) = Listener(admin: Pc);

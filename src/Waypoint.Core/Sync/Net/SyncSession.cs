@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace Waypoint.Core.Sync.Net;
@@ -467,7 +468,7 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
                 return SessionStep.Drop;
             }
 
-            requests.Add(new RingRequest(reminder.Item, reminder.At, item["record"] is JsonObject record ? SyncJson.FromJson(record) : null));
+            requests.Add(new RingRequest(reminder.Item, reminder.At, item["record"] is JsonObject record ? SyncJson.FromJson(record) : null, Day(item), FollowUp(item)));
         }
 
         var presence = state.Presence.Read();
@@ -587,6 +588,17 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
 
     private static RingReminder? Reminder(JsonObject json) =>
         Text(json, "item") is { Length: > 0 and <= 128 } item && Text(json, "at") is { Length: > 0 and <= 32 } at ? new RingReminder(item, at) : null;
+
+    /// <summary>
+    /// The day a ring's reminder is for, yyyy-MM-dd, which a phone from before it leaves out. One that can't be read
+    /// counts as left out, like any key this version doesn't know.
+    /// </summary>
+    private static DateOnly? Day(JsonObject json) =>
+        Text(json, "day") is { } text && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+    /// <summary>Whether a ring's reminder is the one Not now brought back, or null when the phone didn't say.</summary>
+    private static bool? FollowUp(JsonObject json) =>
+        json["follow_up"] is JsonValue value && value.TryGetValue<bool>(out var followUp) ? followUp : null;
 
     /// <summary>A device's name with control characters taken out, at most 64 characters, or null when it isn't text.</summary>
     private static string? Clean(string? name)

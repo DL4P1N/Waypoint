@@ -174,8 +174,13 @@ object SyncMessages {
     put("max", max)
   }
 
-  /** A reminder that's due, with its item's whole record, so the PC can show one it hasn't had yet. */
-  data class Ringing(val item: String, val at: String, val record: SyncRecord)
+  /**
+   * A reminder that's due, with its item's whole record, so the PC can show one it hasn't had yet. [day] is the day
+   * the reminder is for, yyyy-MM-dd, which a repeating item or a dose may have moved on from since, and [followUp]
+   * whether it's the one Not now or 10 more minutes brought back. Both are left out when the phone doesn't know, and
+   * a PC from before them takes no notice (sync/vectors/session/listener.json).
+   */
+  data class Ringing(val item: String, val at: String, val record: SyncRecord, val day: String? = null, val followUp: Boolean? = null)
 
   fun ring(reminders: List<Ringing>): JsonObject = buildJsonObject {
     put("type", "ring")
@@ -187,6 +192,8 @@ object SyncMessages {
             buildJsonObject {
               put("item", r.item)
               put("at", r.at)
+              r.day?.let { put("day", it) }
+              r.followUp?.let { put("follow_up", it) }
               put("record", SyncJson.toJson(r.record))
             }
           )

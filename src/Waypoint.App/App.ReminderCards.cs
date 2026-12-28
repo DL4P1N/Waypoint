@@ -106,7 +106,7 @@ public partial class App
             {
                 if (finishesItem)
                 {
-                    _database.SetDone(reminder.Item, true);
+                    _database.FinishFromCard(reminder);
                 }
                 else
                 {

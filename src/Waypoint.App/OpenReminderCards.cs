@@ -67,14 +67,38 @@ internal sealed class OpenReminderCards(WaypointDatabase database, PcPresence? p
         return true;
     }
 
+    /// <summary>
+    /// The card to show for a reminder a phone rang about, or null when none goes up: its card is already up, nothing
+    /// is left to answer (the phone's check hears it was answered, and takes its notice down), or it can't show here
+    /// (the check hears it isn't showing, and the phone rings).
+    /// </summary>
+    public DueReminder? ForRing(RingRequest request)
+    {
+        var key = new RingReminder(request.Item, request.At);
+        if (Rung(key))
+        {
+            return null;
+        }
+
+        var found = database.FindRingCard(request.Item, request.At, request.Day, request.FollowUp, request.RecordDay);
+        if (found.Reminder is null)
+        {
+            presence?.CardClosed(key, answered: found.State == RingCardState.Answered);
+        }
+
+        return found.Reminder;
+    }
+
     /// <summary>Whether a card is up for this reminder row.</summary>
     public bool IsUp(DueReminder reminder) =>
         _cards.Any(card => card.Reminder.Id == reminder.Id && card.Reminder.Item.Source == reminder.Item.Source);
 
     /// <summary>
-    /// Closes each card that a change since it showed answered: its item done or deleted, or its reminder put off to a
-    /// later time it didn't have before (Not now on the phone). A reminder only cleared, as the phone does when it asks
-    /// this PC to show it, leaves the card up. Returns how many closed.
+    /// Closes each card that a change since it showed answered: its item done or deleted, its reminder put off to a
+    /// later time it didn't have before (Not now on the phone), or, for a dose, the day the card is for taken or
+    /// skipped, which leaves the reminders alone when the dose had already moved on. A reminder only cleared, as the
+    /// phone does when it asks this PC to show it, leaves the card up, and so does a dose's day that only went past at
+    /// midnight. Returns how many closed.
     /// </summary>
     public int CloseAnswered()
     {
@@ -88,7 +112,8 @@ internal sealed class OpenReminderCards(WaypointDatabase database, PcPresence? p
 
             var now = database.OpenItemReminders(card.Reminder.Item.Id);
             var at = card.Reminder.RemindAt ?? "";
-            if (now is null || now.Any(moment => string.CompareOrdinal(moment, at) > 0 && !before.Contains(moment)))
+            if (now is null || now.Any(moment => string.CompareOrdinal(moment, at) > 0 && !before.Contains(moment))
+                || card.Reminder.DoseDay is { } day && database.DoseDayIsSettled(card.Reminder.Item.Id, day))
             {
                 card.Window.CloseAnswered();
                 closed++;
