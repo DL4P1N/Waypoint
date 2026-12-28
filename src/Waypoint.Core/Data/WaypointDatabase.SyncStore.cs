@@ -84,6 +84,8 @@ public sealed partial class WaypointDatabase
             SendBack = outcome.SendBack.Where(key => !left.ContainsKey(key)).ToList(),
             Written = outcome.Written.Where(key => !left.ContainsKey(key)).ToList(),
             Merged = outcome.Merged,
+            TakenIn = outcome.TakenIn.Where(key => !left.ContainsKey(key)).ToHashSet(StringComparer.Ordinal),
+            Skipped = outcome.Skipped + left.Values.Count(waitingFor => waitingFor is null),
         };
     }
 

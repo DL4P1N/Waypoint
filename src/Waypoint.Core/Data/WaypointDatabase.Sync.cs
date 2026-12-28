@@ -176,7 +176,8 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// On open, with sync on: the triggers are made again if their SQL changed, and anything a newer version added
-    /// (a uid column, rows without a birth) is caught up in the same write.
+    /// (a uid column, rows without a birth) is caught up in the same write. So is what an older version kept because
+    /// it had no place for it (<see cref="TakeInHeld"/>).
     /// </summary>
     private void KeepSyncCurrent()
     {
@@ -195,6 +196,7 @@ public sealed partial class WaypointDatabase
         GiveUids(connection);
         LogMissingBirths(connection);
         RunSql(connection, TouchViewSql + (TriggerSwap(connection, SyncTriggerPrefix, SyncTriggerBodies()) ?? ""));
+        TakeInHeld(connection);
         transaction.Commit();
     }
 

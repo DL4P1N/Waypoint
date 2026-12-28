@@ -77,7 +77,10 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            items.Add(ReadItem(reader));
+            if (ReadItem(reader) is { } item)
+            {
+                items.Add(item);
+            }
         }
 
         return items;

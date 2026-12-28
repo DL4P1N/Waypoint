@@ -36,7 +36,7 @@ An update can't leave a half-copied install behind:
 - The running app is asked to close the usual way, so drafts are saved and a recording finishes. It gets up to 2 minutes (`-CloseLimitSeconds`) once it says it's closing; if it's still saving then, the install stops with nothing switched. It's only stopped by force if it never answers within 20 seconds. If another copy is open from somewhere else on the same data, such as one from `dotnet run`, the install stops with nothing switched and asks you to close it.
 - The new `Waypoint.exe` is switched in by rename, keeping the old one as `Waypoint.previous.exe`. If anything fails partway, the old files are put back and the old version is started again.
 - If the new version isn't still running after 8 seconds (`-StartCheckSeconds`), the previous one is put back and started.
-- The current version and the one before it are kept. To go back to the other one:
+- The current version and the one before it are kept. An older version opens data a newer one has added to. If the newer one changed it in a way the older can't open, the older one says so in a window at start and changes nothing ([Data and backups](settings.md#data-and-backups)). To go back to the other one:
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rollback

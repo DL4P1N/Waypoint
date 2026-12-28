@@ -84,7 +84,10 @@ public sealed partial class WaypointDatabase
         var hours = new List<WeeklyHours>();
         while (reader.Read())
         {
-            hours.Add(new WeeklyHours(Enum.Parse<DayOfWeek>(reader.GetString(0)), ParseClock(reader.GetString(1)), ParseClock(reader.GetString(2))));
+            if (Knows<DayOfWeek>(reader.GetString(0), out var day))
+            {
+                hours.Add(new WeeklyHours(day, ParseClock(reader.GetString(1)), ParseClock(reader.GetString(2))));
+            }
         }
 
         return hours.OrderBy(shift => ((int)shift.Day + 6) % 7).ThenBy(shift => shift.Start).ToList();

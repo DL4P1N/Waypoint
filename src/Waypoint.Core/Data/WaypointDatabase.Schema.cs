@@ -12,6 +12,7 @@ public sealed partial class WaypointDatabase
         // Asked for on every open, so it doesn't rest on how the bundled SQLite was built or on what a pooled
         // connection was last set to. None of the keys cascade: a row still pointed at can't be deleted.
         _connectionString = ConnectionStringFor(path);
+        RefuseTooNew();
         UseWriteAheadLog();
         RenameOldRepaymentsTable();
         Execute("""
@@ -265,6 +266,7 @@ public sealed partial class WaypointDatabase
         CreateChangeStamps();
         CreateAppChanges();
         KeepSyncCurrent();
+        KeepVersion();
     }
 
     /// <summary>

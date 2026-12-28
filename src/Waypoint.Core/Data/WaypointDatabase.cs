@@ -88,7 +88,10 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                items.Add(ReadItemWithBody(reader));
+                if (ReadItemWithBody(reader) is { } item)
+                {
+                    items.Add(item);
+                }
             }
         }
 
@@ -127,7 +130,11 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                var item = ReadItem(reader);
+                if (ReadItem(reader) is not { } item)
+                {
+                    continue;
+                }
+
                 finished.Add((reader.GetString(11), item.Kind == ItemKind.Expense && !reader.IsDBNull(12) && reader.GetString(12).StartsWith(SpendingRow.ImportedPrefix, StringComparison.Ordinal)
                     ? item with { Account = reader.GetString(12)[SpendingRow.ImportedPrefix.Length..] }
                     : item));
@@ -179,7 +186,10 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                items.Add(ReadItemWithBody(reader));
+                if (ReadItemWithBody(reader) is { } item)
+                {
+                    items.Add(item);
+                }
             }
         }
 
@@ -397,14 +407,30 @@ public sealed partial class WaypointDatabase
         }
     }
 
-    private static StoredItem ReadItem(SqliteDataReader reader)
+    /// <summary>
+    /// A stored name as one of <typeparamref name="T"/>'s values, or false when this version doesn't know it: a later
+    /// version wrote it, on another device or on this PC before Waypoint was rolled back (docs/design/sync-design.md
+    /// 1.2). Whatever was being read leaves that row out. It's never read as some other value, and the row stays as it
+    /// is, so the version that knows it finds it whole.
+    /// </summary>
+    private static bool Knows<T>(string name, out T value)
+        where T : struct, Enum => Enum.TryParse(name, out value) && Enum.IsDefined(value) && value.ToString() == name;
+
+    /// <summary>An item's row, or null when its kind or its way of repeating is one this version doesn't know (<see cref="Knows"/>).</summary>
+    private static StoredItem? ReadItem(SqliteDataReader reader)
     {
+        Recurrence? recurs = null;
+        if (!Knows<ItemKind>(reader.GetString(1), out var kind) || (!reader.IsDBNull(9) && (recurs = Recurrence.TryParse(reader.GetString(9))) is null))
+        {
+            return null;
+        }
+
         DateOnly? date = reader.IsDBNull(3) ? null : DateOnly.Parse(reader.GetString(3), CultureInfo.InvariantCulture);
         TimeOnly? time = reader.IsDBNull(6) ? null : TimeOnly.Parse(reader.GetString(6), CultureInfo.InvariantCulture);
 
         return new StoredItem(
             reader.GetInt64(0),
-            Enum.Parse<ItemKind>(reader.GetString(1)),
+            kind,
             reader.GetString(2),
             date,
             reader.IsDBNull(4) ? null : reader.GetInt64(4),
@@ -413,15 +439,15 @@ public sealed partial class WaypointDatabase
             ParentRef: reader.IsDBNull(7)
                 ? reader.IsDBNull(8) ? null : ItemRef.Format(ItemSource.Calendar, reader.GetInt64(8))
                 : ItemRef.Format(ItemSource.Capture, reader.GetInt64(7)),
-            Recurs: reader.IsDBNull(9) ? null : Recurrence.Parse(reader.GetString(9)),
+            Recurs: recurs,
             Dose: reader.GetInt64(10) != 0);
     }
 
     /// <summary>An item read with <see cref="ItemBody"/> after its columns. A blank body is the same as none.</summary>
-    private static StoredItem ReadItemWithBody(SqliteDataReader reader)
+    private static StoredItem? ReadItemWithBody(SqliteDataReader reader)
     {
         var item = ReadItem(reader);
-        return reader.IsDBNull(11) || string.IsNullOrWhiteSpace(reader.GetString(11)) ? item : item with { Body = reader.GetString(11) };
+        return item is null || reader.IsDBNull(11) || string.IsNullOrWhiteSpace(reader.GetString(11)) ? item : item with { Body = reader.GetString(11) };
     }
 
     private static string FormatReminder(DateTime time) => time.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);

@@ -29,9 +29,15 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
+                // One for an item this version can't read stays where it is, for the version that can.
+                if (ReadItem(reader) is not { } item)
+                {
+                    continue;
+                }
+
                 reminders.Add((reader.GetString(14), new DueReminder(
                     reader.GetInt64(11),
-                    ReadItem(reader),
+                    item,
                     reader.IsDBNull(12) ? null : reader.GetString(12),
                     reader.IsDBNull(13) ? null : reader.GetInt32(13),
                     reader.GetInt64(15) != 0,

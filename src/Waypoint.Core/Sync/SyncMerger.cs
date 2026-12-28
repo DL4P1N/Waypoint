@@ -145,6 +145,9 @@ public interface IMergeSource
 
     /// <summary>Everything in sync_held.</summary>
     IReadOnlyList<HeldRecord> Held();
+
+    /// <summary>How many records sync_held keeps whole, and about how many bytes they take.</summary>
+    (int Records, long Bytes) HeldWholeSize() => (0, 0);
 }
 
 /// <summary>What one device can show and where it keeps each field, from sync/schema.json.</summary>
@@ -233,6 +236,12 @@ public sealed class MergeOutcome
     public IReadOnlyList<string> SendBack { get; init; } = [];
     public IReadOnlyList<string> Written { get; init; } = [];
     public int Merged { get; init; }
+
+    /// <summary>Records sync_held kept whole until now, which this version has a table for and takes in.</summary>
+    public IReadOnlySet<string> TakenIn { get; init; } = new HashSet<string>();
+
+    /// <summary>How many records were left out: ones that don't fit, and ones there was no room to keep.</summary>
+    public int Skipped { get; init; }
 }
 
 /// <summary>
@@ -265,6 +274,18 @@ public sealed class SyncMerger
     private readonly List<(string Key, MergeGroup Local, MergeGroup Incoming)> _rule3 = [];
     private readonly HashSet<string> _touched = new(StringComparer.Ordinal);
 
+    /// <summary>What sync_held kept whole when the merge began, and those of them that stay whole for want of a parent or a value.</summary>
+    private Dictionary<string, HeldRecord> _heldWhole = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _keptWhole = new(StringComparer.Ordinal);
+    private int _skipped;
+
+    /// <summary>
+    /// The most this device keeps whole for a later version: records of tables it doesn't know, which nobody can see
+    /// or delete here. Past either, a new one is left out (docs/design/sync-design.md 2.6).
+    /// </summary>
+    public const int MaxHeldRecords = 10_000;
+    public const long MaxHeldBytes = 32L * 1024 * 1024;
+
     public SyncMerger(MergeProfile profile, IMergeSource source, string peer, Func<string, string?>? deviceKind = null)
     {
         _profile = profile;
@@ -295,13 +316,15 @@ public sealed class SyncMerger
         }
 
         var received = clock.MergeReceive(stamps, nowMs);
-        var taken = incoming.Where(Fits).Select(record => MergeRecord.From(record)).ToList();
+        var kept = _source.Held();
+        _heldWhole = kept.Where(held => held.WaitingFor is null).ToDictionary(held => held.Key, StringComparer.Ordinal);
+        var room = _source.HeldWholeSize();
+        var taken = incoming.Where(record => Fits(record) && HasRoom(record, ref room)).Select(record => MergeRecord.From(record)).ToList();
 
         // Records waiting for a parent or a value are tried again with the rest, after the records of their table that
         // came in. One that came in again is taken with the copy it waited as, group by group, so the newer stamp still
         // wins whichever copy holds it.
         // One kept from before that doesn't sync is dropped.
-        var kept = _source.Held();
         foreach (var held in kept.Where(held => !Syncs(held)))
         {
             _heldRemoved.Add(held.Key);
@@ -312,12 +335,19 @@ public sealed class SyncMerger
         taken = taken.Select(record => waitingByKey.TryGetValue(record.Key, out var held)
             ? Combine(MergeRecord.From(held.Record), record, collect: false)
             : record).ToList();
+        var incomingKeys = taken.Select(record => record.Key).ToHashSet(StringComparer.Ordinal);
+
+        // A record kept whole because an older version had no table for it is tried with the rest once this one has,
+        // and written into that table like one that had been waiting (1.2). One that came in again is merged with the
+        // copy kept, as any record is with the one this device has.
+        var whole = _heldWhole.Values
+            .Where(held => held.Record.Gone is null && Syncs(held) && !incomingKeys.Contains(held.Key) && _profile.Shows(MergeRecord.From(held.Record)))
+            .ToList();
         var order = taken.Select(record => (Record: record, Held: (HeldRecord?)null))
-            .Concat(waiting.Select(held => (Record: MergeRecord.From(held.Record), Held: (HeldRecord?)held)))
+            .Concat(waiting.Concat(whole).Select(held => (Record: MergeRecord.From(held.Record), Held: (HeldRecord?)held)))
             .OrderBy(pair => Schema.Order(pair.Record.Table))
             .ThenBy(pair => pair.Held is null ? 0 : 1)
             .ToList();
-        var incomingKeys = taken.Select(record => record.Key).ToHashSet(StringComparer.Ordinal);
 
         foreach (var (record, held) in order)
         {
@@ -328,8 +358,13 @@ public sealed class SyncMerger
                 continue;
             }
 
-            // A record let out of waiting counts as come from this peer, as on the phone.
-            _origin[record.Key] = (record, _peer);
+            // A record let out of waiting counts as come from this peer, as on the phone. One kept whole is already
+            // known here, and keeps the peer it came from.
+            if (held is not { WaitingFor: null })
+            {
+                _origin[record.Key] = (record, _peer);
+            }
+
             MergeOne(record, incomingKeys, held);
         }
 
@@ -380,13 +415,20 @@ public sealed class SyncMerger
             return true;
         }
 
+        _skipped++;
         Log?.Invoke($"Sync skipped a record from another device ({SyncValues.ForLog(record.Table, record.Uid)}), since it doesn't fit the shared schema.");
         return false;
     }
 
+    /// <summary>
+    /// A table this version doesn't know is from a later one, so its record is kept whole and passed on, once its
+    /// table's name, its uid and its stamps are well formed. A group or a field it doesn't know is kept the same way.
+    /// What it does know has to fit.
+    /// </summary>
     private bool FitsSchema(SyncRecord record)
     {
-        if (Schema.Table(record.Table) is not { } table || !SyncValues.ValidUid(record.Uid))
+        var table = Schema.Table(record.Table);
+        if (!SyncValues.ValidUid(record.Uid) || (table is null && !SyncValues.ValidTable(record.Table)))
         {
             return false;
         }
@@ -398,7 +440,7 @@ public sealed class SyncMerger
                 return false;
             }
 
-            if (table.Group(name) is not { } spec)
+            if (table?.Group(name) is not { } spec)
             {
                 continue;
             }
@@ -414,6 +456,36 @@ public sealed class SyncMerger
 
         return true;
     }
+
+    /// <summary>
+    /// Whether there's room to keep a record of a table this version doesn't know. Nobody can see or delete those here,
+    /// so another device can't be let fill this one with them: past <see cref="MaxHeldRecords"/> or
+    /// <see cref="MaxHeldBytes"/> a new one is left out, and one already kept isn't let grow past the bytes.
+    /// </summary>
+    private bool HasRoom(SyncRecord record, ref (int Records, long Bytes) used)
+    {
+        if (record.Gone is not null || Schema.Table(record.Table) is not null)
+        {
+            return true;
+        }
+
+        var size = Size(record);
+        var had = _heldWhole.TryGetValue(KeyOf(record.Table, record.Uid), out var held) ? Size(held.Record) : (long?)null;
+        if ((had is null && used.Records >= MaxHeldRecords) || used.Bytes - (had ?? 0) + size > MaxHeldBytes)
+        {
+            _skipped++;
+            Log?.Invoke($"Sync skipped a record from another device ({SyncValues.ForLog(record.Table, record.Uid)}), since this version doesn't know its table and has no room to keep more of those.");
+            return false;
+        }
+
+        used = (used.Records + (had is null ? 1 : 0), used.Bytes - (had ?? 0) + size);
+        return true;
+    }
+
+    private static long Size(SyncRecord record) => SyncJson.ToJson(record).ToJsonString().Length;
+
+    /// <summary>Whether this device keeps the record in its own tables now: one still kept whole for want of a parent or a value isn't.</summary>
+    private bool Shown(MergeRecord record) => _profile.Shows(record) && !_keptWhole.Contains(record.Key);
 
     /// <summary>The record as the merge sees it now, read from the device the first time it's asked for.</summary>
     private MergeRecord? Get(string table, string uid)
@@ -507,9 +579,24 @@ public sealed class SyncMerger
 
         // A row going in needs its parents and its required values. One whose parent isn't known here yet waits for it,
         // and one without a value this device needs waits for a copy that has it, keeping its stamps either way.
+        // A copy kept whole has no row yet, so its parents are looked for as a new row's are.
+        var wasWhole = _heldWhole.ContainsKey(incoming.Key);
         if (result.Live && _profile.Shows(result)
-            && (MissingParent(result, local, incomingKeys) ?? (MissingValue(result) is { } field ? WaitingForValue + field : null)) is { } waitingFor)
+            && (MissingParent(result, wasWhole ? null : local, incomingKeys) ?? (MissingValue(result) is { } field ? WaitingForValue + field : null)) is { } waitingFor)
         {
+            if (wasWhole)
+            {
+                // It stays whole, and is still passed on, until what it needs is here. What came in for it is kept.
+                _keptWhole.Add(incoming.Key);
+                _heldRemoved.Remove(incoming.Key);
+                if (held is null)
+                {
+                    Set(result);
+                }
+
+                return;
+            }
+
             _heldPut[incoming.Key] = new HeldRecord(incoming.Table, incoming.Uid, waitingFor, incoming.ToRecord(), held?.Via ?? _peer);
             _heldRemoved.Remove(incoming.Key);
             _origin.Remove(incoming.Key);
@@ -706,7 +793,7 @@ public sealed class SyncMerger
 
             var known = tables.Any(parent => incomingKeys.Contains(KeyOf(parent, target)) || Get(parent, target) is not null
                 || _heldPut.ContainsKey(KeyOf(parent, target)));
-            if (!known)
+            if (!known || tables.Any(parent => _keptWhole.Contains(KeyOf(parent, target))))
             {
                 return target;
             }
@@ -1290,8 +1377,7 @@ public sealed class SyncMerger
         var sendBack = new List<string>();
         var written = new List<string>();
 
-        // A record kept whole because an older version couldn't show it goes from sync_held once this one can.
-        var heldWhole = _source.Held().Where(held => held.WaitingFor is null).Select(held => held.Key).ToHashSet(StringComparer.Ordinal);
+        var takenIn = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (key, after) in _now)
         {
             if (after is null)
@@ -1325,10 +1411,23 @@ public sealed class SyncMerger
                 written.Add(key);
             }
 
-            // A record this device can't show is kept whole in sync_held, and passed on from there.
-            if (_profile.Shows(after))
+            // A record this device can't show is kept whole in sync_held, and passed on from there. One kept whole
+            // because an older version couldn't show it goes from sync_held once this one can.
+            if (Shown(after))
             {
-                if (((before is not null && !_profile.Shows(before)) || heldWhole.Contains(key)) && !_heldPut.ContainsKey(key))
+                if (((before is not null && !_profile.Shows(before)) || _heldWhole.ContainsKey(key)) && !_heldPut.ContainsKey(key))
+                {
+                    _heldRemoved.Add(key);
+                    if (after.Live && _heldWhole.ContainsKey(key))
+                    {
+                        takenIn.Add(key);
+                    }
+                }
+            }
+            else if (!after.Live && Schema.Table(after.Table) is null)
+            {
+                // Deleted, and of a table this version doesn't know: only the delete is kept, in the change log.
+                if (_heldWhole.ContainsKey(key))
                 {
                     _heldRemoved.Add(key);
                 }
@@ -1352,14 +1451,17 @@ public sealed class SyncMerger
             SendBack = sendBack,
             Written = written,
             Merged = merged,
+            TakenIn = takenIn,
+            Skipped = _skipped,
         };
     }
 
     /// <summary>Whether a row in the device's own tables went in, came out, or changed a value it has a place for.</summary>
     private bool RowChanged(MergeRecord? before, MergeRecord after)
     {
-        var had = before is { Live: true } && _profile.Shows(before);
-        var has = after.Live && _profile.Shows(after);
+        // One kept whole until now had no row, whatever this version can show.
+        var had = before is { Live: true } && _profile.Shows(before) && !_heldWhole.ContainsKey(after.Key);
+        var has = after.Live && Shown(after);
         if (had != has)
         {
             return true;
