@@ -191,6 +191,15 @@ class DueNowTest {
   }
 
   @Test
+  fun a_small_payment_made_early_doesnt_hide_the_autopay() {
+    for ((daysAgo, cents, counted) in listOf(Triple(2, 5000L, true), Triple(2, 50000L, false), Triple(0, 5000L, false))) {
+      val rows = PaidRows(emptyList(), emptyList(), listOf(PaidRow(today.minusDays(daysAgo.toLong()), cents, "Contoso Card")), emptyList())
+      val accounts = DueNow.autopays(today, listOf(checking(140000, 1), contoso(50000)), rows)
+      assertEquals(if (counted) today else null, accounts[1].autopayOwedOn, "$daysAgo $cents")
+    }
+  }
+
+  @Test
   fun an_autopay_due_today_takes_nothing_from_a_card_the_bank_owes() {
     val accounts = DueNow.autopays(today, listOf(checking(30000, 1), contoso(-5000)), PaidRows.NONE)
 

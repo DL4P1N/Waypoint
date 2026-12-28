@@ -112,8 +112,9 @@ public static class DueNow
     /// <summary>
     /// The accounts with each card's <see cref="BudgetAccount.AutopayOwedOn"/>. An autopay counts when its day is
     /// today, or after the days checking's and the card's balances were set, up to <see cref="BackDays"/> back: a
-    /// balance set since is taken to show it. It's left out when the card has a payment from a few days before the
-    /// autopay to today, whatever the amount, since the card's balance is already down by it.
+    /// balance set since is taken to show it. It's left out when the card has a payment from
+    /// the autopay's day to today, whatever the amount, since the card's balance is already down by it. Payments from the
+    /// few days before leave it out only when they cover what the card owes: a small one made by hand doesn't stop the autopay.
     /// </summary>
     public static IReadOnlyList<BudgetAccount> Autopays(DateOnly today, IReadOnlyList<BudgetAccount> accounts, PaidRows rows)
     {
@@ -137,12 +138,18 @@ public static class DueNow
                 }
 
                 var counts = (day == today || (day > checking.UpdatedOn && day > card.UpdatedOn))
-                    && !rows.CardPayments.Any(row => SameCard(row, card.Name) && row.Date >= day.AddDays(-TransferCheck.EarlyDays) && row.Date <= today);
+                    && !AutopaySeen(card, day, today, rows.CardPayments);
                 return counts ? card with { AutopayOwedOn = day } : card;
             }
 
             return card;
         }).ToList();
+    }
+
+    private static bool AutopaySeen(BudgetAccount card, DateOnly day, DateOnly today, IReadOnlyList<PaidRow> payments)
+    {
+        var near = payments.Where(row => SameCard(row, card.Name) && row.Date >= day.AddDays(-TransferCheck.EarlyDays) && row.Date <= today).ToList();
+        return near.Any(row => row.Date >= day) || (near.Count > 0 && near.Sum(row => row.Cents) >= card.BalanceCents);
     }
 
     /// <summary>

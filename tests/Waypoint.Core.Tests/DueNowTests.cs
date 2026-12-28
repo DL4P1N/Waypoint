@@ -183,6 +183,17 @@ public sealed class DueNowTests : IDisposable
         Assert.Equal(counted ? new CashFlow(Today, "Contoso Card autopay", -50000, true, DueOn: card.AutopayOwedOn) : first with { Date = BudgetMath.NextMonthDay(Today.AddDays(1), autopayDay) }, first);
     }
 
+    [Theory]
+    [InlineData(2, 5000, true)] // $50 paid by hand doesn't stop the autopay for the rest.
+    [InlineData(2, 50000, false)]
+    [InlineData(0, 5000, false)] // On the day itself it's the autopay.
+    public void A_small_payment_made_early_doesnt_hide_the_autopay(int daysAgo, long cents, bool counted)
+    {
+        var rows = new PaidRows([], [], [new PaidRow(Today.AddDays(-daysAgo), cents, "Contoso Card")], []);
+        var accounts = DueNow.Autopays(Today, [Checking(140000, 1), Contoso(50000)], rows);
+        Assert.Equal(counted ? Today : null, accounts[1].AutopayOwedOn);
+    }
+
     [Fact]
     public void An_autopay_due_today_takes_nothing_from_a_card_the_bank_owes()
     {

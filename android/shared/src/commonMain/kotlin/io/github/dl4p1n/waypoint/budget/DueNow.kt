@@ -98,8 +98,9 @@ object DueNow {
   /**
    * The accounts with each card's [BudgetAccount.autopayOwedOn]. An autopay counts when its day is today, or after the
    * days checking's and the card's balances were set, up to [BACK_DAYS] back: a balance set since is taken to show it.
-   * It's left out when the card has a payment from a few days before the autopay to today, whatever the amount, since
-   * the card's balance is already down by it.
+   * It's left out when the card has a payment from the autopay's day to today, whatever the amount, since the card's
+   * balance is already down by it. Payments from the few days before leave it out only when they cover what the card
+   * owes: a small one made by hand doesn't stop the autopay.
    */
   fun autopays(today: LocalDate, accounts: List<BudgetAccount>, rows: PaidRows): List<BudgetAccount> {
     val checking = accounts.firstOrNull { it.kind == AccountKind.Checking } ?: return accounts
@@ -110,15 +111,20 @@ object DueNow {
       var day = today
       while (day >= today.minusDays(BACK_DAYS.toLong())) {
         if (BudgetMath.onDay(day.year, day.monthValue, autopayDay) == day) {
-          val from = day.minusDays(TransferCheck.EARLY_DAYS.toLong())
           val counts = (day == today || (day > checking.updatedOn && day > card.updatedOn)) &&
-            rows.cardPayments.none { sameCard(it, card.name) && it.date >= from && it.date <= today }
+            !autopaySeen(card, day, today, rows.cardPayments)
           return@map if (counts) card.copy(autopayOwedOn = day) else card
         }
         day = day.minusDays(1)
       }
       card
     }
+  }
+
+  private fun autopaySeen(card: BudgetAccount, day: LocalDate, today: LocalDate, payments: List<PaidRow>): Boolean {
+    val from = day.minusDays(TransferCheck.EARLY_DAYS.toLong())
+    val near = payments.filter { sameCard(it, card.name) && it.date >= from && it.date <= today }
+    return near.any { it.date >= day } || (near.isNotEmpty() && near.sumOf { it.cents } >= card.balanceCents)
   }
 
   /** Takes the row that shows a bill paid, the nearest its date and no later than a day, out of the rows still unused. False with none. */
