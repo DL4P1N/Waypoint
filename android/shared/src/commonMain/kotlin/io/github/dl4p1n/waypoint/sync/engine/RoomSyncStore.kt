@@ -189,7 +189,8 @@ class RoomSyncStore(
   }
 
   override suspend fun stage(peer: String, records: List<SyncRecord>) {
-    val taken = records.filter { schema.syncs(it.table, it.uid) }
+    // A table only a newer PC has: this version has nowhere to keep it, and the PC keeps it until the app is updated.
+    val taken = records.filter { schema.table(it.table) != null && schema.syncs(it.table, it.uid) }
     stagedLock.locked { staged.getOrPut(peer) { ArrayList() } += taken }
   }
 
@@ -297,7 +298,7 @@ class RoomSyncStore(
       }
       // The database's part has committed, so the rows kept apart from it follow.
       privateDb?.commit()
-      identity.setCursor(peer, through, schema.settingKeys)
+      identity.setCursor(peer, through, schema.takesIn)
       // After the cursor: if the app is closed in between, the feed is read from the start and settled again, which
       // comes out the same.
       if (choiceAfter != choice) identity.setSettingsChoice(choiceAfter)
@@ -307,13 +308,13 @@ class RoomSyncStore(
   }
 
   /**
-   * After an update that syncs more settings this is back at the feed's start, once, so one the older version refused
+   * After an update that syncs more settings or tables this is back at the feed's start, once, so one the older version refused
    * isn't missed (docs/design/sync-design.md 1.8). What's already here merges as no change. The same while a merge
    * is still to find out whether to ask "Which settings do you want to keep?", or to settle its answer: the PC's
    * settings were left out of every merge while it was open, and that merge needs them all ([SettingsChoice]).
    */
   override suspend fun cursorFor(peer: String): SyncCursor? =
-    identity.cursor(peer)?.let { if (identity.cursorSettings(peer) == schema.settingKeys && !SettingsChoice.needsWholeFeed(identity.settingsChoice)) it else it.copy(seq = 0) }
+    identity.cursor(peer)?.let { if (identity.cursorSettings(peer) == schema.takesIn && !SettingsChoice.needsWholeFeed(identity.settingsChoice)) it else it.copy(seq = 0) }
 
   override suspend fun offerAgain(peer: String) = io { sql -> sql.exec("UPDATE sync_rows SET via = NULL WHERE via = ?", peer) }
 

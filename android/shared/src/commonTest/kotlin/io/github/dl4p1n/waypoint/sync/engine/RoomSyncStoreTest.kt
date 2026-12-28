@@ -158,6 +158,22 @@ class RoomSyncStoreTest {
   }
 
   @Test
+  fun a_table_only_a_newer_pc_has_doesnt_stop_the_sync_and_is_read_after_the_update() = SyncDbTesting.withDatabase { db ->
+    val store = store(db)
+    store.turnOn(now)
+    val stamp = "1796745600000-0000-3f2a9c1b"
+    val later = SyncRecord("made_up_later", "7a000000-0000-4000-8000-0000000000a1", stamp, null, mapOf("what" to SyncGroup(stamp, null, JsonObject(mapOf("what" to JsonPrimitive("made up"))))))
+    store.stage(pc, listOf(later, later.copy(uid = "7a000000-0000-4000-8000-0000000000a2", gone = stamp), madeUpItem("7a000000-0000-4000-8000-0000000000a3", "Made up errand", stamp)))
+    assertNull(store.mergeStaged(pc, SyncCursor("pc-epoch", 7), now).refused)
+    assertEquals("Made up errand", db.one("SELECT title FROM items"), "The rest of the sync lands")
+    assertEquals(SyncCursor("pc-epoch", 7), store.cursorFor(pc))
+
+    // An update that knows one more table finds a cursor kept without it, and reads the PC's feed from the start.
+    identity.setCursor(pc, SyncCursor("pc-epoch", 7), VectorSchema.schema.takesIn.substringBeforeLast(','))
+    assertEquals(SyncCursor("pc-epoch", 0), store.cursorFor(pc))
+  }
+
+  @Test
   fun the_local_change_number_moves_for_changes_here_and_not_for_what_a_merge_wrote() = SyncDbTesting.withDatabase { db ->
     val store = store(db)
     db.item("7a000000-0000-4000-8000-000000000031", "Made up thing here")

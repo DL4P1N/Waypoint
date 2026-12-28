@@ -122,7 +122,7 @@ table, its groups, its references, and the columns that never leave a device.
   The phone does this as each merge starts (PhoneCodec.adoptHeldFields and SyncAdopt): a held field moves into its
   new column or child table, and a record held whole that it can now show waits to be let out by that merge.
 - **What a newer version sends an older PC** (2026-12-28). The phone is often updated first, so the PC keeps what it
-  doesn't know yet and passes it on to the other phones, as the phones do:
+  doesn't know yet and passes it on to the other phones:
   - *A table* `schema.json` doesn't list: the record is kept whole in `sync_held` and is in the change log, so the
     feed sends it on as it came. Deleted, only the delete stays, in the change log. The table's name has to be
     written as `schema.json` writes them, the uid and every stamp well formed, and nothing else in it is looked at.
@@ -143,6 +143,10 @@ table, its groups, its references, and the columns that never leave a device.
   nothing. Neither gets a new change number, since every other device already has it. A whole record whose parent or
   required value isn't here, or that the database won't take, stays whole and is tried again by each merge. It's
   never left waiting outside the change log, where it would read as deleted.
+- **What a newer PC sends an older phone.** Groups, fields and kinds it doesn't know are kept as above. A record of a
+  table its `schema.json` doesn't list is left out of the merge (`RoomSyncStore.stage`), since a phone only syncs with
+  the PC, which has it. The tables a version knows are kept with its cursor (`SyncSchema.takesIn`, beside the settings
+  of 1.8), so the first sync after an update that knows more of them reads the PC's feed from the start.
 
 ### 1.3 `items`, field by field
 
