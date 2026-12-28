@@ -36,8 +36,8 @@ public static partial class TransferCheck
 
     public const int LookBackDays = 35;
 
-    /// <summary>A transfer can post a little before its date, such as one sent early ahead of a weekend.</summary>
-    private const int EarlyDays = 3;
+    /// <summary>A transfer can post a little before its date, such as one sent early ahead of a weekend. A bill seen paid gets the same days.</summary>
+    internal const int EarlyDays = 3;
 
     private const int LateDays = 7;
     private const long CloseCents = 100;
@@ -302,7 +302,7 @@ public static partial class TransferCheck
     /// </summary>
     private static bool Fits(TransferSighting sighting, string label, DateOnly day, long cents)
     {
-        if (Math.Abs(sighting.Cents - cents) > Math.Max(CloseCents, cents / 100)
+        if (!Close(sighting.Cents, cents)
             || sighting.Date < day.AddDays(-EarlyDays)
             || sighting.Date > day.AddDays(LateDays))
         {
@@ -313,6 +313,9 @@ public static partial class TransferCheck
             || BankProfiles.Current.TransferWording().IsMatch(sighting.Description)
             || SearchIndex.Words(label).Any(word => word.Length >= 4 && sighting.Description.Contains(word, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>Whether money seen is about an expected amount: within a dollar, or a hundredth of it when that's more.</summary>
+    internal static bool Close(long seenCents, long cents) => Math.Abs(seenCents - cents) <= Math.Max(CloseCents, cents / 100);
 
     private static string List(IReadOnlyList<string> parts) =>
         parts.Count == 1 ? parts[0] : $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}";

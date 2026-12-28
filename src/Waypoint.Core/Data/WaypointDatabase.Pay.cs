@@ -46,6 +46,8 @@ public sealed partial class WaypointDatabase
     /// paycheck is estimated from the shifts in each pay period (<see cref="GetPayShifts"/>), and keeps its flat amount for a period with none.
     /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck. A transfer already seen
     /// leaving checking ahead of its date is left out for that date, since the balance is already down by it.
+    /// A bill that fell due today, or since its balance was set, and that no bank has shown paid is marked as still
+    /// owed (<see cref="DueNow.Bills"/>), and so is an open to-do that's due or overdue, which is unpaid until it's checked off.
     /// </summary>
     public IReadOnlyList<ScheduledItem> GetForecastSchedule(DateOnly? today = null)
     {
@@ -64,8 +66,73 @@ public sealed partial class WaypointDatabase
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var bills = GetOpenItems()
             .Where(item => item is { Recurs: not null, DueDate: not null, AmountCents: > 0 } && item.Kind != ItemKind.Expense && !billNames.Contains(item.Title))
-            .Select(item => new ScheduledItem(item.Title, -item.AmountCents!.Value, [], Pattern: PayPattern.Once, Anchor: item.DueDate));
-        return schedule.Concat(bills).ToList();
+            .Select(item => new ScheduledItem(item.Title, -item.AmountCents!.Value, [], Pattern: PayPattern.Once, Anchor: item.DueDate,
+                Owed: item.DueDate <= day ? new HashSet<DateOnly> { item.DueDate!.Value } : null));
+        return DueNow.Bills(day, schedule.Concat(bills).ToList(), GetBudgetAccounts(), GetPaidRows(day));
+    }
+
+    /// <summary>
+    /// What the banks have shown in the last few weeks, through a day, for <see cref="DueNow"/>: rows going out in
+    /// checking's exports, what bank sync saw leave checking or waiting to (its debit card purchases too), payments to each card, and
+    /// the purchases on each card as the card's balance counts them. A checking row that's a payment to a card, the same
+    /// cents as one within a few days, is left to the card's payments.
+    /// </summary>
+    private PaidRows GetPaidRows(DateOnly today)
+    {
+        var accounts = GetBudgetAccounts();
+        var from = today.AddDays(-DueNow.RowDays);
+        var seen = GetBankTransfers();
+        var waiting = (seen.Pending ?? []).Where(row => row.On >= from && row.On <= today).ToList();
+        var synced = seen.Rows.Where(row => row.Cents > 0 && row.On >= from && row.On <= today).Select(row => new PaidRow(row.On, row.Cents))
+            .Concat(waiting.Where(row => row.Card is null).Select(row => new PaidRow(row.On, row.Cents)))
+            .ToList();
+        var exported = new List<PaidRow>();
+        var payments = waiting.Where(row => row.Card is not null).Select(row => new PaidRow(row.On, row.Cents, row.Card)).ToList();
+        var charges = new List<PaidRow>();
+
+        using var lease = Connect(out var connection);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"""
+                SELECT posted_on, -cents, NULL, 0 FROM checking_activity a
+                WHERE cents < 0 AND posted_on >= $from AND posted_on <= $today AND import_key NOT LIKE 'typed|%' AND import_key NOT LIKE 'alert|%'
+                  AND NOT EXISTS (SELECT 1 FROM card_payments p WHERE p.cents = -a.cents AND abs(julianday(p.paid_on) - julianday(a.posted_on)) <= {PaymentMatchDays})
+                UNION ALL
+                SELECT paid_on, cents, account, 1 FROM card_payments WHERE paid_on >= $from AND paid_on <= $today
+                """;
+            command.Parameters.AddWithValue("$from", Day(from));
+            command.Parameters.AddWithValue("$today", Day(today));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var row = new PaidRow(DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+                (reader.GetInt64(3) == 0 ? exported : payments).Add(row);
+            }
+        }
+
+        // A debit card purchase bank sync brought is money out of checking too. One from an export is already among its rows.
+        foreach (var account in accounts.Where(account => account.Kind is AccountKind.Card or AccountKind.Checking))
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                SELECT i.due_date, i.amount_cents FROM items i JOIN captures c ON c.id = i.capture_id
+                WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = 0 AND i.amount_cents > 0 AND i.due_date >= $from AND i.due_date <= $today
+                  AND {OnCardSql("i")} AND ($card OR i.import_key LIKE $synced)
+                """;
+            command.Parameters.AddWithValue("$source", $"{SpendingRow.ImportedPrefix}{account.Name}");
+            command.Parameters.AddWithValue("$from", Day(from));
+            command.Parameters.AddWithValue("$today", Day(today));
+            command.Parameters.AddWithValue("$card", account.Kind == AccountKind.Card);
+            command.Parameters.AddWithValue("$synced", $"{BankKeyPrefix}%");
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var day = DateOnly.Parse(reader.GetString(0), CultureInfo.InvariantCulture);
+                (account.Kind == AccountKind.Card ? charges : synced).Add(account.Kind == AccountKind.Card ? new PaidRow(day, reader.GetInt64(1), account.Name) : new PaidRow(day, reader.GetInt64(1)));
+            }
+        }
+
+        return new PaidRows(exported, synced, payments, charges);
     }
 
     /// <summary>

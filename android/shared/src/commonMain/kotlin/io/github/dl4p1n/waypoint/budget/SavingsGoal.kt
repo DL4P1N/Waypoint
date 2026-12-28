@@ -11,7 +11,8 @@ data class SavingsGoal(val targetCents: Long, val by: LocalDate?, val setOn: Loc
 
 /**
  * How a goal stands today. SetAsideCents is what should go to savings before NextPayday, or this month when there's
- * no paycheck to go on, to reach it in time. It's zero with no date, or once the goal is met.
+ * no paycheck to go on, to reach it in time. It's zero with no date, or once the goal is met. A paycheck is income
+ * that repeats: a one-off deposit isn't one to pace by, so with only those the pace is by the month.
  */
 data class SavingsGoalStatus(
   val goal: SavingsGoal,
@@ -59,7 +60,7 @@ object SavingsPlan {
 
     val days = (by.toEpochDay() - today.toEpochDay()).coerceIn(0, LONGEST_PLAN_DAYS.toLong()).toInt()
     val flows = if (days > 0) BudgetMath.flows(today, days, schedule, emptyList(), received) else emptyList()
-    val paydays = flows.filter { it.cents > 0 }.map { it.date }.distinct()
+    val paydays = flows.filter { it.cents > 0 && !it.once }.map { it.date }.distinct()
 
     if (days == 0) return SavingsGoalStatus(goal, saved, left, null, null, null, hasAccount)
 

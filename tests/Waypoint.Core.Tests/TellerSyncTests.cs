@@ -686,6 +686,74 @@ public sealed class TellerSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bill_due_today_counts_until_the_bank_shows_it_waiting_or_posted()
+    {
+        SetUp();
+        _database.AddScheduledItem(new ScheduledItem("Internet", -5500, [20]), Today.AddDays(-60));
+        IReadOnlySet<DateOnly>? Owed() => _database.GetForecastSchedule(Today).Single(item => item.Label == "Internet").Owed;
+
+        // The bank's balance is from today and shows nothing of it, so it's still to come out.
+        await Link();
+        Assert.Equal([Today], Owed());
+        Assert.Null(BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Pending);
+
+        // Waiting to leave, it's already off what the bank says can be spent, so it isn't taken off again.
+        InChecking("txn_net", "2026-11-20", "-55.00", "BROOKLINE FIBER AUTOPAY", "pending");
+        await _sync.SyncAsync();
+        Assert.Null(Owed());
+        Assert.Equal([new BankPendingRow(Today, 5500)], BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Pending);
+        Assert.Equal(87525, _database.GetCurrentAccounts(Today).Single(account => account.Kind == AccountKind.Checking).BalanceCents);
+
+        // Posted, it's among the rows bank sync keeps, and nothing is left waiting.
+        _checkingTransactions.Clear();
+        InChecking("txn_net", "2026-11-20", "-55.00", "BROOKLINE FIBER AUTOPAY");
+        await _sync.SyncAsync();
+        Assert.Null(Owed());
+        Assert.Null(BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Pending);
+
+        // A hold the bank dropped was never paid.
+        _checkingTransactions.Clear();
+        _database.SetPreference(BankTransfers.PreferenceKey, new BankTransfers(Today, [], [new BankPendingRow(Today, 5500)]).ToJson());
+        await _sync.SyncAsync();
+        Assert.Equal([Today], Owed());
+    }
+
+    [Fact]
+    public async Task A_cards_autopay_due_today_counts_until_the_bank_shows_its_payment_waiting()
+    {
+        using var profiles = BankProfiles.Use(BankProfiles.Parse("""{ "card": { "name": "Fabrikam Card", "paymentDescriptors": ["FABRIKAM CARD PMT"] } }"""));
+        _database.SaveBudgetAccount(new BudgetAccount(Card, AccountKind.Card, 10000, Today.AddDays(-30), 250000, 9, 20));
+        SetUp();
+        DateOnly? Owed() => _database.GetCurrentAccounts(Today).Single(account => account.Name == Card).AutopayOwedOn;
+
+        await Link();
+        Assert.Equal(Today, Owed());
+
+        InChecking("txn_cp", "2026-11-20", "-432.10", "FABRIKAM CARD PMT 1234", "pending");
+        await _sync.SyncAsync();
+        Assert.Null(Owed());
+        Assert.Equal([new BankPendingRow(Today, 43210, Card)], BankTransfers.Parse(_database.GetPreference(BankTransfers.PreferenceKey)).Pending);
+
+        // A payment to the card says nothing about a bill of the same amount.
+        _database.AddScheduledItem(new ScheduledItem("Car loan", -43210, [20]), Today.AddDays(-60));
+        Assert.Equal([Today], _database.GetForecastSchedule(Today).Single(item => item.Label == "Car loan").Owed);
+    }
+
+    [Fact]
+    public void What_was_waiting_to_leave_checking_is_kept_with_the_bank_rows_and_left_out_when_theres_none()
+    {
+        var kept = new BankTransfers(Today, [new BankTransferRow("txn_1", Today, 2500, "TRANSFER TO SAVINGS")], [new BankPendingRow(Today, 5500), new BankPendingRow(Today.AddDays(-1), 43210, Card)]);
+
+        Assert.Equal("""{"through":"2026-11-20","rows":[{"id":"txn_1","on":"2026-11-20","cents":2500,"description":"TRANSFER TO SAVINGS","told":false}],"pending":[{"on":"2026-11-19","cents":43210,"card":"Fabrikam Card"},{"on":"2026-11-20","cents":5500}]}""", kept.ToJson());
+        Assert.Equal([new BankPendingRow(Today.AddDays(-1), 43210, Card), new BankPendingRow(Today, 5500)], BankTransfers.Parse(kept.ToJson()).Pending);
+        Assert.DoesNotContain("pending", (kept with { Pending = [] }).ToJson());
+
+        // A sync replaces what was waiting, and anything else that adds rows keeps it.
+        Assert.Equal(kept.Pending, kept.With([], Today).Pending);
+        Assert.Empty(kept.With([], Today, pending: []).Pending!);
+    }
+
+    [Fact]
     public async Task With_bank_profiles_that_cant_be_read_it_waits_and_catches_up_once_theyre_fixed()
     {
         SetUp();

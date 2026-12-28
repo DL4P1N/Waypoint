@@ -12,7 +12,8 @@ public sealed record SavingsGoal(long TargetCents, DateOnly? By, DateOnly SetOn,
 
 /// <summary>
 /// How a goal stands today. SetAsideCents is what should go to savings before NextPayday, or this month when
-/// there's no paycheck to go on, to reach it in time. It's zero with no date, or once the goal is met.
+/// there's no paycheck to go on, to reach it in time. It's zero with no date, or once the goal is met. A paycheck is
+/// income that repeats: a one-off deposit isn't one to pace by, so with only those the pace is by the month.
 /// </summary>
 public sealed record SavingsGoalStatus(
     SavingsGoal Goal,
@@ -63,7 +64,7 @@ public static partial class SavingsPlan
 
         var days = Math.Clamp(by.DayNumber - today.DayNumber, 0, LongestPlanDays);
         var flows = days > 0 ? BudgetMath.Flows(today, days, schedule, [], received) : [];
-        var paydays = flows.Where(flow => flow.Cents > 0).Select(flow => flow.Date).Distinct().ToList();
+        var paydays = flows.Where(flow => flow.Cents > 0 && !flow.Once).Select(flow => flow.Date).Distinct().ToList();
 
         if (days == 0)
         {

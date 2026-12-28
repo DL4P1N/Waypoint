@@ -56,15 +56,16 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Keeps what a bank sync saw leave checking through <paramref name="through"/>, so a scheduled transfer can be
-    /// matched to it here and, once it syncs, on the phone.
+    /// matched to it here and, once it syncs, on the phone. What it saw still waiting to leave takes the place of what
+    /// was waiting before, or is kept when it isn't given.
     /// </summary>
-    public void RecordBankTransfers(IReadOnlyList<BankTransferRow> rows, DateOnly through)
+    public void RecordBankTransfers(IReadOnlyList<BankTransferRow> rows, DateOnly through, IReadOnlyList<BankPendingRow>? pending = null)
     {
         lock (_bankTransfersGate)
         {
             // Written only when it changed, so a sync that saw nothing new sends the phone nothing.
             var before = GetPreference(BankTransfers.PreferenceKey);
-            var after = BankTransfers.Parse(before).With(rows, through, BankTransfersMoveFrom()).ToJson();
+            var after = BankTransfers.Parse(before).With(rows, through, BankTransfersMoveFrom(), pending).ToJson();
             if (after != before)
             {
                 SetPreference(BankTransfers.PreferenceKey, after);

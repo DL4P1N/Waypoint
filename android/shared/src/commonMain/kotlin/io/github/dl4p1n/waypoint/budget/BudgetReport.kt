@@ -48,9 +48,20 @@ object BudgetReport {
       val forecast = BudgetMath.forecast(checking.balanceCents, today, BudgetMath.FORECAST_DAYS, schedule, cards, received)
       val ahead = BudgetMath.lowestAhead(checking.balanceCents, today, BudgetMath.FORECAST_DAYS, schedule, cards, received)
       val minimum = BudgetText.money(numbers.checkingMinimumCents)
-      sections += ReportSection("CHECKING", listOf(
+
+      // What fell due and no bank has shown paid is still to come out, so the page says where that leaves checking.
+      val due = BudgetMath.flows(today, 0, schedule, cards, received)
+      val afterDue = checking.balanceCents + due.sumOf { it.cents }
+      val dueWhen = if (due.all { it.dueOn == today }) "what's due today" else "what's due by today"
+      sections += ReportSection("CHECKING", listOfNotNull(
         ReportRow("${checking.name} (as of ${short(checking.updatedOn)})", money(checking.balanceCents), checking.balanceCents < numbers.checkingMinimumCents,
           "${checking.name} is at ${money(checking.balanceCents)}, under your $minimum checking minimum."),
+        if (due.isNotEmpty()) {
+          ReportRow("After $dueWhen", money(afterDue), checking.balanceCents >= numbers.checkingMinimumCents && afterDue < numbers.checkingMinimumCents,
+            "Checking drops to ${money(afterDue)} after $dueWhen, under your $minimum checking minimum.")
+        } else {
+          null
+        },
         if (ahead != null) {
           ReportRow("Lowest ahead, ${short(ahead.second)}", money(ahead.first), ahead.first < numbers.checkingMinimumCents,
             "Checking dips to ${money(ahead.first)} on ${short(ahead.second)}, under your $minimum checking minimum.")
@@ -60,7 +71,10 @@ object BudgetReport {
         ReportRow("Projected ${short(forecast.endOn)}", money(forecast.endCents)),
       ))
 
-      if (schedule.any { it.amountCents > 0 }) sections += untilPayday(BudgetMath.untilPayday(checking.balanceCents, today, schedule, cards, received), received)
+      // A one-off deposit is no payday, so with no income that repeats there's nothing to count the days until.
+      if (schedule.any { it.amountCents > 0 && it.pattern != PayPattern.Once }) {
+        sections += untilPayday(BudgetMath.untilPayday(checking.balanceCents, today, schedule, cards, received), received, today)
+      }
     }
 
     accounts.firstOrNull { it.kind == AccountKind.Cushion }?.let { cushion ->
@@ -96,14 +110,17 @@ object BudgetReport {
     return sections
   }
 
-  /** Estimates are labeled as expected, and only a real deposit reads as confirmed. */
-  private fun untilPayday(outlook: PaydayOutlook, received: List<PayDeposit>?): ReportSection {
+  /**
+   * Estimates are labeled as expected, and only a real deposit reads as confirmed. A bill that fell due and is counted
+   * as still to come out says so in place of its date.
+   */
+  private fun untilPayday(outlook: PaydayOutlook, received: List<PayDeposit>?, today: LocalDate): ReportSection {
     val rows = mutableListOf<ReportRow>()
     outlook.payday?.let { payday ->
       rows += ReportRow("${payday.label}, expected ${short(payday.date)}", money(payday.cents))
       rows += ReportRow("Lowest before then, ${short(outlook.lowestOn)}", money(outlook.lowestCents))
     }
-    rows += outlook.bills.map { ReportRow("${it.label}, ${short(it.date)}", money(it.cents)) }
+    rows += outlook.bills.map { ReportRow("${it.label}, ${it.dueOn?.let { day -> due(day, today) } ?: short(it.date)}", money(it.cents)) }
 
     // MaxBy keeps the first of equals.
     received?.let { deposits ->
@@ -113,6 +130,9 @@ object BudgetReport {
     }
     return ReportSection("UNTIL PAYDAY", rows)
   }
+
+  /** How a bill counted as still to come out reads in place of its date: "due today", or "due Dec 27". */
+  private fun due(day: LocalDate, today: LocalDate): String = if (day == today) "due today" else "due ${short(day)}"
 
   /**
    * One row per category for a month, in budget order. Anything filed under a category that's since been removed
@@ -169,7 +189,8 @@ object BudgetReport {
 
   /**
    * The wait list, what's coming up, and any set-aside for other income. A transfer coming up says whether the last
-   * one was seen happening.
+   * one was seen happening. A bill that fell due and is counted as still to come out says it's due, and one due today
+   * that a bank has shown paid gives way to its next date.
    */
   fun extras(
     now: LocalDateTime,
@@ -195,13 +216,17 @@ object BudgetReport {
 
     if (schedule.isNotEmpty()) {
       sections += ReportSection("COMING UP", schedule
-        .mapNotNull { item -> BudgetMath.nextOccurrence(item, today, received)?.let { item to it } }
+        .mapNotNull { item ->
+          val owed = item.owed?.minOrNull()
+          (owed ?: BudgetMath.nextOccurrence(item, if (item.isBill) today.plusDays(1) else today, received))?.let { Triple(item, it, owed != null) }
+        }
         .sortedBy { it.second }
-        .map { (item, date) ->
+        .map { (item, date, owed) ->
+          val whenText = if (owed) due(date, today) else short(date)
           val label = when {
-            item.amountCents > 0 -> "${item.label}, expected ${short(date)}"
-            item.account != null -> "${item.label} on ${item.account}, ${short(date)}"
-            else -> "${item.label}, ${short(date)}"
+            item.amountCents > 0 -> "${item.label}, expected $whenText"
+            item.account != null -> "${item.label} on ${item.account}, $whenText"
+            else -> "${item.label}, $whenText"
           }
           ReportRow(label + lastTransfer(item, transfers), money(item.amountOn(date)))
         })

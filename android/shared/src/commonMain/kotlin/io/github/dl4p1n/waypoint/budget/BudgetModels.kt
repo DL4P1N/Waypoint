@@ -23,7 +23,9 @@ data class BudgetCategory(val name: String, val monthlyCents: Long?, val period:
 
 /**
  * A balance the user keeps up to date. Limit, close day, and autopay day are only for cards. SetAt is the moment a
- * balance was typed, when it was typed for that day, or null for one from before it was kept.
+ * balance was typed, when it was typed for that day, or null for one from before it was kept. AutopayOwedOn is the
+ * day of a card's autopay that fell today or in the last few days and that no bank has shown paid ([DueNow]), so the
+ * forecast still takes it out of checking. It's worked out each time and never kept.
  */
 data class BudgetAccount(
   val name: String,
@@ -35,6 +37,7 @@ data class BudgetAccount(
   val autopayDay: Int? = null,
   val alertCents: Long? = null,
   val setAt: Instant? = null,
+  val autopayOwedOn: LocalDate? = null,
 ) {
   companion object {
     /**
@@ -71,6 +74,8 @@ data class ScheduledItem(
   val amounts: Map<LocalDate, Long>? = null,
   /** Dates of a transfer already seen leaving checking ahead of time, which the forecast leaves out. */
   val sent: Set<LocalDate>? = null,
+  /** Dates up to today when a bill fell due and no bank has shown it paid ([DueNow]), which the forecast counts as still to come out today. */
+  val owed: Set<LocalDate>? = null,
 ) {
   val isBill: Boolean get() = amountCents < 0
 
@@ -87,10 +92,16 @@ data class PayScheduleForm(val pattern: String?, val days: List<Int>, val next: 
 /** An expected deposit that really arrived. DueOn is the date it was expected, as it lands. */
 data class PayDeposit(val label: String, val dueOn: LocalDate, val receivedOn: LocalDate, val cents: Long, val typed: Boolean)
 
-/** One movement of money the forecast expects. */
-data class CashFlow(val date: LocalDate, val label: String, val cents: Long, val isCard: Boolean = false)
+/**
+ * One movement of money the forecast expects. Once is set for a one-off, which is never a payday. DueOn is the day a
+ * bill or autopay counted today fell due: today, or a day or two back.
+ */
+data class CashFlow(val date: LocalDate, val label: String, val cents: Long, val isCard: Boolean = false, val once: Boolean = false, val dueOn: LocalDate? = null)
 
-/** What happens between now and the next expected paycheck. Payday is null if none is scheduled. */
+/**
+ * What happens between now and the next expected paycheck: the next income that repeats, since a one-off deposit is
+ * money in on its day and nothing more. Payday is null if none is scheduled.
+ */
 data class PaydayOutlook(val payday: CashFlow?, val lowestCents: Long, val lowestOn: LocalDate, val bills: List<CashFlow>)
 
 /** One expense as it counts against the budget. Uid is the purchase's own uid on the phone, to act on it. */

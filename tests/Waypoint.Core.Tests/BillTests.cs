@@ -234,7 +234,7 @@ public sealed class BillTests : IDisposable
         SeedChecking();
         _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today));
         Say("Streamco", 1500, ["8"], account: "Contoso Card");
-        Assert.Contains("won't touch checking until you pay it", _database.CheckAffordable(20000, "Contoso Card", Today).Text);
+        Assert.Contains("I don't know when it's paid, so it's counted as coming out of checking now", _database.CheckAffordable(20000, "Contoso Card", Today).Text);
 
         var reply = _database.SetCardLimit("Contoso Card", 250000, Today, "10", "20th");
 

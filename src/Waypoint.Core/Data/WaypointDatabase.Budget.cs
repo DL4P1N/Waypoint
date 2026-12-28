@@ -462,10 +462,12 @@ public sealed partial class WaypointDatabase
     /// (<see cref="BudgetAccount.SetAt"/>), which the balance can't have held, so it counts. "I got paid" typed after
     /// that moment counts for checking the same way. When either moment isn't known, nothing can say which came
     /// first, so the paycheck is left out: the balance may be low until it's set again, and never too high.
+    /// A card whose autopay fell today, or since the balances were set, with no payment seen is marked as still owing
+    /// it (<see cref="DueNow.Autopays"/>).
     /// </remarks>
     public IReadOnlyList<BudgetAccount> GetCurrentAccounts(DateOnly today)
     {
-        var accounts = GetBudgetAccounts();
+        var accounts = DueNow.Autopays(today, GetBudgetAccounts(), GetPaidRows(today));
 
         // Transfers to savings can't say which savings account they went to, so only the first one follows them.
         var savings = accounts.FirstOrDefault(account => account.Kind == AccountKind.Savings);

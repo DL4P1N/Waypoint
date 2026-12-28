@@ -560,7 +560,7 @@ public sealed class TellerSync
 
                     if (kind == AccountKind.Checking)
                     {
-                        _database.RecordBankTransfers(mapped.Transfers, today);
+                        _database.RecordBankTransfers(mapped.Transfers, today, mapped.Pending);
                         deposits = mapped.Deposits;
                     }
                 }
