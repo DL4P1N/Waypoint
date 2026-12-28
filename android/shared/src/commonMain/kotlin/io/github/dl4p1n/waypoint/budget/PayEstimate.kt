@@ -18,15 +18,9 @@ data class WorkShift(
 
 /**
  * Estimates each paycheck from the work shifts in its pay period and the hourly rate, ported from the PC's
- * PayEstimate. About 14% of gross pay is assumed to be withheld, which is a rough guess, not a tax calculation.
+ * PayEstimate. What's taken home and when a pay period closes are the person's to set ([MoneyNumbers]).
  */
 object PayEstimate {
-  /** What's left of gross pay after withholding, as a rough share. */
-  val TAKE_HOME_SHARE: Decimal = Decimal.parse("0.86")
-
-  /** A pay period closes about a week before its payday. */
-  const val PERIOD_LAG_DAYS = 7
-
   private const val LONGEST_GAP_DAYS = 62
 
   private const val NANOS_PER_DAY = 86_400_000_000_000L
@@ -40,9 +34,9 @@ object PayEstimate {
   }
 
   /** Take-home pay for these hours, in cents, or null with no hours to go on. */
-  fun cents(hours: Decimal, rate: Decimal): Long? {
+  fun cents(hours: Decimal, rate: Decimal, numbers: MoneyNumbers): Long? {
     if (hours.signum() <= 0 || rate.signum() <= 0) return null
-    val gross = BudgetText.multiply(BudgetText.multiply(BudgetText.multiply(hours, rate), TAKE_HOME_SHARE), Decimal.of(100))
+    val gross = BudgetText.multiply(BudgetText.multiply(BudgetText.multiply(hours, rate), numbers.takeHomeShare), Decimal.of(100))
     return gross.setScale(0, RoundingMode.HALF_UP).toLong()
   }
 
@@ -50,11 +44,11 @@ object PayEstimate {
    * The work days a payday pays for. Null if there's no earlier payday to measure from. A payday that came early for a
    * weekend or a holiday is measured from the day it's set for, since the period closed when it always does.
    */
-  fun period(pay: ScheduledItem, payday: LocalDate): Pair<LocalDate, LocalDate>? {
+  fun period(pay: ScheduledItem, payday: LocalDate, numbers: MoneyNumbers): Pair<LocalDate, LocalDate>? {
     var day = payday.minusDays(1)
     val earliest = payday.minusDays(LONGEST_GAP_DAYS.toLong())
     while (day >= earliest) {
-      if (BudgetMath.falls(pay, day)) return BudgetMath.setFor(pay, day).plusDays((1 - PERIOD_LAG_DAYS).toLong()) to BudgetMath.setFor(pay, payday).minusDays(PERIOD_LAG_DAYS.toLong())
+      if (BudgetMath.falls(pay, day)) return BudgetMath.setFor(pay, day).plusDays((1 - numbers.payLagDays).toLong()) to BudgetMath.setFor(pay, payday).minusDays(numbers.payLagDays.toLong())
       day = day.minusDays(1)
     }
     return null
@@ -66,8 +60,8 @@ object PayEstimate {
   private fun hoursIn(shifts: List<WorkShift>): Decimal = shifts.fold(Decimal.ZERO) { hours, shift -> hours.add(hours(shift)) }
 
   /** How a payday's estimate was worked out, to check against a pay stub. Null if there's no period or no shifts. */
-  fun explain(pay: ScheduledItem, payday: LocalDate, rate: Decimal, shiftsOn: (LocalDate) -> List<WorkShift>): String? {
-    val period = period(pay, payday) ?: return null
+  fun explain(pay: ScheduledItem, payday: LocalDate, rate: Decimal, numbers: MoneyNumbers, shiftsOn: (LocalDate) -> List<WorkShift>): String? {
+    val period = period(pay, payday, numbers) ?: return null
     val shifts = shiftsIn(period, shiftsOn)
     val hours = hoursIn(shifts)
     if (hours.signum() <= 0) return null
@@ -76,19 +70,20 @@ object PayEstimate {
     val from =
       if (calendars.isEmpty()) ""
       else " (${BudgetText.upToTwoPlaces(hoursIn(fromCalendar))} of them from shifts in the ${if (calendars.size == 1) "calendar" else "calendars"} ${calendars.joinToString(" and ")})"
+    val share = if (numbers.takeHomePercent == MoneyNumbers.USUAL.takeHomePercent) "which is a rough guess at withholding" else "the share set under Work hours in Settings"
     return "It pays for ${BudgetText.short(period.first)} to ${BudgetText.short(period.second)}: ${BudgetText.upToTwoPlaces(hours)} hours on your schedule$from × " +
-      "$${BudgetText.twoPlaces(rate)} × ${BudgetText.percent(TAKE_HOME_SHARE)} take-home, which is a rough guess at withholding. " +
+      "$${BudgetText.twoPlaces(rate)} × ${numbers.takeHomeText} take-home, $share. " +
       "If a pay stub says otherwise, the hours or the share are off."
   }
 
   /** The paycheck with an estimate for each payday in the next [days] days whose period has shifts. */
-  fun withEstimates(pay: ScheduledItem, today: LocalDate, days: Int, rate: Decimal, shiftsOn: (LocalDate) -> List<WorkShift>): ScheduledItem {
+  fun withEstimates(pay: ScheduledItem, today: LocalDate, days: Int, rate: Decimal, numbers: MoneyNumbers, shiftsOn: (LocalDate) -> List<WorkShift>): ScheduledItem {
     val amounts = linkedMapOf<LocalDate, Long>()
     for (offset in 0..days) {
       val payday = today.plusDays(offset.toLong())
       if (!BudgetMath.falls(pay, payday)) continue
-      val period = period(pay, payday) ?: continue
-      cents(hoursIn(shiftsIn(period, shiftsOn)), rate)?.let { amounts[payday] = it }
+      val period = period(pay, payday, numbers) ?: continue
+      cents(hoursIn(shiftsIn(period, shiftsOn)), rate, numbers)?.let { amounts[payday] = it }
     }
     return if (amounts.isNotEmpty()) pay.copy(amounts = amounts) else pay
   }

@@ -16,6 +16,8 @@ import io.github.dl4p1n.waypoint.budget.SpendingRow
 import io.github.dl4p1n.waypoint.budget.BudgetState
 import io.github.dl4p1n.waypoint.budget.BudgetText
 import io.github.dl4p1n.waypoint.budget.CardDay
+import io.github.dl4p1n.waypoint.budget.DateOrder
+import io.github.dl4p1n.waypoint.budget.DateOrderUnclear
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
@@ -92,6 +94,19 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
       TextBox("reason", "Why you want it, optional"),
     ),
   ) { values -> vm.submit { addWait(values.text("name"), values.cents("price"), values.text("hours"), values.text("reason")) } }
+
+  /** Asks whether a bank file's dates put the day or the month first, when nothing settles it. */
+  fun dateOrder(file: DateOrderUnclear): FormSpec = FormSpec(
+    DateOrderUnclear.QUESTION,
+    "Import",
+    listOf(
+      NoteLine(file.describe()),
+      ChoiceBox("first", "Comes first", listOf(DateOrder.DayFirst, DateOrder.MonthFirst).map { FormChoice(file.label(it), it) }),
+    ),
+  ) { values ->
+    vm.answerDates(values.choice("first") as? DateOrder)
+    null
+  }
 
   /** The same as typing "I got paid": it counts the paycheck expected around today until the export shows it. */
   fun gotPaid(): FormSpec = FormSpec(

@@ -25,6 +25,7 @@ object BudgetReport {
     accounts: List<BudgetAccount>,
     schedule: List<ScheduledItem>,
     received: List<PayDeposit>? = null,
+    numbers: MoneyNumbers = MoneyNumbers.USUAL,
   ): List<ReportSection> {
     val sections = mutableListOf<ReportSection>()
     val counted = monthSpending.filter { !it.oneOff }
@@ -46,12 +47,12 @@ object BudgetReport {
     accounts.firstOrNull { it.kind == AccountKind.Checking }?.let { checking ->
       val forecast = BudgetMath.forecast(checking.balanceCents, today, BudgetMath.FORECAST_DAYS, schedule, cards, received)
       val ahead = BudgetMath.lowestAhead(checking.balanceCents, today, BudgetMath.FORECAST_DAYS, schedule, cards, received)
-      val minimum = BudgetText.money(BudgetMath.CHECKING_MINIMUM_CENTS)
+      val minimum = BudgetText.money(numbers.checkingMinimumCents)
       sections += ReportSection("CHECKING", listOf(
-        ReportRow("${checking.name} (as of ${short(checking.updatedOn)})", money(checking.balanceCents), checking.balanceCents < BudgetMath.CHECKING_MINIMUM_CENTS,
+        ReportRow("${checking.name} (as of ${short(checking.updatedOn)})", money(checking.balanceCents), checking.balanceCents < numbers.checkingMinimumCents,
           "${checking.name} is at ${money(checking.balanceCents)}, under your $minimum checking minimum."),
         if (ahead != null) {
-          ReportRow("Lowest ahead, ${short(ahead.second)}", money(ahead.first), ahead.first < BudgetMath.CHECKING_MINIMUM_CENTS,
+          ReportRow("Lowest ahead, ${short(ahead.second)}", money(ahead.first), ahead.first < numbers.checkingMinimumCents,
             "Checking dips to ${money(ahead.first)} on ${short(ahead.second)}, under your $minimum checking minimum.")
         } else {
           ReportRow("Lowest ahead", "Nothing scheduled")
@@ -63,16 +64,21 @@ object BudgetReport {
     }
 
     accounts.firstOrNull { it.kind == AccountKind.Cushion }?.let { cushion ->
-      val short = BudgetMath.CUSHION_FLOOR_CENTS - cushion.balanceCents
-      val over = cushion.balanceCents - BudgetMath.CUSHION_TOP_CENTS
+      val target = numbers.cushionTargetCents
+      val top = numbers.cushionTopCents
+      val short = target - cushion.balanceCents
+      val over = cushion.balanceCents - top
       val rows = mutableListOf(
-        ReportRow("${cushion.name} (as of ${short(cushion.updatedOn)})", money(cushion.balanceCents), short > 0,
-          "Cushion is ${money(short)} short of ${money(BudgetMath.CUSHION_FLOOR_CENTS)}."),
-        ReportRow("${money(BudgetMath.CUSHION_FLOOR_CENTS)} cushion goal", if (short > 0) "${money(short)} to go" else "Met"),
+        ReportRow("${cushion.name} (as of ${short(cushion.updatedOn)})", money(cushion.balanceCents), target > 0 && short > 0,
+          "Cushion is ${money(short)} short of ${money(target)}."),
       )
-      if (over > 0) {
-        rows += ReportRow("Past ${money(BudgetMath.CUSHION_TOP_CENTS)}, ready to invest", money(over), true,
-          "Cushion has ${money(over)} more than ${money(BudgetMath.CUSHION_TOP_CENTS)}, ready to invest when you're ready.")
+      // A target of $0 is no target, so there's nothing to reach and nothing past it.
+      if (target > 0) {
+        rows += ReportRow("${money(target)} cushion goal", if (short > 0) "${money(short)} to go" else "Met")
+        if (over > 0) {
+          rows += ReportRow("Past ${money(top)}, ready to invest", money(over), true,
+            "Cushion has ${money(over)} more than ${money(top)}, ready to invest when you're ready.")
+        }
       }
       sections += ReportSection("CUSHION", rows)
     }

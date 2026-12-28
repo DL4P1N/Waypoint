@@ -28,7 +28,7 @@ Each category is weekly or monthly; new ones are monthly. A weekly budget is the
 
 ## Pay and "can I afford this?"
 
-Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget shows what's expected, what's due before payday, and how low checking gets. If you're paid hourly, enter your hourly pay under Work hours in Settings and paychecks are estimated from your shifts. Until you do, each paycheck is the amount you gave. Type "I got paid" when a paycheck lands and checking goes up by it until the bank's own deposit takes its place. Typed on the day checking's balance was set, it counts when it was typed after the balance; set the balance again and the balance is taken to have it.
+Say how you're paid ("I get paid on the 1st and 15th, about $850") and Budget shows what's expected, what's due before payday, and how low checking gets. If you're paid hourly, enter your hourly pay under Work hours in Settings and paychecks are estimated from your shifts. Until you do, each paycheck is the amount you gave. The estimate takes 86% of gross pay as take-home, a rough guess at withholding, and counts hours up to 7 days before payday, since that's about when a pay period ends. Both can be changed under Work hours: a pay stub gives your own share (take-home pay divided by gross pay). Type "I got paid" when a paycheck lands and checking goes up by it until the bank's own deposit takes its place. Typed on the day checking's balance was set, it counts when it was typed after the balance; set the balance again and the balance is taken to have it.
 
 Shifts from a calendar count toward estimated pay too, once you say it's your work calendar: under **Calendar links** in Settings, open its **Options** and set **Usually** to **Work shift**. No calendar counts until you do, and shifts in any other calendar never do. It takes hourly pay and a pay schedule, as typed shifts do. Under the next paycheck, Budget says how many of the hours came from which calendar. Each shift counts once:
 
@@ -39,7 +39,7 @@ Shifts from a calendar count toward estimated pay too, once you say it's your wo
 
 A paycheck that has come in keeps its real amount.
 
-Ask **"can I spend $65?"** to see what a purchase does to checking before the next paycheck, and whether checking stays above the **checking minimum** ($150).
+Ask **"can I spend $65?"** to see what a purchase does to checking before the next paycheck, and whether checking stays above the **checking minimum**. That's $150 until you change it in Settings, under **Checking minimum and cushion**, and it can be $0. Worth a look says when checking is under it, or will be.
 
 **+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast (nothing leaves, and nothing comes in, for a card the bank owes you money on), and "Can I afford this?" on that card says when the purchase would come out. Until a card has one, a bill charged to it counts against checking on the day it's due. Leave a field empty to keep what's there; 0 clears a day.
 
@@ -57,9 +57,11 @@ The Overview's **Worth a look** says what's going on and what would help: a cate
 
 A file needs a line of column names with a date, a description, and either an **Amount** column or one column each for money out and in (**Debit** and **Credit**, **Withdrawals** and **Deposits**, **Money out** and **Money in**, or **Paid out** and **Paid in**). Lines about the account can come first, the cells can be split by commas, semicolons or tabs, and amounts can have a dollar sign, thousands commas, a minus before or after, or parentheses. When amounts have no sign, a column that says **Debit** or **Credit** on each row gives the direction.
 
+Dates can put the month or the day first. A file usually shows which: a day past 12, "DD/MM/YYYY" on or above its column names, or a date that would still be to come the other way. When every date in it reads both ways, such as 01/03/2026, Waypoint goes by what earlier files for that account showed. If it doesn't know yet, it reads the month first where your device's region writes dates that way, as in the US. Anywhere else the PC and the phones ask once, "Which comes first in this file's dates, the day or the month?", and remember the answer for that account on every device. A later file that shows its order corrects it. Discord can't ask, so it says so and adds nothing.
+
 A file read wrongly would be worse than one refused, so these add nothing and say why:
 
-- dates with the day first (31/12), or, between semicolons, dates that could be either way round
+- dates that can't be told: some with the day first and some with the month, a year of two digits in front (26-03-01), or, where nothing is asked, dates between semicolons that read both ways or dates in order only the other way round
 - a comma for the cents (12,34)
 - a card file whose amounts are mostly money coming in, which means purchases are written as minus amounts. A file with the rewards card's [type column](settings.md#bank-profiles) is read that way round.
 - money out and money in columns beside a running balance, unless it's your checking account's export by its column names (`csvHeaders` in the [bank profiles](settings.md#bank-profiles))
@@ -107,7 +109,7 @@ Answers from the last 30 days stay under **Answered lately** with **Change**, wh
 
 Scheduled transfers are added like bills: "Fabrikam transfer is $100 on the 3rd" or "invest $50 on the 10th". **Until payday** shows each from the last five weeks as **Confirmed** or **Not seen yet**, checked against imported checking CSVs and bank sync. A transfer is confirmed by a row of about the same amount, from 3 days before its date to 7 after, that reads like a transfer or has a word from its name (so rent of the same amount doesn't count). A transfer gets 4 days to show up, and only a checking CSV that covers the days after it can show it as missed. The same transfer seen in a CSV and bank sync, same cents within 2 days, counts once. One that leaves checking a few days early, ahead of a weekend say, is left out of **Until payday** and "can I afford" for that date, since the balance is already down by it; the next one is still expected.
 
-The **cushion** is your separate savings, with its own $500 goal. After you set its balance, money that leaves checking for the brokerage raises it (how those rows read is the brokerage's `checkingDescriptors` in the bank profiles). A transfer to savings raises the first savings account, and money back from savings lowers it. A savings account linked through bank sync keeps the bank's own balance instead. When bank sync confirms a transfer that raised the cushion in the last week, Waypoint says so once ("$100.00 deposit, Added to your cushion"). For investing, Waypoint sees the money move, not what's bought with it.
+The **cushion** is your separate savings, with its own target: $500 until you change it in Settings, under **Checking minimum and cushion**. Money more than a fifth past the target ($600 for $500) shows as ready to invest. A target of $0 means there's none. After you set its balance, money that leaves checking for the brokerage raises it (how those rows read is the brokerage's `checkingDescriptors` in the bank profiles). A transfer to savings raises the first savings account, and money back from savings lowers it. A savings account linked through bank sync keeps the bank's own balance instead. When bank sync confirms a transfer that raised the cushion in the last week, Waypoint says so once ("$100.00 deposit, Added to your cushion"). For investing, Waypoint sees the money move, not what's bought with it.
 
 ## Savings goal
 

@@ -1,0 +1,59 @@
+{
+  "about": [
+    "The money numbers a person can set in Settings: the PC's MoneyNumbers.cs and the phone's MoneyNumbers.kt both run every case.",
+    "read: saved is what's under each synced key, and the rest is what's used: take_home (percent), lag_days, minimum_cents, target_cents, and top_cents, past which cushion money is ready to invest. Missing, blank, out of range or unreadable is the usual number.",
+    "typed: box is the number's key and typed what was typed in it. value is what's saved, null when it can't be used, and says is what's shown.",
+    "pay: take-home cents for hours at a rate, and the period a paycheck on the 10th and 25th of the month pays for."
+  ],
+  "read": [
+    { "saved": {}, "take_home": "86", "lag_days": 7, "minimum_cents": 15000, "target_cents": 50000, "top_cents": 60000 },
+    { "saved": { "take_home_percent": "", "pay_lag_days": "", "checking_minimum_cents": "", "cushion_target_cents": "" }, "take_home": "86", "lag_days": 7, "minimum_cents": 15000, "target_cents": 50000, "top_cents": 60000 },
+    { "saved": { "take_home_percent": "84.5", "pay_lag_days": "5", "checking_minimum_cents": "20000", "cushion_target_cents": "100000" }, "take_home": "84.5", "lag_days": 5, "minimum_cents": 20000, "target_cents": 100000, "top_cents": 120000 },
+    { "saved": { "take_home_percent": "100", "pay_lag_days": "0", "checking_minimum_cents": "0", "cushion_target_cents": "0" }, "take_home": "100", "lag_days": 0, "minimum_cents": 0, "target_cents": 0, "top_cents": 0 },
+    { "saved": { "take_home_percent": "0", "pay_lag_days": "32", "checking_minimum_cents": "-1", "cushion_target_cents": "100000001" }, "take_home": "86", "lag_days": 7, "minimum_cents": 15000, "target_cents": 50000, "top_cents": 60000 },
+    { "saved": { "take_home_percent": "100.01", "pay_lag_days": "7.5", "checking_minimum_cents": "150.00", "cushion_target_cents": "a lot" }, "take_home": "86", "lag_days": 7, "minimum_cents": 15000, "target_cents": 50000, "top_cents": 60000 },
+    { "saved": { "take_home_percent": "86%", "pay_lag_days": " 5", "checking_minimum_cents": "99999999999999999999", "cushion_target_cents": "1e5" }, "take_home": "86", "lag_days": 7, "minimum_cents": 15000, "target_cents": 50000, "top_cents": 60000 },
+    { "saved": { "take_home_percent": "90.50", "pay_lag_days": "31", "checking_minimum_cents": "100000000", "cushion_target_cents": "3" }, "take_home": "90.5", "lag_days": 31, "minimum_cents": 100000000, "target_cents": 3, "top_cents": 3 }
+  ],
+  "typed": [
+    { "box": "take_home_percent", "typed": "84", "value": "84", "says": "Take-home share is now 84%, for estimating paychecks from your shifts." },
+    { "box": "take_home_percent", "typed": " 84.50 % ", "value": "84.5", "says": "Take-home share is now 84.5%, for estimating paychecks from your shifts." },
+    { "box": "take_home_percent", "typed": "84,5", "value": "84.5", "says": "Take-home share is now 84.5%, for estimating paychecks from your shifts." },
+    { "box": "take_home_percent", "typed": "100", "value": "100", "says": "Take-home share is now 100%, for estimating paychecks from your shifts." },
+    { "box": "take_home_percent", "typed": "", "value": "", "says": "Take-home share is back to 86%, for estimating paychecks from your shifts." },
+    { "box": "take_home_percent", "typed": "0", "value": null, "says": "Take-home share has to be above 0% and at most 100%, like 86." },
+    { "box": "take_home_percent", "typed": "101", "value": null, "says": "Take-home share has to be above 0% and at most 100%, like 86." },
+    { "box": "take_home_percent", "typed": "-86", "value": null, "says": "Take-home share has to be above 0% and at most 100%, like 86." },
+    { "box": "take_home_percent", "typed": "most of it", "value": null, "says": "Take-home share has to be above 0% and at most 100%, like 86." },
+    { "box": "take_home_percent", "typed": "0.86", "value": null, "says": "Type it as a percent, like 86." },
+    { "box": "pay_lag_days", "typed": "5", "value": "5", "says": "Payday is now 5 days after a pay period ends." },
+    { "box": "pay_lag_days", "typed": "01", "value": "1", "says": "Payday is now 1 day after a pay period ends." },
+    { "box": "pay_lag_days", "typed": "0", "value": "0", "says": "Payday is now the day a pay period ends." },
+    { "box": "pay_lag_days", "typed": "31", "value": "31", "says": "Payday is now 31 days after a pay period ends." },
+    { "box": "pay_lag_days", "typed": "  ", "value": "", "says": "Payday is back to 7 days after a pay period ends." },
+    { "box": "pay_lag_days", "typed": "32", "value": null, "says": "It has to be a whole number of days from 0 to 31, like 7." },
+    { "box": "pay_lag_days", "typed": "-1", "value": null, "says": "It has to be a whole number of days from 0 to 31, like 7." },
+    { "box": "pay_lag_days", "typed": "7.5", "value": null, "says": "It has to be a whole number of days from 0 to 31, like 7." },
+    { "box": "checking_minimum_cents", "typed": "$200", "value": "20000", "says": "Checking minimum is now $200.00." },
+    { "box": "checking_minimum_cents", "typed": "0", "value": "0", "says": "Checking minimum is now $0.00." },
+    { "box": "checking_minimum_cents", "typed": "", "value": "", "says": "Checking minimum is back to $150.00." },
+    { "box": "checking_minimum_cents", "typed": "-5", "value": null, "says": "Checking minimum can't be below $0.00." },
+    { "box": "checking_minimum_cents", "typed": "$ -5", "value": null, "says": "Checking minimum can't be below $0.00." },
+    { "box": "checking_minimum_cents", "typed": "some", "value": null, "says": "Try an amount like 150.00." },
+    { "box": "checking_minimum_cents", "typed": "1,250", "value": null, "says": "\"1,250\" could be $1,250.00 or $1.25. Type it as 1250 or 1,25." },
+    { "box": "checking_minimum_cents", "typed": "1000000", "value": "100000000", "says": "Checking minimum is now $1,000,000.00." },
+    { "box": "checking_minimum_cents", "typed": "1000000.01", "value": null, "says": "Checking minimum can be at most $1,000,000.00." },
+    { "box": "cushion_target_cents", "typed": "1000", "value": "100000", "says": "Cushion target is now $1,000.00." },
+    { "box": "cushion_target_cents", "typed": "12,50", "value": "1250", "says": "Cushion target is now $12.50." },
+    { "box": "cushion_target_cents", "typed": "0", "value": "0", "says": "There's no cushion target now." },
+    { "box": "cushion_target_cents", "typed": "", "value": "", "says": "Cushion target is back to $500.00." },
+    { "box": "cushion_target_cents", "typed": "abc", "value": null, "says": "Try an amount like 500.00." },
+    { "box": "cushion_target_cents", "typed": "-0.01", "value": null, "says": "Cushion target can't be below $0.00." }
+  ],
+  "pay": [
+    { "saved": {}, "hours": "40", "rate": "20.00", "cents": 68800, "payday": "2026-11-25", "from": "2026-11-04", "through": "2026-11-18" },
+    { "saved": { "take_home_percent": "80", "pay_lag_days": "0" }, "hours": "40", "rate": "20.00", "cents": 64000, "payday": "2026-11-25", "from": "2026-11-11", "through": "2026-11-25" },
+    { "saved": { "take_home_percent": "100", "pay_lag_days": "31" }, "hours": "12.5", "rate": "17.25", "cents": 21563, "payday": "2026-11-25", "from": "2026-10-11", "through": "2026-10-25" },
+    { "saved": { "take_home_percent": "84.5", "pay_lag_days": "14" }, "hours": "33.75", "rate": "15.50", "cents": 44204, "payday": "2026-11-10", "from": "2026-10-12", "through": "2026-10-27" }
+  ]
+}

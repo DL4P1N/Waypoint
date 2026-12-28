@@ -23,8 +23,11 @@ public sealed partial class WaypointDatabase
     /// <summary>Imports a card or checking export, skipping anything already counted.</summary>
     /// <param name="card">The card a card file is for, once the person said.</param>
     /// <param name="today">The day the file is read on, for tests. Today otherwise.</param>
+    /// <param name="monthFirstRegion">Whether this PC's region writes the month first in a date, as the US does. Then nothing is asked about a file's dates.</param>
+    /// <param name="order">Which comes first in the file's dates, once the person said. It's remembered for the file's account.</param>
     /// <exception cref="CardFileUnclear">The file could be for more than one card, so nothing of it was kept.</exception>
-    public ImportResult ImportStatement(string csv, string? card = null, DateOnly? today = null)
+    /// <exception cref="DateOrderUnclear">The file's dates read both ways and nothing settles it, so nothing of it was kept.</exception>
+    public ImportResult ImportStatement(string csv, string? card = null, DateOnly? today = null, bool monthFirstRegion = true, DateOrder? order = null)
     {
         // A date with no year is read as of the day its file was first imported, so the same file imported again after
         // New Year gives the same dates, and nothing in it is counted twice.
@@ -34,7 +37,7 @@ public sealed partial class WaypointDatabase
         var readOn = first is null
             ? today ?? DateOnly.FromDateTime(DateTime.Now)
             : DateOnly.ParseExact(first[(yearless!.Length + 1)..], "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var result = ImportStatementOn(csv, card, readOn);
+        var result = ImportStatementOn(csv, card, readOn, monthFirstRegion, order);
         if (yearless is not null && first is null)
         {
             readDays.Add(string.Create(CultureInfo.InvariantCulture, $"{yearless}:{readOn:yyyy-MM-dd}"));
@@ -44,12 +47,38 @@ public sealed partial class WaypointDatabase
         return result;
     }
 
-    private ImportResult ImportStatementOn(string csv, string? card, DateOnly readOn)
+    private ImportResult ImportStatementOn(string csv, string? card, DateOnly readOn, bool monthFirstRegion, DateOrder? order)
     {
+        // Reads the file with what's known about its account's dates, and remembers what it showed for the next one. The
+        // account is the bank profile's for a file of this shape: which card it's filed under can hang on its dates.
+        T Dated<T>(string key, string account, Func<DateOrderKnown, T> read)
+        {
+            var remembered = DateOrders.Read(GetPreference(key));
+            var known = new DateOrderKnown(remembered, monthFirstRegion, order);
+            T found;
+            try
+            {
+                found = read(known);
+            }
+            catch (DateOrderUnclear unclear)
+            {
+                unclear.Account = account;
+                throw;
+            }
+
+            if (known.Settled is { } settled && settled != remembered)
+            {
+                SetPreference(key, DateOrders.Write(settled));
+            }
+
+            return found;
+        }
+
+        var profiles = BankProfiles.Current;
         // The payment app's own export only brings money that came in, to ask what each was.
         if (PaymentAppImport.IsExport(csv))
         {
-            var (money, unreadableMoney) = PaymentAppImport.Read(csv);
+            var (money, unreadableMoney) = Dated(DateOrders.PaymentAppKey, profiles.PaymentApp.Name, known => PaymentAppImport.Read(csv, readOn, known));
             using var keep = Connect(out var keeping);
             using var write = Begin(keeping);
             var asked = money.Count(found => AddPaymentAppMoney(keeping, found));
@@ -59,13 +88,13 @@ public sealed partial class WaypointDatabase
 
         if (CheckingImport.IsChecking(csv))
         {
-            var (rows, unreadable) = CheckingImport.Read(csv, readOn);
+            var (rows, unreadable) = Dated(DateOrders.CheckingKey, profiles.Checking.Name, known => CheckingImport.Read(csv, readOn, known));
             return ImportChecking(rows) with { Unreadable = unreadable };
         }
 
-        var profiles = BankProfiles.Current;
-        var profileCard = CsvImport.IsTypeColumnExport(csv) ? profiles.RewardsCard.Name : profiles.Card.Name;
-        var export = CsvImport.Read(csv, readOn);
+        var rewards = CsvImport.IsTypeColumnExport(csv);
+        var profileCard = rewards ? profiles.RewardsCard.Name : profiles.Card.Name;
+        var export = Dated(rewards ? DateOrders.RewardsCardKey : DateOrders.CardKey, profileCard, known => CsvImport.Read(csv, readOn, known));
         var account = card ?? CardOf(profileCard, export.Purchases);
         var waiting = GetWaitList().ToList();
 

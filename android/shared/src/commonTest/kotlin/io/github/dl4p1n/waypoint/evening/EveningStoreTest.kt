@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.evening
 
+import io.github.dl4p1n.waypoint.budget.MoneyNumber
+import io.github.dl4p1n.waypoint.budget.MoneyNumbers
 import io.github.dl4p1n.waypoint.core.ItemKind
 import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.ItemEntity
@@ -52,6 +54,25 @@ class EveningStoreTest {
     assertEquals("15.5", store.preference(Work.HOURLY_RATE_KEY))
     assertEquals(1_550L, store.hourlyRateCents())
     assertEquals("15.50", Work.rateText(store.hourlyRateCents()))
+  }
+
+  @Test
+  fun the_money_numbers_are_the_synced_preferences_the_pc_reads() = withStore { _, store ->
+    assertEquals(MoneyNumbers.USUAL, store.observeMoneyNumbers().first())
+    assertTrue(store.setMoneyNumber(MoneyNumber.TakeHome, "0.86").isAnswer)
+    assertEquals("Take-home share is back to 86%, for estimating paychecks from your shifts.", store.setMoneyNumber(MoneyNumber.TakeHome, "").text)
+    assertNull(store.preference("take_home_percent"), "Clearing a box that was never set saves nothing")
+
+    store.setMoneyNumber(MoneyNumber.TakeHome, "84.5")
+    store.setMoneyNumber(MoneyNumber.PayLag, "0")
+    store.setMoneyNumber(MoneyNumber.CheckingMinimum, "0")
+    store.setMoneyNumber(MoneyNumber.CushionTarget, "1000")
+    assertEquals("84.5", store.preference("take_home_percent"))
+    assertEquals(MoneyNumbers("84.5", 0, 0, 100_000), store.observeMoneyNumbers().first())
+
+    store.setMoneyNumber(MoneyNumber.CushionTarget, " ")
+    assertEquals("", store.preference("cushion_target_cents"))
+    assertEquals(50_000, store.observeMoneyNumbers().first().cushionTargetCents)
   }
 
   @Test

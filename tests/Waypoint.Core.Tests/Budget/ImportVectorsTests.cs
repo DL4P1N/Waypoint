@@ -39,6 +39,12 @@ public sealed class ImportVectorsTests
             var expected = testCase["expected"]?.AsObject() ?? [];
             foreach (var (key, value) in actual)
             {
+                // What's remembered about dates is only checked where a case is about it.
+                if (key == "date_orders" && !expected.ContainsKey(key))
+                {
+                    continue;
+                }
+
                 if (!JsonNode.DeepEquals(expected[key], value))
                 {
                     failures.Add($"{name}.{key}:\n  expected {expected[key]?.ToJsonString(Written)}\n  actual   {value?.ToJsonString(Written)}");
@@ -65,11 +71,22 @@ public sealed class ImportVectorsTests
             // As WaypointWorker.ImportStatementsReply: each file is its own import, and one that can't be read is said.
             var results = new List<ImportResult>();
             var problems = new List<string>();
-            foreach (var file in testCase["files"]!.AsArray())
+            var today = DateOnly.Parse(testCase["today"]!.GetValue<string>(), CultureInfo.InvariantCulture);
+            var monthFirst = testCase["month_first_region"]?.GetValue<bool>() ?? true;
+            foreach (var (at, file) in testCase["files"]!.AsArray().Index())
             {
+                var csv = File.ReadAllText(Shared("import", file!.GetValue<string>()));
+                var answer = DateOrders.Read(testCase["answers"]?[at]?.GetValue<string>());
                 try
                 {
-                    results.Add(database.ImportStatement(File.ReadAllText(Shared("import", file!.GetValue<string>())), today: DateOnly.Parse(testCase["today"]!.GetValue<string>(), CultureInfo.InvariantCulture)));
+                    try
+                    {
+                        results.Add(database.ImportStatement(csv, today: today, monthFirstRegion: monthFirst));
+                    }
+                    catch (DateOrderUnclear) when (answer is not null)
+                    {
+                        results.Add(database.ImportStatement(csv, today: today, monthFirstRegion: monthFirst, order: answer));
+                    }
                 }
                 catch (FormatException exception)
                 {
@@ -109,6 +126,8 @@ public sealed class ImportVectorsTests
             ["pay_deposits"] = Rows(connection, "SELECT label, due_on, received_on, cents, typed_key FROM pay_deposits ORDER BY label, due_on"),
             ["wait_list"] = Rows(connection, "SELECT description, decision FROM wait_list ORDER BY id"),
             ["questions"] = Sorted(Rows(connection, "SELECT message_id, payer, cents, note, received_on, status, same_money, also_key FROM repayments")),
+            ["date_orders"] = new JsonObject(Rows(connection, "SELECT key, value FROM preferences WHERE key LIKE 'date_order_%' ORDER BY key")
+                .Select(row => KeyValuePair.Create(row![0]!.GetValue<string>(), row[1]?.DeepClone()))),
         };
     }
 

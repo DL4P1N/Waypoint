@@ -55,41 +55,41 @@ public sealed class PayEstimateTests : IDisposable
     public void Take_home_pay_is_hours_times_the_rate_times_the_share()
     {
         // 40 hours at $20.00 is $800.00 before withholding, and 86% of that is $688.00.
-        Assert.Equal(68800, PayEstimate.Cents(40m, 20.00m));
-        Assert.Equal((long)Math.Round(12.5m * 20.00m * PayEstimate.TakeHomeShare * 100m), PayEstimate.Cents(12.5m, 20.00m));
-        Assert.Null(PayEstimate.Cents(0, 20.00m));
+        Assert.Equal(68800, PayEstimate.Cents(40m, 20.00m, MoneyNumbers.Usual));
+        Assert.Equal((long)Math.Round(12.5m * 20.00m * MoneyNumbers.Usual.TakeHomeShare * 100m), PayEstimate.Cents(12.5m, 20.00m, MoneyNumbers.Usual));
+        Assert.Null(PayEstimate.Cents(0, 20.00m, MoneyNumbers.Usual));
     }
 
     [Fact]
     public void An_estimate_says_how_it_was_worked_out()
     {
-        var how = PayEstimate.Explain(Paycheck, new DateOnly(2026, 11, 25), 20.00m, MondaysAndWednesdays);
+        var how = PayEstimate.Explain(Paycheck, new DateOnly(2026, 11, 25), 20.00m, MoneyNumbers.Usual, MondaysAndWednesdays);
 
         // Nov 4 to Nov 18 holds five Mondays and Wednesdays of 8 hours.
         Assert.Equal(
             "It pays for Nov 4 to Nov 18: 40 hours on your schedule × $20.00 × 86% take-home, which is a rough guess at withholding. If a pay stub says otherwise, the hours or the share are off.",
             how);
-        Assert.Null(PayEstimate.Explain(Paycheck, new DateOnly(2026, 11, 25), 20.00m, _ => []));
+        Assert.Null(PayEstimate.Explain(Paycheck, new DateOnly(2026, 11, 25), 20.00m, MoneyNumbers.Usual, _ => []));
     }
 
     [Fact]
     public void A_pay_period_closes_a_week_before_payday_and_starts_after_the_last_one_closed()
     {
-        Assert.Equal((new DateOnly(2026, 11, 4), new DateOnly(2026, 11, 18)), PayEstimate.Period(Paycheck, new DateOnly(2026, 11, 25)));
-        Assert.Null(PayEstimate.Period(Paycheck with { Pattern = PayPattern.Once, Anchor = Today }, Today));
+        Assert.Equal((new DateOnly(2026, 11, 4), new DateOnly(2026, 11, 18)), PayEstimate.Period(Paycheck, new DateOnly(2026, 11, 25), MoneyNumbers.Usual));
+        Assert.Null(PayEstimate.Period(Paycheck with { Pattern = PayPattern.Once, Anchor = Today }, Today, MoneyNumbers.Usual));
 
         // Oct 10 is a Saturday and Oct 25 a Sunday, so they're paid on Fridays Oct 9 and Oct 23. The periods still close a week before the 10th and the 25th.
-        Assert.Equal((new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 18)), PayEstimate.Period(Paycheck, new DateOnly(2026, 10, 23)));
-        Assert.Equal((new DateOnly(2026, 10, 19), new DateOnly(2026, 11, 3)), PayEstimate.Period(Paycheck, new DateOnly(2026, 11, 10)));
+        Assert.Equal((new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 18)), PayEstimate.Period(Paycheck, new DateOnly(2026, 10, 23), MoneyNumbers.Usual));
+        Assert.Equal((new DateOnly(2026, 10, 19), new DateOnly(2026, 11, 3)), PayEstimate.Period(Paycheck, new DateOnly(2026, 11, 10), MoneyNumbers.Usual));
         var weekly = new ScheduledItem("Paycheck", 85000, [], true) { Pattern = PayPattern.Weekly, Anchor = new DateOnly(2026, 10, 3) };
-        Assert.Equal((new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 10)), PayEstimate.Period(weekly, new DateOnly(2026, 10, 16)));
+        Assert.Equal((new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 10)), PayEstimate.Period(weekly, new DateOnly(2026, 10, 16), MoneyNumbers.Usual));
     }
 
     [Fact]
     public void Each_payday_is_estimated_from_the_shifts_in_its_period()
     {
         // Nov 4 to Nov 18 has two Mondays and three Wednesdays, so 40 hours, and $20.00 times 86% of that.
-        var estimated = PayEstimate.WithEstimates(Paycheck, Today, BudgetMath.ForecastDays, 20.00m, MondaysAndWednesdays);
+        var estimated = PayEstimate.WithEstimates(Paycheck, Today, BudgetMath.ForecastDays, 20.00m, MoneyNumbers.Usual, MondaysAndWednesdays);
 
         Assert.Equal(68800, estimated.AmountOn(new DateOnly(2026, 11, 25)));
         Assert.Equal(85000, estimated.AmountOn(new DateOnly(2026, 11, 24)));
@@ -98,7 +98,7 @@ public sealed class PayEstimateTests : IDisposable
     [Fact]
     public void A_period_with_no_shifts_keeps_the_flat_amount()
     {
-        var estimated = PayEstimate.WithEstimates(Paycheck, Today, BudgetMath.ForecastDays, 20.00m, _ => []);
+        var estimated = PayEstimate.WithEstimates(Paycheck, Today, BudgetMath.ForecastDays, 20.00m, MoneyNumbers.Usual, _ => []);
 
         Assert.Null(estimated.Amounts);
         Assert.Equal(85000, estimated.AmountOn(new DateOnly(2026, 11, 25)));
@@ -113,6 +113,44 @@ public sealed class PayEstimateTests : IDisposable
 
         _database.SetHourlyRate(22m);
         Assert.Equal(75680, ForecastPaycheck().AmountOn(new DateOnly(2026, 11, 25)));
+    }
+
+    [Fact]
+    public void The_forecast_and_how_it_was_worked_out_use_the_share_and_days_that_were_set()
+    {
+        Seed();
+        var payday = new DateOnly(2026, 11, 25);
+        _database.SetMoneyNumber(MoneyNumber.TakeHome, "80");
+        Assert.Equal(64000, ForecastPaycheck().AmountOn(payday));
+
+        // With payday the day a period ends, Nov 25 pays for Nov 11 to Nov 25: two Mondays and three Wednesdays.
+        _database.SetMoneyNumber(MoneyNumber.PayLag, "0");
+        Assert.Contains(
+            "It pays for Nov 11 to Nov 25: 40 hours on your schedule × $20.00 × 80% take-home, the share set under Work hours in Settings. If a pay stub says otherwise",
+            _database.DescribePay(new DateOnly(2026, 11, 12)));
+
+        // An emptied box goes back to the usual number.
+        _database.SetMoneyNumber(MoneyNumber.TakeHome, "");
+        _database.SetMoneyNumber(MoneyNumber.PayLag, " ");
+        Assert.Equal(MoneyNumbers.Usual, _database.GetMoneyNumbers());
+        Assert.Equal(68800, ForecastPaycheck().AmountOn(payday));
+    }
+
+    [Fact]
+    public void A_number_that_cant_be_used_changes_nothing_and_clearing_one_never_set_saves_nothing()
+    {
+        Assert.True(_database.SetMoneyNumber(MoneyNumber.CheckingMinimum, "-5").IsAnswer);
+        Assert.False(_database.SetMoneyNumber(MoneyNumber.CheckingMinimum, "").IsAnswer);
+        Assert.Null(_database.GetPreference("checking_minimum_cents"));
+
+        _database.SetMoneyNumber(MoneyNumber.CheckingMinimum, "200");
+        Assert.True(_database.SetMoneyNumber(MoneyNumber.CheckingMinimum, "lots").IsAnswer);
+        Assert.Equal("20000", _database.GetPreference("checking_minimum_cents"));
+
+        // A blank syncs as a cleared setting, where taking the row away would leave the other devices with the old number.
+        _database.SetMoneyNumber(MoneyNumber.CheckingMinimum, "");
+        Assert.Equal("", _database.GetPreference("checking_minimum_cents"));
+        Assert.Equal(15000, _database.GetMoneyNumbers().CheckingMinimumCents);
     }
 
     [Fact]

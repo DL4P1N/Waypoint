@@ -1,6 +1,7 @@
 package io.github.dl4p1n.waypoint.ui.budget
 
 import io.github.dl4p1n.waypoint.budget.BudgetStore
+import io.github.dl4p1n.waypoint.budget.DateOrderUnclear
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
@@ -121,5 +123,24 @@ class BudgetImportTest {
     compose.onNodeWithTag(BudgetTags.IMPORT).performClick()
     waitFor("Nothing new. That one was already counted.")
     assertEquals(1, runBlocking { repo.snapshot() }.expenses.size)
+  }
+
+  @Test
+  fun a_file_whose_dates_read_both_ways_asks_which_comes_first() {
+    repo = BudgetStore(db, { today.atTime(10, 0) }, TimeZone.UTC, monthFirstRegion = { false })
+    val export = file("made-up-march.csv", "Transaction Date,Description,Amount\n01/03/2026,MADE UP NOODLE BAR,18.40\n05/03/2026,MADE UP HARDWARE,9.99\n")
+    show(listOf(export), mutableListOf())
+
+    compose.onNodeWithTag(BudgetTags.ADD).performClick()
+    compose.onNodeWithTag(BudgetTags.IMPORT).performClick()
+    waitFor(DateOrderUnclear.QUESTION)
+    compose.onNode(hasText("01/03/2026 could be Mar 1 or Jan 3. The answer is remembered for Contoso Card files.")).assertExists()
+    compose.onNodeWithTag(BudgetFormTags.choice("first", "The month (Jan 3)")).assertExists()
+    compose.onNodeWithTag(BudgetFormTags.choice("first", "The day (Mar 1)")).performClick()
+    compose.onNodeWithText("Import").performClick()
+
+    waitFor("Added 2 purchases to Budget.")
+    compose.onNodeWithTag(BudgetFormTags.FORM).assertDoesNotExist()
+    assertEquals(listOf("2026-03-01", "2026-03-05"), runBlocking { repo.snapshot() }.expenses.map { it.dueDate })
   }
 }

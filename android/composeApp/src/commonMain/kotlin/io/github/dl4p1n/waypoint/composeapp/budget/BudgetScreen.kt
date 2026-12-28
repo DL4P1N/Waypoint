@@ -152,6 +152,14 @@ fun BudgetScreen(model: BudgetModel, topBar: PageBar, picker: StatementPicker? =
       },
       onDismiss = { form = null },
     )
+    // A bank file whose dates read both ways. Closing it leaves that file out.
+    val unclear = state.unclearDates
+    BudgetFormDialog(
+      remember(unclear) { unclear?.let(forms::dateOrder) },
+      state.today,
+      onDone = {},
+      onDismiss = { model.answerDates(null) },
+    )
   }
 }
 

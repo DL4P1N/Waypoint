@@ -7,21 +7,11 @@ namespace Waypoint.Core.Budget;
 /// stretch of work shows up in the forecast instead of the same flat amount every time.
 /// </summary>
 /// <remarks>
-/// About 14% of gross pay is assumed to be withheld, which fits federal and state withholding plus 7.65% for
-/// Social Security and Medicare on hourly pay. That share is an assumption, not a tax calculation, and
-/// a pay stub is the way to check it.
+/// What's withheld and when a pay period closes are the person's to set (<see cref="MoneyNumbers"/>). Until they do, a
+/// period closes about a week before its payday, so a shift doesn't count toward a check that's already been cut.
 /// </remarks>
 public static class PayEstimate
 {
-    /// <summary>What's left of gross pay after withholding, as a rough share.</summary>
-    public const decimal TakeHomeShare = 0.86m;
-
-    /// <summary>
-    /// A pay period closes about a week before its payday, so a shift doesn't count toward a check that's already
-    /// been cut.
-    /// </summary>
-    public const int PeriodLagDays = 7;
-
     private const int LongestGapDays = 62;
 
     /// <summary>Hours in a shift. One that ends before it starts runs past midnight.</summary>
@@ -32,21 +22,21 @@ public static class PayEstimate
     }
 
     /// <summary>Take-home pay for these hours, in cents, or null with no hours to go on.</summary>
-    public static long? Cents(decimal hours, decimal rate) =>
-        hours > 0 && rate > 0 && hours * TakeHomeShare <= 1_000_000m && rate <= 1_000_000_000_000m ? global::Waypoint.Core.Budget.Cents.Of(hours * rate * TakeHomeShare, MidpointRounding.AwayFromZero) : null;
+    public static long? Cents(decimal hours, decimal rate, MoneyNumbers numbers) =>
+        hours > 0 && rate > 0 && hours * numbers.TakeHomeShare <= 1_000_000m && rate <= 1_000_000_000_000m ? global::Waypoint.Core.Budget.Cents.Of(hours * rate * numbers.TakeHomeShare, MidpointRounding.AwayFromZero) : null;
 
     /// <summary>
     /// The work days a payday pays for: from the day after the previous payday's period closed through this one's
     /// close. Null if there's no earlier payday to measure from. A payday that came early for a weekend or a holiday is
     /// measured from the day it's set for, since the period closed when it always does.
     /// </summary>
-    public static (DateOnly From, DateOnly Through)? Period(ScheduledItem pay, DateOnly payday)
+    public static (DateOnly From, DateOnly Through)? Period(ScheduledItem pay, DateOnly payday, MoneyNumbers numbers)
     {
         for (var day = payday.AddDays(-1); day >= payday.AddDays(-LongestGapDays); day = day.AddDays(-1))
         {
             if (BudgetMath.Falls(pay, day))
             {
-                return (BudgetMath.SetFor(pay, day).AddDays(1 - PeriodLagDays), BudgetMath.SetFor(pay, payday).AddDays(-PeriodLagDays));
+                return (BudgetMath.SetFor(pay, day).AddDays(1 - numbers.PayLagDays), BudgetMath.SetFor(pay, payday).AddDays(-numbers.PayLagDays));
             }
         }
 
@@ -55,11 +45,11 @@ public static class PayEstimate
 
     /// <summary>
     /// How a payday's estimate was worked out, to check against a pay stub: the days it pays for, the hours on the
-    /// schedule then, how many of them came from a work calendar, the rate, and the take-home share, which is a guess. Null if there's no period or no shifts.
+    /// schedule then, how many of them came from a work calendar, the rate, and the take-home share, which is a guess until it's set. Null if there's no period or no shifts.
     /// </summary>
-    public static string? Explain(ScheduledItem pay, DateOnly payday, decimal rate, Func<DateOnly, IReadOnlyList<WorkShift>> shiftsOn)
+    public static string? Explain(ScheduledItem pay, DateOnly payday, decimal rate, MoneyNumbers numbers, Func<DateOnly, IReadOnlyList<WorkShift>> shiftsOn)
     {
-        if (Period(pay, payday) is not { } period)
+        if (Period(pay, payday, numbers) is not { } period)
         {
             return null;
         }
@@ -86,26 +76,27 @@ public static class PayEstimate
             string.Join(" and ", calendars));
         return string.Format(
             culture,
-            "It pays for {0:MMM d} to {1:MMM d}: {2:0.##} hours on your schedule{5} × ${3:0.00} × {4:0%} take-home, which is a rough guess at withholding. If a pay stub says otherwise, the hours or the share are off.",
+            "It pays for {0:MMM d} to {1:MMM d}: {2:0.##} hours on your schedule{5} × ${3:0.00} × {4} take-home, {6}. If a pay stub says otherwise, the hours or the share are off.",
             period.From,
             period.Through,
             hours,
             rate,
-            TakeHomeShare,
-            from);
+            numbers.TakeHomeText,
+            from,
+            numbers.TakeHomeShare == MoneyNumbers.Usual.TakeHomeShare ? "which is a rough guess at withholding" : "the share set under Work hours in Settings");
     }
 
     /// <summary>
     /// The paycheck with an estimate for each payday in the next <paramref name="days"/> days whose period has
     /// shifts. A payday with none keeps the flat amount, since nothing better is known.
     /// </summary>
-    public static ScheduledItem WithEstimates(ScheduledItem pay, DateOnly today, int days, decimal rate, Func<DateOnly, IReadOnlyList<WorkShift>> shiftsOn)
+    public static ScheduledItem WithEstimates(ScheduledItem pay, DateOnly today, int days, decimal rate, MoneyNumbers numbers, Func<DateOnly, IReadOnlyList<WorkShift>> shiftsOn)
     {
         var amounts = new Dictionary<DateOnly, long>();
         for (var offset = 0; offset <= days; offset++)
         {
             var payday = today.AddDays(offset);
-            if (!BudgetMath.Falls(pay, payday) || Period(pay, payday) is not { } period)
+            if (!BudgetMath.Falls(pay, payday) || Period(pay, payday, numbers) is not { } period)
             {
                 continue;
             }
@@ -116,7 +107,7 @@ public static class PayEstimate
                 hours += shiftsOn(day).Sum(Hours);
             }
 
-            if (Cents(hours, rate) is { } cents)
+            if (Cents(hours, rate, numbers) is { } cents)
             {
                 amounts[payday] = cents;
             }

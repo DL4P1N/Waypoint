@@ -32,6 +32,8 @@ import io.github.dl4p1n.waypoint.composeapp.ui.UndoBar
 import io.github.dl4p1n.waypoint.composeapp.ui.WeekdayPicker
 import io.github.dl4p1n.waypoint.composeapp.ui.Words
 import io.github.dl4p1n.waypoint.composeapp.ui.savingClick
+import io.github.dl4p1n.waypoint.budget.MoneyNumber
+import io.github.dl4p1n.waypoint.budget.MoneyNumbers
 import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.EveningStore
@@ -58,6 +60,7 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, today
   val dates by remember(evening, today) { evening.observeDates(today) }.collectAsState(emptyList())
   val commute by remember(evening) { evening.observePreference(Work.COMMUTE_KEY) }.collectAsState(null)
   val rate by remember(evening) { evening.observePreference(Work.HOURLY_RATE_KEY) }.collectAsState(null)
+  val numbers by remember(evening) { evening.observeMoneyNumbers() }.collectAsState(MoneyNumbers.USUAL)
   val remote = (Work.readCommute(commute) ?: WorkShift.DEFAULT_COMMUTE_MINUTES) == 0
   // Empty until a rate is set; the box's hint shows an example.
   val rateCents = Work.readRate(rate)
@@ -223,6 +226,9 @@ internal fun WorkSection(evening: EveningStore, after: suspend () -> Unit, today
     }
     Appearing(rateHint?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
     Appearing(workStatus?.takeIf { it.isNotEmpty() }) { StatusNote(it) }
+    MoneyNumberField(MoneyNumber.TakeHome, MoneyNumbers.TAKE_HOME_LABEL, "Take-home share in percent", "Save take-home share", numbers, evening, after)
+    Note(MoneyNumbers.TAKE_HOME_NOTE, Modifier.padding(top = 8.dp))
+    MoneyNumberField(MoneyNumber.PayLag, MoneyNumbers.PAY_LAG_LABEL, "Days from the end of a pay period to payday", "Save days to payday", numbers, evening, after)
   }
 }
 

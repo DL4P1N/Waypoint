@@ -18,8 +18,10 @@ public static class PaymentAppImport
     /// The money that came in, and how many rows couldn't be read (no date or amount). Rows without an ID, such as a
     /// balance line, and rows whose status isn't done yet are passed over without counting as unreadable.
     /// </summary>
-    public static (IReadOnlyList<PaymentAppRepayment> Money, int Unreadable) Read(string csv)
+    /// <param name="dates">What's known about which comes first in the app's dates, and where what the file showed is put.</param>
+    public static (IReadOnlyList<PaymentAppRepayment> Money, int Unreadable) Read(string csv, DateOnly? today = null, DateOrderKnown? dates = null)
     {
+        var readOn = today ?? DateOnly.FromDateTime(DateTime.Now);
         var app = BankProfiles.Current.PaymentApp;
         var records = CsvImport.AllRecords(csv).ToList();
         if (FindHeader(records.Take(HeaderSearchRecords).ToList()) is not { } header)
@@ -28,7 +30,12 @@ public static class PaymentAppImport
         }
 
         var (at, columns) = header;
-        StatementShape.AssertDates(records.Skip(at + 1).Select(record => Cell(record.Cells, columns.Id).Length > 0 ? Cell(record.Cells, columns.Date) : ""));
+        var order = StatementShape.OrderOf(
+            records.Skip(at + 1).Select(record => Cell(record.Cells, columns.Id).Length > 0 ? Cell(record.Cells, columns.Date) : ""),
+            ',',
+            readOn,
+            string.Join('\n', records.Take(at + 1).SelectMany(record => record.Cells)),
+            dates ?? new());
         var money = new List<PaymentAppRepayment>();
         var unreadable = 0;
         foreach (var record in records.Skip(at + 1))
@@ -45,7 +52,7 @@ public static class PaymentAppImport
                 continue;
             }
 
-            if (!CsvImport.TryReadDate(Cell(record.Cells, columns.Date), DateOnly.FromDateTime(DateTime.Now), out var day)
+            if (!CsvImport.TryReadDate(Cell(record.Cells, columns.Date), readOn, out var day, order)
                 || !CsvImport.TryReadAmount(Cell(record.Cells, columns.Amount).Replace(" ", "", StringComparison.Ordinal), out var value))
             {
                 unreadable++;

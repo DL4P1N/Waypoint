@@ -226,6 +226,12 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
       viewModel.formDone(reply)
     }, onDismiss = { form = null })
   }
+  // A bank file whose dates read both ways. Closing it leaves that file out.
+  val unclear = state.unclearDates
+  if (unclear != null) {
+    val spec = remember(unclear) { forms.dateOrder(unclear) }
+    BudgetFormDialog(spec, state.today, onDone = {}, onDismiss = { viewModel.answerDates(null) })
+  }
 }
 
 /** What the page's rows and menus can do, each the same change or form as on the PC. */

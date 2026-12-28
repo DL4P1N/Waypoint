@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -40,7 +41,8 @@ class ImportVectorsTest {
         ?: BankProfiles.NONE
       val expected = case.getValue("expected").jsonObject
       val actual = BankProfiles.use(profiles) { run(case) }
-      for ((key, value) in actual) if (expected[key] != value) failures += "$name.$key:\n  expected ${expected[key]}\n  actual   $value"
+      // What's remembered about dates is only checked where a case is about it.
+      for ((key, value) in actual) if (expected[key] != value && (key != "date_orders" || key in expected)) failures += "$name.$key:\n  expected ${expected[key]}\n  actual   $value"
       val missing = expected.keys - actual.keys
       if (missing.isNotEmpty()) failures += "$name: not checked here: $missing"
     }
@@ -51,12 +53,19 @@ class ImportVectorsTest {
     val data = BudgetVectorsTest().data(case.getValue("tables").jsonObject)
     val today = LocalDate.parse(case.getValue("today").jsonPrimitive.content)
     var uids = 0
-    val engine = StatementImport(data, today, today.atTime(12, 0), zone) { "new-${++uids}" }
+    val monthFirst = case["month_first_region"]?.jsonPrimitive?.boolean ?: true
+    val answers = case["answers"]?.jsonArray?.map { DateOrders.read(it.jsonPrimitive.contentOrNull) }
+    val engine = StatementImport(data, today, today.atTime(12, 0), zone, { "new-${++uids}" }, monthFirst)
     val results = mutableListOf<ImportResult>()
     val problems = mutableListOf<String>()
-    for (file in case.getValue("files").jsonArray) {
+    case.getValue("files").jsonArray.forEachIndexed { at, file ->
+      val csv = StatementText.decode(RepoFiles.text("shared/budget/import/${file.jsonPrimitive.content}").encodeToByteArray())
       try {
-        results += engine.importStatement(StatementText.decode(RepoFiles.text("shared/budget/import/${file.jsonPrimitive.content}").encodeToByteArray()))
+        results += try {
+          engine.importStatement(csv)
+        } catch (unclear: DateOrderUnclear) {
+          engine.importStatement(csv, answers?.get(at) ?: throw unclear)
+        }
       } catch (problem: StatementProblem) {
         problems += problem.message!!
       }
@@ -73,6 +82,7 @@ class ImportVectorsTest {
     val deposits = data.payDeposits.toMutableList()
     val waits = data.waitList.toMutableList()
     val repayments = data.repayments.toMutableList()
+    val preferences = data.preferences.toMutableMap()
     for (write in writes) {
       when (write) {
         is BudgetWrite.ImportExpense -> expenses += write.row.copy(id = (expenses.maxOfOrNull { it.id } ?: 0) + 1)
@@ -80,7 +90,7 @@ class ImportVectorsTest {
         is BudgetWrite.AddCheckingActivity -> if (checking.none { it.importKey == write.row.importKey }) checking += write.row
         is BudgetWrite.DeleteCheckingActivity -> checking.removeAll { it.importKey == write.importKey }
         is BudgetWrite.SetCheckingCents -> checking.replaceEach { if (it.importKey == write.importKey) it.copy(cents = write.cents) else it }
-        is BudgetWrite.SetPreference -> Unit
+        is BudgetWrite.SetPreference -> preferences[write.key] = write.value
         is BudgetWrite.AddCardPayment -> if (payments.none { it.importKey == write.row.importKey }) payments += write.row
         is BudgetWrite.RecordDeposit -> {
           deposits.removeAll { it.label == write.row.label && it.dueOn == write.row.dueOn }
@@ -92,7 +102,7 @@ class ImportVectorsTest {
         else -> fail("An import doesn't write $write")
       }
     }
-    return data.copy(expenses = expenses, importMatches = matches, checkingActivity = checking, cardPayments = payments, payDeposits = deposits, waitList = waits, repayments = repayments)
+    return data.copy(expenses = expenses, importMatches = matches, checkingActivity = checking, cardPayments = payments, payDeposits = deposits, waitList = waits, repayments = repayments, preferences = preferences)
   }
 
   private fun describe(data: BudgetData, reply: String): JsonObject {
@@ -112,6 +122,7 @@ class ImportVectorsTest {
         "pay_deposits" to rows(data.payDeposits.sortedWith(compareBy({ it.label }, { it.dueOn })).map { listOf(it.label, it.dueOn, it.receivedOn, it.cents, it.typedKey) }),
         "wait_list" to rows(data.waitList.sortedBy { it.id }.map { listOf(it.description, it.decision) }),
         "questions" to rows(data.repayments.sortedBy { it.importKey }.map { listOf(it.importKey, it.payer, it.cents, it.note, it.receivedOn, it.status, it.sameMoney, it.alsoKey) }),
+        "date_orders" to JsonObject(data.preferences.filterKeys { it.startsWith(DateOrders.PREFIX) }.mapValues { JsonPrimitive(it.value) }),
       )
     )
   }

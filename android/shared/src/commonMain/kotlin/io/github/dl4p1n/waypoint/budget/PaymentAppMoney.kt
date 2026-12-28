@@ -212,13 +212,20 @@ object PaymentAppExports {
 
   /**
    * The money that came in, and how many rows couldn't be read (no date or amount). Rows without an ID, such as a
-   * balance line, and rows whose status isn't done yet are passed over without counting as unreadable.
+   * balance line, and rows whose status isn't done yet are passed over without counting as unreadable. [dates] is
+   * what's known about which comes first in the app's dates, and where what the file showed is put.
    */
-  fun read(csv: String, today: LocalDate): Pair<List<PaymentAppRepayment>, Int> {
+  fun read(csv: String, today: LocalDate, dates: DateOrderKnown = DateOrderKnown()): Pair<List<PaymentAppRepayment>, Int> {
     val app = profiles()
     val records = StatementCsv.records(csv)
     val (at, columns) = findHeader(records.take(HEADER_SEARCH_RECORDS)) ?: return emptyList<PaymentAppRepayment>() to 0
-    StatementShape.assertDates(records.drop(at + 1).map { if (cell(it.cells, columns.id).isNotEmpty()) cell(it.cells, columns.date) else "" })
+    val order = StatementShape.orderOf(
+      records.drop(at + 1).map { if (cell(it.cells, columns.id).isNotEmpty()) cell(it.cells, columns.date) else "" },
+      ',',
+      today,
+      records.take(at + 1).flatMap { it.cells }.joinToString("\n"),
+      dates,
+    )
     val money = ArrayList<PaymentAppRepayment>()
     var unreadable = 0
     for (record in records.drop(at + 1)) {
@@ -226,7 +233,7 @@ object PaymentAppExports {
       if (id.isEmpty()) continue
       val status = cell(record.cells, columns.status)
       if (status.isNotEmpty() && app.paymentAppDoneStatuses.isNotEmpty() && app.paymentAppDoneStatuses.none { it.trim().equals(status, ignoreCase = true) }) continue
-      val day = StatementCsv.readDate(cell(record.cells, columns.date), today)
+      val day = StatementCsv.readDate(cell(record.cells, columns.date), today, order)
       val value = StatementCsv.readAmount(cell(record.cells, columns.amount).replace(" ", ""))
       if (day == null || value == null) {
         unreadable++

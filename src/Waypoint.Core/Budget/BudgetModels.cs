@@ -211,9 +211,6 @@ public sealed record ReportSection(string Title, IReadOnlyList<ReportRow> Rows);
 
 public static class BudgetMath
 {
-    public const long CheckingMinimumCents = 15000;
-    public const long CushionFloorCents = 50000;
-    public const long CushionTopCents = 60000;
     public const string DefaultCategory = "Buffer";
 
     /// <summary>Stored for a purchase left uncategorized on purpose, such as eating out with no category for it. Never a category itself.</summary>
@@ -559,8 +556,11 @@ public static class BudgetReport
         IReadOnlyList<SpendingRow> monthSpending,
         IReadOnlyList<BudgetAccount> accounts,
         IReadOnlyList<ScheduledItem> schedule,
-        IReadOnlyList<PayDeposit>? received = null)
+        IReadOnlyList<PayDeposit>? received = null,
+        MoneyNumbers? numbers = null)
     {
+        numbers ??= MoneyNumbers.Usual;
+        var minimumCents = numbers.CheckingMinimumCents;
         var sections = new List<ReportSection>();
         var counted = monthSpending.Where(row => !row.OneOff).ToList();
         var weekStart = BudgetMath.WeekStart(today);
@@ -586,11 +586,11 @@ public static class BudgetReport
             var forecast = BudgetMath.Forecast(checking.BalanceCents, today, BudgetMath.ForecastDays, schedule, cards, received);
             var ahead = BudgetMath.LowestAhead(checking.BalanceCents, today, BudgetMath.ForecastDays, schedule, cards, received);
             sections.Add(new ReportSection("CHECKING", [
-                new ReportRow($"{checking.Name} (as of {Short(checking.UpdatedOn)})", Briefing.Money(checking.BalanceCents), checking.BalanceCents < BudgetMath.CheckingMinimumCents,
-                    $"{checking.Name} is at {Briefing.Money(checking.BalanceCents)}, under your {Briefing.Money(BudgetMath.CheckingMinimumCents)} checking minimum."),
+                new ReportRow($"{checking.Name} (as of {Short(checking.UpdatedOn)})", Briefing.Money(checking.BalanceCents), checking.BalanceCents < minimumCents,
+                    $"{checking.Name} is at {Briefing.Money(checking.BalanceCents)}, under your {Briefing.Money(minimumCents)} checking minimum."),
                 ahead is { } low
-                    ? new ReportRow($"Lowest ahead, {Short(low.On)}", Briefing.Money(low.Cents), low.Cents < BudgetMath.CheckingMinimumCents,
-                        $"Checking dips to {Briefing.Money(low.Cents)} on {Short(low.On)}, under your {Briefing.Money(BudgetMath.CheckingMinimumCents)} checking minimum.")
+                    ? new ReportRow($"Lowest ahead, {Short(low.On)}", Briefing.Money(low.Cents), low.Cents < minimumCents,
+                        $"Checking dips to {Briefing.Money(low.Cents)} on {Short(low.On)}, under your {Briefing.Money(minimumCents)} checking minimum.")
                     : new ReportRow("Lowest ahead", "Nothing scheduled"),
                 new ReportRow($"Projected {Short(forecast.EndOn)}", Briefing.Money(forecast.EndCents)),
             ]));
@@ -603,19 +603,25 @@ public static class BudgetReport
 
         if (accounts.FirstOrDefault(account => account.Kind == AccountKind.Cushion) is { } cushion)
         {
-            var short_ = BudgetMath.CushionFloorCents - cushion.BalanceCents;
-            var over = cushion.BalanceCents - BudgetMath.CushionTopCents;
+            var short_ = numbers.CushionTargetCents - cushion.BalanceCents;
+            var over = cushion.BalanceCents - numbers.CushionTopCents;
+            var target = Briefing.Money(numbers.CushionTargetCents);
+            var top = Briefing.Money(numbers.CushionTopCents);
             var rows = new List<ReportRow>
             {
-                new($"{cushion.Name} (as of {Short(cushion.UpdatedOn)})", Briefing.Money(cushion.BalanceCents), short_ > 0,
-                    $"Cushion is {Briefing.Money(short_)} short of {Briefing.Money(BudgetMath.CushionFloorCents)}."),
-                new($"{Briefing.Money(BudgetMath.CushionFloorCents)} cushion goal", short_ > 0 ? $"{Briefing.Money(short_)} to go" : "Met"),
+                new($"{cushion.Name} (as of {Short(cushion.UpdatedOn)})", Briefing.Money(cushion.BalanceCents), numbers.CushionTargetCents > 0 && short_ > 0,
+                    $"Cushion is {Briefing.Money(short_)} short of {target}."),
             };
 
-            if (over > 0)
+            // A target of $0 is no target, so there's nothing to reach and nothing past it.
+            if (numbers.CushionTargetCents > 0)
             {
-                rows.Add(new ReportRow($"Past {Briefing.Money(BudgetMath.CushionTopCents)}, ready to invest", Briefing.Money(over), true,
-                    $"Cushion has {Briefing.Money(over)} more than {Briefing.Money(BudgetMath.CushionTopCents)}, ready to invest when you're ready."));
+                rows.Add(new($"{target} cushion goal", short_ > 0 ? $"{Briefing.Money(short_)} to go" : "Met"));
+                if (over > 0)
+                {
+                    rows.Add(new ReportRow($"Past {top}, ready to invest", Briefing.Money(over), true,
+                        $"Cushion has {Briefing.Money(over)} more than {top}, ready to invest when you're ready."));
+                }
             }
 
             sections.Add(new ReportSection("CUSHION", rows));

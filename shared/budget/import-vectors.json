@@ -6,12 +6,14 @@
   "files: made-up bank files in shared/budget/import, imported one after another in one go, as picking several files at once does. Each is read as",
   "File.ReadAllText reads it: a byte order mark says its encoding and isn't part of the text. The .gitattributes there keeps their bytes as written.",
   "profiles, when a case has it, is the text of a bank-profiles.json. A case without it is read with the PC's built-in profiles, which a phone uses until the PC sends its own.",
-  "today is for a date in a file with no year, and for telling dates still to come.",
+  "today is for a date in a file with no year, and for telling dates still to come. month_first_region says whether the device's region writes the month first, as the US does, and is true when left out.",
+  "answers, when a case has it, is what the person says for each file in turn when asked which comes first in its dates: day, month, or null when nobody can be asked. A preference such as date_order_card is what's remembered for an account.",
   "expected.reply is what each app says. purchases are every purchase with an import key, oldest first: [due_date, title, amount_cents, category, account, import_key].",
   "matches are [import_key, the matched purchase's import key or item-<id> for a typed one, typed], checking [import_key, posted_on, description, cents],",
   "card_payments [import_key, account, paid_on, cents], all sorted by import key; pay_deposits [label, due_on, received_on, cents, typed_key] by label and due date;",
   "wait_list [description, decision] by id.",
   "questions are payment app money to ask about, [key, payer, cents, note, received_on, status, same_money], sorted by key. same_money is bank|<date>|<cents>|<n> for a checking row, n counting payments already kept that day for that amount, and the key for the app's export.",
+  "date_orders, when a case expects it, is what's remembered for each account afterwards.",
   "All banks, names, places and amounts are made up."
  ],
  "cases": [
@@ -1213,7 +1215,7 @@
   },
   {
    "name": "files_that_would_be_read_wrongly",
-   "about": "Dates with the day first, a comma for the cents, purchases written as minus amounts, and an account's export that isn't checking: each is refused with its reason.",
+   "about": "A comma for the cents, purchases written as minus amounts, and an account's export that isn't checking: each is refused with its reason. A file with a date past 12 in first place goes in with the day first.",
    "today": "2026-03-20",
    "files": [
     "day-first.csv",
@@ -1250,8 +1252,11 @@
     ]
    },
    "expected": {
-    "reply": "Couldn't import that file. The dates in that file put the day first, and I read the month first, so nothing was imported from it. The amounts in that file use a comma for the cents, which I can't read, so nothing was imported from it. Most amounts in that file look like money coming in, so I can't tell purchases from refunds. Nothing was imported from it. That looks like a bank account export, not a card's, so nothing was imported from it. If it's your checking account, put two of its column names in checking's csvHeaders in bank-profiles.json.",
-    "purchases": [],
+    "reply": "Added 2 purchases to Budget. 3 files couldn't be imported. The amounts in that file use a comma for the cents, which I can't read, so nothing was imported from it. Most amounts in that file look like money coming in, so I can't tell purchases from refunds. Nothing was imported from it. That looks like a bank account export, not a card's, so nothing was imported from it. If it's your checking account, put two of its column names in checking's csvHeaders in bank-profiles.json.",
+    "purchases": [
+     ["2026-02-03", "CORNER SHOP", 1000, "Buffer", "Contoso Card", "Contoso Card|2026-02-03|CORNER SHOP|1000|1"],
+     ["2026-03-31", "CORNER SHOP", 1000, "Buffer", "Contoso Card", "Contoso Card|2026-03-31|CORNER SHOP|1000|1"]
+    ],
     "matches": [],
     "checking": [],
     "card_payments": [],
@@ -1284,16 +1289,19 @@
    }
   },
   {
-   "name": "day_first_dates_are_refused_when_no_number_is_past_12",
-   "about": "Read month first, one file is only in order with the day first and the other has a date still to come. Neither is imported.",
+   "name": "day_first_dates_when_no_number_is_past_12",
+   "about": "Read month first, one file is only out of order, which could be chance, so it is refused. The other has a date still to come, so it is read day first.",
    "today": "2026-03-15",
    "files": ["day-first-in-order.csv", "day-first-to-come.csv"],
    "tables": {
     "budget_categories": []
    },
    "expected": {
-    "reply": "Couldn't import that file. The dates in that file put the day first, and I read the month first, so nothing was imported from it.",
-    "purchases": [],
+    "reply": "Added 2 purchases to Budget. 1 file couldn't be imported. I can't tell whether the dates in that file put the day or the month first, so nothing was imported from it.",
+    "purchases": [
+     ["2026-03-01", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-01|CORNER SHOP|400|1"],
+     ["2026-03-05", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|CORNER SHOP|400|1"]
+    ],
     "matches": [],
     "checking": [],
     "card_payments": [],
@@ -1336,6 +1344,276 @@
     ],
     "wait_list": [],
     "questions": []
+   }
+  },
+  {
+   "name": "dates_that_read_both_ways_in_a_month_first_region",
+   "about": "Nothing in the file says which comes first, so it is read month first with no question, and nothing is remembered.",
+   "today": "2026-12-27",
+   "files": ["early-march-day-first.csv"],
+   "tables": {"preferences": {}},
+   "expected": {
+    "reply": "Added 2 purchases to Budget.",
+    "purchases": [
+     ["2026-01-03", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-01-03|CORNER SHOP|400|1"],
+     ["2026-03-03", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PINECREST GROCER|1250|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [
+     ["Contoso Card|2026-05-03|ONLINE PAYMENT|2000|1", "Contoso Card", "2026-05-03", 2000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {}
+   }
+  },
+  {
+   "name": "dates_that_read_both_ways_are_asked_about",
+   "about": "The same file where the region writes the day first, with nobody to ask: nothing is imported.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["early-march-day-first.csv"],
+   "tables": {"preferences": {}},
+   "expected": {
+    "reply": "Couldn't import that file. I can't tell whether the dates in that file put the day or the month first. Import it on Budget on the PC, which asks.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {}
+   }
+  },
+  {
+   "name": "dates_answered_day_first_are_remembered",
+   "about": "Answered once, the day first. The same file again adds nothing, and a file with days past 12 goes in, without being asked about.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["early-march-day-first.csv", "early-march-day-first.csv", "day-first.csv"],
+   "answers": ["day", null, null],
+   "tables": {"preferences": {}},
+   "expected": {
+    "reply": "Added 4 purchases to Budget. 2 were already counted.",
+    "purchases": [
+     ["2026-03-01", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-01|CORNER SHOP|400|1"],
+     ["2026-03-03", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PINECREST GROCER|1250|1"],
+     ["2026-02-03", "CORNER SHOP", 1000, "Buffer", "Contoso Card", "Contoso Card|2026-02-03|CORNER SHOP|1000|1"],
+     ["2026-03-31", "CORNER SHOP", 1000, "Buffer", "Contoso Card", "Contoso Card|2026-03-31|CORNER SHOP|1000|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [
+     ["Contoso Card|2026-03-05|ONLINE PAYMENT|2000|1", "Contoso Card", "2026-03-05", 2000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "day"}
+   }
+  },
+  {
+   "name": "dates_answered_month_first_are_remembered",
+   "about": "Answered once, the month first, and not asked again.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["early-march-day-first.csv", "early-march-day-first.csv"],
+   "answers": ["month", null],
+   "tables": {"preferences": {}},
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 2 were already counted.",
+    "purchases": [
+     ["2026-01-03", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-01-03|CORNER SHOP|400|1"],
+     ["2026-03-03", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PINECREST GROCER|1250|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [
+     ["Contoso Card|2026-05-03|ONLINE PAYMENT|2000|1", "Contoso Card", "2026-05-03", 2000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "month"}
+   }
+  },
+  {
+   "name": "one_accounts_date_order_says_nothing_about_anothers",
+   "about": "The card is known to put the day first. Checking is not, so its file is still asked about.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["early-march-day-first.csv", "northwind-day-first-semicolons.csv"],
+   "tables": {"preferences": {"date_order_card": "day"}},
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 1 file couldn't be imported. I can't tell whether the dates in that file put the day or the month first. Import it on Budget on the PC, which asks.",
+    "purchases": [
+     ["2026-03-01", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-01|CORNER SHOP|400|1"],
+     ["2026-03-03", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PINECREST GROCER|1250|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [
+     ["Contoso Card|2026-03-05|ONLINE PAYMENT|2000|1", "Contoso Card", "2026-03-05", 2000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "day"}
+   }
+  },
+  {
+   "name": "day_first_account_in_a_month_first_region",
+   "about": "Checking and the card are known to put the day first, which counts in any region, and between semicolons.",
+   "today": "2026-12-27",
+   "files": ["early-march-day-first.csv", "northwind-day-first-semicolons.csv"],
+   "tables": {"preferences": {"date_order_card": "day", "date_order_checking": "day"}},
+   "expected": {
+    "reply": "Added 4 purchases to Budget.",
+    "purchases": [
+     ["2026-03-01", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-01|CORNER SHOP|400|1"],
+     ["2026-03-03", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PINECREST GROCER|1250|1"],
+     ["2026-03-02", "CORNER SHOP", 400, "Buffer", "Northwind Bank checking", "checking|2026-03-02|PURCHASE CORNER SHOP|-400"],
+     ["2026-03-04", "PINECREST GROCER", 1250, "Buffer", "Northwind Bank checking", "checking|2026-03-04|PURCHASE PINECREST GROCER|-1250"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|PURCHASE CORNER SHOP|-400|1", "2026-03-02", "PURCHASE CORNER SHOP", -400],
+     ["2026-03-04|PURCHASE PINECREST GROCER|-1250|1", "2026-03-04", "PURCHASE PINECREST GROCER", -1250]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-05|ONLINE PAYMENT|2000|1", "Contoso Card", "2026-03-05", 2000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "day", "date_order_checking": "day"}
+   }
+  },
+  {
+   "name": "a_file_that_shows_the_month_first_overrides_what_is_remembered",
+   "about": "The card is remembered as day first, and its file has a day past 12 in second place. The file is right, and it is remembered instead.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["month-first-past-12.csv"],
+   "tables": {"preferences": {"date_order_card": "day"}},
+   "expected": {
+    "reply": "Added 2 purchases to Budget.",
+    "purchases": [
+     ["2026-03-02", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER SHOP|400|1"],
+     ["2026-03-13", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-13|PINECREST GROCER|1250|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "month"}
+   }
+  },
+  {
+   "name": "a_date_still_to_come_day_first_shows_the_month_is_first",
+   "about": "The card is remembered as day first, which would put a purchase months ahead. Read month first, both have been.",
+   "today": "2026-03-10",
+   "month_first_region": false,
+   "files": ["month-first-to-come.csv"],
+   "tables": {"preferences": {"date_order_card": "day"}},
+   "expected": {
+    "reply": "Added 2 purchases to Budget.",
+    "purchases": [
+     ["2026-03-02", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER SHOP|400|1"],
+     ["2026-03-09", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-09|PINECREST GROCER|1250|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "month"}
+   }
+  },
+  {
+   "name": "dates_in_order_only_the_other_way_are_asked_about_again",
+   "about": "The card is remembered as month first, and four dates are in order only with the day first. That could be chance, so neither is taken for it.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["day-first-in-order.csv"],
+   "tables": {"preferences": {"date_order_card": "month"}},
+   "expected": {
+    "reply": "Couldn't import that file. I can't tell whether the dates in that file put the day or the month first. Import it on Budget on the PC, which asks.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "month"}
+   }
+  },
+  {
+   "name": "day_first_dates_without_years",
+   "about": "The day first and no year, just after New Year: December is last year's.",
+   "today": "2027-01-03",
+   "files": ["day-first-without-years.csv", "day-first-without-years.csv"],
+   "tables": {"preferences": {}},
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 2 were already counted.",
+    "purchases": [
+     ["2026-12-30", "CORNER SHOP", 400, "Buffer", "Contoso Card", "Contoso Card|2026-12-30|CORNER SHOP|400|1"],
+     ["2027-01-02", "PINECREST GROCER", 1250, "Buffer", "Contoso Card", "Contoso Card|2027-01-02|PINECREST GROCER|1250|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "day"}
+   }
+  },
+  {
+   "name": "payment_app_export_with_the_day_first",
+   "about": "A day past 12 shows the day is first in the payment app's own export too.",
+   "today": "2026-12-27",
+   "files": ["tailspin-pay-day-first.csv"],
+   "tables": {"preferences": {}},
+   "expected": {
+    "reply": "2 payments from Tailspin Pay are waiting on Budget to say what they were.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [
+     ["app|made-up-1", "Robin", 1000, "Pizza", "2026-03-02", "pending", "app|made-up-1", null],
+     ["app|made-up-2", "Sam", 2500, "Tickets", "2026-03-13", "pending", "app|made-up-2", null]
+    ],
+    "date_orders": {"date_order_payment_app": "day"}
+   }
+  },
+  {
+   "name": "a_remembered_date_order_that_cant_be_read_counts_as_none",
+   "about": "A value from a newer app, or a blank one.",
+   "today": "2026-12-27",
+   "month_first_region": false,
+   "files": ["early-march-day-first.csv"],
+   "tables": {"preferences": {"date_order_card": "week"}},
+   "expected": {
+    "reply": "Couldn't import that file. I can't tell whether the dates in that file put the day or the month first. Import it on Budget on the PC, which asks.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [],
+    "date_orders": {"date_order_card": "week"}
    }
   }
  ]

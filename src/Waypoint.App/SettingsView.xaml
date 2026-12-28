@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Waypoint.App"
+             xmlns:budget="clr-namespace:Waypoint.Core.Budget;assembly=Waypoint.Core"
              xmlns:schedule="clr-namespace:Waypoint.Core.Schedule;assembly=Waypoint.Core"
              xmlns:calendar="clr-namespace:Waypoint.Core.Calendar;assembly=Waypoint.Core">
     <UserControl.Resources>
@@ -278,6 +279,21 @@
                             <Button Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save hourly pay" Click="OnHourlyRateSaved" />
                         </StackPanel>
                         <TextBlock x:Name="HourlyRateHint" Style="{StaticResource Note}" Visibility="Collapsed" />
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static budget:MoneyNumbers.TakeHomeLabel}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="TakeHome" Width="120" Style="{StaticResource FieldBox}" Tag="86" AutomationProperties.Name="Take-home share in percent" />
+                            <Button Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save take-home share" Click="OnTakeHomeSaved" />
+                        </StackPanel>
+                        <TextBlock x:Name="TakeHomeHint" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock Style="{StaticResource Note}" Text="{x:Static budget:MoneyNumbers.TakeHomeNote}" />
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static budget:MoneyNumbers.PayLagLabel}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="PayLag" Width="120" Style="{StaticResource FieldBox}" Tag="7" AutomationProperties.Name="Days from the end of a pay period to payday" />
+                            <Button Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save days to payday" Click="OnPayLagSaved" />
+                        </StackPanel>
+                        <TextBlock x:Name="PayLagHint" Style="{StaticResource Note}" Visibility="Collapsed" />
                         <TextBlock x:Name="WorkStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
                     </StackPanel>
 
@@ -694,6 +710,24 @@
                     </StackPanel>
 
                     <StackPanel x:Name="BudgetSection" Visibility="Collapsed">
+                        <!-- Budget: checking minimum and cushion -->
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static budget:MoneyNumbers.BalancesTitle}" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static budget:MoneyNumbers.CheckingMinimumLabel}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="CheckingMinimum" Width="120" Style="{StaticResource FieldBox}" Tag="150.00" AutomationProperties.Name="Checking minimum in dollars" />
+                            <Button Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save checking minimum" Click="OnCheckingMinimumSaved" />
+                        </StackPanel>
+                        <TextBlock x:Name="CheckingMinimumHint" Style="{StaticResource Note}" Visibility="Collapsed" />
+
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static budget:MoneyNumbers.CushionTargetLabel}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="CushionTarget" Width="120" Style="{StaticResource FieldBox}" Tag="500.00" AutomationProperties.Name="Cushion target in dollars" />
+                            <Button Margin="8,0,0,0" Padding="14,6" Content="Save" AutomationProperties.Name="Save cushion target" Click="OnCushionTargetSaved" />
+                        </StackPanel>
+                        <TextBlock x:Name="CushionTargetHint" Style="{StaticResource Note}" Visibility="Collapsed" />
+                        <TextBlock Style="{StaticResource Note}" Text="{x:Static budget:MoneyNumbers.CushionTargetNote}" />
+                        <TextBlock x:Name="BalancesStatus" Style="{StaticResource Note}" Visibility="Collapsed" />
+
                         <!-- Budget: bank sync with Teller -->
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Bank sync with Teller" />
                         <TextBlock x:Name="BankSyncState" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryText}" />

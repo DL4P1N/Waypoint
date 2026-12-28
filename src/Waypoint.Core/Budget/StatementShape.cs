@@ -6,14 +6,14 @@ namespace Waypoint.Core.Budget;
 /// <summary>
 /// The shape of a bank or card CSV: the line with the column names, what's between the cells, and how the amounts are
 /// written. A file read wrongly is worse than one refused, so where the direction of an amount, the order of a date or
-/// what a comma means can't be told, it's refused and the reason is said. The phones' StatementShape is the same.
+/// what a comma means can't be told, it's refused and the reason is said, or the person is asked which way round the
+/// dates are. The phones' StatementShape is the same.
 /// </summary>
 internal sealed partial class StatementShape
 {
     /// <summary>How far down the column names are looked for, past lines about the account.</summary>
     private const int HeaderSearchLines = 15;
 
-    private const string DayFirst = "The dates in that file put the day first, and I read the month first, so nothing was imported from it.";
     private const string UnclearDates = "I can't tell whether the dates in that file put the day or the month first, so nothing was imported from it.";
     private const string CentsComma = "The amounts in that file use a comma for the cents, which I can't read, so nothing was imported from it.";
     private const string NoAmountColumn = "I can't tell which column in that file holds the amounts, so nothing was imported from it.";
@@ -135,15 +135,16 @@ internal sealed partial class StatementShape
     }
 
     /// <summary>
-    /// The rows with each amount in one column, after refusing a file that can't be read right. BankSigned is set when
-    /// the direction came from the columns, so money out is negative however the file's own numbers are signed. With
-    /// an amount column of -1, the file has a column for money out and one for money in.
+    /// The rows with each amount in one column, and which comes first in their dates, after refusing a file that can't
+    /// be read right. BankSigned is set when the direction came from the columns, so money out is negative however the
+    /// file's own numbers are signed. With an amount column of -1, the file has a column for money out and one for
+    /// money in.
     /// </summary>
-    public (List<CsvRecord> Rows, int Amount, bool BankSigned) Amounts(int date, int text, int amount, DateOnly today)
+    public (List<CsvRecord> Rows, int Amount, bool BankSigned, DateOrder Order) Amounts(int date, int text, int amount, DateOnly today, DateOrderKnown known)
     {
         var pair = amount < 0 ? FindPair(Headers) : null;
         var dated = Rows.Where(row => !row.Broken && Cell(row, date).Any(char.IsAsciiDigit) && !CsvImport.IsSummary(Cell(row, text))).ToList();
-        AssertDates(dated.Select(row => Cell(row, date)), Delimiter, today, _top);
+        var order = OrderOf(dated.Select(row => Cell(row, date)), Delimiter, today, _top, known);
         var amountColumns = pair is { } found ? [found.Out, found.In] : new[] { amount };
         if (dated.Any(row => amountColumns.Any(column => CommaForCents().IsMatch(Cell(row, column)))))
         {
@@ -154,15 +155,15 @@ internal sealed partial class StatementShape
         {
             AssertOneSign(dated, both.Out);
             AssertOneSign(dated, both.In);
-            return Appended(row => Signed(row, date, both.Out, both.In));
+            return Appended(row => Signed(row, date, both.Out, both.In), order);
         }
 
         return Indicator(dated, date, text, amount) is { } indicator
-            ? Appended(row => IsDebit(Cell(row, indicator)) && Cell(row, amount).Length > 0 ? "-" + Cell(row, amount).Trim('+', '$', '£', ' ') : Cell(row, amount))
-            : (Rows, amount, false);
+            ? Appended(row => IsDebit(Cell(row, indicator)) && Cell(row, amount).Length > 0 ? "-" + Cell(row, amount).Trim('+', '$', '£', ' ') : Cell(row, amount), order)
+            : (Rows, amount, false, order);
     }
 
-    private (List<CsvRecord>, int, bool) Appended(Func<CsvRecord, string> value)
+    private (List<CsvRecord>, int, bool, DateOrder) Appended(Func<CsvRecord, string> value, DateOrder order)
     {
         var width = Rows.Select(row => row.Cells.Count).Append(Headers.Count).Max();
         var rows = Rows.Select(row =>
@@ -170,7 +171,7 @@ internal sealed partial class StatementShape
             var cells = row.Cells.Concat(Enumerable.Repeat("", width - row.Cells.Count)).Append(value(row)).ToList();
             return row with { Cells = cells };
         }).ToList();
-        return (rows, width, true);
+        return (rows, width, true, order);
     }
 
     private static string Cell(CsvRecord row, int column) => column >= 0 && column < row.Cells.Count ? row.Cells[column].Trim() : "";
@@ -237,15 +238,17 @@ internal sealed partial class StatementShape
     }
 
     /// <summary>
-    /// Refuses dates that put the day first, such as 31/12, since the ones before the 13th would read as other days.
-    /// Between semicolons, where the day often comes first, some date also has to show the month does. A file with no
-    /// number past 12 is read month first unless something shows the day is first (<see cref="ShowsDayFirst"/>), which
-    /// is looked for when <paramref name="today"/> is given.
+    /// Which comes first in a file's dates. What the file shows itself always counts: a number past 12, "DD/MM/YYYY" or
+    /// "MM/DD/YYYY" on or above its column names, or a date still to come one way and none the other. When it shows
+    /// nothing, it's the order known for the account, then the month in a region that writes it first, except between
+    /// semicolons, where the day often comes first. Three or more dates in order only the other way speak against
+    /// that, but by chance they could be, so the file isn't read on either. What's left is asked about
+    /// (<see cref="DateOrderUnclear"/>), or refused where the region writes the month first.
     /// </summary>
-    public static void AssertDates(IEnumerable<string> cells, char delimiter = ',', DateOnly? today = null, string top = "")
+    public static DateOrder OrderOf(IEnumerable<string> cells, char delimiter, DateOnly today, string top, DateOrderKnown known)
     {
         var numeric = new List<Match>();
-        var monthShown = false;
+        var (dayShown, monthShown) = (false, false);
         foreach (var cell in cells)
         {
             var match = NumericDate().Match(CsvImport.WithoutTime(cell));
@@ -256,54 +259,113 @@ internal sealed partial class StatementShape
 
             var first = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             var second = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
-            if (first is > 12 and <= 31 && second <= 12)
-            {
-                throw new FormatException(DayFirst);
-            }
-
+            dayShown |= first is > 12 and <= 31 && second <= 12;
+            monthShown |= first <= 12 && second is > 12 and <= 31;
             numeric.Add(match);
-            monthShown |= second > 12;
         }
 
-        if (delimiter == ';' && numeric.Count > 0 && !monthShown)
+        if ((dayShown && monthShown) || (dayShown && known.Remembered != DateOrder.DayFirst && MayStartWithYear(numeric, today)))
         {
             throw new FormatException(UnclearDates);
         }
 
-        if (!monthShown && numeric.Count > 0 && today is { } now && ShowsDayFirst(numeric, now, top))
+        if (dayShown || monthShown)
         {
-            throw new FormatException(DayFirst);
-        }
-    }
-
-    /// <summary>
-    /// For dates that could be read either way: the file says the day is first ("DD/MM/YYYY") on or above its column
-    /// names, a date is still to come read month first and none is read day first, or three or more dates are in order
-    /// only when read day first.
-    /// </summary>
-    private static bool ShowsDayFirst(List<Match> dates, DateOnly today, string top)
-    {
-        if (SaysDayFirst().IsMatch(top))
-        {
-            return true;
+            return Settle(known, dayShown ? DateOrder.DayFirst : DateOrder.MonthFirst);
         }
 
-        var monthFirst = new List<DateOnly>();
-        var dayFirst = new List<DateOnly>();
-        foreach (var match in dates)
+        var dates = new List<(string Text, DateOnly MonthFirst, DateOnly DayFirst)>();
+        foreach (var match in numeric)
         {
-            var year = match.Groups[4].Length > 0 ? $"/{match.Groups[4].Value}" : "";
-            if (CsvImport.TryReadDate(match.Value, today, out var one) && CsvImport.TryReadDate($"{match.Groups[3].Value}/{match.Groups[1].Value}{year}", today, out var other))
+            if (CsvImport.TryReadDate(match.Value, today, out var one) && CsvImport.TryReadDate(match.Value, today, out var other, DateOrder.DayFirst))
             {
-                monthFirst.Add(one);
-                dayFirst.Add(other);
+                dates.Add((match.Value, one, other));
             }
         }
 
-        var latest = today.AddDays(CsvImport.DaysAhead);
-        return (monthFirst.Any(day => day > latest) && dayFirst.All(day => day <= latest))
-            || (monthFirst.Distinct().Count() >= 3 && !InOrder(monthFirst) && InOrder(dayFirst));
+        // Dates like 03/03 are the same day either way, so a file of only those says nothing and needs nothing.
+        if (dates.All(date => date.MonthFirst == date.DayFirst))
+        {
+            return DateOrder.MonthFirst;
+        }
+
+        var (monthFirst, dayFirst) = (dates.Select(date => date.MonthFirst).ToList(), dates.Select(date => date.DayFirst).ToList());
+        if ((Stated(top) ?? OnlyOneIsPast(monthFirst, dayFirst, today)) is { } shown)
+        {
+            return Settle(known, shown);
+        }
+
+        if (known.Answer is { } answer)
+        {
+            return Settle(known, answer);
+        }
+
+        var assumed = known.Remembered ?? (known.MonthFirstRegion && delimiter != ';' ? DateOrder.MonthFirst : null);
+        if (assumed is { } order && (OnlyOneInOrder(monthFirst, dayFirst) ?? order) == order)
+        {
+            return order;
+        }
+
+        if (known.MonthFirstRegion)
+        {
+            throw new FormatException(UnclearDates);
+        }
+
+        var example = dates.First(date => date.MonthFirst != date.DayFirst);
+        throw new DateOrderUnclear(example.Text, example.DayFirst, example.MonthFirst);
     }
+
+    private static DateOrder Settle(DateOrderKnown known, DateOrder order)
+    {
+        known.Settled = order;
+        return order;
+    }
+
+    /// <summary>The order the file says in words, such as "DD/MM/YYYY", or null when it says neither or both.</summary>
+    private static DateOrder? Stated(string top) => (SaysDayFirst().IsMatch(top), SaysMonthFirst().IsMatch(top)) switch
+    {
+        (true, false) => DateOrder.DayFirst,
+        (false, true) => DateOrder.MonthFirst,
+        _ => null,
+    };
+
+    /// <summary>A statement tells what has happened, so the way with a date still to come isn't it when the other has none.</summary>
+    private static DateOrder? OnlyOneIsPast(List<DateOnly> monthFirst, List<DateOnly> dayFirst, DateOnly today)
+    {
+        var latest = today.AddDays(CsvImport.DaysAhead);
+        return (monthFirst.Any(day => day > latest), dayFirst.Any(day => day > latest)) switch
+        {
+            (true, false) => DateOrder.DayFirst,
+            (false, true) => DateOrder.MonthFirst,
+            _ => null,
+        };
+    }
+
+    /// <summary>The way in which three or more dates are in order, when they're only in order one way.</summary>
+    private static DateOrder? OnlyOneInOrder(List<DateOnly> monthFirst, List<DateOnly> dayFirst) =>
+        monthFirst.Distinct().Count() < 3 ? null : (InOrder(monthFirst), InOrder(dayFirst)) switch
+        {
+            (false, true) => DateOrder.DayFirst,
+            (true, false) => DateOrder.MonthFirst,
+            _ => null,
+        };
+
+    /// <summary>
+    /// Whether dates such as 26-03-01 could put the year first: a year of two digits, and first numbers that are one
+    /// year of the last ten, or two in a row. Read as days they'd be of another year, so they aren't.
+    /// </summary>
+    private static bool MayStartWithYear(List<Match> dates, DateOnly today)
+    {
+        var firsts = dates.Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        var year = today.Year % 100;
+        return dates.All(match => match.Groups[4].Length == 2) && firsts.Max() <= year && firsts.Min() >= year - 10 && firsts.Max() - firsts.Min() <= 1;
+    }
+
+    /// <summary>A date of numbers with its first two swapped, so one with the day first reads month first. Any other is left as it is.</summary>
+    public static string Swapped(string text) =>
+        NumericDate().Match(text) is { Success: true } match
+            ? $"{match.Groups[3].Value}/{match.Groups[1].Value}{(match.Groups[4].Length > 0 ? $"/{match.Groups[4].Value}" : "")}"
+            : text;
 
     /// <summary>Oldest first or newest first all the way down.</summary>
     private static bool InOrder(List<DateOnly> days) =>
@@ -311,6 +373,10 @@ internal sealed partial class StatementShape
 
     [GeneratedRegex(@"(?<![a-z])dd *[/.-] *mm(?: *[/.-] *(?:yy){1,2})?(?![a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SaysDayFirst();
+
+    /// <summary>"MM/DD/YYYY", and not the end of "YYYY-MM-DD".</summary>
+    [GeneratedRegex(@"(?<![a-z])(?<!y[/.-])mm *[/.-] *dd(?: *[/.-] *(?:yy){1,2})?(?![a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SaysMonthFirst();
 
     /// <summary>A column whose name says it holds something other than money, such as a reference number.</summary>
     [GeneratedRegex(@"\b(?:ref|reference|number|no|id|code|type|category|check)\b|#")]

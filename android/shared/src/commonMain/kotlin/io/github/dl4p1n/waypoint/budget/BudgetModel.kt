@@ -52,6 +52,8 @@ data class BudgetState(
   val loaded: Boolean = false,
   val bar: BudgetBar? = null,
   val patterns: List<String>? = null,
+  /** A bank file being imported whose dates read both ways, asked about before anything goes in ([BudgetModel.answerDates]). */
+  val unclearDates: DateOrderUnclear? = null,
 ) {
   /**
    * The month's categories with the purchases the search box matches, as the Purchases section lists them; with
@@ -212,13 +214,36 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
   /**
    * Bank files picked from the + menu, as the PC's Import card or bank CSV, already read ([StatementFile.read]):
    * imported, and what came of it said in the bar. When it brought payment app money to ask about, Overview shows the
-   * questions; otherwise, when purchases were added, Purchases shows them, as the PC does.
+   * questions; otherwise, when purchases were added, Purchases shows them, as the PC does. A file whose dates read both
+   * ways is asked about first ([BudgetState.unclearDates]).
    */
   fun importFiles(files: List<StatementFile>): Job? {
     if (files.isEmpty()) return null
     show(if (files.size == 1) "Reading the file" else "Reading ${files.size} files")
-    return scope.launch {
-      val done = withContext(Dispatchers.Default) { store.importStatements(files) }
+    return importNow(files, emptyMap())
+  }
+
+  /** The files waiting on an answer, the answers so far, and which file is asked about. */
+  private class Waiting(val files: List<StatementFile>, val orders: Map<Int, DateOrder?>, val index: Int)
+
+  private var waiting: Waiting? = null
+
+  /** The answer about the file in [BudgetState.unclearDates], or null to leave that file out. The import goes on with it. */
+  fun answerDates(order: DateOrder?): Job? {
+    val asked = waiting ?: return null
+    waiting = null
+    ui.update { it.copy(unclearDates = null) }
+    return importNow(asked.files, asked.orders + (asked.index to order))
+  }
+
+  private fun importNow(files: List<StatementFile>, orders: Map<Int, DateOrder?>): Job =
+    scope.launch {
+      val done = withContext(Dispatchers.Default) { store.importStatements(files, orders) }
+      if (done.unclear != null) {
+        waiting = Waiting(files, orders, done.unclear.index)
+        ui.update { it.copy(unclearDates = done.unclear.dates, bar = null) }
+        return@launch
+      }
       val section =
         when {
           done.questions > 0 -> BudgetSection.Overview
@@ -227,7 +252,6 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
         }
       ui.update { it.copy(bar = BudgetBar(done.reply), section = section ?: it.section) }
     }
-  }
 
   /** Look for patterns, on Spending review. */
   fun lookForPatterns(): Job = scope.launch { ui.update { it.copy(patterns = store.ask { spendingPatterns() }) } }

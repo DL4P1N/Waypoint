@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -149,7 +150,8 @@ public partial class App : System.Windows.Application
             dataDirectory,
             new WindowHost(this, _posted),
             LogError,
-            new WorkerParts(path => new ProtectedTokenStore(path), TextRecognizer: ImageText.Recognizer, Runner: DiscordRunner.Pc, Idle: PcIdle, Voice: voice));
+            new WorkerParts(path => new ProtectedTokenStore(path), TextRecognizer: ImageText.Recognizer, Runner: DiscordRunner.Pc, Idle: PcIdle, Voice: voice,
+                MonthFirstRegion: () => Waypoint.Core.Budget.DateOrders.StartsWithMonth(CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern)));
         _schedule = _worker.Schedule;
         _bedtimeSchedule = _worker.BedtimeSchedule;
         var fileBedtime = _worker.FileBedtime;

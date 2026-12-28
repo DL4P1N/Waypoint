@@ -135,7 +135,53 @@ class BudgetModelTest {
     assertEquals(LocalDate(2026, 12, 1), state.month)
   }
 
-  private fun withModel(clock: () -> LocalDateTime = { now }, seed: suspend (WaypointDatabase) -> Unit = {}, block: suspend (BudgetStore, CoroutineScope) -> Unit) {
+  @Test
+  fun a_bank_file_whose_dates_read_both_ways_is_asked_about_before_anything_goes_in() = withModel(monthFirst = false) { store, scope ->
+    fun file(vararg rows: String) = StatementFile("Transaction Date,Description,Amount\n" + rows.joinToString("") { "$it\n" })
+    val march = file("01/03/2026,CORNER SHOP,4.00", "05/03/2026,PINECREST GROCER,12.50")
+    val clear = file("2026-03-07,KIOSK,3.00")
+    val checking = StatementFile("Date,Details,Amount,Balance\n02/03/2026,FEE,-4.00,96.00\n")
+    suspend fun days() = store.snapshot().expenses.map { it.dueDate }
+    val model = BudgetModel(store, scope)
+
+    // The clear file waits too, so what's said at the end is about all of them.
+    model.importFiles(listOf(clear, march))!!.join()
+    val asked = assertNotNull(model.state.value.unclearDates)
+    assertEquals("01/03/2026 could be Mar 1 or Jan 3. The answer is remembered for Contoso Card files.", asked.describe())
+    assertEquals(listOf("The day (Mar 1)", "The month (Jan 3)"), listOf(DateOrder.DayFirst, DateOrder.MonthFirst).map(asked::label))
+    assertEquals(emptyList(), days())
+
+    // Closed: that file is left out, and the other goes in.
+    model.answerDates(null)!!.join()
+    assertNull(model.state.value.unclearDates)
+    assertEquals("Added 1 purchase to Budget. 1 file couldn't be imported. No order was picked for its dates.", model.state.value.bar?.text)
+    assertEquals(listOf<String?>("2026-03-07"), days())
+    assertNull(model.answerDates(DateOrder.DayFirst))
+
+    // Each account is asked about once, in one go.
+    model.importFiles(listOf(march, checking, march))!!.join()
+    model.answerDates(DateOrder.DayFirst)!!.join()
+    assertEquals(BankProfiles.CHECKING, model.state.value.unclearDates?.account)
+    model.answerDates(DateOrder.MonthFirst)!!.join()
+    assertNull(model.state.value.unclearDates)
+    assertEquals("Added 2 purchases to Budget. 2 were already counted.", model.state.value.bar?.text)
+    assertEquals(listOf<String?>("2026-03-07", "2026-03-01", "2026-03-05"), days())
+    assertEquals(listOf("2026-02-03"), store.snapshot().checkingActivity.map { it.postedOn })
+
+    model.importFiles(listOf(march, checking))!!.join()
+    assertNull(model.state.value.unclearDates)
+  }
+
+  @Test
+  fun where_the_month_is_written_first_nothing_is_asked() = withModel { store, scope ->
+    val model = BudgetModel(store, scope)
+    model.importFiles(listOf(StatementFile("Transaction Date,Description,Amount\n01/03/2026,CORNER SHOP,4.00\n")))!!.join()
+    assertNull(model.state.value.unclearDates)
+    assertEquals(listOf<String?>("2026-01-03"), store.snapshot().expenses.map { it.dueDate })
+    assertFalse(store.snapshot().preferences.keys.any { it.startsWith(DateOrders.PREFIX) })
+  }
+
+  private fun withModel(clock: () -> LocalDateTime = { now }, monthFirst: Boolean = true, seed: suspend (WaypointDatabase) -> Unit = {}, block: suspend (BudgetStore, CoroutineScope) -> Unit) {
     val place = databaseTestPlace() ?: return
     val db = inMemoryWaypointDatabaseBuilder(place).build()
     try {
@@ -143,7 +189,7 @@ class BudgetModelTest {
         seed(db)
         val job = Job()
         try {
-          block(BudgetStore(db, clock, TimeZone.of("America/Denver")), CoroutineScope(coroutineContext + job))
+          block(BudgetStore(db, clock, TimeZone.of("America/Denver"), monthFirstRegion = { monthFirst }), CoroutineScope(coroutineContext + job))
         } finally {
           // The model reads the page on Dispatchers.Default. Wait for a read under way to stop before the database
           // closes: one that meets a closed database fails, and on the iPhone that uncaught failure ends the test run.

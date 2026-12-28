@@ -3,7 +3,7 @@ using Waypoint.Core.Capture;
 
 namespace Waypoint.Core.Budget;
 
-/// <summary>Everything needed to work out a purchase. CheckingSeenOn is the last day the balance was known for sure.</summary>
+/// <summary>Everything needed to work out a purchase. CheckingSeenOn is the last day the balance was known for sure, and Numbers the checking minimum and cushion target in use.</summary>
 public sealed record AffordRequest(
     long PriceCents,
     DateOnly Today,
@@ -15,7 +15,8 @@ public sealed record AffordRequest(
     string? CardName = null,
     BudgetAccount? Cushion = null,
     long? SafeToSpendCents = null,
-    SavingsGoalStatus? Goal = null);
+    SavingsGoalStatus? Goal = null,
+    MoneyNumbers? Numbers = null);
 
 /// <summary>
 /// LowestCents is the low point if it's bought, or null without a checking balance. OffGoal is true when what's left
@@ -49,12 +50,14 @@ public static class AffordCheck
             ? InCash(request, outlook)
             : OnCard(request, checking, card);
 
-        var minimum = Briefing.Money(BudgetMath.CheckingMinimumCents);
+        var numbers = request.Numbers ?? MoneyNumbers.Usual;
+        var minimumCents = numbers.CheckingMinimumCents;
+        var minimum = Briefing.Money(minimumCents);
         var overSafe = request.SafeToSpendCents is { } safe && request.PriceCents > safe;
         var safeLine = $"It's more than today's {Briefing.Money(Math.Max(request.SafeToSpendCents ?? 0, 0))} safe to spend.";
-        var goalLine = request.Goal is { } goal ? GoalLine(goal, lowest, request.Today) : null;
+        var goalLine = request.Goal is { } goal ? GoalLine(goal, lowest, minimumCents, request.Today) : null;
         var offGoal = request.Goal is { } pace && goalLine is not null
-            && lowest >= BudgetMath.CheckingMinimumCents && lowest - pace.SetAsideCents < BudgetMath.CheckingMinimumCents;
+            && lowest >= minimumCents && lowest - pace.SetAsideCents < minimumCents;
 
         // The answer comes first, in one line, then a few short facts, then what it rests on.
         string verdict;
@@ -64,9 +67,9 @@ public static class AffordCheck
             facts.Add(share);
         }
 
-        if (lowest < BudgetMath.CheckingMinimumCents)
+        if (lowest < minimumCents)
         {
-            verdict = $"No, not comfortably. Checking would go {Briefing.Money(BudgetMath.CheckingMinimumCents - lowest)} under your {minimum} checking minimum.";
+            verdict = $"No, not comfortably. Checking would go {Briefing.Money(minimumCents - lowest)} under your {minimum} checking minimum.";
             if (overSafe)
             {
                 facts.Add(safeLine);
@@ -85,9 +88,9 @@ public static class AffordCheck
             verdict = $"Yes. Checking stays above your {minimum} checking minimum.";
         }
 
-        if (request.Cushion is { } cushion && cushion.BalanceCents < BudgetMath.CushionFloorCents)
+        if (request.Cushion is { } cushion && numbers.CushionTargetCents > 0 && cushion.BalanceCents < numbers.CushionTargetCents)
         {
-            facts.Add($"Your cushion is {Briefing.Money(BudgetMath.CushionFloorCents - cushion.BalanceCents)} short of {Briefing.Money(BudgetMath.CushionFloorCents)}.");
+            facts.Add($"Your cushion is {Briefing.Money(numbers.CushionTargetCents - cushion.BalanceCents)} short of {Briefing.Money(numbers.CushionTargetCents)}.");
         }
 
         if (goalLine is not null)
@@ -97,14 +100,14 @@ public static class AffordCheck
 
         var details = $"{Assumptions(outlook)} {Incomplete(request)}";
         var text = $"{verdict}\n{string.Join("\n", facts.Select(fact => $"• {fact}"))}\n\n{details}";
-        return new AffordAnswer(lowest, outlook.Payday?.Date, lowest < BudgetMath.CheckingMinimumCents, text, offGoal);
+        return new AffordAnswer(lowest, outlook.Payday?.Date, lowest < minimumCents, text, offGoal);
     }
 
     /// <summary>
     /// What the savings goal's share does to the low point. Nothing is said without a date to pace it by, or once
     /// it's met, and the minimum line above already covers a purchase that's under the checking minimum by itself.
     /// </summary>
-    private static string? GoalLine(SavingsGoalStatus goal, long lowest, DateOnly today)
+    private static string? GoalLine(SavingsGoalStatus goal, long lowest, long minimumCents, DateOnly today)
     {
         if (goal.IsMet || goal.SetAsideCents <= 0 || goal.Goal.By is not { } by)
         {
@@ -116,7 +119,7 @@ public static class AffordCheck
             : "this month";
         var after = lowest - goal.SetAsideCents;
         var line = $"To stay on track for {Briefing.Money(goal.Goal.TargetCents)} saved by {Short(by)}, about {Briefing.Money(goal.SetAsideCents)} would go to savings {when}, leaving checking at about {Briefing.Money(after)}.";
-        return lowest >= BudgetMath.CheckingMinimumCents && after < BudgetMath.CheckingMinimumCents
+        return lowest >= minimumCents && after < minimumCents
             ? $"{line} That's under your checking minimum, so buying it would push the savings goal back."
             : line;
     }

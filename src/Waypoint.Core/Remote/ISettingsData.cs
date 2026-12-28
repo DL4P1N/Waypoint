@@ -1,5 +1,6 @@
 using System.Globalization;
 using Waypoint.Core.Background;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
@@ -33,6 +34,9 @@ public interface ISettingsData
     /// <summary>Null until the user sets one, so nothing is estimated from a made-up rate.</summary>
     decimal? GetHourlyRate();
 
+    /// <summary>The take-home share, days to payday, checking minimum and cushion target in use.</summary>
+    MoneyNumbers GetMoneyNumbers();
+
     /// <summary>The bedtime in use: settings.json with the page's choices laid over it.</summary>
     BedtimeSettings GetBedtime();
 
@@ -58,6 +62,9 @@ public interface ISettingsData
     OpReply SetCommute(string? minutes);
 
     OpReply SetHourlyRate(decimal? dollars);
+
+    /// <summary>Saves what was typed for one of the money numbers. The reply is an answer when it can't be used.</summary>
+    OpReply SetMoneyNumber(MoneyNumber which, string typed);
 
     DiscordForm GetDiscord();
 
@@ -137,6 +144,8 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
 
     public decimal? GetHourlyRate() => database.GetHourlyRate();
 
+    public MoneyNumbers GetMoneyNumbers() => database.GetMoneyNumbers();
+
     public BedtimeSettings GetBedtime() => worker.BedtimeSchedule.Settings;
 
     public string DescribeTonight(DateTime now) => BedtimeRoutine.Describe(database, worker.BedtimeSchedule, now).Text;
@@ -179,6 +188,8 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
     public OpReply SetCommute(string? minutes) => database.SetCommute(minutes);
 
     public OpReply SetHourlyRate(decimal? dollars) => database.SetHourlyRate(dollars);
+
+    public OpReply SetMoneyNumber(MoneyNumber which, string typed) => database.SetMoneyNumber(which, typed);
 
     public DiscordForm GetDiscord() => new(
         worker.DiscordSettings?.OwnerUserId,

@@ -15492,6 +15492,691 @@
     "default_wait_hours": 48,
     "searches": []
    }
+  },
+  {
+   "name": "money_numbers_a_person_set",
+   "about": "An 80% take-home share, payday the day a period ends, a $200.00 checking minimum and a $1,000.00 cushion target, all set in Settings. The minimum is what a purchase is held to, I got paid with no amount counts the estimate (40 hours at $20.00 by 80%), and the cushion's spare money starts at $1,200.00.",
+   "today": "2026-11-10",
+   "month": "2026-11-01",
+   "tables": {
+    "budget_categories": [],
+    "budget_accounts": [
+     {
+      "name": "Northwind Checking",
+      "kind": "Checking",
+      "balance_cents": 32500,
+      "updated_on": "2026-11-10",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2026-11-10T09:00:00",
+      "position": 1
+     },
+     {
+      "name": "Lucerne Cushion",
+      "kind": "Cushion",
+      "balance_cents": 125000,
+      "updated_on": "2026-11-10",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2026-11-10T09:00:00",
+      "position": 2
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "10,25",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     },
+     {
+      "id": 2,
+      "label": "Internet",
+      "amount_cents": -5500,
+      "days": "20",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     }
+    ],
+    "work_hours": [
+     {
+      "day": "Monday",
+      "start_time": "09:00",
+      "end_time": "17:00"
+     },
+     {
+      "day": "Wednesday",
+      "start_time": "09:00",
+      "end_time": "17:00"
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "hourly_rate": "20",
+     "take_home_percent": "80",
+     "pay_lag_days": "0",
+     "checking_minimum_cents": "20000",
+     "cushion_target_cents": "100000"
+    }
+   },
+   "steps": [
+    {
+     "do": "afford",
+     "cents": 10000
+    },
+    {
+     "do": "paid",
+     "at": "15:00"
+    },
+    {
+     "do": "afford",
+     "cents": 10000
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Checking (as of Nov 10)",
+        "$965.00",
+        false,
+        "Northwind Checking is at $965.00, under your $200.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Nov 20",
+        "$910.00",
+        false,
+        "Checking dips to $910.00 on Nov 20, under your $200.00 checking minimum."
+       ],
+       [
+        "Projected Dec 15",
+        "$2,062.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Nov 25",
+        "$640.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Nov 20",
+        "$910.00",
+        false,
+        null
+       ],
+       [
+        "Internet, Nov 20",
+        "-$55.00",
+        false,
+        null
+       ],
+       [
+        "Last paycheck, typed Nov 10",
+        "$640.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Lucerne Cushion (as of Nov 10)",
+        "$1,250.00",
+        false,
+        "Cushion is -$250.00 short of $1,000.00."
+       ],
+       [
+        "$1,000.00 cushion goal",
+        "Met",
+        false,
+        null
+       ],
+       [
+        "Past $1,200.00, ready to invest",
+        "$50.00",
+        true,
+        "Cushion has $50.00 more than $1,200.00, ready to invest when you're ready."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$2,215.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$2,215.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Internet, Nov 20",
+        "-$55.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Nov 25",
+        "$640.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Cushion has $50.00 more than $1,200.00, ready to invest when you're ready."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $640 on Wed, Nov 25.\n\nHow this is worked out: from your shifts at $20.00 an hour. It pays for Nov 11 to Nov 25: 40 hours on your schedule × $20.00 × 80% take-home, the share set under Work hours in Settings. If a pay stub says otherwise, the hours or the share are off. Paid on the 10th and 25th of each month. Last confirmed Nov 10, $640.00.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      10,
+      25
+     ],
+     "next": "2026-11-25",
+     "cents": 85000,
+     "hourly_rate": "20.00",
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Checking",
+      "Checking",
+      96500
+     ],
+     [
+      "Lucerne Cushion",
+      "Cushion",
+      125000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN NOVEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (October $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "1 paycheck",
+        "$640.00",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$640.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Internet"
+    ],
+    "bills_line": "Internet: $55.00 on the 20th of each month, next Nov 20",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "No, not comfortably. Checking would go $30.00 under your $200.00 checking minimum.\n• If you buy it, checking would be about $170.00 before payday on Nov 25.\n\nThat assumes these happen: Internet $55.00 on Nov 20, Paycheck $640.00 expected Nov 25. I only know the bills and purchases that reached me.",
+     "Got it, $640.00 paycheck counted",
+     "Yes. Checking stays above your $200.00 checking minimum.\n• If you buy it, checking would be about $810.00 before payday on Nov 25.\n\nThat assumes these happen: Internet $55.00 on Nov 20, Paycheck $640.00 expected Nov 25. I only know the bills and purchases that reached me."
+    ]
+   }
+  },
+  {
+   "name": "a_minimum_and_a_target_of_nothing",
+   "about": "A checking minimum and a cushion target of $0.00, a take-home share that can't be read and blank days to payday. Checking is only short below $0.00, the cushion has nothing to reach and nothing spare, and paychecks are estimated with the usual 86% and 7 days.",
+   "today": "2026-11-10",
+   "month": "2026-11-01",
+   "tables": {
+    "budget_categories": [],
+    "budget_accounts": [
+     {
+      "name": "Northwind Checking",
+      "kind": "Checking",
+      "balance_cents": 9000,
+      "updated_on": "2026-11-10",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2026-11-10T09:00:00",
+      "position": 1
+     },
+     {
+      "name": "Lucerne Cushion",
+      "kind": "Cushion",
+      "balance_cents": 90000,
+      "updated_on": "2026-11-10",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2026-11-10T09:00:00",
+      "position": 2
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "10,25",
+      "earlier_on_weekend": 1,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     },
+     {
+      "id": 2,
+      "label": "Internet",
+      "amount_cents": -5500,
+      "days": "20",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": null,
+      "added_on": "2026-09-01"
+     }
+    ],
+    "work_hours": [
+     {
+      "day": "Monday",
+      "start_time": "09:00",
+      "end_time": "17:00"
+     },
+     {
+      "day": "Wednesday",
+      "start_time": "09:00",
+      "end_time": "17:00"
+     }
+    ],
+    "items": [],
+    "preferences": {
+     "hourly_rate": "20",
+     "take_home_percent": "lots",
+     "pay_lag_days": "",
+     "checking_minimum_cents": "0",
+     "cushion_target_cents": "0"
+    }
+   },
+   "steps": [
+    {
+     "do": "afford",
+     "cents": 3000
+    },
+    {
+     "do": "afford",
+     "cents": 5000
+    }
+   ],
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Checking (as of Nov 10)",
+        "$90.00",
+        false,
+        "Northwind Checking is at $90.00, under your $0.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Nov 20",
+        "$35.00",
+        false,
+        "Checking dips to $35.00 on Nov 20, under your $0.00 checking minimum."
+       ],
+       [
+        "Projected Dec 15",
+        "$1,273.40",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Nov 25",
+        "$688.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Nov 20",
+        "$35.00",
+        false,
+        null
+       ],
+       [
+        "Internet, Nov 20",
+        "-$55.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CUSHION",
+      "rows": [
+       [
+        "Lucerne Cushion (as of Nov 10)",
+        "$900.00",
+        false,
+        "Cushion is -$900.00 short of $0.00."
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$990.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$990.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Nov 10",
+        "$688.00",
+        false,
+        null
+       ],
+       [
+        "Internet, Nov 20",
+        "-$55.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $688 on Wed, Nov 25.\n\nHow this is worked out: from your shifts at $20.00 an hour. It pays for Nov 4 to Nov 18: 40 hours on your schedule × $20.00 × 86% take-home, which is a rough guess at withholding. If a pay stub says otherwise, the hours or the share are off. Paid on the 10th and 25th of each month.",
+    "pay_form": {
+     "pattern": "twice_monthly",
+     "days": [
+      10,
+      25
+     ],
+     "next": "2026-11-25",
+     "cents": 85000,
+     "hourly_rate": "20.00",
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Checking",
+      "Checking",
+      9000
+     ],
+     [
+      "Lucerne Cushion",
+      "Cushion",
+      90000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN NOVEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (October $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Internet"
+    ],
+    "bills_line": "Internet: $55.00 on the 20th of each month, next Nov 20",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Yes. Checking stays above your $0.00 checking minimum.\n• If you buy it, checking would be about $5.00 before payday on Nov 25.\n\nThat assumes these happen: Internet $55.00 on Nov 20, Paycheck $688.00 expected Nov 25. I only know the bills and purchases that reached me.",
+     "No, not comfortably. Checking would go $15.00 under your $0.00 checking minimum.\n• If you buy it, checking would be about -$15.00 before payday on Nov 25.\n\nThat assumes these happen: Internet $55.00 on Nov 20, Paycheck $688.00 expected Nov 25. I only know the bills and purchases that reached me."
+    ]
+   }
   }
  ]
 }
