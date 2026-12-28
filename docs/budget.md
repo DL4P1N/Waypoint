@@ -39,9 +39,20 @@ Shifts from a calendar count toward estimated pay too, once you say it's your wo
 
 A paycheck that has come in keeps its real amount.
 
-Ask **"can I spend $65?"** to see what a purchase does to checking before the next paycheck, and whether checking stays above the **checking minimum**. That's $150 until you change it in Settings, under **Checking minimum and cushion**, and it can be $0. Worth a look says when checking is under it, or will be.
+Ask **"can I spend $65?"** to see what a purchase does to checking, and whether checking stays above the **checking minimum**. That's $150 until you change it in Settings, under **Checking minimum and cushion**, and it can be $0. Worth a look says when checking is under it, or will be.
 
-**+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast (nothing leaves, and nothing comes in, for a card the bank owes you money on), and "Can I afford this?" on that card says when the purchase would come out. Until a card has one, a bill charged to it counts against checking on the day it's due. Leave a field empty to keep what's there; 0 clears a day.
+The answer looks at the whole forecast, the next 35 days, and not only the days before payday:
+
+- When a purchase fits before payday and a bill after it would then take checking under the minimum, the answer is No, with the day and the amount.
+- When checking is already heading under the minimum without the purchase, it says so, with the day, and doesn't blame the purchase.
+- Payday is the next paycheck that repeats. A one-off deposit, such as a refund, counts as money in on its day and isn't payday. With only one-off income there's no payday to count down to, so Budget has no **Until payday** figures and the answer says it has no paycheck in the next 35 days.
+- Money that was due to come in and hasn't shown up isn't counted until it does.
+
+**Due today.** A bill due today is counted as still to come out, even when checking's balance was set today, until a bank shows it paid. So is one that fell due after the day the balance was set, up to 3 days back. One due on an earlier day the balance was set is taken to be in that balance. A card's autopay counts the same way, unless the card's balance was set since. Budget shows these as **due today** (or **due Dec 27**), with checking **After what's due today**, and "can I spend $65?" lists them as counted.
+
+A bill is seen as paid when a row of about its amount (within $1, or 1%) left checking from 3 days before its date to today, in a checking CSV or bank sync, including one bank sync shows as still pending. Each row shows one bill paid, so two bills of the same amount need two rows. An autopay is seen as paid by a payment to that card in the same days. A bill charged to a card is seen by its purchase on the card. Until then it's added to the autopay that will take it, once. An open repeating to-do with an amount that's due or overdue always counts until you check it off, unless a row shows it paid. A bill paid more than 3 days early, or for a different amount, isn't recognized and is counted for those few days.
+
+**+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast (nothing leaves, and nothing comes in, for a card the bank owes you money on). Bills charged after that statement closes leave with the autopay after it. "Can I afford this?" on that card works out checking through the autopay that will really take the purchase, even when that's more than 35 days off, and judges checking from that day on. Until a card has an autopay day, a bill charged to it counts against checking on the day it's due, and a purchase on it is counted as coming out of checking now, which the answer says. Leave a field empty to keep what's there; 0 clears a day.
 
 ## Wait list
 
@@ -113,7 +124,7 @@ The **cushion** is your separate savings, with its own target: $500 until you ch
 
 ## Savings goal
 
-Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it (an account you add later starts from what it already held), and "can I spend $65?" also says whether a purchase would push the goal back. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
+Set one goal: "I want to save $500 by March", or **+** then **Savings goal**. A date is optional. Progress counts money added to savings, cushion, and invested balances since you set it (an account you add later starts from what it already held), and "can I spend $65?" also says whether a purchase would push the goal back. With a date, the pace is so much a paycheck, counting the paychecks that repeat and not a one-off deposit, or so much a month when no paycheck repeats. "How's my savings goal?" checks it, and "drop my savings goal" removes it.
 
 ## Net worth, history, and credit score
 

@@ -11,10 +11,18 @@ namespace Waypoint.Core.Budget;
 public sealed record BankTransferRow(string Id, DateOnly On, long Cents, string Description, bool Told = false);
 
 /// <summary>
-/// What bank sync saw leave checking, kept as one synced preference so the phone's transfer check confirms the same
-/// transfers the PC does. Through is the last day bank sync read checking. Only the PC writes it.
+/// Money bank sync saw waiting to leave checking: not posted yet, and already off the balance the bank gives. Card is
+/// the card it pays, when it's a payment to one. Cents is positive.
 /// </summary>
-public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransferRow> Rows)
+public sealed record BankPendingRow(DateOnly On, long Cents, string? Card = null);
+
+/// <summary>
+/// What bank sync saw leave checking, kept as one synced preference so the phone's transfer check confirms the same
+/// transfers the PC does. Through is the last day bank sync read checking. Pending is what was still waiting to leave
+/// at the last sync, which shows a bill or autopay due today as paid (<see cref="DueNow"/>) and nothing else: no
+/// transfer is confirmed by it, and no balance moves. Only the PC writes it.
+/// </summary>
+public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransferRow> Rows, IReadOnlyList<BankPendingRow>? Pending = null)
 {
     public const string PreferenceKey = "bank_transfers";
 
@@ -54,7 +62,16 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
                 }
             }
 
-            return new BankTransfers(through, rows);
+            var pending = new List<BankPendingRow>();
+            foreach (var node in root["pending"]?.AsArray() ?? [])
+            {
+                if (node is JsonObject row && Date(row["on"]) is { } on && row["cents"]?.GetValue<long>() is { } cents)
+                {
+                    pending.Add(new BankPendingRow(on, cents, row["card"]?.GetValue<string>()));
+                }
+            }
+
+            return new BankTransfers(through, rows, pending.Count > 0 ? pending : null);
         }
         catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException or FormatException)
         {
@@ -77,20 +94,42 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
             });
         }
 
-        return new JsonObject
+        var json = new JsonObject
         {
             ["through"] = Through?.ToString("O", CultureInfo.InvariantCulture),
             ["rows"] = rows,
-        }.ToJsonString();
+        };
+
+        // Left out with nothing waiting, so the value reads as it always has.
+        if (Pending is { Count: > 0 })
+        {
+            var pending = new JsonArray();
+            foreach (var row in Pending.OrderBy(row => row.On).ThenBy(row => row.Cents).ThenBy(row => row.Card, StringComparer.Ordinal))
+            {
+                var node = new JsonObject { ["on"] = row.On.ToString("O", CultureInfo.InvariantCulture), ["cents"] = row.Cents };
+                if (row.Card is not null)
+                {
+                    node["card"] = row.Card;
+                }
+
+                pending.Add(node);
+            }
+
+            json["pending"] = pending;
+        }
+
+        return json.ToJsonString();
     }
 
     /// <summary>
     /// These plus a sync's rows read through <paramref name="through"/>: a row already kept keeps whether it was told,
     /// and rows too old to matter are dropped. Nothing else holds the money a row moved to the cushion or savings until
     /// that balance is set again, so those rows stay from <paramref name="movesFrom"/> on, however old they are.
+    /// What's waiting to leave is only what this sync saw waiting: one that posted is among its rows now.
     /// </summary>
     /// <param name="movesFrom">The first day whose rows the cushion's or savings' balance is still worked out from, or null with neither.</param>
-    public BankTransfers With(IEnumerable<BankTransferRow> synced, DateOnly through, DateOnly? movesFrom = null)
+    /// <param name="pending">What the sync saw waiting to leave checking, or null to keep what was there.</param>
+    public BankTransfers With(IEnumerable<BankTransferRow> synced, DateOnly through, DateOnly? movesFrom = null, IReadOnlyList<BankPendingRow>? pending = null)
     {
         var rows = Rows.ToDictionary(row => row.Id, StringComparer.Ordinal);
         foreach (var row in synced)
@@ -102,7 +141,7 @@ public sealed record BankTransfers(DateOnly? Through, IReadOnlyList<BankTransfer
         var from = last.AddDays(-KeepDays);
         return new BankTransfers(last, rows.Values
             .Where(row => row.On >= from || (row.On >= movesFrom && (CheckingImport.IsBrokerageDeposit(row.Description) || CheckingImport.IsSavingsTransfer(row.Description))))
-            .ToList());
+            .ToList(), pending ?? Pending);
     }
 
     /// <summary>The rows of money out as sightings for the transfer check, from a day on.</summary>

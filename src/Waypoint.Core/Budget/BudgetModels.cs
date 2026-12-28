@@ -25,7 +25,9 @@ public sealed record BudgetCategory(string Name, long? MonthlyCents, BudgetPerio
 /// <summary>
 /// A balance the user keeps up to date. Limit, close day, and autopay day are only for cards. SetAt is the moment a
 /// balance was typed, when it was typed for that day, or for checking the time of the alert it came from, and null
-/// for one from before it was kept.
+/// for one from before it was kept. AutopayOwedOn is the day of a card's autopay that fell today or in the last few
+/// days and that no bank has shown paid (<see cref="DueNow"/>), so the forecast still takes it out of checking. It's
+/// worked out each time and never kept.
 /// </summary>
 public sealed record BudgetAccount(
     string Name,
@@ -36,7 +38,8 @@ public sealed record BudgetAccount(
     int? CloseDay = null,
     int? AutopayDay = null,
     long? AlertCents = null,
-    DateTimeOffset? SetAt = null)
+    DateTimeOffset? SetAt = null,
+    DateOnly? AutopayOwedOn = null)
 {
     /// <summary>
     /// The accounts a name could mean: the one it's the whole name of (case ignored), as a pick in a form always is,
@@ -82,6 +85,8 @@ public enum PayPattern
 /// Amounts are estimates for particular dates, such as a paycheck worked out from the shifts in its period,
 /// and AmountCents covers every other date.
 /// Sent are dates of a transfer already seen leaving checking ahead of time, which the forecast leaves out.
+/// Owed are dates up to today when a bill fell due and no bank has shown it paid (<see cref="DueNow"/>), which the
+/// forecast counts as still to come out today.
 /// </summary>
 public sealed record ScheduledItem(
     string Label,
@@ -94,7 +99,8 @@ public sealed record ScheduledItem(
     IReadOnlyList<DateOnly>? Dates = null,
     string? Account = null,
     IReadOnlyDictionary<DateOnly, long>? Amounts = null,
-    IReadOnlySet<DateOnly>? Sent = null)
+    IReadOnlySet<DateOnly>? Sent = null,
+    IReadOnlySet<DateOnly>? Owed = null)
 {
     public bool IsBill => AmountCents < 0;
 
@@ -110,10 +116,16 @@ public sealed record PayScheduleForm(string? Pattern, int[] Days, DateOnly? Next
 /// <summary>An expected deposit that really arrived. DueOn is the date it was expected, as it lands.</summary>
 public sealed record PayDeposit(string Label, DateOnly DueOn, DateOnly ReceivedOn, long Cents, bool Typed);
 
-/// <summary>One movement of money the forecast expects.</summary>
-public sealed record CashFlow(DateOnly Date, string Label, long Cents, bool IsCard = false);
+/// <summary>
+/// One movement of money the forecast expects. Once is set for a one-off, which is never a payday. DueOn is the day
+/// a bill or autopay counted today fell due: today, or a day or two back.
+/// </summary>
+public sealed record CashFlow(DateOnly Date, string Label, long Cents, bool IsCard = false, bool Once = false, DateOnly? DueOn = null);
 
-/// <summary>What happens between now and the next expected paycheck. Payday is null if none is scheduled.</summary>
+/// <summary>
+/// What happens between now and the next expected paycheck: the next income that repeats, since a one-off deposit is
+/// money in on its day and nothing more. Payday is null if none is scheduled.
+/// </summary>
 public sealed record PaydayOutlook(CashFlow? Payday, long LowestCents, DateOnly LowestOn, IReadOnlyList<CashFlow> Bills);
 
 /// <summary>One expense as it counts against the budget.</summary>
@@ -288,17 +300,77 @@ public static class BudgetMath
     }
 
     /// <summary>
-    /// What's expected after today, in date order. Anything already received is left out, so it can't count twice.
-    /// A bill charged to a card doesn't touch checking itself. It's added to that card's next autopay when it lands
-    /// on the statement the autopay pays, and later ones wait for a statement that hasn't happened yet. A card with
-    /// no autopay day has no day its bills reach checking, so each counts against checking the day it's due, rather
-    /// than being left out of every forecast.
+    /// What's still to come out today, then what's expected after today, in date order. Anything already received is
+    /// left out, so it can't count twice. A bill that fell due and that no bank has shown paid (<see cref="ScheduledItem.Owed"/>)
+    /// comes out today, and so does a card's autopay in the same state (<see cref="BudgetAccount.AutopayOwedOn"/>).
+    /// A bill charged to a card doesn't touch checking itself. It's added to the autopay for the statement it lands
+    /// on: the first autopay still to come also takes what the card owes now, and each one after it takes the bills
+    /// charged since. A card with no autopay day has no day its bills reach checking, so each counts against checking
+    /// the day it's due, rather than being left out of every forecast.
     /// </summary>
     public static IReadOnlyList<CashFlow> Flows(DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
     {
         var flows = new List<CashFlow>();
-        var unpaid = cards.Where(card => card.AutopayDay is not null).ToList();
-        var charged = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var last = today.AddDays(days);
+
+        // Each card's autopays from the first still to come, with what's charged to each. The card's own balance goes
+        // with the first, and a credit left over (the bank owes money) carries to the next.
+        var autopays = cards.Where(card => card.AutopayDay is not null).Select(card =>
+        {
+            var dates = new List<DateOnly> { card.AutopayOwedOn ?? NextMonthDay(today.AddDays(1), card.AutopayDay!.Value) };
+            while (dates[^1] <= last)
+            {
+                dates.Add(NextMonthDay(dates[^1].AddDays(1), card.AutopayDay!.Value));
+            }
+
+            return (Card: card, Dates: dates, Charged: new long[dates.Count]);
+        }).ToList();
+
+        void Charge(BudgetAccount card, DateOnly day, long cents)
+        {
+            var (_, dates, charged) = autopays.First(autopay => ReferenceEquals(autopay.Card, card));
+            if (dates.FindIndex(date => StatementCutoff(card, date) >= day) is >= 0 and var index)
+            {
+                charged[index] += cents;
+            }
+        }
+
+        foreach (var item in items.Where(item => item.Owed is { Count: > 0 }))
+        {
+            foreach (var due in item.Owed!.Order())
+            {
+                if (ChargedTo(item, cards) is not { AutopayDay: not null } card)
+                {
+                    flows.Add(new CashFlow(today, item.Label, item.AmountOn(due), Once: item.Pattern == PayPattern.Once, DueOn: due));
+                }
+                else
+                {
+                    Charge(card, due, -item.AmountOn(due));
+                }
+            }
+        }
+
+        var carried = autopays.Select(autopay => autopay.Card.BalanceCents).ToArray();
+        void Pay(int index, int number, DateOnly day, DateOnly? due = null)
+        {
+            // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
+            var (card, _, charged) = autopays[index];
+            var owed = carried[index] + charged[number];
+            if (owed > 0)
+            {
+                flows.Add(new CashFlow(day, $"{card.Name} autopay", -owed, true, DueOn: due));
+            }
+
+            carried[index] = Math.Min(owed, 0);
+        }
+
+        for (var index = 0; index < autopays.Count; index++)
+        {
+            if (autopays[index].Card.AutopayOwedOn is { } due)
+            {
+                Pay(index, 0, today, due);
+            }
+        }
 
         for (var offset = 1; offset <= days; offset++)
         {
@@ -307,24 +379,20 @@ public static class BudgetMath
             {
                 if (ChargedTo(item, cards) is not { AutopayDay: not null } card)
                 {
-                    flows.Add(new CashFlow(day, item.Label, item.AmountOn(day)));
+                    flows.Add(new CashFlow(day, item.Label, item.AmountOn(day), Once: item.Pattern == PayPattern.Once));
                 }
-                else if (unpaid.Contains(card) && day <= StatementCutoff(card, today))
+                else
                 {
-                    charged[card.Name] = charged.GetValueOrDefault(card.Name) - item.AmountOn(day);
+                    Charge(card, day, -item.AmountOn(day));
                 }
             }
 
-            // Only the next autopay is known, since later statements haven't happened yet.
-            foreach (var card in unpaid.Where(card => OnDay(day.Year, day.Month, card.AutopayDay!.Value) == day).ToList())
+            for (var index = 0; index < autopays.Count; index++)
             {
-                // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
-                if (card.BalanceCents + charged.GetValueOrDefault(card.Name) is > 0 and var owed)
+                if (autopays[index].Dates.IndexOf(day) is >= 0 and var number)
                 {
-                    flows.Add(new CashFlow(day, $"{card.Name} autopay", -owed, true));
+                    Pay(index, number, day);
                 }
-
-                unpaid.Remove(card);
             }
         }
 
@@ -336,12 +404,11 @@ public static class BudgetMath
         item.Account is { } name ? cards.FirstOrDefault(card => card.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) : null;
 
     /// <summary>
-    /// The last day a charge still makes the card's next autopay: the statement close before it, or the day before
-    /// the autopay when the close day isn't known.
+    /// The last day a charge still makes a card's autopay: the statement close before it, or the day before the
+    /// autopay when the close day isn't known.
     /// </summary>
-    private static DateOnly StatementCutoff(BudgetAccount card, DateOnly today)
+    private static DateOnly StatementCutoff(BudgetAccount card, DateOnly autopay)
     {
-        var autopay = NextMonthDay(today.AddDays(1), card.AutopayDay!.Value);
         if (card.CloseDay is not { } closeDay)
         {
             return autopay.AddDays(-1);
@@ -357,75 +424,75 @@ public static class BudgetMath
         return close;
     }
 
-    public static ForecastResult Forecast(long startCents, DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
+    /// <summary>
+    /// The autopay that takes a charge made on a day: the first one still to come whose statement the day lands on.
+    /// Null for a card with no autopay day.
+    /// </summary>
+    public static DateOnly? AutopayFor(BudgetAccount card, DateOnly today, DateOnly day)
     {
-        var balance = startCents;
-        var lowest = startCents;
-        var lowestOn = today;
-        var flows = Flows(today, days, items, cards, received).ToLookup(flow => flow.Date);
-
-        for (var offset = 1; offset <= days; offset++)
+        if (card.AutopayDay is not { } autopayDay)
         {
-            var day = today.AddDays(offset);
-            balance += flows[day].Sum(flow => flow.Cents);
-
-            if (balance < lowest)
-            {
-                lowest = balance;
-                lowestOn = day;
-            }
+            return null;
         }
 
-        return new ForecastResult(lowest, lowestOn, balance, today.AddDays(days));
+        var autopay = card.AutopayOwedOn ?? NextMonthDay(today.AddDays(1), autopayDay);
+        while (StatementCutoff(card, autopay) < day)
+        {
+            autopay = NextMonthDay(autopay.AddDays(1), autopayDay);
+        }
+
+        return autopay;
     }
 
     /// <summary>
-    /// The lowest the balance gets on a day still to come, and when. Today isn't counted, so a balance that only
-    /// rises shows the dip that's actually ahead rather than repeating today's number. Null with nothing ahead.
+    /// The lowest a balance gets from one day through another, and when, given what moves it. Each day counts as it
+    /// ends, and the first of equal lows is the one named. With nothing moving in that time it's the balance on the first day.
     /// </summary>
-    public static (long Cents, DateOnly On)? LowestAhead(long startCents, DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
+    public static (long Cents, DateOnly On) Lowest(long startCents, IReadOnlyList<CashFlow> flows, DateOnly from, DateOnly through)
     {
-        var flows = Flows(today, days, items, cards, received).ToLookup(flow => flow.Date);
-        var balance = startCents;
-        (long Cents, DateOnly On)? lowest = null;
-        for (var offset = 1; offset <= days; offset++)
+        var balance = startCents + flows.Where(flow => flow.Date <= from).Sum(flow => flow.Cents);
+        var lowest = (Cents: balance, On: from);
+        foreach (var day in flows.Where(flow => flow.Date > from && flow.Date <= through).GroupBy(flow => flow.Date).OrderBy(day => day.Key))
         {
-            var day = today.AddDays(offset);
-            if (!flows[day].Any())
+            balance += day.Sum(flow => flow.Cents);
+            if (balance < lowest.Cents)
             {
-                continue;
-            }
-
-            balance += flows[day].Sum(flow => flow.Cents);
-            if (lowest is null || balance < lowest.Value.Cents)
-            {
-                lowest = (balance, day);
+                lowest = (balance, day.Key);
             }
         }
 
         return lowest;
     }
 
-    /// <summary>The bills and low point before the next expected paycheck lands.</summary>
+    public static ForecastResult Forecast(long startCents, DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
+    {
+        var flows = Flows(today, days, items, cards, received);
+        var end = today.AddDays(days);
+        var (lowest, lowestOn) = Lowest(startCents, flows, today, end);
+        return new ForecastResult(lowest, lowestOn, startCents + flows.Sum(flow => flow.Cents), end);
+    }
+
+    /// <summary>
+    /// The lowest the balance gets on a day still to come, and when. Today isn't counted, so a balance that only
+    /// rises shows the dip that's actually ahead rather than repeating today's number. What's still to come out today
+    /// is taken off first. Null with nothing ahead.
+    /// </summary>
+    public static (long Cents, DateOnly On)? LowestAhead(long startCents, DateOnly today, int days, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
+    {
+        var flows = Flows(today, days, items, cards, received);
+        return flows.FirstOrDefault(flow => flow.Date > today) is { } first ? Lowest(startCents, flows, first.Date, today.AddDays(days)) : null;
+    }
+
+    /// <summary>
+    /// The bills and low point before the next expected paycheck lands. A one-off deposit before it counts as money in
+    /// on its day, and isn't the payday.
+    /// </summary>
     public static PaydayOutlook UntilPayday(long startCents, DateOnly today, IReadOnlyList<ScheduledItem> items, IReadOnlyList<BudgetAccount> cards, IReadOnlyList<PayDeposit>? received = null)
     {
         var flows = Flows(today, ForecastDays, items, cards, received);
-        var payday = flows.FirstOrDefault(flow => flow.Cents > 0 && !flow.IsCard);
+        var payday = flows.FirstOrDefault(flow => flow.Cents > 0 && !flow.IsCard && !flow.Once);
         var before = flows.Where(flow => payday is null || flow.Date < payday.Date).ToList();
-
-        var balance = startCents;
-        var lowest = startCents;
-        var lowestOn = today;
-        foreach (var day in before.GroupBy(flow => flow.Date))
-        {
-            balance += day.Sum(flow => flow.Cents);
-            if (balance < lowest)
-            {
-                lowest = balance;
-                lowestOn = day.Key;
-            }
-        }
-
+        var (lowest, lowestOn) = Lowest(startCents, before, today, today.AddDays(ForecastDays));
         return new PaydayOutlook(payday, lowest, lowestOn, before.Where(flow => flow.Cents < 0).ToList());
     }
 
@@ -585,9 +652,18 @@ public static class BudgetReport
         {
             var forecast = BudgetMath.Forecast(checking.BalanceCents, today, BudgetMath.ForecastDays, schedule, cards, received);
             var ahead = BudgetMath.LowestAhead(checking.BalanceCents, today, BudgetMath.ForecastDays, schedule, cards, received);
+
+            // What fell due and no bank has shown paid is still to come out, so the page says where that leaves checking.
+            var due = BudgetMath.Flows(today, 0, schedule, cards, received);
+            var afterDue = checking.BalanceCents + due.Sum(flow => flow.Cents);
+            var dueWhen = due.All(flow => flow.DueOn == today) ? "what's due today" : "what's due by today";
             sections.Add(new ReportSection("CHECKING", [
                 new ReportRow($"{checking.Name} (as of {Short(checking.UpdatedOn)})", Briefing.Money(checking.BalanceCents), checking.BalanceCents < minimumCents,
                     $"{checking.Name} is at {Briefing.Money(checking.BalanceCents)}, under your {Briefing.Money(minimumCents)} checking minimum."),
+                .. due.Count > 0
+                    ? [new ReportRow($"After {dueWhen}", Briefing.Money(afterDue), checking.BalanceCents >= minimumCents && afterDue < minimumCents,
+                        $"Checking drops to {Briefing.Money(afterDue)} after {dueWhen}, under your {Briefing.Money(minimumCents)} checking minimum.")]
+                    : Array.Empty<ReportRow>(),
                 ahead is { } low
                     ? new ReportRow($"Lowest ahead, {Short(low.On)}", Briefing.Money(low.Cents), low.Cents < minimumCents,
                         $"Checking dips to {Briefing.Money(low.Cents)} on {Short(low.On)}, under your {Briefing.Money(minimumCents)} checking minimum.")
@@ -595,9 +671,10 @@ public static class BudgetReport
                 new ReportRow($"Projected {Short(forecast.EndOn)}", Briefing.Money(forecast.EndCents)),
             ]));
 
-            if (schedule.Any(item => item.AmountCents > 0))
+            // A one-off deposit is no payday, so with no income that repeats there's nothing to count the days until.
+            if (schedule.Any(item => item.AmountCents > 0 && item.Pattern != PayPattern.Once))
             {
-                sections.Add(UntilPayday(BudgetMath.UntilPayday(checking.BalanceCents, today, schedule, cards, received), received));
+                sections.Add(UntilPayday(BudgetMath.UntilPayday(checking.BalanceCents, today, schedule, cards, received), received, today));
             }
         }
 
@@ -644,8 +721,11 @@ public static class BudgetReport
         return sections;
     }
 
-    /// <summary>Estimates are labeled as expected, and only a real deposit reads as confirmed.</summary>
-    private static ReportSection UntilPayday(PaydayOutlook outlook, IReadOnlyList<PayDeposit>? received)
+    /// <summary>
+    /// Estimates are labeled as expected, and only a real deposit reads as confirmed. A bill that fell due and is
+    /// counted as still to come out says so in place of its date.
+    /// </summary>
+    private static ReportSection UntilPayday(PaydayOutlook outlook, IReadOnlyList<PayDeposit>? received, DateOnly today)
     {
         var rows = new List<ReportRow>();
         if (outlook.Payday is { } payday)
@@ -654,7 +734,7 @@ public static class BudgetReport
             rows.Add(new ReportRow($"Lowest before then, {Short(outlook.LowestOn)}", Briefing.Money(outlook.LowestCents)));
         }
 
-        rows.AddRange(outlook.Bills.Select(bill => new ReportRow($"{bill.Label}, {Short(bill.Date)}", Briefing.Money(bill.Cents))));
+        rows.AddRange(outlook.Bills.Select(bill => new ReportRow($"{bill.Label}, {(bill.DueOn is { } due ? Due(due, today) : Short(bill.Date))}", Briefing.Money(bill.Cents))));
 
         if (received?.MaxBy(deposit => deposit.ReceivedOn) is { } last)
         {
@@ -663,6 +743,9 @@ public static class BudgetReport
 
         return new ReportSection("UNTIL PAYDAY", rows);
     }
+
+    /// <summary>How a bill counted as still to come out reads in place of its date: "due today", or "due Dec 27".</summary>
+    private static string Due(DateOnly due, DateOnly today) => due == today ? "due today" : $"due {Short(due)}";
 
     /// <summary>
     /// One row per category for a month, in budget order. Anything filed under a category that's
@@ -726,7 +809,8 @@ public static class BudgetReport
 
     /// <summary>
     /// The wait list, what's coming up, and any set-aside for other income. A transfer coming up says whether the last
-    /// one was seen happening.
+    /// one was seen happening. A bill that fell due and is counted as still to come out says it's due, and one due
+    /// today that a bank has shown paid gives way to its next date.
     /// </summary>
     public static IReadOnlyList<ReportSection> Extras(DateTime now, IReadOnlyList<WaitItem> waiting, IReadOnlyList<ScheduledItem> schedule, IReadOnlyList<OtherIncome> income, IReadOnlyList<PayDeposit>? received = null, IReadOnlyList<TransferStatus>? transfers = null)
     {
@@ -744,14 +828,15 @@ public static class BudgetReport
         if (schedule.Count > 0)
         {
             sections.Add(new ReportSection("COMING UP", schedule
-                .Select(item => (Item: item, Date: BudgetMath.NextOccurrence(item, today, received)))
+                .Select(item => (Item: item, Owed: item.Owed is { Count: > 0 }, Date: item.Owed is { Count: > 0 } days ? days.Min() : BudgetMath.NextOccurrence(item, item.IsBill ? today.AddDays(1) : today, received)))
                 .Where(next => next.Date is not null)
                 .OrderBy(next => next.Date)
+                .Select(next => (next.Item, Date: next.Date!.Value, When: next.Owed ? Due(next.Date!.Value, today) : Short(next.Date!.Value)))
                 .Select(next => new ReportRow(
-                    (next.Item.AmountCents > 0 ? $"{next.Item.Label}, expected {Short(next.Date!.Value)}"
-                        : next.Item.Account is { } card ? $"{next.Item.Label} on {card}, {Short(next.Date!.Value)}"
-                        : $"{next.Item.Label}, {Short(next.Date!.Value)}") + LastTransfer(next.Item, transfers),
-                    Briefing.Money(next.Item.AmountOn(next.Date!.Value))))
+                    (next.Item.AmountCents > 0 ? $"{next.Item.Label}, expected {next.When}"
+                        : next.Item.Account is { } card ? $"{next.Item.Label} on {card}, {next.When}"
+                        : $"{next.Item.Label}, {next.When}") + LastTransfer(next.Item, transfers),
+                    Briefing.Money(next.Item.AmountOn(next.Date))))
                 .ToList()));
         }
 

@@ -83,38 +83,68 @@ object BudgetMath {
   }
 
   /**
-   * What's expected after today, in date order. Anything already received is left out. A bill charged to a card
-   * doesn't touch checking itself: it's added to that card's next autopay when it lands on the statement the
-   * autopay pays, and later ones wait for a statement that hasn't happened yet. A card with no autopay day has no
-   * day its bills reach checking, so each counts against checking the day it's due.
+   * What's still to come out today, then what's expected after today, in date order. Anything already received is
+   * left out, so it can't count twice. A bill that fell due and that no bank has shown paid ([ScheduledItem.owed])
+   * comes out today, and so does a card's autopay in the same state ([BudgetAccount.autopayOwedOn]). A bill charged
+   * to a card doesn't touch checking itself. It's added to the autopay for the statement it lands on: the first
+   * autopay still to come also takes what the card owes now, and each one after it takes the bills charged since. A
+   * card with no autopay day has no day its bills reach checking, so each counts against checking the day it's due.
    */
   fun flows(today: LocalDate, days: Int, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): List<CashFlow> {
     val flows = mutableListOf<CashFlow>()
-    val unpaid = cards.filter { it.autopayDay != null }.toMutableList()
-    val charged = mutableMapOf<String, Long>()
-    fun chargedOn(name: String): Long = charged.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value ?: 0L
-    fun setCharged(name: String, cents: Long) {
-      val key = charged.keys.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
-      charged[key] = cents
+    val last = today.plusDays(days.toLong())
+
+    // Each card's autopays from the first still to come, with what's charged to each. The card's own balance goes
+    // with the first, and a credit left over (the bank owes money) carries to the next.
+    class Autopay(val card: BudgetAccount, val dates: List<LocalDate>, val charged: LongArray)
+    val autopays = cards.filter { it.autopayDay != null }.map { card ->
+      val dates = mutableListOf(card.autopayOwedOn ?: nextMonthDay(today.plusDays(1), card.autopayDay!!))
+      while (dates.last() <= last) dates += nextMonthDay(dates.last().plusDays(1), card.autopayDay!!)
+      Autopay(card, dates, LongArray(dates.size))
     }
+
+    fun charge(card: BudgetAccount, day: LocalDate, cents: Long) {
+      val autopay = autopays.first { it.card === card }
+      val index = autopay.dates.indexOfFirst { statementCutoff(card, it) >= day }
+      if (index >= 0) autopay.charged[index] += cents
+    }
+
+    for (item in items.filter { !it.owed.isNullOrEmpty() }) {
+      for (due in item.owed!!.sorted()) {
+        val card = chargedTo(item, cards)
+        if (card == null || card.autopayDay == null) {
+          flows += CashFlow(today, item.label, item.amountOn(due), once = item.pattern == PayPattern.Once, dueOn = due)
+        } else {
+          charge(card, due, -item.amountOn(due))
+        }
+      }
+    }
+
+    val carried = LongArray(autopays.size) { autopays[it].card.balanceCents }
+    fun pay(index: Int, number: Int, day: LocalDate, due: LocalDate? = null) {
+      // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
+      val autopay = autopays[index]
+      val owed = carried[index] + autopay.charged[number]
+      if (owed > 0) flows += CashFlow(day, "${autopay.card.name} autopay", -owed, true, dueOn = due)
+      carried[index] = minOf(owed, 0)
+    }
+
+    autopays.forEachIndexed { index, autopay -> autopay.card.autopayOwedOn?.let { pay(index, 0, today, it) } }
 
     for (offset in 1..days) {
       val day = today.plusDays(offset.toLong())
       for (item in items.filter { falls(it, day) && !arrived(it, day, received) }) {
         val card = chargedTo(item, cards)
         if (card == null || card.autopayDay == null) {
-          flows += CashFlow(day, item.label, item.amountOn(day))
-        } else if (card in unpaid && day <= statementCutoff(card, today)) {
-          setCharged(card.name, chargedOn(card.name) - item.amountOn(day))
+          flows += CashFlow(day, item.label, item.amountOn(day), once = item.pattern == PayPattern.Once)
+        } else {
+          charge(card, day, -item.amountOn(day))
         }
       }
 
-      // Only the next autopay is known, since later statements haven't happened yet.
-      for (card in unpaid.filter { onDay(day.year, day.monthValue, it.autopayDay!!) == day }) {
-        // A card the bank owes money on (a refund left a credit) has nothing to take, and never pays checking.
-        val owed = card.balanceCents + chargedOn(card.name)
-        if (owed > 0) flows += CashFlow(day, "${card.name} autopay", -owed, true)
-        unpaid.remove(card)
+      autopays.forEachIndexed { index, autopay ->
+        val number = autopay.dates.indexOf(day)
+        if (number >= 0) pay(index, number, day)
       }
     }
     return flows
@@ -124,9 +154,11 @@ object BudgetMath {
   private fun chargedTo(item: ScheduledItem, cards: List<BudgetAccount>): BudgetAccount? =
     item.account?.let { name -> cards.firstOrNull { it.name.equals(name, ignoreCase = true) } }
 
-  /** The last day a charge still makes the card's next autopay. */
-  private fun statementCutoff(card: BudgetAccount, today: LocalDate): LocalDate {
-    val autopay = nextMonthDay(today.plusDays(1), card.autopayDay!!)
+  /**
+   * The last day a charge still makes a card's autopay: the statement close before it, or the day before the autopay
+   * when the close day isn't known.
+   */
+  private fun statementCutoff(card: BudgetAccount, autopay: LocalDate): LocalDate {
     val closeDay = card.closeDay ?: return autopay.minusDays(1)
     var close = onDay(autopay.year, autopay.monthValue, closeDay)
     if (close >= autopay) {
@@ -136,52 +168,57 @@ object BudgetMath {
     return close
   }
 
-  fun forecast(startCents: Long, today: LocalDate, days: Int, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): ForecastResult {
-    var balance = startCents
-    var lowest = startCents
-    var lowestOn = today
-    val flows = flows(today, days, items, cards, received).groupBy { it.date }
-    for (offset in 1..days) {
-      val day = today.plusDays(offset.toLong())
-      balance += flows[day].orEmpty().sumOf { it.cents }
-      if (balance < lowest) {
-        lowest = balance
-        lowestOn = day
-      }
-    }
-    return ForecastResult(lowest, lowestOn, balance, today.plusDays(days.toLong()))
+  /**
+   * The autopay that takes a charge made on a day: the first one still to come whose statement the day lands on. Null
+   * for a card with no autopay day. Without a day it's the first autopay still to come.
+   */
+  fun autopayFor(card: BudgetAccount, today: LocalDate, day: LocalDate? = null): LocalDate? {
+    val autopayDay = card.autopayDay ?: return null
+    var autopay = card.autopayOwedOn ?: nextMonthDay(today.plusDays(1), autopayDay)
+    while (day != null && statementCutoff(card, autopay) < day) autopay = nextMonthDay(autopay.plusDays(1), autopayDay)
+    return autopay
   }
 
-  /** The lowest the balance gets on a day still to come, and when. Null with nothing ahead. */
-  fun lowestAhead(startCents: Long, today: LocalDate, days: Int, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): Pair<Long, LocalDate>? {
-    val flows = flows(today, days, items, cards, received).groupBy { it.date }
-    var balance = startCents
-    var lowest: Pair<Long, LocalDate>? = null
-    for (offset in 1..days) {
-      val day = today.plusDays(offset.toLong())
-      val onDay = flows[day] ?: continue
-      balance += onDay.sumOf { it.cents }
-      if (lowest == null || balance < lowest.first) lowest = balance to day
+  /**
+   * The lowest a balance gets from one day through another, and when, given what moves it. Each day counts as it
+   * ends, and the first of equal lows is the one named. With nothing moving in that time it's the balance on the first day.
+   */
+  fun lowest(startCents: Long, flows: List<CashFlow>, from: LocalDate, through: LocalDate): Pair<Long, LocalDate> {
+    var balance = startCents + flows.filter { it.date <= from }.sumOf { it.cents }
+    var lowest = balance to from
+    for ((date, day) in flows.filter { it.date > from && it.date <= through }.groupBy { it.date }.toList().sortedBy { it.first }) {
+      balance += day.sumOf { it.cents }
+      if (balance < lowest.first) lowest = balance to date
     }
     return lowest
   }
 
-  /** The bills and low point before the next expected paycheck lands. */
+  fun forecast(startCents: Long, today: LocalDate, days: Int, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): ForecastResult {
+    val flows = flows(today, days, items, cards, received)
+    val end = today.plusDays(days.toLong())
+    val (lowest, lowestOn) = lowest(startCents, flows, today, end)
+    return ForecastResult(lowest, lowestOn, startCents + flows.sumOf { it.cents }, end)
+  }
+
+  /**
+   * The lowest the balance gets on a day still to come, and when. Today isn't counted, so a balance that only rises
+   * shows the dip that's actually ahead. What's still to come out today is taken off first. Null with nothing ahead.
+   */
+  fun lowestAhead(startCents: Long, today: LocalDate, days: Int, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): Pair<Long, LocalDate>? {
+    val flows = flows(today, days, items, cards, received)
+    val first = flows.firstOrNull { it.date > today } ?: return null
+    return lowest(startCents, flows, first.date, today.plusDays(days.toLong()))
+  }
+
+  /**
+   * The bills and low point before the next expected paycheck lands. A one-off deposit before it counts as money in
+   * on its day, and isn't the payday.
+   */
   fun untilPayday(startCents: Long, today: LocalDate, items: List<ScheduledItem>, cards: List<BudgetAccount>, received: List<PayDeposit>? = null): PaydayOutlook {
     val flows = flows(today, FORECAST_DAYS, items, cards, received)
-    val payday = flows.firstOrNull { it.cents > 0 && !it.isCard }
+    val payday = flows.firstOrNull { it.cents > 0 && !it.isCard && !it.once }
     val before = flows.filter { payday == null || it.date < payday.date }
-
-    var balance = startCents
-    var lowest = startCents
-    var lowestOn = today
-    for ((date, day) in before.groupBy { it.date }) {
-      balance += day.sumOf { it.cents }
-      if (balance < lowest) {
-        lowest = balance
-        lowestOn = date
-      }
-    }
+    val (lowest, lowestOn) = lowest(startCents, before, today, today.plusDays(FORECAST_DAYS.toLong()))
     return PaydayOutlook(payday, lowest, lowestOn, before.filter { it.cents < 0 })
   }
 

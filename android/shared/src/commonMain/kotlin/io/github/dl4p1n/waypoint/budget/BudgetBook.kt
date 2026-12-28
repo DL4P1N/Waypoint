@@ -213,10 +213,11 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
 
   /**
    * Accounts as they stand today, with card, checking, cushion and savings balances brought up to date. Transfers to
-   * savings can't say which savings account they went to, so only the first one follows them.
+   * savings can't say which savings account they went to, so only the first one follows them. A card whose autopay
+   * fell today, or since the balances were set, with no payment seen is marked as still owing it ([DueNow.autopays]).
    */
   fun currentAccounts(today: LocalDate): List<BudgetAccount> {
-    val accounts = accounts()
+    val accounts = DueNow.autopays(today, accounts(), paidRows(today))
     val savings = accounts.firstOrNull { it.kind == AccountKind.Savings }
     return accounts.map { account ->
       when {
@@ -357,7 +358,9 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
    * The schedule plus any open repeating to-do that carries an amount, at its next date. A to-do named like a bill
    * on the schedule is that bill. Once an hourly rate is set, the main paycheck is estimated from the shifts in each
    * pay period; without one it keeps its flat amount. A transfer already seen leaving checking ahead of its date is
-   * left out for that date, since the balance is already down by it.
+   * left out for that date, since the balance is already down by it. A bill that fell due today, or since its balance
+   * was set, and that no bank has shown paid is marked as still owed ([DueNow.bills]), and so is an open to-do that's
+   * due or overdue, which is unpaid until it's checked off.
    */
   fun forecastSchedule(today: LocalDate): List<ScheduledItem> {
     val saved = schedule()
@@ -379,8 +382,50 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     val bills = open
       .filter { it.recurrence != null && BudgetText.date(it.dueDate) != null && (it.amountCents ?: 0) > 0 && it.kind != "Expense" }
       .filter { item -> billNames.none { it.equals(item.title, ignoreCase = true) } }
-      .map { ScheduledItem(it.title, -it.amountCents!!, emptyList(), pattern = PayPattern.Once, anchor = BudgetText.date(it.dueDate)) }
-    return schedule + bills
+      .map { item ->
+        val due = BudgetText.date(item.dueDate)!!
+        ScheduledItem(item.title, -item.amountCents!!, emptyList(), pattern = PayPattern.Once, anchor = due, owed = if (due <= today) setOf(due) else null)
+      }
+    return DueNow.bills(today, schedule + bills, accounts(), paidRows(today))
+  }
+
+  /**
+   * What the banks have shown in the last few weeks, through a day, for [DueNow] (the PC's GetPaidRows): rows going out
+   * in checking's exports, what bank sync on the PC saw leave checking or waiting to (its debit card purchases too),
+   * payments to each card, and the purchases on each card as the card's balance counts them. A checking row that's a
+   * payment to a card, the same cents as one within a few days, is left to the card's payments.
+   */
+  private fun paidRows(today: LocalDate): PaidRows {
+    val from = today.minusDays(DueNow.ROW_DAYS.toLong())
+    fun inRange(day: LocalDate?): Boolean = day != null && day >= from && day <= today
+    val seen = bankTransfers()
+    val waiting = seen.pending.filter { inRange(it.date) }
+    val payments = data.cardPayments.mapNotNull { row -> BudgetText.date(row.paidOn)?.let { PaidRow(it, row.cents, row.account) } }
+    val exported = data.checkingActivity.mapNotNull { row ->
+      val day = BudgetText.date(row.postedOn)
+      if (day == null || row.cents >= 0 || !inRange(day) || row.importKey.startsWith("typed|", ignoreCase = true) || row.importKey.startsWith("alert|", ignoreCase = true) ||
+        payments.any { it.cents == -row.cents && abs(it.date.toEpochDay() - day.toEpochDay()) <= StatementImport.PAYMENT_MATCH_DAYS }
+      ) {
+        null
+      } else {
+        PaidRow(day, -row.cents)
+      }
+    }
+
+    // A debit card purchase bank sync brought is money out of checking too. One from an export is already among its rows.
+    val accounts = accounts()
+    fun purchases(account: BudgetAccount, synced: Boolean): List<Pair<LocalDate, Long>> = data.expenses.mapNotNull { row ->
+      val day = BudgetText.date(row.dueDate)
+      val cents = row.amountCents ?: 0L
+      if (row.account == account.name && !row.canceled && cents > 0 && day != null && inRange(day) && onCard(row) &&
+        (!synced || row.importKey?.startsWith(StatementImport.BANK_KEY_PREFIX, ignoreCase = true) == true)
+      ) day to cents else null
+    }
+    val synced = seen.sightings.filter { it.cents > 0 && inRange(it.date) }.map { PaidRow(it.date, it.cents) } +
+      waiting.filter { it.card == null } +
+      accounts.filter { it.kind == AccountKind.Checking }.flatMap { account -> purchases(account, true).map { PaidRow(it.first, it.second) } }
+    val charges = accounts.filter { it.kind == AccountKind.Card }.flatMap { account -> purchases(account, false).map { PaidRow(it.first, it.second, account.name) } }
+    return PaidRows(exported, synced, payments.filter { inRange(it.date) } + waiting.filter { it.card != null }, charges)
   }
 
   /** The next paycheck first, with where its amount comes from, then how paydays are worked out and the last one. */

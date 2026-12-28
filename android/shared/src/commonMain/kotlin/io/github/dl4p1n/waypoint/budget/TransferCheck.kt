@@ -38,7 +38,8 @@ object TransferCheck {
   const val GRACE_DAYS = 4
   const val LOOK_BACK_DAYS = 35
 
-  private const val EARLY_DAYS = 3
+  /** A transfer can post a little before its date, such as one sent early ahead of a weekend. A bill seen paid gets the same days. */
+  internal const val EARLY_DAYS = 3
   private const val LATE_DAYS = 7
   private const val CLOSE_CENTS = 100L
 
@@ -217,19 +218,24 @@ object TransferCheck {
 
   /** Close to the amount, near the date, and plainly a transfer. */
   private fun fits(sighting: TransferSighting, label: String, day: LocalDate, cents: Long): Boolean {
-    if (abs(sighting.cents - cents) > maxOf(CLOSE_CENTS, cents / 100) || sighting.date < day.minusDays(EARLY_DAYS.toLong()) || sighting.date > day.plusDays(LATE_DAYS.toLong())) return false
+    if (!close(sighting.cents, cents) || sighting.date < day.minusDays(EARLY_DAYS.toLong()) || sighting.date > day.plusDays(LATE_DAYS.toLong())) return false
     return sighting.fromEmail ||
       BankProfiles.current.transferWording.containsMatchIn(sighting.description) ||
       SearchWords.words(label).any { it.length >= 4 && sighting.description.contains(it, ignoreCase = true) }
   }
+
+  /** Whether money seen is about an expected amount: within a dollar, or a hundredth of it when that's more. */
+  internal fun close(seenCents: Long, cents: Long): Boolean = abs(seenCents - cents) <= maxOf(CLOSE_CENTS, cents / 100)
 }
 
 /**
  * What bank sync on the PC saw leave checking, from the synced bank_transfers preference the PC writes (its
  * BankTransfers): the last day it read checking, and each posted row as a sighting, money back from savings with
- * negative cents. The phone only reads it.
+ * negative cents. Pending is what was still waiting to leave at the last sync, already off the balance the bank gives:
+ * it shows a bill or autopay due today as paid ([DueNow]) and nothing else, with the card it pays when it's a payment
+ * to one. The phone only reads it.
  */
-data class BankTransfers(val through: LocalDate?, val sightings: List<TransferSighting>) {
+data class BankTransfers(val through: LocalDate?, val sightings: List<TransferSighting>, val pending: List<PaidRow> = emptyList()) {
   companion object {
     const val PREFERENCE_KEY = "bank_transfers"
     val NONE = BankTransfers(null, emptyList())
@@ -247,7 +253,13 @@ data class BankTransfers(val through: LocalDate?, val sightings: List<TransferSi
           val cents = row["cents"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
           TransferSighting(on, cents, row["description"]?.jsonPrimitive?.contentOrNull ?: "", false, id)
         }
-        BankTransfers(through, rows)
+        val pending = root["pending"]?.jsonArray.orEmpty().mapNotNull { node ->
+          val row = node as? JsonObject ?: return@mapNotNull null
+          val on = row["on"]?.jsonPrimitive?.contentOrNull?.let(BudgetText::date) ?: return@mapNotNull null
+          val cents = row["cents"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+          PaidRow(on, cents, row["card"]?.jsonPrimitive?.contentOrNull)
+        }
+        BankTransfers(through, rows, pending)
       }.getOrDefault(NONE)
     }
   }

@@ -12,12 +12,17 @@ namespace Waypoint.Core.Budget.Teller;
 /// back from savings with negative cents.
 /// </param>
 /// <param name="Deposits">Other posted money into checking, to match with an expected paycheck as a checking export's rows are.</param>
+/// <param name="Pending">
+/// Money still waiting to leave checking that isn't a purchase: a bill or transfer, or a payment to a card. The bank's
+/// balance is already down by it, so a bill or autopay due today that it shows paid isn't taken off again.
+/// </param>
 public sealed record TellerMapped(
     IReadOnlyList<BankRow> Purchases,
     IReadOnlyList<(string Card, string Id, ImportedTransaction Payment)> CardPayments,
     IReadOnlyList<PaymentAppRepayment> AppMoney,
     IReadOnlyList<BankTransferRow> Transfers,
-    IReadOnlyList<CheckingRow> Deposits);
+    IReadOnlyList<CheckingRow> Deposits,
+    IReadOnlyList<BankPendingRow> Pending);
 
 /// <summary>
 /// Turns Teller's accounts and transactions into the budget's own: cards, checking, and savings, with purchases,
@@ -109,6 +114,7 @@ public static partial class TellerMapping
         var appMoney = new List<PaymentAppRepayment>();
         var transfers = new List<BankTransferRow>();
         var deposits = new List<CheckingRow>();
+        var pending = new List<BankPendingRow>();
         foreach (var transaction in transactions)
         {
             // One too big to be real is left out rather than overflowing.
@@ -135,6 +141,10 @@ public static partial class TellerMapping
                     {
                         payments.Add((card.Name, transaction.Id, new ImportedTransaction(transaction.Date, transaction.Description, -cents)));
                     }
+                    else
+                    {
+                        pending.Add(new BankPendingRow(transaction.Date, -cents, card.Name));
+                    }
 
                     break;
                 case AccountKind.Checking when cents < 0 && IsCheckingSpending(transaction):
@@ -145,6 +155,10 @@ public static partial class TellerMapping
                     break;
                 case AccountKind.Checking when cents < 0 && !transaction.Pending:
                     transfers.Add(new BankTransferRow(transaction.Id, transaction.Date, -cents, transaction.Description));
+                    break;
+                case AccountKind.Checking when cents < 0:
+                    // Still waiting to leave, and already off the balance the bank gives, so a bill due today isn't taken off again.
+                    pending.Add(new BankPendingRow(transaction.Date, -cents));
                     break;
                 case AccountKind.Checking when cents > 0 && !transaction.Pending && CheckingImport.IsSavingsTransfer(transaction.Description):
                     // Money back from savings, kept with negative cents so the savings balance comes down as an export's row brings it.
@@ -164,7 +178,7 @@ public static partial class TellerMapping
             }
         }
 
-        return new TellerMapped(purchases, payments, appMoney, transfers, deposits);
+        return new TellerMapped(purchases, payments, appMoney, transfers, deposits, pending);
     }
 
     private static ImportedTransaction Purchase(TellerTransaction transaction, long cents)
