@@ -104,17 +104,20 @@ Uninstalling the app removes them, so "Back up now" is the way to keep one somew
    A file that couldn't be copied in was never looked at, so it isn't called "not a Waypoint backup": a phone that's
    too full says so, and any other failed copy says the file couldn't be copied in.
 2. The app asks: "Replace everything in Waypoint with the backup from {day and time}?" On a paired phone it adds
-   "Anything newer than the backup is removed from your other devices too.", the PC's words for the same thing.
+   "Changes made since the backup are undone on your other devices too. Anything added since then comes back from
+   them at the next sync.", the PC's words for the same thing.
 3. How things are right now is saved as a before-restore copy, which shows under "Copies on this phone".
 4. An older file is brought up to date with the app's migrations.
 5. In one transaction, every table of the app is emptied and filled from the file, each row keeping its id, uid and
    changed_at: `tombstones` first, then the tables in `Sync.TABLES`, then the ones kept on the phone only (such as
    `Sync.LOCAL_ONLY`'s reminder cards and "after this"), as the PC puts its whole file back. Only Room's
-   `room_master_table` stays as it is. The rows that went leave tombstones, as any delete does, so a later sync knows
-   they're gone. If anything fails, nothing changes.
+   `room_master_table` stays as it is. The rows that went leave tombstones, as any delete does; sync doesn't go by
+   those (step 6). If anything fails, nothing changes.
 6. Sync's restore rule (docs/design/sync-design.md 2.9): the phone keeps its own sync id and pairing, takes a new epoch, and
-   every restored row is stamped fresh so it wins on every device; what was here but isn't in the backup is deleted
-   everywhere. The PC's place in the phone's changes starts over. No new pairing is needed.
+   every restored row is stamped fresh so it wins on every device. Nothing is deleted from the other devices: what
+   was here but isn't in the backup is forgotten by the phone's change log, so the PC sends it back at the next sync.
+   What was deleted here before the restore stays deleted, unless the backup holds it. The PC's place in the phone's
+   changes starts over. No new pairing is needed.
    On a phone that isn't paired (never paired, or after Stop syncing) nothing is stamped: a backup from a phone that synced keeps its own stamps, so when
    this phone pairs later, anything changed or deleted since the backup stays that way.
 7. The alarms (Android) or notifications (iPhone) are set again for the restored reminders.

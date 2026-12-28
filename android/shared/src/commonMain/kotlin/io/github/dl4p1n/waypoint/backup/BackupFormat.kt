@@ -145,10 +145,12 @@ object BackupWords {
   fun backedUp(name: String) = "Backed up. Saved a copy as $name."
 
   /**
-   * Under the question, only while this phone is paired: sync's restore rule (docs/design/sync-design.md 2.9) takes
-   * what the backup doesn't hold off the other devices too. The PC says the same.
+   * Under the question, only while this phone is paired: sync's restore rule (docs/design/sync-design.md 2.9) puts
+   * what the backup holds back on the other devices too, and takes nothing off them, so what was added since is gone
+   * here only until the PC sends it back. The PC says the same.
    */
-  const val OTHER_DEVICES = "Anything newer than the backup is removed from your other devices too."
+  const val OTHER_DEVICES =
+    "Changes made since the backup are undone on your other devices too. Anything added since then comes back from them at the next sync."
 
   /** The question before a restore, as the PC asks it: "Replace everything in Waypoint with the backup from Tuesday, Dec 8 at 9:00 AM?" */
   fun replaceEverything(fromWhen: String?) =

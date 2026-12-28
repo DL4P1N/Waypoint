@@ -306,7 +306,8 @@ public sealed class SyncBudgetTests : IDisposable
         _b.Database.ImportBankPurchases("Made-up Card", bank, day.AddDays(-10), []);
         var records = _b.Database.ReadAllSyncRecords().Where(record => record.Table == "items").ToList();
 
-        // Nobody deleted them: they came after the backup was made, so its restore says they're gone.
+        // Nobody deleted them: they came after the backup was made, and the phone that restored it is on a version
+        // from before 2026-12-28, whose restore says they're gone.
         var gone = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 100:D13}-0000-2f7ae4ac";
         Assert.Null(Merge(_b, Phone, [.. records.Select(record => Gone(record, gone))]).Refused);
         Assert.Empty(_b.Database.GetSpending(day, day));

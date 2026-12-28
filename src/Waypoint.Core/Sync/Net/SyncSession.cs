@@ -303,7 +303,9 @@ public sealed class SyncSession(SyncListenerState state, Func<string, bool>? adm
 
         // A feed that has started over: the phone restored a backup, or its data was damaged and it began again
         // empty. It may no longer have what it sent here, so that's offered to it again, as a phone does for a PC.
-        if (cursor is { } merged && merged.Epoch != epoch)
+        // The same when nothing here says how far its feed was merged, as after a backup was put in place of this
+        // PC's data: the phone may have restored one since, and this PC can't tell.
+        if (cursor?.Epoch != epoch)
         {
             state.Store.OfferAgain(device!);
         }

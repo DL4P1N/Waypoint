@@ -110,7 +110,7 @@ public sealed class ExclusiveRestoreTests : IDisposable
         const string copyFirst = "A copy of how things are right now is saved in the backups folder first, so you can switch back. Waypoint starts again once it's done.";
 
         Assert.Equal(copyFirst, ExclusiveRestore.Detail(paired: false));
-        Assert.Equal($"Anything newer than the backup is removed from your other devices too. {copyFirst}", ExclusiveRestore.Detail(paired: true));
+        Assert.Equal($"Changes made since the backup are undone on your other devices too. Anything added since then comes back from them at the next sync. {copyFirst}", ExclusiveRestore.Detail(paired: true));
     }
 
     private static Task<bool> Stop(List<string> stopped, string name)

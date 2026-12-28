@@ -76,7 +76,7 @@ public sealed class SyncRestoreTests : IDisposable
     }
 
     [Fact]
-    public void RowsMissingFromTheBackupAreSentAsDeleted()
+    public void RowsMissingFromTheBackupAreNotSentAsDeleted()
     {
         Database.TurnSyncOn(Device, DateTimeOffset.UtcNow);
         var kept = Add("Made up errand")!;
@@ -85,11 +85,336 @@ public sealed class SyncRestoreTests : IDisposable
 
         Database.RestoreBackup(backup, Now.AddMinutes(5));
 
+        // It's off this PC until the next sync, and the change log knows nothing of it, so a phone that has it sends it back.
         Assert.Null(ItemUid("Made up call"));
-        Assert.False(Database.ReadSyncRecord("items", added)!.Live);
+        Assert.Null(Database.ReadSyncRecord("items", added));
         Assert.True(Database.ReadSyncRecord("items", kept)!.Live);
         var feed = Database.ReadSyncFeed(Phone, new SyncCursor("old", 0), 1000, 1 << 20);
-        Assert.Contains(feed.Records, record => record.Uid == added && record.IsGone);
+        Assert.DoesNotContain(feed.Records, record => record.IsGone);
+    }
+
+    private static void AddTo(WaypointDatabase database, string title) =>
+        database.CompleteCapture(database.AddCapture(title), [new SortedItem(ItemKind.Task, title, new DateOnly(2026, 12, 10), null)]);
+
+    private static List<string> Titles(WaypointDatabase database) => database.GetOpenItems().Select(open => open.Title).Order().ToList();
+
+    private PcSyncStore PcStore() => new(Database, Device, Path.Combine(_place.Folder, "sync-cursors.json"));
+
+    /// <summary>A stand-in phone: another data layer, under the phone's id, with its own cursors.</summary>
+    private static PcSyncStore PhoneStore(TempDatabase place) => new(place.Database, Phone, Path.Combine(place.Folder, "sync-cursors.json"));
+
+    /// <summary>
+    /// One whole sync between this PC and the stand-in phone, step for step as a session runs it (SyncSession's hello,
+    /// and SyncClient.sync on the phone): each side offers again what came from the other when the other's feed has
+    /// started over, the phone sends its changes from where the PC says it is, then takes the PC's from its own cursor.
+    /// </summary>
+    private static void Sync(PcSyncStore pc, PcSyncStore phone)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var merged = pc.CursorFor(Phone);
+        if (merged?.Epoch != phone.Epoch)
+        {
+            pc.OfferAgain(Phone);
+        }
+
+        var yours = new SyncCursor(phone.Epoch, merged is { } cursor && cursor.Epoch == phone.Epoch ? cursor.Seq : 0);
+        if (phone.CursorFor(Device)?.Epoch != pc.Epoch)
+        {
+            phone.OfferAgain(Device);
+        }
+
+        var push = phone.ReadFeed(Device, yours, int.MaxValue, int.MaxValue);
+        pc.Stage(Phone, push.Records);
+        Assert.Null(pc.MergeStaged(Phone, new SyncCursor(phone.Epoch, push.Through), now).Refused);
+
+        var pull = pc.ReadFeed(Phone, phone.CursorFor(Device) ?? new SyncCursor(pc.Epoch, 0), int.MaxValue, int.MaxValue);
+        phone.Stage(Device, pull.Records);
+        Assert.Null(phone.MergeStaged(Device, new SyncCursor(pc.Epoch, pull.Through), now).Refused);
+    }
+
+    private static bool AnyGone(PcSyncStore store, string peer) =>
+        store.ReadFeed(peer, new SyncCursor("old", 0), int.MaxValue, int.MaxValue).Records.Any(record => record.IsGone);
+
+    [Fact]
+    public void ARestoreTakesNothingOffThePhoneAndWhatTheBackupLacksComesBackFromIt()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+
+        // The copy is from before the phone paired.
+        var backup = Database.BackUpNow(Now);
+        AddTo(other.Database, "Made up phone errand");
+        Sync(pc, phone);
+        Add("Made up call");
+        Sync(pc, phone);
+        Add("Made up, never synced");
+        string[] synced = ["Made up call", "Made up errand", "Made up phone errand"];
+        Assert.Equal(synced, Titles(other.Database));
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        // Until the next sync this PC shows only what the backup holds, and it has no delete to send.
+        Assert.Equal(["Made up errand"], Titles(Database));
+        Assert.False(AnyGone(pc, Phone));
+
+        Sync(pc, phone);
+
+        // Nothing went from the phone. What it made, and what it only ever got from this PC, came back here.
+        Assert.Equal(synced, Titles(other.Database));
+        Assert.Equal(synced, Titles(Database));
+        Assert.False(AnyGone(pc, Phone));
+        Assert.False(AnyGone(phone, Device));
+
+        // And once more changes nothing.
+        Sync(pc, phone);
+        Assert.Equal(synced, Titles(other.Database));
+        Assert.Equal(synced, Titles(Database));
+    }
+
+    [Fact]
+    public void APhoneRestoredFromBeforeItPairedTakesNothingOffThisPc()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        AddTo(other.Database, "Made up phone errand");
+        var backup = other.Database.BackUpNow(Now);
+        Add("Made up errand");
+        Sync(pc, phone);
+        AddTo(other.Database, "Made up phone call");
+        Sync(pc, phone);
+        string[] all = ["Made up errand", "Made up phone call", "Made up phone errand"];
+        Assert.Equal(all, Titles(Database));
+
+        Assert.True(other.Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        Assert.Equal(["Made up phone errand"], Titles(other.Database));
+        Assert.False(AnyGone(phone, Device));
+
+        Sync(pc, phone);
+
+        // Everything only this PC ever had is still here, and so is what the phone made after its copy: both are back on it.
+        Assert.Equal(all, Titles(Database));
+        Assert.Equal(all, Titles(other.Database));
+    }
+
+    [Fact]
+    public void ASecondRestoreStraightAfterTheFirstStillTakesNothingOffThePhone()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        var first = Database.BackUpNow(Now);
+        AddTo(other.Database, "Made up phone errand");
+        Sync(pc, phone);
+        Add("Made up call");
+        var second = Database.BackUpNow(Now.AddMinutes(1));
+        Sync(pc, phone);
+        string[] all = ["Made up call", "Made up errand", "Made up phone errand"];
+
+        // Two restores with no sync in between, the second from a copy that holds more than the first.
+        Assert.True(Database.RestoreBackup(first, Now.AddMinutes(5)).Restored);
+        Assert.True(Database.RestoreBackup(second, Now.AddMinutes(6)).Restored);
+        Assert.False(AnyGone(pc, Phone));
+        Sync(pc, phone);
+        Assert.Equal(all, Titles(other.Database));
+        Assert.Equal(all, Titles(Database));
+
+        // And one after a sync, back to the first copy.
+        Assert.True(Database.RestoreBackup(first, Now.AddMinutes(7)).Restored);
+        Assert.Equal(["Made up errand"], Titles(Database));
+        Assert.False(AnyGone(pc, Phone));
+        Sync(pc, phone);
+        Assert.Equal(all, Titles(other.Database));
+        Assert.Equal(all, Titles(Database));
+    }
+
+    [Fact]
+    public void SwitchingBackAfterARestoreTakesNothingOffThePhoneEither()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        Add("Made up call");
+        AddTo(other.Database, "Made up phone errand");
+        Sync(pc, phone);
+        string[] all = ["Made up call", "Made up errand", "Made up phone errand"];
+
+        var restored = Database.RestoreBackup(backup, Now.AddMinutes(5));
+        Assert.True(restored.Restored);
+        Assert.Equal(["Made up errand"], Titles(Database));
+
+        // The copy saved just before the restore is restored in turn, with no sync in between.
+        Assert.True(Database.RestoreBackup(restored.SafetyCopy!, Now.AddMinutes(6)).Restored);
+        Assert.Equal(all, Titles(Database));
+        Assert.False(AnyGone(pc, Phone));
+        Sync(pc, phone);
+        Assert.Equal(all, Titles(other.Database));
+        Assert.Equal(all, Titles(Database));
+    }
+
+    [Fact]
+    public void WhatWasFinishedSinceTheBackupKeepsItsHistoryAndEndsTheSameOnBoth()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        Database.CompleteCapture(Database.AddCapture("Water plants"), [new SortedItem(ItemKind.Reminder, "Water plants", new DateOnly(2026, 12, 8), null, Recurs: Recurrence.Parse("Day/7/"))]);
+        var backup = Database.BackUpNow(Now);
+        Sync(pc, phone);
+
+        // Both are finished on the phone since the backup, and this PC has heard.
+        foreach (var open in other.Database.GetOpenItems())
+        {
+            other.Database.ChangeItem(new ItemChange(ItemSource.Capture, open.Id, ChangeAction.Done), Now.AddMinutes(1));
+        }
+
+        Sync(pc, phone);
+        Assert.Equal(new DateOnly(2026, 12, 15), Database.GetOpenItems().Single().DueDate);
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        Sync(pc, phone);
+
+        // The History rows made since aren't in the backup, so they stay. The errand the backup holds open is open
+        // again, with its Done still in History. The repeating one stays moved on: its Done is still there, and a
+        // Done beats a date that was set without knowing of it (2.7, rule 3).
+        foreach (var database in new[] { Database, other.Database })
+        {
+            var open = database.GetOpenItems().OrderBy(item => item.Title).ToList();
+            Assert.Equal(["Made up errand", "Water plants"], open.Select(item => item.Title));
+            Assert.Equal(new DateOnly(2026, 12, 15), open[1].DueDate);
+            Assert.Equal(2, database.GetHistory().Count(entry => entry.Action == HistoryAction.Done));
+        }
+    }
+
+    [Fact]
+    public void WhatWasDeletedHereBeforeARestoreGoesFromThePhoneAllTheSame()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        Add("Return library books");
+        Add("Made up call");
+        Sync(pc, phone);
+
+        // Deleted here after the last sync, so the phone hasn't heard, and the backup knows nothing of it.
+        Assert.NotNull(Database.DeleteItem(Database.GetOpenItems().Single(open => open.Title == "Return library books"), Now.AddMinutes(1)));
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        Sync(pc, phone);
+
+        // The delete still reaches the phone. What was only missing from the backup stays there, and comes back here.
+        Assert.Equal(["Made up call", "Made up errand"], Titles(other.Database));
+        Assert.Equal(["Made up call", "Made up errand"], Titles(Database));
+    }
+
+    [Fact]
+    public void ADeleteNewerThanTheOneTheBackupKnowsStaysADelete()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        var uid = Add("Return library books")!;
+        Sync(pc, phone);
+        var deleted = Database.DeleteItem(Database.GetOpenItems().Single(open => open.Title == "Return library books"), Now.AddMinutes(1))!;
+        Sync(pc, phone);
+
+        // The copy holds it as deleted. Then Undo brought it back everywhere, and it was deleted again with no sync since.
+        var backup = Database.BackUpNow(Now.AddMinutes(2));
+        Database.UndoDelete(deleted, Now.AddMinutes(3));
+        Sync(pc, phone);
+        Assert.Contains("Return library books", Titles(other.Database));
+        Assert.NotNull(Database.DeleteItem(Database.GetOpenItems().Single(open => open.Title == "Return library books"), Now.AddMinutes(4)));
+        var gone = Database.ReadSyncRecord("items", uid)!.Gone;
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        Assert.Equal(gone, Database.ReadSyncRecord("items", uid)!.Gone);
+        Sync(pc, phone);
+        Assert.Equal(["Made up errand"], Titles(other.Database));
+        Assert.Equal(["Made up errand"], Titles(Database));
+    }
+
+    [Fact]
+    public void WhatTheBackupHoldsAsDeletedAndCameBackSinceIsNotDeletedAgain()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        Add("Return library books");
+        Sync(pc, phone);
+        var deleted = Database.DeleteItem(Database.GetOpenItems().Single(open => open.Title == "Return library books"), Now.AddMinutes(1))!;
+        Sync(pc, phone);
+        var backup = Database.BackUpNow(Now.AddMinutes(2));
+        Database.UndoDelete(deleted, Now.AddMinutes(3));
+        Sync(pc, phone);
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+
+        // The delete keeps the stamp it had in the copy, so the Undo made since is newer and wins.
+        Assert.Equal(["Made up errand"], Titles(Database));
+        Sync(pc, phone);
+        Assert.Equal(["Made up errand", "Return library books"], Titles(other.Database));
+        Assert.Equal(["Made up errand", "Return library books"], Titles(Database));
+    }
+
+    [Fact]
+    public void WhatWasDeletedSinceTheBackupComesBackOnThePhoneToo()
+    {
+        using var other = new TempDatabase();
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        Add("Made up errand");
+        Add("Return library books");
+        var backup = Database.BackUpNow(Now);
+        Sync(pc, phone);
+        Assert.NotNull(Database.DeleteItem(Database.GetOpenItems().Single(open => open.Title == "Return library books"), Now.AddMinutes(1)));
+        Sync(pc, phone);
+        Assert.Equal(["Made up errand"], Titles(other.Database));
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        Sync(pc, phone);
+
+        // A restore to get something back gets it back everywhere.
+        Assert.Equal(["Made up errand", "Return library books"], Titles(other.Database));
+        Assert.Equal(["Made up errand", "Return library books"], Titles(Database));
+    }
+
+    [Fact]
+    public void ABackupFromBeforeSyncTakesNothingOffThePhoneAndDoublesNothing()
+    {
+        if (Environment.GetEnvironmentVariable(WaypointDatabase.SyncAlwaysOnSwitch) == "1")
+        {
+            // With sync on at every open there's no backup from before sync to restore.
+            return;
+        }
+
+        using var other = new TempDatabase();
+        Add("Made up errand");
+        var backup = Database.BackUpNow(Now);
+        var pc = PcStore();
+        var phone = PhoneStore(other);
+        AddTo(other.Database, "Made up phone errand");
+        Sync(pc, phone);
+        Add("Made up call");
+        Sync(pc, phone);
+        string[] all = ["Made up call", "Made up errand", "Made up phone errand"];
+
+        Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
+        Assert.False(AnyGone(pc, Phone));
+        Sync(pc, phone);
+
+        Assert.Equal(all, Titles(other.Database));
+        Assert.Equal(all, Titles(Database));
     }
 
     [Fact]
@@ -298,8 +623,9 @@ public sealed class SyncRestoreTests : IDisposable
 
         Assert.True(Database.RestoreBackup(backup, Now.AddMinutes(5)).Restored);
 
+        // The other thing isn't in the backup. It's forgotten here, not sent as deleted, so it comes back from a phone that has it.
         Assert.NotEqual(other, ItemUid("Made up errand"));
-        Assert.False(Database.ReadSyncRecord("items", other)!.Live);
+        Assert.Null(Database.ReadSyncRecord("items", other));
         Assert.True(Database.ReadSyncRecord("items", ItemUid("Made up errand")!)!.Live);
     }
 
@@ -408,7 +734,7 @@ public sealed class SyncRestoreTests : IDisposable
         Assert.NotEqual(before.Epoch, after.Epoch);
         Assert.True(after.Seq > before.Seq);
         Assert.True(Database.ReadSyncRecord("items", kept)!.Live);
-        Assert.False(Database.ReadSyncRecord("items", added)!.Live);
+        Assert.Null(Database.ReadSyncRecord("items", added));
     }
 
     [Fact]

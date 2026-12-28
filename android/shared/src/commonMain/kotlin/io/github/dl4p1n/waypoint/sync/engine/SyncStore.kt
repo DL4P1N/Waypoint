@@ -57,8 +57,8 @@ interface SyncStore {
   suspend fun cursorFor(peer: String): SyncCursor?
 
   /**
-   * The peer's feed started over (another epoch than [cursorFor]'s), so it may have lost what it sent here: from now
-   * on [readFeed] gives it those records too.
+   * The peer's feed started over (another epoch than [cursorFor]'s, or there's no cursor to tell by), so it may have
+   * lost what it sent here: from now on [readFeed] gives it those records too.
    */
   suspend fun offerAgain(peer: String) {}
 }

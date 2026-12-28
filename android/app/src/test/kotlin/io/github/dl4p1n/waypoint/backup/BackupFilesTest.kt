@@ -109,7 +109,10 @@ class BackupFilesTest {
 
   @Test
   fun a_paired_phone_and_the_pc_say_the_same_about_the_other_devices() {
-    assertEquals("Anything newer than the backup is removed from your other devices too.", BackupWords.OTHER_DEVICES)
+    assertEquals(
+      "Changes made since the backup are undone on your other devices too. Anything added since then comes back from them at the next sync.",
+      BackupWords.OTHER_DEVICES,
+    )
     // The PC asks its own question, in its own code.
     val pc = java.io.File("../../src/Waypoint.Core/Background/ExclusiveRestore.cs").readText()
     assertTrue("public const string OtherDevices = \"${BackupWords.OTHER_DEVICES}\";" in pc)

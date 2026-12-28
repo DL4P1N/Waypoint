@@ -180,7 +180,7 @@ class DamagedRestoreTest {
       assertEquals("Still this phone, so the pairing holds", DEVICE.take(8), one(restored, "SELECT device FROM sync_clock"))
       assertNotEquals("A new epoch, so the PC reads the feed again", "QEFCQ0RFRkdISUpLTE1OTw", one(restored, "SELECT epoch FROM sync_clock"))
       assertNull("What the backup holds is live", one(restored, "SELECT gone FROM sync_rows WHERE table_name = 'items' AND uid = (SELECT uid FROM items WHERE title = 'Made up errand')"))
-      assertEquals("What the backup doesn't hold, and sync knew of in the damaged data, is deleted everywhere", "1", one(restored, "SELECT count(*) FROM sync_rows WHERE table_name = 'items' AND gone IS NOT NULL"))
+      assertEquals("What the backup doesn't hold isn't sent as deleted, and comes back from the PC", "0", one(restored, "SELECT count(*) FROM sync_rows WHERE table_name = 'items' AND gone IS NOT NULL"))
       assertNotNull("The change log's triggers are in the new file", one(restored, "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync_log_items_%'"))
     } finally {
       restored.close()

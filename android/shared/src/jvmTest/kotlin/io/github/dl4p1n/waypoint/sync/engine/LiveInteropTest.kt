@@ -1,8 +1,16 @@
 package io.github.dl4p1n.waypoint.sync.engine
 
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.dl4p1n.waypoint.backup.BackupChoice
+import io.github.dl4p1n.waypoint.backup.BackupWords
+import io.github.dl4p1n.waypoint.backup.FileBackupDisk
+import io.github.dl4p1n.waypoint.backup.PhoneBackups
+import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
+import io.github.dl4p1n.waypoint.data.DatabasePlace
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.databaseTestPlace
 import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
+import io.github.dl4p1n.waypoint.data.waypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.sync.Endpoint
 import io.github.dl4p1n.waypoint.sync.NetworkReach
 import io.github.dl4p1n.waypoint.sync.PairCode
@@ -14,6 +22,7 @@ import io.github.dl4p1n.waypoint.sync.engine.SyncDbTesting.write
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
@@ -38,8 +47,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * The phone's real engine against the PC's real listener, live: the PC side is tests/SyncInteropHost (Waypoint.Core's
  * SyncService on 127.0.0.1, over a temp database of made-up rows), the phone side is SyncEngine with RoomSyncStore on
  * the bundled SQLite and Android's own TlsConnector, pinning the SHA-256 of the leaf certificate. Pairing by QR and by
- * typed code, syncs both ways, a relay from one phone to another, the never_keys that must stay where they are, and
- * "Which settings do you want to keep?" answered each way.
+ * typed code, syncs both ways, a relay from one phone to another, the never_keys that must stay where they are,
+ * "Which settings do you want to keep?" answered each way, and a backup restored on a phone and on the PC.
  *
  * Runs only when -PsyncInteropHost (or WAYPOINT_SYNC_INTEROP_HOST) names the built host; scripts/sync-interop.ps1
  * builds it and runs this. Every value is made up.
@@ -99,6 +108,7 @@ class LiveInteropTest {
 
   private class Dump(json: JsonObject) {
     val titles: List<String> = json.getValue("items").jsonArray.map { it.jsonObject.getValue("title").jsonPrimitive.content }
+    val uids: Map<String, String> = json.getValue("items").jsonArray.associate { it.jsonObject.getValue("title").jsonPrimitive.content to it.jsonObject.getValue("uid").jsonPrimitive.content }
 
     /** The titles of the items that aren't deleted: the PC keeps a deleted one, canceled, for Undo. */
     val kept: List<String> = json.getValue("items").jsonArray.filter { it.jsonObject["canceled"]?.jsonPrimitive?.content != "true" }.map { it.jsonObject.getValue("title").jsonPrimitive.content }
@@ -109,12 +119,42 @@ class LiveInteropTest {
   /**
    * One phone: its own in-memory database, identity and engine, connecting to 127.0.0.1 only. Given another phone's
    * [identity], it is that phone with a new, empty database: what's left once Android has deleted a damaged one.
+   * Given a [folder], its database is a file there, and it keeps backups there as the iPhone does.
    */
-  private class Phone(val port: Int, val identity: SyncIdentityFile = SyncIdentityFile(MemoryTextStorage(), MemoryBox())) : AutoCloseable {
+  private class Phone(val port: Int, val identity: SyncIdentityFile = SyncIdentityFile(MemoryTextStorage(), MemoryBox()), private val folder: File? = null) : AutoCloseable {
     /** The t= of the typed code this phone was given. */
     var find: String? = null
 
-    val db: WaypointDatabase = inMemoryWaypointDatabaseBuilder(databaseTestPlace()!!).build()
+    val db: WaypointDatabase =
+      if (folder == null) inMemoryWaypointDatabaseBuilder(databaseTestPlace()!!).build()
+      else waypointDatabaseBuilder(DatabasePlace(File(folder, "db").apply { mkdirs() }.path)).build()
+    private val driver = BundledSQLiteDriver()
+    private val backups by lazy {
+      PhoneBackups(
+        db = db,
+        folder = File(folder!!, "copies").path,
+        workFolder = File(folder, "work").path,
+        disk = FileBackupDisk(),
+        open = { driver.open(it) },
+        prefs = MemoryKeyValues(),
+        madeBy = "ios",
+        appVersion = "0.1",
+        now = { Clock.System.now() },
+        zone = { TimeZone.UTC },
+        syncSchema = { VectorSchema.schema },
+        syncDevice = { identity.pairedDevice },
+        afterRestore = { if (identity.exists) identity.resetCursors() },
+      )
+    }
+
+    /** Back up now, kept under a name of its own so clearing out old copies never takes it. */
+    suspend fun backUp(): String = File(backups.backUp()).let { made -> File(folder, "kept-${made.name}").also { made.copyTo(it, overwrite = true) }.path }
+
+    /** Restore a backup, as Settings does once the question is answered. */
+    suspend fun restore(file: String) {
+      val chosen = (backups.prepare(file) as? BackupChoice.Ready)?.chosen ?: fail("The phone turned its own backup down")
+      assertEquals(BackupWords.RESTORED, backups.restore(chosen))
+    }
     val store = RoomSyncStore(db, VectorSchema.schema, identity, zone = { TimeZone.UTC })
     val engine =
       SyncEngine(
@@ -311,9 +351,111 @@ class LiveInteropTest {
     }
   }
 
+  @Test
+  fun a_restore_on_either_side_takes_nothing_off_the_others_and_what_it_lacks_comes_back() {
+    val path = host ?: return
+    assertTrue(File(path).isFile, "The interop host isn't at $path; build tests/SyncInteropHost first")
+    val folder = Files.createTempDirectory("waypoint-interop-restore").toFile()
+    try {
+      PcHost(path).use { pc ->
+        val port = pc.ready.getValue("port").jsonPrimitive.content.toInt()
+        Phone(port, folder = File(folder, "a")).use { phone ->
+          Phone(port, folder = File(folder, "b")).use { second ->
+            runBlocking { withTimeout(120_000) { restores(pc, phone, second) } }
+          }
+        }
+        assertEquals(0, pc.quit(), "The PC host ended badly")
+      }
+    } finally {
+      folder.deleteRecursively()
+    }
+  }
+
+  private suspend fun restores(pc: PcHost, phone: Phone, second: Phone) {
+    fun pcUid(title: String) = pc.dump().uids.getValue(title)
+    fun pcDelete(uid: String) = assertEquals("true", pc.ask("""{"op":"delete","uid":"$uid"}""")["ok"]?.jsonPrimitive?.content)
+    suspend fun sync(vararg phones: Phone) = phones.forEach { assertNull(it.engine.syncNow().problem) }
+
+    // The phone has an errand of its own, and a copy of its data, from before it pairs.
+    phone.item(PHONE_ITEM, "Made up phone errand")
+    val beforePairing = phone.backUp()
+    val read = PairCode.parse(pc.ready.getValue("qr").jsonPrimitive.content, Clock.System.now().epochSeconds)
+    assertEquals(PairOutcome.Paired("Made up desk PC"), phone.engine.pair((read as? PairRead.Ok)?.invite ?: fail("The PC's QR didn't read on the phone: $read")))
+    assertNull(phone.engine.refresh().problem)
+    val typed = pc.ask("typed")
+    second.find = typed.getValue("find").jsonPrimitive.content
+    assertTrue(second.engine.pairTyped(TypedCode.parse(typed.getValue("typed").jsonPrimitive.content) ?: fail("The typed code didn't read")) is PairOutcome.Paired)
+    assertNull(second.engine.refresh().problem)
+
+    // Since then each device has made something, and all of it is everywhere.
+    phone.item(SINCE, "Made up phone errand, made since")
+    phone.item(DROPPED, "Made up phone errand, deleted later")
+    second.item(SECOND, "Made up second phone errand")
+    assertEquals(true, pc.ask("item Made up PC late errand")["ok"]?.jsonPrimitive?.content?.toBoolean())
+    sync(phone, second, phone)
+    val everything =
+      listOf(
+        "Made up PC errand", "Made up PC late errand", "Made up PC library book", "Made up phone errand", "Made up phone errand, deleted later",
+        "Made up phone errand, made since", "Made up second phone errand",
+      )
+    assertEquals(everything, pc.dump().kept.sorted())
+    assertEquals(everything, phone.kept())
+    assertEquals(everything, second.kept())
+
+    // Something is deleted on the phone, which the PC hasn't heard of when the phone restores its copy from before it
+    // paired. Until it syncs, the phone shows what the copy holds.
+    phone.db.exec("UPDATE items SET canceled = 1 WHERE uid = ?", DROPPED)
+    phone.restore(beforePairing)
+    assertEquals(listOf("Made up phone errand"), phone.kept())
+    sync(phone)
+    // Only what was really deleted went from the PC. The rest is back on the phone: what the PC and the other phone
+    // made, and what this phone made since the copy, which the PC only had from it.
+    var left = everything - "Made up phone errand, deleted later"
+    assertEquals(left, pc.dump().kept.sorted(), "The phone's restore took something off the PC, or its delete didn't stay")
+    assertEquals(left, phone.kept(), "Not everything came back to the restored phone")
+    sync(second)
+    assertEquals(left, second.kept())
+
+    // Restored again, twice with no sync in between: the same.
+    phone.restore(beforePairing)
+    phone.restore(beforePairing)
+    assertEquals(listOf("Made up phone errand"), phone.kept())
+    sync(phone, second)
+    assertEquals(left, pc.dump().kept.sorted())
+    assertEquals(left, phone.kept())
+    assertEquals(left, second.kept())
+
+    // On the PC one thing its copy from before sync holds is deleted, and the phones hear of it. Another the copy
+    // doesn't hold is deleted too, and the second phone makes something, with no sync after either.
+    pcDelete(pcUid("Made up PC library book"))
+    sync(phone, second)
+    assertFalse("Made up PC library book" in phone.kept() || "Made up PC library book" in second.kept())
+    pcDelete(SINCE)
+    second.item(LATE, "Made up second phone errand, made late")
+
+    // The PC restores its copy from before sync was on. Until a phone syncs, it shows what the copy holds.
+    assertEquals("true", pc.ask("""{"op":"restore","path":"before-sync"}""")["ok"]?.jsonPrimitive?.content)
+    assertEquals(listOf("Made up PC errand", "Made up PC library book"), pc.dump().kept.sorted())
+    sync(phone)
+    // Nothing went from the phone but what was really deleted before the restore. The library book is back on it,
+    // since the copy holds it. And the PC has again what the phones made, and its own late errand from the phone.
+    left = left - "Made up phone errand, made since"
+    assertEquals(left, phone.kept(), "The PC's restore took something off the phone, or its delete didn't stay")
+    assertEquals(left, pc.dump().kept.sorted(), "Not everything came back to the restored PC")
+    sync(second, phone)
+    left = (left + "Made up second phone errand, made late").sorted()
+    assertEquals(left, pc.dump().kept.sorted())
+    assertEquals(left, phone.kept())
+    assertEquals(left, second.kept())
+  }
+
   companion object {
     private const val PHONE_ITEM = "1a000000-0000-4000-8000-0000000000c1"
     private const val HABIT = "1a000000-0000-4000-8000-0000000000c2"
+    private const val SINCE = "1a000000-0000-4000-8000-0000000000c3"
+    private const val DROPPED = "1a000000-0000-4000-8000-0000000000c4"
+    private const val SECOND = "1a000000-0000-4000-8000-0000000000c5"
+    private const val LATE = "1a000000-0000-4000-8000-0000000000c6"
 
     /** The most records the PC takes in one push (SyncSession.PageRecords). */
     private const val PC_PAGE = 500

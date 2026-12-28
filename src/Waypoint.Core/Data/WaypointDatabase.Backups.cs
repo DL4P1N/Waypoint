@@ -159,8 +159,8 @@ public sealed partial class WaypointDatabase
                         }
                     });
 
-                    // With sync on, the restored data wins on every device, and what the backup doesn't have goes from
-                    // them too.
+                    // With sync on, the restored data wins on every device, and what the backup doesn't have stays
+                    // on them and comes back here.
                     database.RestoreSync(syncBefore);
 
                     // The notes folder still holds the notes from before. Its next sync writes the restored ones over it.
