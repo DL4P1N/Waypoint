@@ -5,8 +5,8 @@
 # the one Waypoint.exe that the Start Menu shortcut and the sign-in entry start. If the new version doesn't stay
 # running, the previous one is put back by itself. The current version and the one running before it are kept.
 #
-#   .\install.ps1              test, build, install, and start
-#   .\install.ps1 -SkipTests   build, install, and start without running the tests first
+#   .\install.ps1              build, install, and start
+#   .\install.ps1 -RunTests    run the tests first, and change nothing if any fail
 #   .\install.ps1 -Rollback    go back to the previous version
 #
 # -InstallRoot installs somewhere else, for trying the installer itself. It leaves the shortcut and sign-in entry
@@ -19,8 +19,10 @@ param(
     [switch]$Rollback,
     # Installs this already-built folder instead of building. Used to try the installer quickly.
     [string]$PublishedFolder,
-    # Builds without running tests\Waypoint.Core.Tests first. They're skipped anyway
-    # with -PublishedFolder, since nothing is built.
+    # Runs tests\Waypoint.Core.Tests before building, for someone changing the code: GitHub runs them on every change.
+    # Not with -PublishedFolder, since nothing is built.
+    [switch]$RunTests,
+    # What skipped the tests when they ran by default. Still taken, and changes nothing.
     [switch]$SkipTests,
     # The registry key for the sign-in entry instead of HKCU\...\CurrentVersion\Run. Given with -InstallRoot, the
     # entry is managed there too (the shortcut still isn't), so a test can use a key of its own.
@@ -580,9 +582,7 @@ if ($dotnetProblem) { throw $dotnetProblem }
 $staging = $PublishedFolder
 $ownStaging = -not $staging
 if ($ownStaging) {
-    if ($SkipTests) {
-        Write-Host 'Skipped the tests, since -SkipTests was given.'
-    } else {
+    if ($RunTests) {
         Write-Host 'Running the tests first. This can take a while (half an hour on a busy PC) and shows little until each set is done.'
         foreach ($project in @('tests\Waypoint.Core.Tests')) {
             Write-Host "Running $project... (started $((Get-Date).ToString('HH:mm')))"
@@ -590,7 +590,7 @@ if ($ownStaging) {
             # goes in the temp folder, so nothing new appears in the repo.
             dotnet test (Join-Path $PSScriptRoot $project) --nologo --verbosity quiet --blame-hang-timeout 10m `
                 --results-directory (Join-Path ([IO.Path]::GetTempPath()) 'waypoint-install-test-results')
-            if ($LASTEXITCODE -ne 0) { throw "$project failed. Nothing was changed. Fix it, or run with -SkipTests to install anyway." }
+            if ($LASTEXITCODE -ne 0) { throw "$project failed. Nothing was changed. Fix it, or run without -RunTests to install anyway." }
         }
     }
     $staging = Join-Path ([IO.Path]::GetTempPath()) "waypoint-publish-$([Guid]::NewGuid().ToString('N'))"

@@ -1014,8 +1014,9 @@ phone that never synced has no stamps, so its rows are new when the phone pairs,
    - On `phone`, an error, a refusal or no answer in 3 seconds: **rings as usual**.
 5. **The 5-minute check** sends `check`:
    - `answered`: the silent notification goes. The answer itself arrives by sync.
-   - `showing` and the PC is in use: stays quiet and checks again in 5 minutes. After 2 hours it stops checking, and
-     the silent notification stays.
+   - `showing` and the PC is in use: stays quiet and checks again in 5 minutes. One still unanswered after 15 minutes
+     for a dose, or 2 hours for anything else, **rings** on the phone, and the checks stop: the card may be behind a
+     full-screen game.
    - Anything else (the card was closed without an answer, nobody is at the PC, or the PC can't be reached): **rings
      now**.
 
@@ -1033,7 +1034,7 @@ phone that never synced has no stamps, so its rows are new when the phone pairs,
 | --- | --- |
 | In use | Last input under 2 minutes ago, and the session not locked |
 | The phone's ask | 3 seconds in all, 1.5 seconds per connect |
-| Check while the PC shows it | Every 5 minutes, up to 2 hours |
+| Check while the PC shows it | Every 5 minutes; still unanswered after 15 minutes (a dose) or 2 hours (the rest), the phone rings |
 | A phone answer reaches the PC | At once if the PC can be reached (a session starts right after the answer), else at the next session |
 
 **When they lose each other:**

@@ -217,7 +217,7 @@ class ReminderHandOffTest {
   }
 
   @Test
-  fun showing_keeps_quiet_and_stops_checking_after_2_hours() = runTest {
+  fun one_nobody_answers_on_the_pc_rings_here_once_after_2_hours() = runTest {
     handTo(1)
     handOff.deliver(listOf(fired(1)), t0)
     link.checkAnswer = { checked("showing") }
@@ -227,11 +227,25 @@ class ReminderHandOffTest {
       handOff.checkDue(at)
       at = at.plusMinutes(5)
     }
-    // Checks at 5, 10, ... 120 minutes, then it stops. The quiet notice stays and nothing rang.
+    // Checks at 5, 10, ... 120 minutes, and at the last one it rings.
     assertEquals(24, link.checks.size)
     assertEquals(t0.plusMinutes(120), at.minusMinutes(5))
-    assertTrue(seen.rang.isEmpty())
+    assertEquals(listOf(1L), seen.rang)
     assertTrue(seen.cleared.isEmpty())
+  }
+
+  @Test
+  fun a_dose_nobody_answers_on_the_pc_rings_here_after_15_minutes() = runTest {
+    handTo(1, 2)
+    open[1] = item(1).copy(dose = true)
+    handOff.deliver(listOf(fired(1), fired(2)), t0)
+    link.checkAnswer = { asked -> Answer.Checked(asked.map { "showing" }, true) }
+    handOff.checkDue(t0.plusMinutes(5))
+    handOff.checkDue(t0.plusMinutes(10))
+    assertTrue(seen.rang.isEmpty())
+    handOff.checkDue(t0.plusMinutes(15))
+    assertEquals(listOf(1L), seen.rang)
+    assertEquals("The other one is still the PC's", listOf(2L), store.handed.map { it.itemId })
   }
 
   @Test

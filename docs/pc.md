@@ -21,11 +21,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 The installer:
 
-1. runs the Core tests, which can take half an hour, and stops, changing nothing, if any fail (`-SkipTests` skips them);
-2. builds `Waypoint.exe` and `waypoint-mcp.exe` into `%LOCALAPPDATA%\Programs\Waypoint`;
-3. adds a Start Menu shortcut, starts the app, and the first time opens its window and sets it to run at sign-in (later installs leave that as you set it).
+1. builds `Waypoint.exe` and `waypoint-mcp.exe` into `%LOCALAPPDATA%\Programs\Waypoint`;
+2. adds a Start Menu shortcut, starts the app, and the first time opens its window and sets it to run at sign-in (later installs leave that as you set it).
 
-If that folder already holds something that isn't Waypoint, it stops and changes nothing.
+If that folder already holds something that isn't Waypoint, it stops and changes nothing. If you've changed the code, `-RunTests` runs the Core tests first, which can take half an hour, and installs nothing if any fail.
 
 To update, get the newest code and run it again. To try code changes without installing, use `dotnet run --project src/Waypoint.App`. That copy opens your real data, so exit the installed Waypoint from its tray icon first; to try it on a folder of its own instead, see [environment variables](settings.md#environment-variables). Either way **Start with Windows** keeps pointing at the installed copy.
 

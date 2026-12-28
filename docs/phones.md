@@ -126,7 +126,7 @@ The pages work like the PC's, with the same words.
 
 Budget's notifications have amounts in them, and so do the summaries. What a locked screen shows is your phone's own setting: **Sensitive notifications** on Android, **Show Previews** on the iPhone.
 
-When an Android phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet. A waiting purchase does the same. An iPhone's notifications are set ahead, so it can't ask the PC first and shows them either way.
+When an Android phone is paired and you're at the PC, a reminder that comes due shows on the PC and the phone stays quiet. If it's still unanswered there after 2 hours, or 15 minutes for a dose, the phone rings. A waiting purchase does the same. An iPhone's notifications are set ahead, so it can't ask the PC first and shows them either way.
 
 ## Widgets and shortcuts
 

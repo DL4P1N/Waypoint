@@ -62,7 +62,7 @@ You need Windows 10 (version 2004 or newer) or Windows 11.
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
 
-   It runs the tests, builds Waypoint into `%LOCALAPPDATA%\Programs\Waypoint`, adds a Start Menu shortcut, and starts it. The tests can take half an hour; add `-SkipTests` to skip them.
+   It builds Waypoint into `%LOCALAPPDATA%\Programs\Waypoint`, adds a Start Menu shortcut, and starts it.
 3. Waypoint opens its window. It stays in the tray, by the clock, when you close it, and starts when you sign in.
 4. Optionally, turn on AI under **Settings, AI**.
 

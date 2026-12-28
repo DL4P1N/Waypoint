@@ -110,7 +110,8 @@ class MemoryHandOffStore : HandOffStore {
  * PC in use shows them, and the phone posts a silent notice and checks again every 5 minutes. Anything else rings
  * here as usual: an unpaired phone, no answer within 3 seconds, phone, a refusal, an error, a card closed on the PC
  * without an answer, or nobody at the PC. A reminder is never silenced without a PC that said it's in use and keeps
- * saying so. After 2 hours of showing on the PC, checking stops and the silent notice stays.
+ * saying so, and one nobody answers there still rings here: after 15 minutes for a dose, after 2 hours for the rest. A
+ * card can sit unseen behind a game or beside someone reading.
  */
 class ReminderHandOff(
   private val link: HandOffLink,
@@ -170,8 +171,9 @@ class ReminderHandOff(
               word == "answered" -> answered += entry
               word == "showing" && answer.inUse -> {
                 val next = now.plusMinutes(CHECK_MINUTES)
-                // Past 2 hours it stops checking, and the silent notice stays.
-                if (!next.isAfter(at(entry.since).plusMinutes(STOP_MINUTES))) keep += entry.copy(next = wire(next))
+                val limit = if (open[entry]?.dose == true) DOSE_MINUTES else STOP_MINUTES
+                // Unanswered for that long, it rings here once, like one the PC no longer shows.
+                if (next.isAfter(at(entry.since).plusMinutes(limit))) again += entry else keep += entry.copy(next = wire(next))
               }
               else -> again += entry
             }
@@ -230,7 +232,9 @@ class ReminderHandOff(
     /** The whole ask, connecting included. */
     const val ASK_MS = 3_000L
     const val CHECK_MINUTES = 5L
+    /** How long a reminder may show on the PC unanswered before it rings here too, and the same for a dose. */
     const val STOP_MINUTES = 120L
+    const val DOSE_MINUTES = 15L
 
     /** A moment as ring and check carry it: local wall time, yyyy-MM-ddTHH:mm:ss. */
     fun wire(moment: LocalDateTime): String = Formats.storeMoment(moment)!!
