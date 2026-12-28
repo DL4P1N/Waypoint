@@ -116,6 +116,9 @@ object QuickCapture {
   /** A date with no year that's this far behind means next year's, as on the PC. */
   private const val PAST_DAYS_BEFORE_NEXT_YEAR = 30L
 
+  /** The same for a line that says when something is due, which is seldom a day already gone. */
+  private const val PAST_DUE_DAYS_BEFORE_NEXT_YEAR = 14L
+
   private fun rx(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
   /** Marks where "isn't due friday" was taken out, until the title is made. */
@@ -143,6 +146,12 @@ object QuickCapture {
     rx(
       """\b(?:if|whether)\s+(?:$DENIED_DAY|$DENIED_TIME)(?=\s+(?:works?|is|still|would|will|suits?|fits?|was)\b)|\b(?:(?:is|are|was|were)n['\u2019]?t|not|never|no\s+longer|nothing(?:['\u2019]s|\s+is)?|won['\u2019]?t\s+be)\s+(?:(?:actually|really|even|yet|all)\s+)?due\b(?:\s+(?:$DENIED_DAY(?:\s+$DENIED_TIME)?|$DENIED_TIME(?:\s+$DENIED_DAY)?))?"""
     )
+
+  /** "due dec 1", but not "due to", which gives a reason. */
+  private val saysDue = rx("""\bdue\b(?!\s+to\b)""")
+
+  /** "was due", "past due" and "overdue" are about a day already gone, and so is money spent or paid. */
+  private val dueInThePast = rx("""\b(?:(?:was|were|been|past|over)[\s-]+(?:\w+\s+)?due|overdue|spent|paid)\b""")
 
   private val keepReminding = rx("""\b(?:and\s+)?keep\s+reminding(?:\s+me)?(?:\s+(?:until|till|til)\s+(?:it'?s\s+|i'?m\s+)?done)?\b""")
 
@@ -544,6 +553,9 @@ object QuickCapture {
     val work = Work(dueAfterAll.replace(" $head ", " \$1 due "))
     val denied = generateSequence { work.take(notDue, " $DENIED_GAP ") { _, _, _ -> true }?.value }.toList()
 
+    val pastDays =
+      if (saysDue.containsMatchIn(work.text) && !dueInThePast.containsMatchIn(work.text)) PAST_DUE_DAYS_BEFORE_NEXT_YEAR else PAST_DAYS_BEFORE_NEXT_YEAR
+
     val repeatMinutes = work.take(keepReminding)?.let { ReminderPlan.KEEP_REMINDING_MINUTES }
     val asksToRemind = work.take(remindMe) != null
     val wantsReminder = asksToRemind || repeatMinutes != null
@@ -664,7 +676,7 @@ object QuickCapture {
       if (year == null && taken.groupValues[9].isNotEmpty()) {
         // "dec 30 - jan 2, 2027" starts the year before the one it ends in.
         val starts = taken.groupValues[9].toInt().let { if (isNextYear) it - 1 else it }
-        date = makeDate(starts, start.month.number, start.day, today)
+        date = makeDate(starts, start.month.number, start.day, today, pastDays)
       } else if (year == null && start > today) {
         // "nov 20 - dec 28" on Dec 25 is still going on, so it began this November and not the next.
         startedLastYear(start, isNextYear, endMonth, endDay, today)?.let { date = it }
@@ -733,19 +745,19 @@ object QuickCapture {
         }
         ?: work.takeDay(iso)?.let { m ->
           lead(m)
-          date = makeDate(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), today).also(::weekdayBeside)
+          date = makeDate(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), today, pastDays).also(::weekdayBeside)
           if (work.takeDay(isoTo) != null) askWhichIsDue()
         }
         ?: work.takeDay(slashed, ::isSlashedDay)?.let { m ->
           lead(m)
           val year = m.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
-          date = makeDate(year, m.groupValues[2].toInt(), m.groupValues[3].toInt(), today).also(::weekdayBeside)
+          date = makeDate(year, m.groupValues[2].toInt(), m.groupValues[3].toInt(), today, pastDays).also(::weekdayBeside)
           takeDaysTo(year)
         }
         ?: work.takeDay(monthDay)?.let { m ->
           lead(m)
           val year = m.groupValues[4].toIntOrNull()
-          date = makeDate(year, monthOf(m.groupValues[2]), m.groupValues[3].toInt(), today).also(::weekdayBeside)
+          date = makeDate(year, monthOf(m.groupValues[2]), m.groupValues[3].toInt(), today, pastDays).also(::weekdayBeside)
           takeDaysTo(year)
         }
         ?: work.takeDay(dayMonth)?.let { m ->
@@ -753,7 +765,7 @@ object QuickCapture {
           val year = m.groupValues[4].toIntOrNull()
           val month = monthOf(m.groupValues[3])
           val day = m.groupValues[2].toInt()
-          date = makeDate(year, month, day, today).also(::weekdayBeside)
+          date = makeDate(year, month, day, today, pastDays).also(::weekdayBeside)
           val from =
             work.takeDay(daysFrom) { d, before, _ ->
               d.groupValues[2].toInt() in 1..<day && before.last() !in "/.:-" && !numbersLabel.containsMatchIn(before) && !numberLabel.containsMatchIn(before)
@@ -761,7 +773,7 @@ object QuickCapture {
           if (from == null) {
             takeDaysTo(year)
           } else {
-            date = makeDate(year, month, from.groupValues[2].toInt(), today)
+            date = makeDate(year, month, from.groupValues[2].toInt(), today, pastDays)
             if (from.groupValues[1].isNotEmpty()) deadline = true
             askWhichIsDue()
           }
@@ -1350,7 +1362,7 @@ object QuickCapture {
       else -> day.plusYears(count.toLong())
     }
 
-  private fun makeDate(year: Int?, month: Int, day: Int, today: LocalDate): LocalDate {
+  private fun makeDate(year: Int?, month: Int, day: Int, today: LocalDate, pastDays: Long): LocalDate {
     val chosen = year ?: today.year
     if (month !in 1..12 || day < 1 || chosen < 1) throw Hint(CaptureWords.DATE_HINT)
     if (day > YearMonth(chosen, month).lengthOfMonth()) throw Hint(CaptureWords.DATE_HINT)
@@ -1358,7 +1370,7 @@ object QuickCapture {
     if (year != null) return date
 
     // A day just gone is the one meant, across the year's edge too: "dec 31" on Jan 1 was yesterday.
-    val gone = today.minusDays(PAST_DAYS_BEFORE_NEXT_YEAR)
+    val gone = today.minusDays(pastDays)
     val lastYear = if (chosen > 1 && day <= YearMonth(chosen - 1, month).lengthOfMonth()) LocalDate(chosen - 1, month, day) else null
     return when {
       date.isBefore(gone) -> date.plusYears(1)

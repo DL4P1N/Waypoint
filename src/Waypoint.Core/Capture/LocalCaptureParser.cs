@@ -133,6 +133,9 @@ public static class LocalCaptureParser
     /// <summary>A date with no year that's this far behind means next year's, as on the PC.</summary>
     private const int PastDaysBeforeNextYear = 30;
 
+    /// <summary>The same for a line that says when something is due, which is seldom a day already gone.</summary>
+    private const int PastDueDaysBeforeNextYear = 14;
+
     /// <summary>Marks where "isn't due friday" was taken out, until the title is made.</summary>
     private const string DeniedGap = "\u0003";
 
@@ -375,6 +378,12 @@ public static class LocalCaptureParser
 
     private static readonly Regex DueWord = Rx(@"\bdue\b");
 
+    /// <summary>"due dec 1", but not "due to", which gives a reason.</summary>
+    private static readonly Regex SaysDue = Rx(@"\bdue\b(?!\s+to\b)");
+
+    /// <summary>"was due", "past due" and "overdue" are about a day already gone, and so is money spent or paid.</summary>
+    private static readonly Regex DueInThePast = Rx(@"\b(?:(?:was|were|been|past|over)[\s-]+(?:\w+\s+)?due|overdue|spent|paid)\b");
+
     /// <summary>"essay is due friday" is the essay, but in "see what is due friday" the words stay.</summary>
     private static readonly Regex IsDue = Rx(@"(?:\s+(?:is|are)|['\u2019]s)\s+due\b");
     private static readonly Regex IsBeforeDay = Rx($@"(?:\s+(?:is|are)|['\u2019]s)\s+(?={DayGap})");
@@ -526,6 +535,8 @@ public static class LocalCaptureParser
         {
             denied.Add(notDue.Value);
         }
+
+        var pastDays = SaysDue.IsMatch(work.Text) && !DueInThePast.IsMatch(work.Text) ? PastDueDaysBeforeNextYear : PastDaysBeforeNextYear;
 
         int? repeatMinutes = work.Take(KeepReminding) is not null ? KeepRemindingMinutes : null;
         var remindMe = work.Take(RemindMe) is not null;
@@ -729,7 +740,7 @@ public static class LocalCaptureParser
             else if (work.TakeDay(Iso) is { } iso)
             {
                 LeadWord(iso);
-                date = MakeDate(Number(iso.Groups[2].Value), Number(iso.Groups[3].Value), Number(iso.Groups[4].Value), today);
+                date = MakeDate(Number(iso.Groups[2].Value), Number(iso.Groups[3].Value), Number(iso.Groups[4].Value), today, pastDays);
                 WeekdayBeside();
                 if (work.TakeDay(IsoTo) is not null)
                 {
@@ -745,25 +756,25 @@ public static class LocalCaptureParser
                     year += 2000;
                 }
 
-                date = MakeDate(year, Number(slashed.Groups[2].Value), Number(slashed.Groups[3].Value), today);
+                date = MakeDate(year, Number(slashed.Groups[2].Value), Number(slashed.Groups[3].Value), today, pastDays);
                 WeekdayBeside();
                 TakeDaysTo(year);
             }
             else if (work.TakeDay(MonthDay) is { } monthDay)
             {
                 LeadWord(monthDay);
-                date = MakeDate(OptionalNumber(monthDay.Groups[4].Value), MonthOf(monthDay.Groups[2].Value), Number(monthDay.Groups[3].Value), today);
+                date = MakeDate(OptionalNumber(monthDay.Groups[4].Value), MonthOf(monthDay.Groups[2].Value), Number(monthDay.Groups[3].Value), today, pastDays);
                 WeekdayBeside();
                 TakeDaysTo(OptionalNumber(monthDay.Groups[4].Value));
             }
             else if (work.TakeDay(DayMonth) is { } dayMonth)
             {
                 LeadWord(dayMonth);
-                date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), MonthOf(dayMonth.Groups[3].Value), Number(dayMonth.Groups[2].Value), today);
+                date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), MonthOf(dayMonth.Groups[3].Value), Number(dayMonth.Groups[2].Value), today, pastDays);
                 WeekdayBeside();
                 if (work.TakeDay(DaysFrom, (match, before, _) => Number(match.Groups[2].Value) is >= 1 and var from && from < date.Value.Day && !"/.:-".Contains(before[^1], StringComparison.Ordinal) && !NumbersLabel.IsMatch(before) && !NumberLabel.IsMatch(before)) is { } daysFrom)
                 {
-                    date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), date.Value.Month, Number(daysFrom.Groups[2].Value), today);
+                    date = MakeDate(OptionalNumber(dayMonth.Groups[4].Value), date.Value.Month, Number(daysFrom.Groups[2].Value), today, pastDays);
                     deadline |= daysFrom.Groups[1].Length > 0;
                     AskWhichIsDue();
                 }
@@ -1089,7 +1100,7 @@ public static class LocalCaptureParser
             {
                 // "dec 30 - jan 2, 2027" starts the year before the one it ends in.
                 var starts = isNextYear ? Number(taken.Groups[9].Value) - 1 : Number(taken.Groups[9].Value);
-                date = MakeDate(starts, start.Month, start.Day, today);
+                date = MakeDate(starts, start.Month, start.Day, today, pastDays);
             }
             else if (year is null && start > today && StartedLastYear(start, isNextYear, endMonth, endDay, today) is { } began)
             {
@@ -1680,7 +1691,7 @@ public static class LocalCaptureParser
         _ => day.AddYears(count),
     };
 
-    private static DateOnly MakeDate(int? year, int month, int day, DateOnly today)
+    private static DateOnly MakeDate(int? year, int month, int day, DateOnly today, int pastDays)
     {
         var chosen = year ?? today.Year;
         if (month is < 1 or > 12 || day < 1 || chosen < 1 || day > DateTime.DaysInMonth(chosen, month))
@@ -1695,7 +1706,7 @@ public static class LocalCaptureParser
         }
 
         // A day just gone is the one meant, across the year's edge too: "dec 31" on Jan 1 was yesterday.
-        var gone = today.AddDays(-PastDaysBeforeNextYear);
+        var gone = today.AddDays(-pastDays);
         return date < gone ? date.AddYears(1)
             : date > today && chosen > 1 && day <= DateTime.DaysInMonth(chosen - 1, month) && new DateOnly(chosen - 1, month, day) >= gone ? new DateOnly(chosen - 1, month, day)
             : date;
