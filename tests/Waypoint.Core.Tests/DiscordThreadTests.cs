@@ -1078,8 +1078,19 @@ public sealed partial class DiscordThreadTests : IDisposable
         await Event(worker, "THREAD_CREATE", ThreadEvent(post));
 
         Assert.Equal("My summary", Assert.Single(_database.GetNotes()).Body);
-        Assert.Contains(post.Messages, message => message.Id == post.Id);
-        Assert.Contains(post.Messages, message => message.Bot && message.Body.Contains("Try sending it again"));
+
+        // The bridge may still be posting here, so the messages are read the way they're added.
+        await WaitFor(() =>
+        {
+            lock (_discord.Posts)
+            {
+                return post.Messages.Any(message => message.Bot && message.Body.Contains("Try sending it again"));
+            }
+        });
+        lock (_discord.Posts)
+        {
+            Assert.Contains(post.Messages, message => message.Id == post.Id);
+        }
     }
 
     [Fact]
