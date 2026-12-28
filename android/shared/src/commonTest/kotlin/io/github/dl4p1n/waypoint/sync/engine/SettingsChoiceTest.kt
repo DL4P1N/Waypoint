@@ -247,6 +247,53 @@ class SettingsChoiceTest {
     phone.assertNoMadeUpStamps()
   }
 
+  private val goalKeys = listOf("savings_goal_cents", "savings_goal_by", "savings_goal_set_on", "savings_goal_start_cents")
+
+  /** The PC and the phone each with a savings goal, or none, its four parts in the order of [goalKeys]. */
+  private suspend fun twoGoals(db: WaypointDatabase, pc: List<String>, mine: List<String>): Phone {
+    goalKeys.zip(pc).forEach { (key, value) -> listener.addToFeed(setting(key, value, pcStamp(3_600_000))) }
+    val phone = Phone(db)
+    goalKeys.zip(mine).forEach { (key, value) -> phone.set(key, value) }
+    assertEquals(PairOutcome.Paired("Desk PC"), phone.pair())
+    return phone
+  }
+
+  private val undated = listOf("50000", "", "2026-11-01", "0")
+  private val dated = listOf("80000", "2027-06-01", "2026-12-01", "2500")
+  private val noGoal = listOf("", "", "", "")
+
+  @Test
+  fun a_goal_kept_from_the_pc_doesnt_take_the_phones_date() = SyncDbTesting.withDatabase { db ->
+    val phone = twoGoals(db, undated, dated)
+    assertTrue(phone.engine.status.value.settingsQuestion)
+    phone.engine.keepSettings(fromPc = true)
+    assertEquals(undated, goalKeys.map { phone.settings()[it] })
+    assertTrue(goalKeys.all { pushed(it).isEmpty() })
+  }
+
+  @Test
+  fun a_goal_kept_from_the_phone_doesnt_take_the_pcs_date() = SyncDbTesting.withDatabase { db ->
+    val phone = twoGoals(db, dated, undated)
+    assertTrue(phone.engine.status.value.settingsQuestion)
+    phone.engine.keepSettings(fromPc = false)
+    assertEquals(undated, goalKeys.map { phone.settings()[it] })
+    assertEquals(undated, goalKeys.map { value(pushed(it).single()) })
+  }
+
+  @Test
+  fun a_goal_that_differs_only_in_having_a_date_is_asked_about() = SyncDbTesting.withDatabase { db ->
+    val phone = twoGoals(db, undated, listOf("50000", "2027-06-01", "2026-11-01", "0"))
+    assertTrue(phone.engine.status.value.settingsQuestion)
+  }
+
+  @Test
+  fun a_goal_only_one_side_has_is_kept_whole_without_asking() = SyncDbTesting.withDatabase { db ->
+    val phone = twoGoals(db, noGoal, undated)
+    assertFalse(phone.engine.status.value.settingsQuestion)
+    assertEquals(undated, goalKeys.map { phone.settings()[it] })
+    assertEquals(undated, goalKeys.map { value(pushed(it).single()) })
+  }
+
   @Test
   fun the_question_comes_back_when_the_app_was_closed_while_it_was_up() = SyncDbTesting.withDatabase { db ->
     val phone = aPhoneThatAsks(db)

@@ -31,6 +31,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * - The phone's stays where the PC has none set, and where they differ and the phone's were chosen. It's stamped
  *   anew, later than the PC's, and goes to the PC and on to every other device at the next sync.
  *
+ * The savings goal is one setting in four parts ([GOAL]): a side with a goal has all four, so an empty date there means
+ * no date, and one side's goal never takes the other's date.
+ *
  * So a setting only one side has is kept either way, and nothing of the PC's protocol changes: an older PC sees a
  * phone whose settings arrive a sync later, already stamped to win or lose.
  */
@@ -42,6 +45,10 @@ object SettingsChoice {
 
   /** The synced table the settings are in. */
   const val TABLE = "preferences"
+
+  /** The savings goal's amount, and the parts that only mean something with it. */
+  private const val GOAL = "pref:savings_goal_cents"
+  private val GOAL_PARTS = setOf(GOAL, "pref:savings_goal_by", "pref:savings_goal_set_on", "pref:savings_goal_start_cents")
 
   /** Whether [choice] has been answered and waits for the merge that settles it. */
   fun answered(choice: String?): Boolean = choice == PC || choice == PHONE
@@ -75,7 +82,10 @@ object SettingsChoice {
     if (incoming.any { record -> SyncJson.stamps(record).any { Hlc.ahead(it, nowMs) } }) return Step(incoming, choice)
     val theirs = incoming.filter { it.table == TABLE && it.uid in asked && it.gone == null }.associateBy { it.uid }
     val mine = sql.rows("SELECT uid, value FROM `$phoneTable`").associate { (it["uid"] as String) to (it["value"] as String?).orEmpty() }.filterKeys { it in asked }
-    val differs = mine.any { (uid, value) -> value.isNotBlank() && valueOf(theirs[uid]).let { !it.isNullOrBlank() && it != value } }
+    // Whether a side has the setting set. A part of the savings goal is set when that side has a goal.
+    fun setHere(uid: String) = !mine[if (uid in GOAL_PARTS) GOAL else uid].isNullOrBlank()
+    fun setThere(uid: String) = theirs[uid] != null && !valueOf(theirs[if (uid in GOAL_PARTS) GOAL else uid]).isNullOrBlank()
+    val differs = mine.any { (uid, value) -> setHere(uid) && setThere(uid) && valueOf(theirs[uid]) != value }
     if (choice == ASK || (choice == CHECK && differs)) return Step(incoming.filter { it.table != TABLE || it.uid !in asked }, ASK)
 
     val clock = RoomSyncStore.clock(sql) ?: error("Sync is off")
@@ -86,8 +96,7 @@ object SettingsChoice {
     var seq = clock.seq
     for ((uid, value) in mine) {
       val their = theirs[uid]
-      val theirValue = valueOf(their)
-      val pcStays = their != null && (value.isBlank() || (!theirValue.isNullOrBlank() && (choice != PHONE || theirValue == value)))
+      val pcStays = their != null && (!setHere(uid) || (setThere(uid) && (choice != PHONE || valueOf(their) == value)))
       val stamp = if (pcStays) older else newer
       sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, NULL, ?, NULL)", TABLE, uid, stamp, stamp, ++seq)
       sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ? AND held IS NULL", TABLE, uid)

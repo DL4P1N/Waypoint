@@ -583,7 +583,7 @@ To do list, notes and lists, is kept from both." with **Your PC's settings** and
 
 - **What it covers.** The synced preferences a person sets, `asked_keys` in `sync/schema.json`: `class_schedule`,
   `bedtime_choices`, `bedtime_reminders`, `work_commute_minutes`, `hourly_rate`, `wait_hours`,
-  `monthly_budget_cents`, the four `savings_goal_*` keys, `theme` and `theme_background`. The other synced keys are
+  `monthly_budget_cents`, the four `savings_goal_*` keys, `theme` and `theme_background`. The four goal keys are kept together, as one goal. The other synced keys are
   never asked about (`asked_never`): `bank_profiles`, `bank_transfers` and `bank_linked_accounts` are written only by
   the PC, and `pay_calendar_notice` isn't something a person sets. Those sync as they always did, and so does every
   table of rows (To do, notes, lists, purchases, budget categories and accounts, calendars, work hours, the pay
