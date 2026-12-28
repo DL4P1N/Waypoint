@@ -43,6 +43,14 @@ dotnet test                                 # every PC test
 
 Run a copy beside your installed one with `WAYPOINT_DATA_DIR` and `WAYPOINT_TRIAL=1` ([settings.md](settings.md#environment-variables)).
 
+### The database's version
+
+`WaypointDatabase.Version` is kept in the file as `PRAGMA user_version`, as the phones keep Room's version. A database from before it has 0 and opens as it always did.
+
+- A change an older version can still open (a table, a column or an index added, which the constructor makes on every open) adds 1. The older version opens that database and leaves the number alone, so `install.ps1 -Rollback` and the installer putting the previous version back keep working. A backup from such a newer version restores, and keeps its number.
+- A change an older version must not open (a column that means something else from now on, a table rebuilt) moves `Version` to the next thousand. A version refuses a database from a later thousand before it changes anything (`DatabaseTooNewException`, which the window at start puts in plain words and offers the newest backup it can open), and refuses to restore such a backup before anything is replaced. Save a copy first, as the calendars change did, since going back then needs one.
+- Only versions from this one on know to refuse, so the first such change has to wait until the version to go back to has the check.
+
 ### Environment variables for tests
 
 | Variable | Does |

@@ -157,6 +157,8 @@ Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database on
 
 To do it by hand, close Waypoint, move `waypoint.db`, `waypoint.db-wal`, and `waypoint.db-shm` out of the data folder, copy a file from `backups` in, and rename it to `waypoint.db`. With a phone paired, use the window instead, since it gets sync ready for the older copy too.
 
+**Older and newer versions.** The database carries the version of its tables, and so does every backup. What a newer Waypoint adds, an older one leaves alone, so going back a version with `install.ps1 -Rollback` keeps working, and a backup made by a newer version restores into an older one with what was added still in it. Only a change an older version can't open is marked as one. An older Waypoint then doesn't open that data: the window at start says "Your data was last used by a newer version of Waypoint, and this version can't open it. Install the newer version again, or put back a backup from before it." and changes nothing. Restoring such a backup says "That backup is from a newer Waypoint. Update Waypoint, then restore it. Nothing was changed."
+
 Problems are shown in plain words, with the details in `errors.log` in the data folder.
 
 The phones keep their own backups: see [phones.md](phones.md#backups).

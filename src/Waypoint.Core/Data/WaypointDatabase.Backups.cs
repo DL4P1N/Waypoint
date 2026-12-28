@@ -375,7 +375,7 @@ public sealed partial class WaypointDatabase
             : BackupProblem(source);
     }
 
-    /// <summary>Null if the file is a readable Waypoint database.</summary>
+    /// <summary>Null if the file is a readable Waypoint database of a version this Waypoint opens (<see cref="Version"/>).</summary>
     private static string? BackupProblem(string path)
     {
         try
@@ -390,7 +390,12 @@ public sealed partial class WaypointDatabase
 
             using var tables = connection.CreateCommand();
             tables.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('captures', 'items')";
-            return (long)tables.ExecuteScalar()! == 2 ? null : "That file isn't a Waypoint backup, so nothing was changed.";
+            if ((long)tables.ExecuteScalar()! != 2)
+            {
+                return "That file isn't a Waypoint backup, so nothing was changed.";
+            }
+
+            return Opens(ReadVersion(connection)) ? null : BackupTooNew;
         }
         catch (SqliteException)
         {

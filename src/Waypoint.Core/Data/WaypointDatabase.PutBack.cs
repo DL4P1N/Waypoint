@@ -15,6 +15,9 @@ public sealed record OpenProblem(string Text, bool BackupHelps)
         SqliteException { SqliteErrorCode: 3 or 8 or 23 } => new("Windows didn't let Waypoint read or write its data. Check the folder, then try again.", false),
         SqliteException { SqliteErrorCode: 11 or 26 } => new("The file with your data is damaged, so it can't be read.", true),
         IOException or UnauthorizedAccessException => new($"{PlainProblem.Describe(exception)} Try again in a moment.", false),
+        // Going back to an older Waypoint after a newer one changed the data in a way it can't open. The backups from
+        // before that are still ones it can.
+        DatabaseTooNewException => new("Your data was last used by a newer version of Waypoint, and this version can't open it. Install the newer version again, or put back a backup from before it.", true),
         _ => new("The file with your data couldn't be read or brought up to date.", true),
     };
 }
