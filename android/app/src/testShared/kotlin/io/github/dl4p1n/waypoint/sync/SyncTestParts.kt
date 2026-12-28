@@ -63,6 +63,10 @@ class MemoryStore : SyncStore {
   override suspend fun cursorFor(peer: String) = cursors[peer]
 }
 
+/** A setting as the PC sends it: one value under its key. */
+fun madeUpSetting(key: String, value: String, stamp: String) =
+  SyncRecord("preferences", "pref:$key", stamp, null, mapOf("value" to SyncGroup(stamp, null, buildJsonObject { put("value", value) })))
+
 fun madeUpItem(uid: String, title: String, stamp: String) =
   SyncRecord(
     "items",

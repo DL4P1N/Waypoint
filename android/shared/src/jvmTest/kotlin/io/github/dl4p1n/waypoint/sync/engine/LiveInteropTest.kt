@@ -38,7 +38,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * The phone's real engine against the PC's real listener, live: the PC side is tests/SyncInteropHost (Waypoint.Core's
  * SyncService on 127.0.0.1, over a temp database of made-up rows), the phone side is SyncEngine with RoomSyncStore on
  * the bundled SQLite and Android's own TlsConnector, pinning the SHA-256 of the leaf certificate. Pairing by QR and by
- * typed code, syncs both ways, a relay from one phone to another, and the never_keys that must stay where they are.
+ * typed code, syncs both ways, a relay from one phone to another, the never_keys that must stay where they are, and
+ * "Which settings do you want to keep?" answered each way.
  *
  * Runs only when -PsyncInteropHost (or WAYPOINT_SYNC_INTEROP_HOST) names the built host; scripts/sync-interop.ps1
  * builds it and runs this. Every value is made up.
@@ -171,6 +172,8 @@ class LiveInteropTest {
     // Made-up rows on the phone before it pairs: an errand, a synced setting, and those that never leave.
     phone.item(PHONE_ITEM, "Made up phone errand")
     phone.pref("wait_hours", "36")
+    // A background of its own, where the PC has another: that's a setting to ask about.
+    phone.pref("theme_background", "midnight")
     for (key in NEVER_KEYS) phone.pref(key, "made-up-phone-$key")
 
     // Pair from the QR, and the first sync runs on the same connection.
@@ -183,8 +186,25 @@ class LiveInteropTest {
     assertNull(paired.problem, "The first sync said ${paired.problem}")
     assertNotNull(paired.syncedAt, "The first sync didn't finish")
 
-    // The PC's rows arrived, and its never_keys didn't.
+    // It asks whose settings to keep. Until that's answered no setting has moved either way, and everything else has.
+    assertTrue(paired.settingsQuestion, "A background set differently on the two wasn't asked about")
     assertTrue(phone.titles().containsAll(listOf("Made up PC errand", "Made up PC library book")), "Phone has ${phone.titles()}")
+    assertTrue("Made up phone errand" in pc.dump().titles, "PC has ${pc.dump().titles}")
+    assertEquals("midnight", phone.prefs()["theme_background"])
+    assertNull(phone.prefs()["hourly_rate"], "A setting came from the PC before the question was answered")
+    assertEquals("sepia", pc.dump().prefs["theme_background"])
+    assertNull(pc.dump().prefs["wait_hours"], "A setting went to the PC before the question was answered")
+    // A plain sync meanwhile changes none of that.
+    assertTrue(phone.engine.syncNow().settingsQuestion)
+    assertEquals("midnight", phone.prefs()["theme_background"])
+    assertEquals("sepia", pc.dump().prefs["theme_background"])
+
+    // The PC's: its settings come here, and the one only the phone had is kept and reaches the PC.
+    val answered = phone.engine.keepSettings(fromPc = true)
+    assertNull(answered.problem, "Keeping the PC's settings said ${answered.problem}")
+    assertFalse(answered.settingsQuestion)
+
+    // The PC's rows arrived, and its never_keys didn't.
     val phonePrefs = phone.prefs()
     assertEquals("11.25", phonePrefs["hourly_rate"])
     // The look picked on the PC, under its own keys.
@@ -218,7 +238,9 @@ class LiveInteropTest {
     assertEquals("sepia", dump.prefs["theme_background"])
     assertTrue("Made up PC late errand" in phone.titles(), "Phone has ${phone.titles()}")
 
-    // A second phone pairs with the typed code, and gets the first phone's edit through the PC.
+    // A second phone pairs with the typed code, and gets the first phone's edit through the PC. It has a pay rate of
+    // its own, so it's asked too, and this one's settings are kept.
+    second.pref("hourly_rate", "14.00")
     val typed = pc.ask("typed")
     second.find = typed.getValue("find").jsonPrimitive.content
     val code = TypedCode.parse(typed.getValue("typed").jsonPrimitive.content) ?: fail("The typed code didn't read")
@@ -227,9 +249,21 @@ class LiveInteropTest {
     assertNull(second.engine.refresh().problem)
     val relayed = second.titles()
     assertTrue("Made up phone errand, edited" in relayed && "Made up PC late errand" in relayed, "Second phone has $relayed")
+    assertTrue(second.engine.status.value.settingsQuestion, "A pay rate set differently on the second phone wasn't asked about")
+    assertEquals("11.25", pc.dump().prefs["hourly_rate"])
+    val kept = second.engine.keepSettings(fromPc = false)
+    assertNull(kept.problem, "Keeping the phone's settings said ${kept.problem}")
+    assertFalse(kept.settingsQuestion)
+    assertEquals("14.00", pc.dump().prefs["hourly_rate"], "The second phone's pay rate didn't win on the PC")
     val secondPrefs = second.prefs()
+    assertEquals("14.00", secondPrefs["hourly_rate"])
+    // What only the PC had is kept on the phone, whichever was chosen.
     assertEquals("36", secondPrefs["wait_hours"])
     assertEquals("teal", secondPrefs["theme"])
+    assertEquals("sepia", secondPrefs["theme_background"])
+    // And the chosen pay rate goes on to the first phone like any other change.
+    assertNull(phone.engine.syncNow().problem)
+    assertEquals("14.00", phone.prefs()["hourly_rate"])
     for (key in NEVER_KEYS) assertNull(secondPrefs[key], "$key reached the second phone")
 
     // An item with a long History, synced, then deleted on the phone. The item and its History go as deleted under one
@@ -262,6 +296,10 @@ class LiveInteropTest {
       val back = emptied.engine.syncNow()
       assertNull(back.problem, "The sync after beginning again empty said ${back.problem}")
       assertEquals(PairState.PAIRED, back.state)
+      // It isn't asked whose settings to keep: it has none, and the PC's come back.
+      assertFalse(back.settingsQuestion)
+      assertEquals("14.00", emptied.prefs()["hourly_rate"])
+      assertEquals("sepia", emptied.prefs()["theme_background"])
       assertEquals(onThePc, pc.dump().kept.sorted(), "Something went from the PC")
       val titles = emptied.kept()
       assertTrue("Made up phone errand, edited" in titles && "Made up PC errand" in titles && "Made up PC late errand" in titles, "The emptied phone has $titles")

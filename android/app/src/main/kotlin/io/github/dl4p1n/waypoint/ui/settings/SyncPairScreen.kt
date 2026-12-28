@@ -70,6 +70,7 @@ fun SyncPairScreen() {
   val app = WaypointApp.of(context)
   val flow = app.pairFlow
   val step by flow.step.collectAsStateWithLifecycle()
+  val status by app.sync.status.collectAsStateWithLifecycle()
   val link by app.pairLink.collectAsStateWithLifecycle()
   val nav = LocalAppNav.current
   var scanning by remember { mutableStateOf(false) }
@@ -130,6 +131,9 @@ fun SyncPairScreen() {
         onConfirm = flow::confirm,
         onCancel = flow::cancel,
         onClose = { nav?.back() },
+        settingsQuestion = status.settingsQuestion,
+        answering = status.busy,
+        onKeepSettings = { fromPc -> app.scope.launch { app.sync.keepSettings(fromPc) } },
       )
       // Pairing has started, so say why the phone wants Nearby devices. Pairing by code works either way.
       Appear(step !is PairStep.Working && step !is PairStep.Done) { NearbyNote(nearby.state, nearby.allow, nearby.openSettings) }
@@ -137,7 +141,11 @@ fun SyncPairScreen() {
   } }
 }
 
-/** One step of pairing, with the words from docs/design/sync-design.md 6.4. */
+/**
+ * One step of pairing, with the words from docs/design/sync-design.md 6.4. Once paired, [settingsQuestion] puts
+ * "Which settings do you want to keep?" in place of the closing words until it's answered ([onKeepSettings]); its
+ * buttons wait while a sync runs ([answering]).
+ */
 @Composable
 fun SyncPairContent(
   step: PairStep,
@@ -148,9 +156,12 @@ fun SyncPairContent(
   onConfirm: () -> Unit,
   onCancel: () -> Unit,
   onClose: () -> Unit,
+  settingsQuestion: Boolean = false,
+  answering: Boolean = false,
+  onKeepSettings: (fromPc: Boolean) -> Unit = {},
 ) {
-  // Each step fades up in place of the last; typing in a step just redraws it.
-  PageSwap(step, key = { it::class }) { step -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  // Each step fades up in place of the last; typing in a step just redraws it. The question is a step of its own.
+  PageSwap(step to (settingsQuestion && step is PairStep.Done), key = { it.first::class to it.second }) { (step, asking) -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     when (step) {
       is PairStep.Start -> {
         step.note?.let { Note(it, Modifier.testTag(SyncPairTags.NOTE)) }
@@ -180,10 +191,12 @@ fun SyncPairContent(
         ButtonPair(SyncWords.PAIR_BUTTON, onConfirm = onConfirm, onDismiss = onCancel, modifier = Modifier.fillMaxWidth().testTag(SyncPairTags.CONFIRM))
       }
       is PairStep.Working -> Words(SyncWords.pairing(step.pcName), live = true)
-      is PairStep.Done -> {
-        Words(SyncWords.paired(step.pcName), live = true)
-        PrimaryButton(SyncWords.CLOSE, onClose, modifier = Modifier.testTag(SyncPairTags.CLOSE))
-      }
+      is PairStep.Done ->
+        if (asking) KeepSettingsQuestion(step.pcName, onKeepSettings, enabled = !answering)
+        else {
+          Words(SyncWords.paired(step.pcName), live = true)
+          PrimaryButton(SyncWords.CLOSE, onClose, modifier = Modifier.testTag(SyncPairTags.CLOSE))
+        }
       is PairStep.Problem -> {
         Words(step.words, live = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

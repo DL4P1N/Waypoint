@@ -30,6 +30,16 @@ object SyncWords {
 
   fun paired(pc: String) = "Paired with $pc. Your lists are being put together. The first time can take a minute."
 
+  /**
+   * Asked once after pairing, when a setting is set differently on this phone and on the PC
+   * (docs/design/sync-design.md 2.3). The same words on Android and the iPhone.
+   */
+  fun settingsQuestion(pc: String) =
+    "Which settings do you want to keep? Some are different on this phone and on $pc. Everything else, such as your To do list, notes and lists, is kept from both."
+
+  const val KEEP_PC_SETTINGS = "Your PC's settings"
+  const val KEEP_PHONE_SETTINGS = "This phone's settings"
+
   const val UNREACHABLE = "Couldn't reach your PC. Make sure Waypoint is open on it and both are on the same Wi-Fi, then try again."
   const val EXPIRED = "That code has run out. Show a new one on your PC and scan it again."
   const val USED = "That code was already used. Show a new one on your PC."

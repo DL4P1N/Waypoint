@@ -34,6 +34,8 @@ data class SyncStatus(
   val problem: String?,
   val clockNote: Long?,
   val busy: Boolean = false,
+  /** A new pairing found settings set differently on the two, and waits to hear whose to keep ([SyncEngine.keepSettings]). */
+  val settingsQuestion: Boolean = false,
 )
 
 /** How pairing ended: paired with the PC by its name, or the words for what went wrong. */
@@ -107,6 +109,7 @@ class SyncEngine(
         problem = if (state == PairState.RESTORED) "restored" else identity.problem,
         clockNote = identity.clockNote.takeIf { state == PairState.PAIRED },
         busy = _status.value.busy,
+        settingsQuestion = state == PairState.PAIRED && identity.settingsChoice == SettingsChoice.ASK,
       )
     _status.value = next
     return next
@@ -156,14 +159,26 @@ class SyncEngine(
       refresh().also { if (stopped) onStopped() }
     }
 
-  /** Returns whether the PC's answer stopped syncing (the key is forgotten); [onStopped] is the caller's to call. */
-  private suspend fun syncPaired(): Boolean {
+  /**
+   * Returns whether the PC's answer stopped syncing (the key is forgotten); [onStopped] is the caller's to call. A sync
+   * that settles the settings question is followed by one more ([settledWithMoreToSend]), unless it is that one
+   * ([follow] false).
+   */
+  private suspend fun syncPaired(follow: Boolean = true): Boolean {
     // A key that can't be read right now: skip this sync quietly, the next one tries again.
     val credentials = credentialsNow() ?: return false
-    if (data.clockDevice() == null) data.turnOn(now())
+    if (data.clockDevice() == null) {
+      // Paired, and the database has no change log: it was damaged and the phone began again empty (2.9). Nobody is
+      // asked whose settings to keep, and a question that was open is over: the PC's stay, like everything else it
+      // has. Only a pairing whose first merge hasn't happened yet still looks first.
+      if (identity.settingsChoice != SettingsChoice.CHECK) identity.setSettingsChoice(SettingsChoice.PC)
+      data.turnOn(now())
+    }
     // A clock that was set ahead and has been put right: the changes made meanwhile are stamped again, once, and the
     // phone says so after the sync.
     val clockFixed = data.fixClockAhead(now())
+    val held = identity.settingsChoice
+    val before = changeSeqNow()
     val members = identity.members ?: return false
     val listeners = members.listeners.sortedBy { if (it.id == identity.peer) 0 else 1 }
     var reachedAny = false
@@ -192,7 +207,8 @@ class SyncEngine(
         val channel = tries.attempt { connector.open(next, pins) {} } ?: continue
         reachedAny = true
         val result = channel.use { client.sync(it, credentials, listener.id, members.version) }
-        return handle(result, listener, next, clockFixed)
+        val stopped = handle(result, listener, next, clockFixed)
+        return if (!stopped && follow && settledWithMoreToSend(held, before)) syncPaired(follow = false) else stopped
       }
     }
     if (!reachedAny) identity.setProblem(if (tries.denied) "local_network" else "not_near")
@@ -216,6 +232,30 @@ class SyncEngine(
       is SessionResult.Failed -> identity.setProblem("failed")
     }
     return false
+  }
+
+  /**
+   * Whether a sync that began with the settings question at [held] settled it, and so stamped the settings this phone
+   * had held back: they are newer than [before], the newest change here when it began, and wait to be sent. One more
+   * sync right away takes them to the PC, rather than the next change or the next quarter of an hour.
+   */
+  private suspend fun settledWithMoreToSend(held: String?, before: Long?): Boolean =
+    held != null && identity.settingsChoice == null && before != null && (changeSeqNow() ?: 0L) > before
+
+  /**
+   * The answer to "Which settings do you want to keep?": the PC's ([fromPc]) or this phone's. It's kept beside the
+   * database first, and the sync that follows settles it ([SettingsChoice]). With the PC out of reach it waits for the
+   * next sync that gets through, and nothing is asked again.
+   */
+  suspend fun keepSettings(fromPc: Boolean): SyncStatus {
+    // Under the lock, so a sync that's running ends as it began, with the question still open.
+    lock.withLock {
+      withContext(io) {
+        if (identity.settingsChoice == SettingsChoice.ASK) identity.setSettingsChoice(if (fromPc) SettingsChoice.PC else SettingsChoice.PHONE)
+        refresh()
+      }
+    }
+    return syncNow()
   }
 
   /**
@@ -424,8 +464,11 @@ class SyncEngine(
     data.turnOn(now())
     var stopped = false
     try {
+      val before = changeSeqNow()
       val first = client.sync(channel, credentials, peer, paired.members.version)
       stopped = handle(first, pc ?: Member(peer, name ?: "", "pc", null, emptyList(), emptyList(), null, false), endpoint)
+      // Nothing to ask about the settings: the ones this phone held back until that was known go now.
+      if (!stopped && settledWithMoreToSend(SettingsChoice.CHECK, before)) stopped = syncPaired()
     } finally {
       // The app is told only after the status says paired, so it schedules its background syncs as a paired phone's.
       val state = withContext(NonCancellable) { refresh().state }

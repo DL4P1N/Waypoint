@@ -84,7 +84,8 @@ fun unpairedLine(status: SyncStatus): String =
 
 /**
  * Settings, Sync with your PC, as on Android: off with Pair with your PC, or paired with when it last synced, the
- * clock note, Sync now and Stop syncing (which asks first, through [onAskStop]). [onPair] opens [PairScreen].
+ * clock note, Sync now and Stop syncing (which asks first, through [onAskStop]). [onPair] opens [PairScreen]. A new
+ * pairing that found settings set differently on the two asks here whose to keep, for as long as that's unanswered.
  */
 @Composable
 internal fun SyncSection(sync: SyncAccess, onPair: () -> Unit, onAskStop: (String) -> Unit) {
@@ -103,6 +104,7 @@ internal fun SyncSection(sync: SyncAccess, onPair: () -> Unit, onAskStop: (Strin
           PrimaryButton(SyncWords.PAIR, onPair)
         } else {
           Changing(if (status.busy) IphoneSyncWords.SYNCING else pairedLine(status, pc, TimeZone.currentSystemDefault())) { StatusWords(it) }
+          Reveal(status.settingsQuestion) { KeepSettingsQuestion(pc, enabled = !status.busy) { fromPc -> sync.scope.launch { engine.keepSettings(fromPc) } } }
           Appearing(status.clockNote) { Note(SyncWords.clocksApart(pc, it)) }
           // Only when sync couldn't reach the PC: iOS may not have let Waypoint look on the Wi-Fi.
           Reveal(status.problem == "not_near") { Note(IphoneSyncWords.LOCAL_NETWORK) }
@@ -112,6 +114,22 @@ internal fun SyncSection(sync: SyncAccess, onPair: () -> Unit, onAskStop: (Strin
           }
         }
       }
+    }
+  }
+}
+
+/**
+ * "Which settings do you want to keep?", asked after pairing when a setting is set differently on the phone and the
+ * PC (docs/design/sync-design.md 2.3), with Android's words. The two answers are equals, so neither is the filled
+ * button. They wait while a sync runs ([enabled]), since the answer is only taken once that sync is over.
+ */
+@Composable
+internal fun KeepSettingsQuestion(pc: String, enabled: Boolean = true, onKeep: (fromPc: Boolean) -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    StatusWords(SyncWords.settingsQuestion(pc))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton(SyncWords.KEEP_PC_SETTINGS, { onKeep(true) }, enabled = enabled)
+      OutlinedButton(SyncWords.KEEP_PHONE_SETTINGS, { onKeep(false) }, enabled = enabled)
     }
   }
 }
@@ -131,6 +149,8 @@ internal fun stopSyncing(sync: SyncAccess) {
 internal fun PairScreen(sync: SyncAccess, onClose: () -> Unit) {
   val flow = remember(sync) { sync.pairFlow() }
   val step by flow.step.collectAsState()
+  val engine = remember(sync) { sync.engine() }
+  val status by engine.status.collectAsState()
   var scanning by remember { mutableStateOf(false) }
   var cameraNote by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(flow) {
@@ -158,8 +178,8 @@ internal fun PairScreen(sync: SyncAccess, onClose: () -> Unit) {
       ) {
         // Each step crossfades into the next; typing into the code box stays on its step.
         AnimatedContent(
-          PairView(scanning && scanner != null, step),
-          contentKey = { it.scanning to it.step::class },
+          PairView(scanning && scanner != null, step, asking = status.settingsQuestion && step is PairStep.Done),
+          contentKey = { Triple(it.scanning, it.step::class, it.asking) },
           transitionSpec = { swap() },
           label = "pairing step",
         ) { view ->
@@ -184,6 +204,9 @@ internal fun PairScreen(sync: SyncAccess, onClose: () -> Unit) {
                 Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, WaypointTheme.colors.rule),
               )
               OutlinedButton(SyncWords.CANCEL, { scanning = false })
+            } else if (view.asking) {
+              // Paired, and a setting is set differently on the two: the question stands in for the closing words.
+              KeepSettingsQuestion((view.step as? PairStep.Done)?.pcName ?: SyncWords.YOUR_PC, enabled = !status.busy) { fromPc -> sync.scope.launch { engine.keepSettings(fromPc) } }
             } else {
               PairStepContent(view.step, cameraNote, flow::edit, flow::submitTyped, flow::typeInstead, scan, flow::confirm, flow::cancel, onClose)
             }
@@ -194,8 +217,8 @@ internal fun PairScreen(sync: SyncAccess, onClose: () -> Unit) {
   }
 }
 
-/** Which pairing step shows: the camera, or a step of the flow. */
-private data class PairView(val scanning: Boolean, val step: PairStep)
+/** Which pairing step shows: the camera, a step of the flow, or, once paired, the question about whose settings to keep. */
+private data class PairView(val scanning: Boolean, val step: PairStep, val asking: Boolean = false)
 
 /** One step of pairing. [onScan] is null when there's no camera to offer. */
 @Composable

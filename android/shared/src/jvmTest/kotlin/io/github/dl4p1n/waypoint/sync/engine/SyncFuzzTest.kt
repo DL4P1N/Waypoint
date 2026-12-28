@@ -70,8 +70,9 @@ import kotlinx.serialization.json.put
  * Long runs of ordinary use on one PC and two phones, made from a seed: adding, editing, finishing, undoing and
  * deleting To do items, repeating ones and doses, lists, notes and folders, purchases and categories, and settings,
  * with syncs in any order, syncs cut off partway, a phone away for weeks, clocks set ahead, restored backups, and
- * unpairing and pairing again. Once everything has synced, every device must hold the same records, nothing the
- * person made may be gone or there twice, one more sync must send nothing, and Done and its undo must still work.
+ * unpairing and pairing again, each pairing asking whose settings to keep when they differ. Once everything has
+ * synced, every device must hold the same records, nothing the person made may be gone or there twice, one more sync
+ * must send nothing, and Done and its undo must still work.
  *
  * The PC is its real listener and data layer (tests/SyncInteropHost, FuzzCommands), each phone the real SyncEngine and
  * RoomSyncStore on the bundled SQLite with the shared stores the iPhone uses, over real TLS on 127.0.0.1. It runs only
@@ -117,7 +118,7 @@ class SyncFuzzTest {
         val run = FuzzRun(path, script)
         val failure = run.run()
         ran++
-        out?.let { File(it, "summary.txt").appendText("seed $seed steps $steps: ${failure?.lineSequence()?.first() ?: "ok"} (${run.compared} merges compared)\n") }
+        out?.let { File(it, "summary.txt").appendText("seed $seed steps $steps: ${failure?.lineSequence()?.first() ?: "ok"} (${run.compared} merges compared, ${run.asked} settings questions)\n") }
         if (failure != null) {
           failures += "seed $seed: $failure"
           out?.let {
@@ -647,6 +648,9 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
 
   /** How many merges on the phones were decided both ways and compared. */
   var compared = 0
+
+  /** How many times a phone asked whose settings to keep. */
+  var asked = 0
     private set
   private val entryList = HashMap<String, String>()
   private val notes = ArrayList<String>()
@@ -834,12 +838,12 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
         val invite = (PairCode.parse(qr, Clock.System.now().epochSeconds) as? PairRead.Ok)?.invite ?: return "skip: the code didn't read"
         p.connector.reset()
         val outcome = p.engine.pair(invite)
-        return "$outcome ${p.engine.refresh()} pushed=${p.connector.pushed} pulled=${p.connector.pulled}"
+        return "$outcome ${p.engine.refresh()} pushed=${p.connector.pushed} pulled=${p.connector.pulled}" + answerSettings(p)
       }
       "sync", "syncCut" -> {
         p.connector.reset(if (op == "syncCut") step.getValue("after").jsonPrimitive.int else null)
         val status = p.engine.syncNow()
-        return "${status.state} problem=${status.problem} pushed=${p.connector.pushed} pulled=${p.connector.pulled}"
+        return "${status.state} problem=${status.problem} pushed=${p.connector.pushed} pulled=${p.connector.pulled}" + answerSettings(p)
       }
       "unpair" -> {
         when (step.s("by")) {
@@ -966,6 +970,19 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
     }
   }
 
+  /**
+   * "Which settings do you want to keep?" is answered as soon as a phone asks it, as a person would, so a run can end
+   * the same everywhere: phone a keeps the PC's and phone b its own, whatever the seed.
+   */
+  private suspend fun answerSettings(p: FuzzPhone): String {
+    if (!p.engine.status.value.settingsQuestion) return ""
+    val fromPc = p.name == "a"
+    asked++
+    p.connector.reset()
+    val status = p.engine.keepSettings(fromPc)
+    return " asked, kept ${if (fromPc) "the PC's" else "the phone's"} settings: problem=${status.problem} asking=${status.settingsQuestion} pushed=${p.connector.pushed} pulled=${p.connector.pulled}"
+  }
+
   private suspend fun entry(p: FuzzPhone, etok: String?): ListEntry? {
     val uid = etok?.let { uids[it] } ?: return null
     val row = p.db.write { it.rows("SELECT e.id AS id, l.name AS name, e.text AS text, e.done AS done FROM list_entries e JOIN lists l ON l.id = e.list_id WHERE e.uid = ? AND l.archived_at IS NULL", uid).firstOrNull() } ?: return null
@@ -1029,6 +1046,10 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
         val status = p.engine.syncNow()
         note("$why round $round ${p.name}: ${status.state} problem=${status.problem} pushed=${p.connector.pushed} pulled=${p.connector.pulled}")
         if (status.state != PairState.PAIRED || (status.problem != null && status.problem != SyncProblems.CLOCK_FIXED)) return "SYNC: ${p.name} couldn't sync at the end ($why): state=${status.state} problem=${status.problem}"
+        if (status.settingsQuestion) {
+          quiet = false
+          note("$why round $round ${p.name}:" + answerSettings(p))
+        }
         if (p.connector.pushed > 0 || p.connector.pulled > 0) {
           quiet = false
           moved += "round $round ${p.name} pushed ${p.connector.pushedKeys.take(6)} pulled ${p.connector.pulledKeys.take(6)}"
