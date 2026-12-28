@@ -175,7 +175,8 @@ public static partial class CsvImport
     /// A card export's purchases, its payments and rewards credits, and how many rows couldn't be read (no date or
     /// amount where the columns say), so those are counted rather than quietly left out.
     /// </summary>
-    public static CardExport Read(string csv, DateOnly? today = null)
+    /// <param name="dates">What's known about which comes first in the account's dates, and where what the file showed is put.</param>
+    public static CardExport Read(string csv, DateOnly? today = null, DateOrderKnown? dates = null)
     {
         var readOn = today ?? DateOnly.FromDateTime(DateTime.Now);
         var shape = StatementShape.Of(csv);
@@ -201,7 +202,7 @@ public static partial class CsvImport
             throw new FormatException(BankAccountExport);
         }
 
-        var (rows, amountColumn, bankSigned) = shape.Amounts(date, description, amount, readOn);
+        var (rows, amountColumn, bankSigned, order) = shape.Amounts(date, description, amount, readOn, dates ?? new());
         var negativeIsSpending = bankSigned || HasTypeColumn(headers);
         var transactions = new List<ImportedTransaction>();
         var payments = new List<ImportedTransaction>();
@@ -210,7 +211,7 @@ public static partial class CsvImport
 
         foreach (var record in rows)
         {
-            switch (ReadRow(record, date, amountColumn, description, readOn, out var day, out var value))
+            switch (ReadRow(record, date, amountColumn, description, readOn, order, out var day, out var value))
             {
                 case RowRead.Skip:
                     continue;
@@ -290,7 +291,7 @@ public static partial class CsvImport
     /// as unreadable: a row only counts as unreadable when it has an amount and something date-like that can't be read,
     /// or when its line was broken, such as by a stray quote.
     /// </summary>
-    internal static RowRead ReadRow(CsvRecord record, int dateColumn, int amountColumn, int textColumn, DateOnly today, out DateOnly day, out decimal value)
+    internal static RowRead ReadRow(CsvRecord record, int dateColumn, int amountColumn, int textColumn, DateOnly today, DateOrder order, out DateOnly day, out decimal value)
     {
         day = default;
         value = 0;
@@ -307,7 +308,7 @@ public static partial class CsvImport
             return RowRead.Skip;
         }
 
-        return textColumn < cells.Count && TryReadDate(dateCell, today, out day) && TryReadAmount(amountCell, out value)
+        return textColumn < cells.Count && TryReadDate(dateCell, today, out day, order) && TryReadAmount(amountCell, out value)
             ? RowRead.Transaction
             : RowRead.Unreadable;
     }
@@ -326,13 +327,17 @@ public static partial class CsvImport
     internal const int DaysAhead = 7;
 
     /// <summary>
-    /// A row's date, month first, with or without a time after it. A date without a year ("12/30") is this year's, or
+    /// A row's date, month first unless <paramref name="order"/> says the day is, with or without a time after it. A date without a year ("12/30") is this year's, or
     /// last year's when that would be more than a week ahead, since a statement tells what has happened: in January,
     /// December is last year's.
     /// </summary>
-    internal static bool TryReadDate(string cell, DateOnly today, out DateOnly day)
+    internal static bool TryReadDate(string cell, DateOnly today, out DateOnly day, DateOrder order = DateOrder.MonthFirst)
     {
         var text = WithoutTime(cell);
+        if (order == DateOrder.DayFirst)
+        {
+            text = StatementShape.Swapped(text);
+        }
 
         var numbers = Regex.Matches(text, @"\d+");
         var named = text.Any(char.IsAsciiLetter);
@@ -368,9 +373,13 @@ public static partial class CsvImport
         return numbers.All(number => number.Length <= 2) && numbers.Count == (text.Any(char.IsAsciiLetter) ? 1 : 2);
     }
 
-    /// <summary>Whether any date in a statement has no year, so what it's read as depends on the day it's read.</summary>
-    internal static bool HasYearlessDates(string csv) =>
-        StatementShape.Of(csv).DateCells().Select(WithoutTime).Any(text => IsYearless(text) && TryReadDate(text, DateOnly.FromDateTime(DateTime.Now), out _));
+    /// <summary>Whether any date in a statement has no year, so what it's read as depends on the day it's read, whichever comes first in it.</summary>
+    internal static bool HasYearlessDates(string csv)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return StatementShape.Of(csv).DateCells().Select(WithoutTime)
+            .Any(text => IsYearless(text) && (TryReadDate(text, today, out _) || TryReadDate(text, today, out _, DateOrder.DayFirst)));
+    }
 
     /// <summary>A date cell without a time after it, and without spaces around the marks in a date of numbers ("03 / 02 / 2026").</summary>
     internal static string WithoutTime(string cell)

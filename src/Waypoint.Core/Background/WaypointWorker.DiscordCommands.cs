@@ -30,7 +30,8 @@ public sealed partial class WaypointWorker
 
     /// <summary>Imports bank exports and says what came of it.</summary>
     /// <param name="whichCard">Asks which card a file is for when that isn't certain, or null when nobody can be asked. It answers null to leave the file out.</param>
-    public string ImportStatementsReply(IEnumerable<string> statements, Func<CardFileUnclear, string?>? whichCard = null)
+    /// <param name="whichOrder">Asks whether a file's dates put the day or the month first when nothing settles it, the same way.</param>
+    public string ImportStatementsReply(IEnumerable<string> statements, Func<CardFileUnclear, string?>? whichCard = null, Func<DateOrderUnclear, DateOrder?>? whichOrder = null)
     {
         if (BankProfiles.Current.Problem is not null)
         {
@@ -51,19 +52,31 @@ public sealed partial class WaypointWorker
                     break;
                 }
 
-                try
+                // The dates come first, as what's in the file is matched to a card by them.
+                DateOrder? order = null;
+                string? card = null;
+                while (true)
                 {
-                    results.Add(_database.ImportStatement(files.Current));
-                }
-                catch (CardFileUnclear unclear) when (whichCard is not null)
-                {
-                    if (whichCard(unclear) is { } card)
+                    try
                     {
-                        results.Add(_database.ImportStatement(files.Current, card));
+                        results.Add(_database.ImportStatement(files.Current, card, monthFirstRegion: _monthFirstRegion(), order: order));
+                        break;
                     }
-                    else
+                    catch (DateOrderUnclear unclear) when (whichOrder is not null && order is null)
                     {
-                        problems.Add("No card was picked for it.");
+                        if ((order = whichOrder(unclear)) is null)
+                        {
+                            problems.Add(DateOrderUnclear.NotPicked);
+                            break;
+                        }
+                    }
+                    catch (CardFileUnclear unclear) when (whichCard is not null && card is null)
+                    {
+                        if ((card = whichCard(unclear)) is null)
+                        {
+                            problems.Add("No card was picked for it.");
+                            break;
+                        }
                     }
                 }
             }

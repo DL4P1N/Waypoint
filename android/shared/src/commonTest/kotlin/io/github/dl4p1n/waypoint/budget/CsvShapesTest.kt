@@ -74,10 +74,11 @@ class CsvShapesTest {
   }
 
   @Test
-  fun dates_with_the_day_first_are_refused_whole() {
+  fun dates_with_the_day_first_are_read_that_way_whole() {
+    // The first row alone would read as March 2nd, though it's February 3rd.
     for (late in listOf("31/03/2026", "31.03.2026", "31-03-26")) {
-      assertContains(refused("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,10.00\n$late,CORNER SHOP,10.00\n"), "day first")
-      assertContains(refused("Date,Details,Amount,Balance\n$late,CORNER SHOP,-10.00,990.00\n"), "day first")
+      assertEquals("02-03 CORNER SHOP 1000; 03-31 CORNER SHOP 1000", purchases("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,10.00\n$late,CORNER SHOP,10.00\n"))
+      assertEquals("03-31 CORNER SHOP -1000", rows("Date,Details,Amount,Balance\n$late,CORNER SHOP,-10.00,990.00\n"))
     }
   }
 
@@ -124,31 +125,88 @@ class CsvShapesTest {
     assertEquals("03-02 SHOP 1000", purchases("Date,Description,Amount,Direction\n03/02/2026,SHOP,£10.00,DEBIT\n"))
   }
 
+  private fun dated(dates: List<String>, known: DateOrderKnown = DateOrderKnown(), above: String = "") = BankProfiles.use(BankProfiles.NONE) {
+    CardExports.read(above + "Transaction Date,Description,Amount\n" + dates.joinToString("") { "$it,CORNER SHOP,4.00\n" }, LocalDate(2026, 3, 15), known)
+      .purchases.joinToString(" ") { it.date.toString() }
+  }
+
+  /** Every way an account can be known, so a file that shows its own order is held to it whatever was known. */
+  private fun everyKnown() = listOf(
+    DateOrderKnown(), DateOrderKnown(DateOrder.MonthFirst), DateOrderKnown(DateOrder.DayFirst), DateOrderKnown(monthFirstRegion = false),
+  )
+
   @Test
-  fun dates_that_can_only_put_the_day_first_are_refused() {
-    val march = LocalDate(2026, 3, 15)
-    fun read(dates: List<String>, above: String = "") = BankProfiles.use(BankProfiles.NONE) {
-      CardExports.read(above + "Transaction Date,Description,Amount\n" + dates.joinToString("") { "$it,CORNER SHOP,4.00\n" }, march)
+  fun a_file_that_shows_which_comes_first_is_read_that_way_whatever_was_known() {
+    val cases = listOf(
+      Triple(listOf("01/03/2026", "13/02/2026"), DateOrder.DayFirst, "2026-03-01 2026-02-13"),
+      Triple(listOf("01.03.26", "28.02.26 14:35"), DateOrder.DayFirst, "2026-03-01 2026-02-28"),
+      // A date still to come one way, and none the other.
+      Triple(listOf("01/03/2026", "05/03/2026"), DateOrder.DayFirst, "2026-03-01 2026-03-05"),
+      Triple(listOf("03/02/2026", "03/09/2026"), DateOrder.MonthFirst, "2026-03-02 2026-03-09"),
+      Triple(listOf("02/01/2026", "03/13/2026"), DateOrder.MonthFirst, "2026-02-01 2026-03-13"),
+    )
+    for ((dates, order, expected) in cases) for (known in everyKnown()) {
+      assertEquals(expected, dated(dates, known), dates.toString())
+      assertEquals(order, known.settled)
     }
-    for (dates in listOf(
-      listOf("01/03/2026", "05/03/2026"),
-      listOf("03/01/2026", "11/01/2026", "02/02/2026", "01/03/2026"),
-      listOf("01/03/26", "02/02/26", "11/01/26", "03/01/26"),
-    )) {
-      assertContains(assertFailsWith<StatementProblem> { read(dates) }.message!!, "day first")
+    for ((stated, expected) in listOf("DD/MM/YYYY" to "2026-02-01", "dd-mm-yy" to "2026-02-01", "MM/DD/YYYY" to "2026-01-02", "mm-dd-yy" to "2026-01-02")) {
+      for (known in everyKnown()) assertEquals(expected, dated(listOf("01/02/2026"), known, "Dates are $stated\n"), stated)
     }
-    for (stated in listOf("DD/MM/YYYY", "dd-mm-yy")) {
-      assertContains(assertFailsWith<StatementProblem> { read(listOf("01/02/2026"), "Dates are $stated\n") }.message!!, "day first")
+  }
+
+  @Test
+  fun dates_that_read_both_ways_are_asked_about_only_where_the_day_is_written_first() {
+    val dates = listOf("02/02/2026", "01/02/2026")
+    val asked = assertFailsWith<DateOrderUnclear> { dated(dates, DateOrderKnown(monthFirstRegion = false)) }
+    assertEquals(Triple("01/02/2026", LocalDate(2026, 2, 1), LocalDate(2026, 1, 2)), Triple(asked.example, asked.dayFirst, asked.monthFirst))
+    assertFailsWith<DateOrderUnclear> { dated(listOf("01/02/2026"), DateOrderKnown(monthFirstRegion = false), "Made on (YYYY-MM-DD) 2026-03-01\n") }
+
+    val unitedStates = DateOrderKnown()
+    assertEquals("2026-02-02 2026-01-02", dated(dates, unitedStates))
+    assertEquals(null, unitedStates.settled)
+    assertEquals("2026-02-02 2026-02-01", dated(dates, DateOrderKnown(DateOrder.DayFirst)))
+    assertEquals("2026-02-02 2026-01-02", dated(dates, DateOrderKnown(DateOrder.MonthFirst, monthFirstRegion = false)))
+    val answered = DateOrderKnown(monthFirstRegion = false, answer = DateOrder.DayFirst)
+    assertEquals("2026-02-02 2026-02-01", dated(dates, answered))
+    assertEquals(DateOrder.DayFirst, answered.settled)
+    // The same day either way, so there's nothing to ask.
+    assertEquals("2026-03-03 2026-02-02", dated(listOf("03/03/2026", "02/02/2026"), DateOrderKnown(monthFirstRegion = false)))
+    // Out of order both ways within one month.
+    assertEquals(3, dated(listOf("03/11/2026", "03/02/2026", "02/12/2026")).split(' ').size)
+  }
+
+  @Test
+  fun dates_in_order_only_with_the_day_first_are_never_read_month_first() {
+    for (dates in listOf(listOf("03/01/2025", "11/01/2025", "02/02/2025", "01/03/2025"), listOf("01/03/25", "02/02/25", "11/01/25", "03/01/25"))) {
+      assertContains(assertFailsWith<StatementProblem> { dated(dates) }.message!!, "the day or the month first")
+      assertFailsWith<StatementProblem> { dated(dates, DateOrderKnown(DateOrder.MonthFirst)) }
+      assertFailsWith<DateOrderUnclear> { dated(dates, DateOrderKnown(DateOrder.MonthFirst, monthFirstRegion = false)) }
+      assertContains(dated(dates, DateOrderKnown(DateOrder.DayFirst)), "2025-01-11")
     }
-    // Could be either, or shows the month is first, so it's read month first.
-    for (dates in listOf(
-      listOf("01/02/2026", "02/02/2026"),
-      listOf("03/05/2026", "03/02/2026", "03/09/2026"),
-      listOf("03/11/2026", "03/02/2026", "02/12/2026"),
-      listOf("12/01/2026", "03/13/2026"),
-    )) {
-      assertEquals(dates.size, read(dates).purchases.size, dates.toString())
+  }
+
+  @Test
+  fun dates_that_cant_be_either_are_refused() {
+    // Both ways at once, or the year first: March 2026, not 2001 and 2002.
+    for (dates in listOf(listOf("13/02/2026", "02/13/2026"), listOf("26-03-01", "26-03-02"), listOf("25-12-30", "26-01-02"))) {
+      for (known in listOf(DateOrderKnown(), DateOrderKnown(DateOrder.MonthFirst), DateOrderKnown(monthFirstRegion = false))) {
+        val refused = assertFailsWith<StatementProblem>(dates.toString()) { dated(dates, known) }
+        assertEquals(false, refused is DateOrderUnclear)
+        assertContains(refused.message!!, "the day or the month first")
+      }
     }
+  }
+
+  @Test
+  fun a_date_with_the_day_first() {
+    val today = LocalDate(2027, 1, 3)
+    val cases = listOf("30/12" to "2026-12-30", "02/01" to "2027-01-02", "29/2" to null, "01.02.26 10:15" to "2026-02-01", "2026-02-01" to "2026-02-01", "30-Dec" to "2026-12-30")
+    for ((cell, expected) in cases) assertEquals(expected, StatementCsv.readDate(cell, today, DateOrder.DayFirst)?.toString(), cell)
+  }
+
+  @Test
+  fun only_a_region_whose_dates_start_with_the_month_reads_it_first_unasked() {
+    for ((pattern, monthFirst) in listOf("M/d/y" to true, "dd/MM/y" to false, "y-MM-dd" to false, "d. M. y" to false)) assertEquals(monthFirst, DateOrders.startsWithMonth(pattern), pattern)
   }
 
   @Test

@@ -22,7 +22,9 @@ data class ImportResult(val added: Int, val skipped: Int, val waitsResolved: Int
  * leaves it, and [writes] collects what to store. Every key is made as the PC makes it, so the same file imported on
  * both devices gives the same rows, which sync joins by their import keys.
  *
- * [now] is local wall time, kept as a purchase's created_at. [today] is only for a date in a file with no year.
+ * [now] is local wall time, kept as a purchase's created_at. [today] is only for a date in a file with no year, and for
+ * telling dates still to come. [monthFirstRegion] says whether the phone's region writes the month first in a date, as
+ * the US does. Then nothing is asked about a file's dates.
  */
 class StatementImport(
   data: BudgetData,
@@ -30,6 +32,7 @@ class StatementImport(
   private val now: LocalDateTime,
   private val zone: TimeZone = TimeZone.currentSystemDefault(),
   private val newUid: () -> String = ::randomUid,
+  private val monthFirstRegion: Boolean = true,
 ) {
   private val book = BudgetBook(data, zone, null)
   private val expenses = data.expenses.sortedBy { it.id }.toMutableList()
@@ -39,6 +42,7 @@ class StatementImport(
   private val payments = data.cardPayments.sortedBy { it.id }.toMutableList()
   private val deposits = data.payDeposits.toMutableList()
   private val repayments = data.repayments.sortedBy { it.id }.toMutableList()
+  private val dateOrders = data.preferences.filterKeys { it.startsWith(DateOrders.PREFIX) }.toMutableMap()
   private var readDays = data.preferences[READ_DAYS_KEY].orEmpty().split(',').filter { it.isNotEmpty() }
   private val waits = data.waitList.filter { it.decision == null }.sortedBy { it.addedAt }.toMutableList()
   private val categories = data.categories
@@ -51,14 +55,17 @@ class StatementImport(
 
   private val profiles: StatementProfiles get() = BankProfiles.current.statements
 
-  /** Imports a card or checking export, skipping anything already counted. Throws [StatementProblem] for a file it can't read. */
-  fun importStatement(csv: String): ImportResult {
+  /**
+   * Imports a card or checking export, skipping anything already counted. Throws [StatementProblem] for a file it can't
+   * read, and [DateOrderUnclear] for one whose dates read both ways, until [order] says what the person answered.
+   */
+  fun importStatement(csv: String, order: DateOrder? = null): ImportResult {
     // A date with no year is read as of the day its file was first imported, so the same file imported again after New
     // Year gives the same dates, and nothing in it is counted twice.
     val yearless = if (StatementCsv.hasYearlessDates(csv, today)) Sha256.digest(csv.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') } else null
     val first = yearless?.let { hash -> readDays.firstOrNull { it.startsWith("$hash:") } }
     val readOn = first?.let { LocalDate.parse(it.substringAfter(':')) } ?: today
-    val result = importStatement(csv, readOn)
+    val result = importOn(csv, readOn, order)
     if (yearless != null && first == null) {
       readDays = (readDays + "$yearless:$readOn").takeLast(READ_DAYS_KEPT)
       writes += BudgetWrite.SetPreference(READ_DAYS_KEY, readDays.joinToString(","))
@@ -66,19 +73,42 @@ class StatementImport(
     return result
   }
 
-  private fun importStatement(csv: String, today: LocalDate): ImportResult {
+  /**
+   * Reads the file with what's known about its account's dates, and remembers what it showed for the next one. The
+   * account is the bank profile's for a file of this shape: which card it's filed under can hang on its dates.
+   */
+  private fun <T> dated(key: String, account: String, order: DateOrder?, read: (DateOrderKnown) -> T): T {
+    val remembered = DateOrders.read(dateOrders[key])
+    val known = DateOrderKnown(remembered, monthFirstRegion, order)
+    val found =
+      try {
+        read(known)
+      } catch (unclear: DateOrderUnclear) {
+        unclear.account = account
+        throw unclear
+      }
+    val settled = known.settled
+    if (settled != null && settled != remembered) {
+      dateOrders[key] = DateOrders.write(settled)
+      writes += BudgetWrite.SetPreference(key, DateOrders.write(settled))
+    }
+    return found
+  }
+
+  private fun importOn(csv: String, today: LocalDate, order: DateOrder?): ImportResult {
     // The payment app's own export only brings money that came in, to ask what each was.
     if (PaymentAppExports.isExport(csv)) {
-      val (money, unreadable) = PaymentAppExports.read(csv, today)
+      val (money, unreadable) = dated(DateOrders.PAYMENT_APP_KEY, profiles.paymentAppName, order) { PaymentAppExports.read(csv, today, it) }
       val asked = money.count(::addPaymentAppMoney)
       return ImportResult(0, money.size - asked, unreadable = unreadable, questions = asked)
     }
     if (CheckingExports.isChecking(csv)) {
-      val (rows, unreadable) = CheckingExports.read(csv, today)
+      val (rows, unreadable) = dated(DateOrders.CHECKING_KEY, profiles.checkingName, order) { CheckingExports.read(csv, today, it) }
       return importChecking(rows).copy(unreadable = unreadable)
     }
-    val profileCard = if (CardExports.isTypeColumnExport(csv)) profiles.rewardsCard.name else profiles.card.name
-    val export = CardExports.read(csv, today)
+    val rewards = CardExports.isTypeColumnExport(csv)
+    val profileCard = if (rewards) profiles.rewardsCard.name else profiles.card.name
+    val export = dated(if (rewards) DateOrders.REWARDS_CARD_KEY else DateOrders.CARD_KEY, profileCard, order) { CardExports.read(csv, today, it) }
     val account = cardOf(profileCard, export.purchases)
     val result = importTransactions(account, export.purchases, profileCard)
     addCardPayments(account, export.payments)

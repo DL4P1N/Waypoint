@@ -334,7 +334,9 @@ again later merges cleanly.
   (the last pay date the pay calendar running out was said for, so one device says it and the others don't), and
   `bank_linked_accounts` (the budget account names the PC's linked banks count as, a JSON list of names and nothing
   else about the bank; only the PC writes it, and a phone reads it to say why such an account can't be taken off the
-  budget). Each key is a whole value, newest wins. The ones a person sets are also `asked_keys` in
+  budget), and the four `date_order_*` keys (which comes first in the dates of checking's, each card's and the payment
+  app's bank files, `day` or `month`, as a file showed or the person said, so a file reads the same on every device).
+  Each key is a whole value, newest wins. The ones a person sets are also `asked_keys` in
   `sync/schema.json`: a new pairing asks whose to keep when they differ (2.3). The rest are in `asked_never`, each
   with why, and a test holds every synced key to one list or the other.
 - **Only those keys, both ways.** They are `only_keys` in `sync/schema.json`, which both apps read. A `preferences`
@@ -585,7 +587,8 @@ To do list, notes and lists, is kept from both." with **Your PC's settings** and
   `bedtime_choices`, `bedtime_reminders`, `work_commute_minutes`, `hourly_rate`, `wait_hours`,
   `monthly_budget_cents`, the four `savings_goal_*` keys, `theme` and `theme_background`. The four goal keys are kept together, as one goal. The other synced keys are
   never asked about (`asked_never`): `bank_profiles`, `bank_transfers` and `bank_linked_accounts` are written only by
-  the PC, and `pay_calendar_notice` isn't something a person sets. Those sync as they always did, and so does every
+  the PC, `pay_calendar_notice` isn't something a person sets, and the `date_order_*` keys are about the files a bank
+  gives, where the newest is right. Those sync as they always did, and so does every
   table of rows (To do, notes, lists, purchases, budget categories and accounts, calendars, work hours, the pay
   schedule): they merge from both sides as 2.6 says.
 - **When it's asked.** Only when one of those settings is set on both and the two values differ. An empty value

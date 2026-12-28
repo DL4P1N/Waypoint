@@ -98,6 +98,22 @@ public sealed class BudgetViewTests
         form.Close();
     });
 
+    [Fact]
+    public void A_file_whose_dates_read_both_ways_shows_one_both_ways_and_asks_which() => Ui.Run(ui =>
+    {
+        var form = DateOrderForm.Make(null, new DateOrderUnclear("01/03/2026", new DateOnly(2026, 3, 1), new DateOnly(2026, 1, 3)), Today);
+        var choices = UiTest.Descendants<ListBox>((DependencyObject)form.Content).Single();
+
+        Assert.Equal("Which comes first in this file's dates, the day or the month?", form.Title);
+        Assert.Equal(["The day (Mar 1)", "The month (Jan 3)"], choices.Items.Cast<FormChoice>().Select(choice => choice.Label));
+
+        choices.SelectedIndex = 0;
+        Assert.Equal(DateOrder.DayFirst, DateOrderForm.Picked(form));
+        choices.SelectedIndex = 1;
+        Assert.Equal(DateOrder.MonthFirst, DateOrderForm.Picked(form));
+        form.Close();
+    });
+
     // Set only while a test wants the forms it opens answered, so other tests' forms are left alone.
     private static Action<BudgetFormWindow>? _formShown;
 

@@ -39,18 +39,19 @@ public static class CheckingImport
     public static IReadOnlyList<CheckingRow> Parse(string csv) => Read(csv).Rows;
 
     /// <summary>A checking export's rows, and how many couldn't be read (no date or amount), so those are counted.</summary>
-    public static (IReadOnlyList<CheckingRow> Rows, int Unreadable) Read(string csv, DateOnly? today = null)
+    /// <param name="dates">What's known about which comes first in checking's dates, and where what the file showed is put.</param>
+    public static (IReadOnlyList<CheckingRow> Rows, int Unreadable) Read(string csv, DateOnly? today = null, DateOrderKnown? dates = null)
     {
         var readOn = today ?? DateOnly.FromDateTime(DateTime.Now);
         var shape = StatementShape.Of(csv);
         var (date, text, amount) = shape.CheckingColumns();
-        var (records, amountColumn, bankSigned) = shape.Amounts(date, text, amount, readOn);
+        var (records, amountColumn, bankSigned, order) = shape.Amounts(date, text, amount, readOn, dates ?? new());
         var rows = new List<CheckingRow>();
         var unreadable = 0;
         foreach (var record in records)
         {
             // Totals and summary lines are passed over without counting as unreadable.
-            switch (CsvImport.ReadRow(record, date, amountColumn, text, readOn, out var day, out var value))
+            switch (CsvImport.ReadRow(record, date, amountColumn, text, readOn, order, out var day, out var value))
             {
                 case CsvImport.RowRead.Transaction:
                     rows.Add(Classify(day, record.Cells[text].Trim(), Cents.Of(value, MidpointRounding.ToEven)!.Value));

@@ -161,15 +161,22 @@ public partial class App
         ImportStatements(dialog.FileNames.Select(File.ReadAllText));
     }
 
-    /// <summary>Read and saved in the background, so a long file doesn't hold up the window. Which card it's for is asked on the window.</summary>
+    /// <summary>Read and saved in the background, so a long file doesn't hold up the window. Which card it's for, and which way round its dates are, is asked on the window.</summary>
     private async void ImportStatements(IEnumerable<string> statements) =>
-        ShowImported(await System.Threading.Tasks.Task.Run(() => _worker.ImportStatementsReply(statements, file => Dispatcher.Invoke(() => AskWhichCard(file)))));
+        ShowImported(await System.Threading.Tasks.Task.Run(() => _worker.ImportStatementsReply(
+            statements, file => Dispatcher.Invoke(() => AskWhichCard(file)), file => Dispatcher.Invoke(() => AskWhichOrder(file)))));
 
     /// <summary>Asked over Budget, which may not be open yet when the file came from the tray.</summary>
     private string? AskWhichCard(Waypoint.Core.Budget.CardFileUnclear file)
     {
         _itemsWindow.ShowPurchases();
         return CardFileForm.Ask(_itemsWindow, file, DateOnly.FromDateTime(DateTime.Now));
+    }
+
+    private Waypoint.Core.Budget.DateOrder? AskWhichOrder(Waypoint.Core.Budget.DateOrderUnclear file)
+    {
+        _itemsWindow.ShowPurchases();
+        return DateOrderForm.Ask(_itemsWindow, file, DateOnly.FromDateTime(DateTime.Now));
     }
 
     /// <summary>What an import said, then Purchases, when it added any, so they're seen where they went.</summary>

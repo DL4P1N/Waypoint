@@ -81,7 +81,7 @@ class StatementCsvTest {
       assertNull(StatementCsv.readAmount(text), text)
     }
     val records = StatementCsv.records("Date,Details,Amount\n12/09/2026,Made up shop,1e30\n12/09/2026,Made up cafe,99999999999999999999\n")
-    for (record in records.drop(1)) assertEquals(StatementCsv.RowRead.Unreadable, StatementCsv.readRow(record, 0, 2, 1, today).kind)
+    for (record in records.drop(1)) assertEquals(StatementCsv.RowRead.Unreadable, StatementCsv.readRow(record, 0, 2, 1, today, DateOrder.MonthFirst).kind)
     // The biggest amount still read, a trillion dollars, and a tiny one that rounds to nothing.
     assertEquals(100_000_000_000_000L, StatementCsv.readAmount("1000000000000")?.let(StatementCsv::cents))
     assertEquals(0L, StatementCsv.readAmount("1e-20")?.let(StatementCsv::cents))
@@ -100,7 +100,7 @@ class StatementCsvTest {
     val records = StatementCsv.records("Date,Details,Amount\n03/09/2026,\"STRAY,-1.00\n03/10/2026,NEXT,-2.00\n")
     assertTrue(records[1].broken)
     assertEquals(listOf("03/10/2026", "NEXT", "-2.00"), records[2].cells)
-    assertEquals(StatementCsv.RowRead.Unreadable, StatementCsv.readRow(records[1], 0, 2, 1, today).kind)
+    assertEquals(StatementCsv.RowRead.Unreadable, StatementCsv.readRow(records[1], 0, 2, 1, today, DateOrder.MonthFirst).kind)
   }
 
   @Test

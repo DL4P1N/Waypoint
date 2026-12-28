@@ -3,6 +3,7 @@ package io.github.dl4p1n.waypoint.composeapp
 import io.github.dl4p1n.waypoint.budget.BudgetModel
 import io.github.dl4p1n.waypoint.budget.BudgetSection
 import io.github.dl4p1n.waypoint.budget.BudgetStore
+import io.github.dl4p1n.waypoint.budget.DateOrders
 import io.github.dl4p1n.waypoint.composeapp.bedtime.BedtimeModel
 import io.github.dl4p1n.waypoint.composeapp.budget.BankProfilesSource
 import io.github.dl4p1n.waypoint.composeapp.nav.Page
@@ -113,13 +114,16 @@ import platform.BackgroundTasks.BGAppRefreshTaskRequest
 import platform.BackgroundTasks.BGTask
 import platform.BackgroundTasks.BGTaskScheduler
 import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSLocale
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
+import platform.Foundation.currentLocale
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.writeToFile
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
@@ -227,7 +231,7 @@ class WaypointPhone private constructor(val launch: LaunchOptions) {
   // brings new ones (BankProfilesSource; [sync] is only asked for once the page reads them). Bank rows only come
   // through sync too: the iPhone talks to no bank. These types are written out because budget, sync and the
   // notifications refer to each other, which the compiler cannot work out by itself.
-  val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows })
+  val budgetStore: BudgetStore = BudgetStore(db, ::localNow, TimeZone::currentSystemDefault, BankProfilesSource.profiles { sync.privateRows }, ::monthFirstRegion)
 
   // To do has the PC's filters and the Waiting on entry, and remembers Hide done and its filter (which Week shares).
   val todo = TodoModel(todoStore, doseStore, scope, todoCalendar, filters = FilterStore(db, ::localNow), waiting = waitingStore, prefs = prefs, lists = listsStore, budget = budgetStore) { localNow().date }
@@ -775,6 +779,9 @@ internal class NotificationDelegate(private val phone: WaypointPhone) : NSObject
 
 /** Where the calendar links are kept: Application Support/Calendars, beside sync's folder, which fileTextStorage keeps out of backups. */
 private fun calendarLinksFile(): String = iosSyncFolder().substringBeforeLast('/') + "/Calendars/calendar-links.json"
+
+/** Whether the iPhone's region writes the month first in a date, as the US does. */
+private fun monthFirstRegion(): Boolean = DateOrders.startsWithMonth(NSDateFormatter.dateFormatFromTemplate("yMd", 0u, NSLocale.currentLocale).orEmpty())
 
 /** A demo launch starts from nothing: the database file and SQLite's side files go. */
 @OptIn(ExperimentalForeignApi::class)

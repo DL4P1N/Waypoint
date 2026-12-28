@@ -155,7 +155,7 @@ class WaypointApp : Application() {
   }
 
   /** The Budget page's data and changes. To do's money line and Find anywhere read it too. */
-  val budget: BudgetStore by lazy { BudgetStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }, profiles = bankProfiles.profiles) }
+  val budget: BudgetStore by lazy { BudgetStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }, profiles = bankProfiles.profiles, monthFirstRegion = { android.text.format.DateFormat.getDateFormatOrder(this).first() == 'M' }) }
 
   /** The Lists page's data: Shopping and the user's own lists. Other pages can read observeSummaries() from it. */
   val lists: ListsRepository by lazy { ListsRepository(database, repository, TodoRepository.systemNow) }

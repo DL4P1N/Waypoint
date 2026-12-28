@@ -28,7 +28,8 @@ public sealed record WorkerParts(
     DiscordRunner? Runner = null,
     string? HostName = null,
     IUserIdle? Idle = null,
-    Transcription.IVoiceTranscriber? Voice = null);
+    Transcription.IVoiceTranscriber? Voice = null,
+    Func<bool>? MonthFirstRegion = null);
 
 /// <summary>
 /// Reminders, class alerts, the wind-down, briefings, Discord, the calendar feed, alert email, and backups.
@@ -63,6 +64,9 @@ public sealed partial class WaypointWorker
     private readonly IWorkerHost _host;
     private readonly Action<Exception> _logError;
     private readonly Func<DateTime> _clock;
+
+    /// <summary>Whether this PC's region writes the month first in a date, for a bank file whose dates read both ways.</summary>
+    private readonly Func<bool> _monthFirstRegion;
     private readonly ClassAlertTracker? _classAlerts;
     private readonly BedtimeReminders _bedtime;
     private readonly LateCheckIns _lateCheckIns;
@@ -111,6 +115,7 @@ public sealed partial class WaypointWorker
         _host = host;
         _logError = logError;
         _clock = parts.Clock ?? (() => DateTime.Now);
+        _monthFirstRegion = parts.MonthFirstRegion ?? (() => true);
         var http = parts.Http ?? (() => new HttpClient());
         _http = http;
         _calendarHttp = parts.Http ?? CalendarLinkFetcher.CreateClient;

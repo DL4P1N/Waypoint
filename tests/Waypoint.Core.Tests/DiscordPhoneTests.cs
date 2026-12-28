@@ -316,7 +316,7 @@ public sealed partial class DiscordPhoneTests : IDisposable
             Task.FromResult<CaptureResult?>(null);
     }
 
-    private WaypointWorker Worker(string? toDo = "todo-ch", string? lists = "lists-ch", ICaptureSorter? sorter = null, Schedule.ClassSchedule? classes = null)
+    private WaypointWorker Worker(string? toDo = "todo-ch", string? lists = "lists-ch", ICaptureSorter? sorter = null, Schedule.ClassSchedule? classes = null, bool monthFirst = true)
     {
         var settings = new WaypointSettings(Schedule: classes, Discord: new DiscordSettings("token", "owner", "capture", "alerts", "budget", toDo, lists));
         var worker = new WaypointWorker(_database, settings, _folder, _pc, exception => throw exception, new WorkerParts(
@@ -324,7 +324,8 @@ public sealed partial class DiscordPhoneTests : IDisposable
             Clock: () => _now,
             Http: () => new HttpClient(_discord),
             CaptureSorter: sorter ?? new NullSorter(),
-            ConnectGateway: false))
+            ConnectGateway: false,
+            MonthFirstRegion: () => monthFirst))
         {
             RetryWait = _ => Task.CompletedTask,
         };
@@ -406,6 +407,59 @@ public sealed partial class DiscordPhoneTests : IDisposable
 
         Assert.Equal("Added 1 purchase to Budget. 1 file couldn't be imported. The file is open in another program.", reply);
         Assert.StartsWith("Couldn't import that file. That file is empty.", worker.ImportStatementsReply([""]));
+    }
+
+    [Fact]
+    public void Importing_a_file_whose_dates_read_both_ways_asks_which_comes_first_once_for_each_account()
+    {
+        var worker = Worker(monthFirst: false);
+        const string header = "Posted On,Purchase Date,Category,Description,Amount\n";
+        const string march = header + "02/03/2026,01/03/2026,Restaurants,LUNCH SPOT,12.00\n06/03/2026,05/03/2026,Shopping,LANTERN BOOKS,24.10\n";
+        var asked = new List<Waypoint.Core.Budget.DateOrderUnclear>();
+        Waypoint.Core.Budget.DateOrder? Asked(Waypoint.Core.Budget.DateOrderUnclear file, Waypoint.Core.Budget.DateOrder? answer)
+        {
+            asked.Add(file);
+            return answer;
+        }
+
+        // Discord can't ask, so it says so and keeps nothing.
+        Assert.Equal(
+            "Couldn't import that file. I can't tell whether the dates in that file put the day or the month first. Import it on Budget on the PC, which asks.",
+            worker.ImportStatementsReply([march]));
+        Assert.Equal("Couldn't import that file. No order was picked for its dates.", worker.ImportStatementsReply([march], whichOrder: file => Asked(file, null)));
+        Assert.Equal("01/03/2026 could be Mar 1 or Jan 3. The answer is remembered for Contoso Card files.", Assert.Single(asked).Describe());
+        Assert.Empty(_database.GetSpending(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31)));
+
+        // Two files at once: the answer to the first does for the second, and for good.
+        Assert.Equal(
+            "Added 3 purchases to Budget. 1 was already counted.",
+            worker.ImportStatementsReply(
+                [march, header + "06/03/2026,05/03/2026,Shopping,LANTERN BOOKS,24.10\n08/03/2026,07/03/2026,Shopping,KIOSK,4.00\n"],
+                whichOrder: file => Asked(file, Waypoint.Core.Budget.DateOrder.DayFirst)));
+        Assert.Equal(2, asked.Count);
+        Assert.Equal([1, 5, 7], _database.GetSpending(new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31)).Select(row => row.Date.Day).Order());
+        Assert.Equal("Nothing new. All 2 were already counted.", worker.ImportStatementsReply([march]));
+
+        // Checking is another account.
+        Assert.StartsWith("Couldn't import that file. I can't tell", worker.ImportStatementsReply(["Date,Details,Amount,Balance\n01/03/2026,PURCHASE KIOSK,-4.00,96.00\n"]));
+    }
+
+    [Fact]
+    public void A_card_file_can_be_asked_about_twice_its_dates_and_then_its_card()
+    {
+        var worker = Worker(monthFirst: false);
+        _database.ImportTransactions("Fabrikam Rewards Visa", [new(new DateOnly(2026, 3, 1), "LUNCH SPOT", 1200, "teller|txn-made-up-1")]);
+        const string march = "Posted On,Purchase Date,Category,Description,Amount\n02/03/2026,01/03/2026,Restaurants,LUNCH SPOT,12.00\n06/03/2026,05/03/2026,Shopping,LANTERN BOOKS,24.10\n";
+        var days = new List<DateOnly>();
+
+        var reply = worker.ImportStatementsReply([march], file =>
+        {
+            days.AddRange(file.Purchases.Select(row => row.Date));
+            return "Fabrikam Rewards Visa";
+        }, _ => Waypoint.Core.Budget.DateOrder.DayFirst);
+
+        Assert.Equal("Added 1 purchase to Budget. 1 was already counted.", reply);
+        Assert.Equal([new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 5)], days);
     }
 
     [Fact]

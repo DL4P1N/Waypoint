@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.budget.BudgetOps
 import io.github.dl4p1n.waypoint.budget.BudgetSection
 import io.github.dl4p1n.waypoint.budget.BudgetState
 import io.github.dl4p1n.waypoint.budget.BudgetStore
+import io.github.dl4p1n.waypoint.budget.DateOrder
 import io.github.dl4p1n.waypoint.budget.OpReply
 import io.github.dl4p1n.waypoint.budget.OpResult
 import io.github.dl4p1n.waypoint.budget.SpendingRow
@@ -89,6 +90,11 @@ class BudgetViewModel(store: BudgetStore, found: Long? = null) : ViewModel() {
       val files = withContext(Dispatchers.IO) { uris.map { read(it, resolver) } }
       model.importFiles(files)
     }
+  }
+
+  /** The answer about a bank file whose dates read both ways, or null to leave that file out. */
+  fun answerDates(order: DateOrder?) {
+    model.answerDates(order)
   }
 
   /** Look for patterns, on Spending review. */

@@ -76,7 +76,7 @@ object StatementText {
 }
 
 /** Why a bank file couldn't be imported, in the PC's words (its FormatException). */
-class StatementProblem(message: String) : Exception(message)
+open class StatementProblem(message: String) : Exception(message)
 
 /** A record's cells. [broken] is set when its line had to be read on its own, such as after a stray quote. */
 data class CsvRecord(val cells: List<String>, val broken: Boolean)
@@ -222,14 +222,14 @@ object StatementCsv {
    * unreadable: a row only counts as unreadable when it has an amount and something date-like that can't be read, or
    * when its line was broken.
    */
-  fun readRow(record: CsvRecord, dateColumn: Int, amountColumn: Int, textColumn: Int, today: LocalDate): Read {
+  fun readRow(record: CsvRecord, dateColumn: Int, amountColumn: Int, textColumn: Int, today: LocalDate, order: DateOrder): Read {
     if (record.broken) return Read(RowRead.Unreadable)
     val cells = record.cells
     val dateCell = if (dateColumn < cells.size) cells[dateColumn].trim() else ""
     val amountCell = if (amountColumn < cells.size) cells[amountColumn].trim() else ""
     if (amountCell.isEmpty() || dateCell.none { it in '0'..'9' } || (textColumn < cells.size && isSummary(cells[textColumn]))) return Read(RowRead.Skip)
     if (textColumn >= cells.size) return Read(RowRead.Unreadable)
-    val day = readDate(dateCell, today) ?: return Read(RowRead.Unreadable)
+    val day = readDate(dateCell, today, order) ?: return Read(RowRead.Unreadable)
     val value = readAmount(amountCell) ?: return Read(RowRead.Unreadable)
     return Read(RowRead.Transaction, day, value)
   }
@@ -278,11 +278,11 @@ object StatementCsv {
    * A date as .NET's DateOnly.TryParse reads one with the invariant culture: month first ("12/09/2026", "12-9-26",
    * "12.09.2026"), year first ("2026-12-09", "2026/12/09"), with month names ("Dec 9, 2026", "9 Dec 2026", "Wed, 09
    * Dec 2026"), or without a year. That's this year's, or last year's when it would be more than a week ahead, since a
-   * statement tells what has happened: in January, "12/30" is last year's. A time after it is left out. Null when it
-   * can't be read.
+   * statement tells what has happened: in January, "12/30" is last year's. A time after it is left out. With [order] day
+   * first, a date of numbers that doesn't start with the year puts the day first instead. Null when it can't be read.
    */
-  fun readDate(cell: String, today: LocalDate): LocalDate? {
-    val text = withoutTime(cell)
+  fun readDate(cell: String, today: LocalDate, order: DateOrder = DateOrder.MonthFirst): LocalDate? {
+    val text = withoutTime(cell).let { if (order == DateOrder.DayFirst) StatementShape.swapped(it) else it }
     iso.matchEntire(text)?.let { m ->
       return on(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].ifEmpty { "1" }.toInt())
     }
@@ -361,11 +361,12 @@ object StatementCsv {
   /** How far ahead a date with no year may be and still be this year's. */
   internal const val DAYS_AHEAD = 7
 
-  /** Whether any date in a statement has no year, so what it's read as depends on the day it's read. */
+  /** Whether any date in a statement has no year, so what it's read as depends on the day it's read, whichever comes first in it. */
   internal fun hasYearlessDates(csv: String, today: LocalDate): Boolean = StatementShape.of(csv).dateCells().map(::withoutTime).any { text ->
     val named = text.any { it in 'a'..'z' || it in 'A'..'Z' }
     val numbers = digits.findAll(text).toList()
-    numbers.size == (if (named) 1 else 2) && numbers.all { it.value.length <= 2 } && readDate(text, today) != null
+    numbers.size == (if (named) 1 else 2) && numbers.all { it.value.length <= 2 } &&
+      (readDate(text, today) != null || readDate(text, today, DateOrder.DayFirst) != null)
   }
 
   private val digits = Regex("""\d+""")
@@ -448,9 +449,10 @@ object CardExports {
 
   /**
    * A card export's purchases, its payments and rewards credits, and how many rows couldn't be read. Throws
-   * [StatementProblem] for an empty file or one without the columns.
+   * [StatementProblem] for an empty file or one without the columns. [dates] is what's known about which comes first in
+   * the account's dates, and where what the file showed is put.
    */
-  fun read(csv: String, today: LocalDate): CardExport {
+  fun read(csv: String, today: LocalDate, dates: DateOrderKnown = DateOrderKnown()): CardExport {
     val shape = StatementShape.of(csv)
     if (shape.isEmpty) throw StatementProblem("That file is empty.")
     val headers = shape.headers
@@ -464,14 +466,14 @@ object CardExports {
     // A running balance beside money out and money in is a bank account, where a deposit isn't a refund.
     if (shape.hasPair && headers.any { "balance" in it || "running bal" in it }) throw StatementProblem(BANK_ACCOUNT_EXPORT)
 
-    val amounts = shape.amounts(StatementShape.Columns(date, description, amount), today)
+    val amounts = shape.amounts(StatementShape.Columns(date, description, amount), today, dates)
     val negativeIsSpending = amounts.bankSigned || hasTypeColumn(headers)
     val purchases = ArrayList<ImportedTransaction>()
     val payments = ArrayList<ImportedTransaction>()
     var unreadable = 0
     var paymentsAsPurchases = 0
     for (record in amounts.rows) {
-      val read = StatementCsv.readRow(record, date, amounts.amount, description, today)
+      val read = StatementCsv.readRow(record, date, amounts.amount, description, today, amounts.order)
       when (read.kind) {
         StatementCsv.RowRead.Skip -> continue
         StatementCsv.RowRead.Unreadable -> {
@@ -524,18 +526,21 @@ object CheckingExports {
   /** Whether a line has all the checking profile's column names. */
   internal fun hasHeaders(line: String): Boolean = profiles().checkingCsvHeaders.all { line.contains(it, ignoreCase = true) }
 
-  /** A checking export's rows, and how many couldn't be read (no date or amount), so those are counted. */
-  fun read(csv: String, today: LocalDate): Pair<List<CheckingRow>, Int> {
+  /**
+   * A checking export's rows, and how many couldn't be read (no date or amount), so those are counted. [dates] is what's
+   * known about which comes first in checking's dates, and where what the file showed is put.
+   */
+  fun read(csv: String, today: LocalDate, dates: DateOrderKnown = DateOrderKnown()): Pair<List<CheckingRow>, Int> {
     val prefix = profiles().purchasePrefixPattern ?: throw StatementProblem(PATTERN_PROBLEM)
     profiles().referenceSuffixPattern ?: throw StatementProblem(PATTERN_PROBLEM)
     val shape = StatementShape.of(csv)
     val columns = shape.checkingColumns()
-    val amounts = shape.amounts(columns, today)
+    val amounts = shape.amounts(columns, today, dates)
     val rows = ArrayList<CheckingRow>()
     var unreadable = 0
     for (record in amounts.rows) {
       // Totals and summary lines are passed over without counting as unreadable.
-      val read = StatementCsv.readRow(record, columns.date, amounts.amount, columns.text, today)
+      val read = StatementCsv.readRow(record, columns.date, amounts.amount, columns.text, today, amounts.order)
       when (read.kind) {
         StatementCsv.RowRead.Transaction -> rows += classify(read.day!!, record.cells[columns.text].trim(), StatementCsv.cents(read.value!!), prefix)
         StatementCsv.RowRead.Unreadable -> unreadable++

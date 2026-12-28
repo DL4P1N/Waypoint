@@ -102,11 +102,11 @@ public sealed class CsvShapesTests
     [InlineData("31/03/2026")]
     [InlineData("31.03.2026")]
     [InlineData("31-03-26")]
-    public void Dates_with_the_day_first_are_refused_whole(string late)
+    public void Dates_with_the_day_first_are_read_that_way_whole(string late)
     {
         // The first row alone would read as March 2nd, though it's February 3rd.
-        Assert.Contains("day first", Refused($"Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,10.00\n{late},CORNER SHOP,10.00\n"));
-        Assert.Contains("day first", Refused($"Date,Details,Amount,Balance\n{late},CORNER SHOP,-10.00,990.00\n"));
+        Assert.Equal("02-03 CORNER SHOP 1000; 03-31 CORNER SHOP 1000", Purchases($"Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,10.00\n{late},CORNER SHOP,10.00\n"));
+        Assert.Equal("03-31 CORNER SHOP -1000", Checking($"Date,Details,Amount,Balance\n{late},CORNER SHOP,-10.00,990.00\n"));
     }
 
     [Theory]

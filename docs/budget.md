@@ -57,9 +57,11 @@ The Overview's **Worth a look** says what's going on and what would help: a cate
 
 A file needs a line of column names with a date, a description, and either an **Amount** column or one column each for money out and in (**Debit** and **Credit**, **Withdrawals** and **Deposits**, **Money out** and **Money in**, or **Paid out** and **Paid in**). Lines about the account can come first, the cells can be split by commas, semicolons or tabs, and amounts can have a dollar sign, thousands commas, a minus before or after, or parentheses. When amounts have no sign, a column that says **Debit** or **Credit** on each row gives the direction.
 
+Dates can put the month or the day first. A file usually shows which: a day past 12, "DD/MM/YYYY" on or above its column names, or a date that would still be to come the other way. When every date in it reads both ways, such as 01/03/2026, Waypoint goes by what earlier files for that account showed. If it doesn't know yet, it reads the month first where your device's region writes dates that way, as in the US. Anywhere else the PC and the phones ask once, "Which comes first in this file's dates, the day or the month?", and remember the answer for that account on every device. A later file that shows its order corrects it. Discord can't ask, so it says so and adds nothing.
+
 A file read wrongly would be worse than one refused, so these add nothing and say why:
 
-- dates with the day first (31/12), or, between semicolons, dates that could be either way round
+- dates that can't be told: some with the day first and some with the month, a year of two digits in front (26-03-01), or, where nothing is asked, dates between semicolons that read both ways or dates in order only the other way round
 - a comma for the cents (12,34)
 - a card file whose amounts are mostly money coming in, which means purchases are written as minus amounts. A file with the rewards card's [type column](settings.md#bank-profiles) is read that way round.
 - money out and money in columns beside a running balance, unless it's your checking account's export by its column names (`csvHeaders` in the [bank profiles](settings.md#bank-profiles))

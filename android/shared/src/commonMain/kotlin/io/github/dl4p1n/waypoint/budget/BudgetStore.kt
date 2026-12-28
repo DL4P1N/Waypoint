@@ -50,15 +50,24 @@ import kotlinx.serialization.json.longOrNull
  * [clock] is the phone's local wall time, and [zoneNow] the zone it's in, read each time it's needed, so a phone that
  * changes time zone while the app runs reads Budget's days in the new one. [profiles] are the bank profiles the PC
  * sent, which change how purchases and balances read; each one is also adopted as [BankProfiles.current].
+ * [monthFirstRegion] says whether the phone's region writes the month first in a date, for a bank file whose dates read
+ * both ways.
  */
 class BudgetStore(
   private val db: WaypointDatabase,
   private val clock: () -> LocalDateTime,
   private val zoneNow: () -> TimeZone = { TimeZone.currentSystemDefault() },
   private val profiles: Flow<BankProfiles> = flowOf(BankProfiles.NONE),
+  private val monthFirstRegion: () -> Boolean = { true },
 ) {
   /** A store in one fixed [zone], as the tests use. */
-  constructor(db: WaypointDatabase, clock: () -> LocalDateTime, zone: TimeZone, profiles: Flow<BankProfiles> = flowOf(BankProfiles.NONE)) : this(db, clock, { zone }, profiles)
+  constructor(
+    db: WaypointDatabase,
+    clock: () -> LocalDateTime,
+    zone: TimeZone,
+    profiles: Flow<BankProfiles> = flowOf(BankProfiles.NONE),
+    monthFirstRegion: () -> Boolean = { true },
+  ) : this(db, clock, { zone }, profiles, monthFirstRegion)
 
   /** The zone the phone is in now. */
   val zone: TimeZone get() = zoneNow()
@@ -210,8 +219,12 @@ class BudgetStore(
    * write, read with the bank profiles the PC sent (or its built-in ones). Call it off the main thread: a large file
    * takes a while to read. [ImportDone.questions] says how many payments from the payment app now wait to be asked
    * about.
+   *
+   * A file whose dates read both ways may have to be asked about first. Then nothing is stored, and
+   * [ImportDone.unclear] says which file and why: ask, and call this again with every answer so far in [orders], by the
+   * file's place in [files], null for one to leave out.
    */
-  suspend fun importStatements(files: List<StatementFile>): ImportDone {
+  suspend fun importStatements(files: List<StatementFile>, orders: Map<Int, DateOrder?> = emptyMap()): ImportDone {
     val bank = profiles.first()
     BankProfiles.adopt(bank)
     return write {
@@ -219,23 +232,32 @@ class BudgetStore(
       val data = read()
       val results = mutableListOf<ImportResult>()
       val problems = mutableListOf<String>()
+      var unclear: UnclearFile? = null
       val writes =
         BankProfiles.use(bank) {
-          val engine = StatementImport(data, at.date, at, zone)
-          for (file in files) {
+          val engine = StatementImport(data, at.date, at, zone, monthFirstRegion = monthFirstRegion())
+          for ((index, file) in files.withIndex()) {
             val text = file.text
             if (text == null) {
               problems += file.problem ?: OPEN_PROBLEM
               continue
             }
+            if (index in orders && orders[index] == null) {
+              problems += DateOrderUnclear.NOT_PICKED
+              continue
+            }
             try {
-              results += engine.importStatement(text)
+              results += engine.importStatement(text, orders[index])
+            } catch (problem: DateOrderUnclear) {
+              unclear = UnclearFile(index, problem)
+              break
             } catch (problem: StatementProblem) {
               problems += problem.message ?: OPEN_PROBLEM
             }
           }
           engine.writes.toList()
         }
+      unclear?.let { return@write ImportDone("", 0, it) }
       writes.filterIsInstance<BudgetWrite.AddRepayment>().takeIf { it.isNotEmpty() }?.let { added -> paymentsImported(added.map { it.row }) }
       writes.forEach { apply(it) }
       ImportDone(ImportReply.describe(results, problems), results.sumOf { it.questions })
@@ -432,7 +454,10 @@ class BudgetStore(
   private suspend fun <R> write(block: suspend () -> R): R = db.useWriterConnection { it.immediateTransaction { block() } }
 
   /** What importing bank files said, and how many payments it brought to ask about. */
-  data class ImportDone(val reply: String, val questions: Int)
+  data class ImportDone(val reply: String, val questions: Int, val unclear: UnclearFile? = null)
+
+  /** The file at [index] of those picked, whose dates have to be asked about. */
+  data class UnclearFile(val index: Int, val dates: DateOrderUnclear)
 
   private companion object {
     const val PREF = "pref:"
