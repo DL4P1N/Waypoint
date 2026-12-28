@@ -140,6 +140,7 @@ On the PC, open **Pair a phone** (Settings, Sync). On the phone, open **Settings
 
 - The phone and PC talk only to each other, encrypted. Sync never goes through an account or anyone else's server. The phone's own backup is separate: see [Google and Apple backups](#google-and-apple-backups).
 - The PC needs Waypoint open and reachable: the same Wi-Fi, or a private network you set up yourself.
+- If a setting is set one way on the phone and another on the PC when you pair, such as your pay rate, class times, bedtime, budget or the look, the phone asks **Which settings do you want to keep?** Choose **Your PC's settings** or **This phone's settings**. A setting only one of them has is kept either way. Everything else, such as your To do list, notes and lists, is kept from both. Until you answer, those settings stay as they are on each, and the question waits under **Settings, Sync with your PC**. A new phone with nothing set isn't asked: it takes the PC's settings.
 - The phone syncs when the app opens or comes back, a few seconds after a change, and in the background (on the iPhone, when iOS allows).
 - On the PC, each phone's row under Sync says when it last synced. If a sync is cut off partway, such as when the phone leaves the Wi-Fi, the row keeps the time of the last sync that finished and says the latest one didn't finish. Nothing is lost: it starts again next time.
 - **Stop syncing** asks first and keeps everything on both devices. On the PC, **Start over** under Sync makes every phone pair again, without deleting anything.
