@@ -211,4 +211,35 @@ public sealed class SyncRetentionTests : IDisposable
         Assert.True(Database.ReadSyncRecord("items", fromThePhone)!.Live);
         Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM items WHERE title = $text", "Made up phone errand"));
     }
+
+    /// <summary>
+    /// Once a backup was put in place of this PC's data, nothing here says how far a phone's feed was merged, so this
+    /// PC can't tell whether that feed has started over since. A phone that restored a backup meanwhile no longer has
+    /// what it made after it, and gets that back all the same (docs/design/sync-design.md 2.9).
+    /// </summary>
+    [Fact]
+    public void APhoneThisPcHasNoCursorForIsOfferedWhatItSentToo()
+    {
+        const string fromThePhone = "1a000000-0000-4000-8000-0000000000d2";
+        var madeHere = Add("Made up PC errand");
+        var sent = SyncJson.ToJson(Database.ReadSyncRecord("items", madeHere)!.ToRecord());
+        sent["u"] = fromThePhone;
+        sent["g"]!["text"]!["v"]!["title"] = "Made up phone errand";
+        _store.Stage(Phone, [SyncJson.FromJson(sent)]);
+        Assert.Null(_store.MergeStaged(Phone, new SyncCursor("phone-epoch", 1), DateTimeOffset.UtcNow).Refused);
+        Assert.DoesNotContain(_store.ReadFeed(Phone, new SyncCursor("", 0), 1000, 1 << 20).Records, record => record.Uid == fromThePhone);
+
+        // The cursors are gone, as they are for a feed with a new epoch.
+        File.Delete(Path.Combine(_place.Folder, "sync-cursors.json"));
+        Assert.Null(_store.CursorFor(Phone));
+
+        var time = new FixedTime(DateTimeOffset.UtcNow);
+        var identity = SyncIdentity.NewGroup(Device, "Desk PC", new byte[32]);
+        identity = identity with { Members = identity.Members.With(new SyncMember(Phone, "Made up phone", "phone", Base64Url.Encode(SyncCrypto.Verifier(PhoneKey)), [], [], null, false)) };
+        var state = new SyncListenerState(identity, null, _store, new FakePresence(), new SyncPairing(), new byte[32], time);
+        var welcome = new SyncSession(state).Handle(TestPhone.Hello(Phone, PhoneKey, "phone-epoch", time.Now.ToUnixTimeMilliseconds(), "", 0, identity.Members.Version));
+
+        Assert.Equal("welcome", welcome.Answer!["type"]!.GetValue<string>());
+        Assert.Contains(_store.ReadFeed(Phone, new SyncCursor("", 0), 1000, 1 << 20).Records, record => record.Uid == fromThePhone && !record.IsGone);
+    }
 }

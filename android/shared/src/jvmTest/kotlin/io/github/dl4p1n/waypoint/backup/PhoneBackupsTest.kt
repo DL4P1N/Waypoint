@@ -378,8 +378,35 @@ class PhoneBackupsTest {
     assertEquals("77d0e1aa", db.one("SELECT device FROM sync_clock"), "Still this phone, so the pairing holds")
     assertNotEquals(epoch, db.one("SELECT epoch FROM sync_clock"), "A new epoch, so the PC reads the feed again")
     assertNull(db.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"))
-    assertTrue(db.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'") != null, "What the backup doesn't hold is deleted everywhere")
+    assertEquals("0", db.one("SELECT count(*) FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'"), "What the backup doesn't hold isn't sent as deleted, and comes back from the PC")
     assertEquals("0", db.one("SELECT count(*) FROM sync_rows WHERE uid = 'pref:teller_setup'"))
+  }
+
+  @Test
+  fun a_restore_makes_no_delete_of_its_own() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    SyncDbTesting.turnOn(db, "77d0e1aa", wall = clock.toEpochMilliseconds())
+    val backups = backups(db, syncOn = true)
+    val deleted = "7b000000-0000-4000-8000-000000000007"
+    db.exec("INSERT INTO items (kind, title, done, canceled, uid) VALUES ('Task', 'Made up, deleted here', 0, 0, '$deleted')")
+    db.exec("INSERT INTO item_history (happened_at, action, item_id, kind, title, hidden, uid, changed_at) SELECT '2026-12-08T10:00:00', 'Created', id, 'Task', title, 0, uid || 'h', '' FROM items WHERE uid = '$deleted'")
+    db.exec("UPDATE items SET canceled = 1 WHERE uid = '$deleted'")
+    val gone = "SELECT group_concat(uid || ' ' || gone) FROM (SELECT uid, gone FROM sync_rows WHERE uid LIKE '$deleted%' ORDER BY uid)"
+    val deletedAt = db.one(gone)
+    assertEquals(2, deletedAt!!.split(",").size)
+    val file = backups.backUp()
+    // Undo, and something made since.
+    db.exec("UPDATE items SET canceled = 0 WHERE uid = '$deleted'")
+    db.exec("INSERT INTO items (kind, title, done, canceled, uid) VALUES ('Task', 'Made up after', 0, 0, '7b000000-0000-4000-8000-000000000009')")
+    assertNull(db.one("SELECT gone FROM sync_rows WHERE uid = '$deleted'"))
+    clock += 60.seconds
+    val choice = backups.prepare(file)
+    assertIs<BackupChoice.Ready>(choice)
+    assertEquals(BackupWords.RESTORED, backups.restore(choice.chosen))
+    assertEquals("1", db.one("SELECT canceled FROM items WHERE uid = '$deleted'"))
+    assertEquals(deletedAt, db.one(gone), "The item and its History keep the delete the backup has, so what the PC has since is newer")
+    assertEquals(deletedAt, db.one("SELECT group_concat(uid || ' ' || gone) FROM (SELECT uid, gone FROM sync_rows WHERE gone IS NOT NULL ORDER BY uid)"), "Nothing else is sent as deleted")
   }
 
   @Test
@@ -562,7 +589,7 @@ class PhoneBackupsTest {
     assertEquals("77d0e1aa", restored.one("SELECT device FROM sync_clock"), "Still this phone, so the pairing holds")
     assertNotEquals(epoch, restored.one("SELECT epoch FROM sync_clock"))
     assertNull(restored.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000001'"))
-    assertTrue(restored.one("SELECT gone FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'") != null, "What the backup doesn't hold, and sync knew of, is deleted everywhere")
+    assertEquals("0", restored.one("SELECT count(*) FROM sync_rows WHERE uid = '7b000000-0000-4000-8000-000000000009'"), "What the backup doesn't hold isn't sent as deleted, and comes back from the PC")
 
     // What follows a restore runs once the app is up, once.
     var after = 0

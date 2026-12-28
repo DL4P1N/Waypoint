@@ -9,8 +9,9 @@ import io.github.dl4p1n.waypoint.sync.PairCrypto
 /**
  * Stamping every row at once, for turning sync on and for the restore rule (docs/design/sync-design.md 2.9). A restore of
  * the phone's own backup (Settings, Backup) is the user's "put everything back as it was", as on the PC: every row
- * the backup holds is stamped fresh, so it wins on every device, and what was here before but isn't in the backup is
- * deleted everywhere.
+ * the backup holds is stamped fresh, so it wins on every device. It takes nothing off the other devices: what was here
+ * before and isn't in the backup is forgotten by the change log, not sent as deleted, so a device that has it sends it
+ * back at the next sync.
  *
  * A phone that isn't paired has no other devices to put back, and may only pair weeks later. A backup restored there
  * that came from a phone that synced keeps its own stamps, so pairing then merges it for what it is: the newer change
@@ -27,10 +28,10 @@ object SyncRestore {
   private const val UNPAIRED = "unpaired:"
 
   /**
-   * What sync knew just before a restore: the clock, every live record with its birth stamp, and what was already
-   * deleted ([gone]), since a delete that hadn't reached the PC is still owed to it.
+   * What sync knew just before a restore: the clock, and what was already deleted ([gone]), since a delete that
+   * hadn't reached the PC is still owed to it.
    */
-  data class Before(val clock: RoomSyncStore.Clock, val live: Map<Pair<String, String>, String>, val gone: List<Deleted> = emptyList())
+  data class Before(val clock: RoomSyncStore.Clock, val gone: List<Deleted> = emptyList())
 
   /** A deleted record's sync_rows entry: its birth, newest and delete stamps. */
   data class Deleted(val table: String, val uid: String, val born: String, val hlc: String, val gone: String)
@@ -42,20 +43,14 @@ object SyncRestore {
    */
   suspend fun before(sql: SyncSql, device: String?): Before? {
     val clock = RoomSyncStore.clock(sql) ?: return null
-    if (clock.epoch.startsWith(UNPAIRED) || device == null || clock.device != device.take(8)) {
-      // The rows about to go and come in aren't changes made here.
-      SyncTriggers.drop(sql)
-      return null
+    // The rows about to go and come in aren't changes made here: logged, an item the backup holds as deleted on this
+    // phone would be deleted anew. [after] puts the triggers back.
+    SyncTriggers.drop(sql)
+    if (clock.epoch.startsWith(UNPAIRED) || device == null || clock.device != device.take(8)) return null
+    val gone = sql.rows("SELECT table_name, uid, born, hlc, gone FROM sync_rows WHERE gone IS NOT NULL").map {
+      Deleted(it["table_name"] as String, it["uid"] as String, it["born"] as String, it["hlc"] as String, it["gone"] as String)
     }
-    val live = HashMap<Pair<String, String>, String>()
-    val gone = ArrayList<Deleted>()
-    for (row in sql.rows("SELECT table_name, uid, born, hlc, gone FROM sync_rows")) {
-      val table = row["table_name"] as String
-      val uid = row["uid"] as String
-      val deleted = row["gone"] as String?
-      if (deleted == null) live[table to uid] = row["born"] as String else gone += Deleted(table, uid, row["born"] as String, row["hlc"] as String, deleted)
-    }
-    return Before(clock, live, gone)
+    return Before(clock, gone)
   }
 
   /** One sync_rows entry, as read before a restore: its birth and newest stamps, and its delete stamp when it's deleted. */
@@ -64,8 +59,8 @@ object SyncRestore {
   /**
    * [before] when the data about to be replaced is damaged, read from [sql] by the PC's rule (ReadSyncBeforeRestore):
    * damage is a good reason to restore, so a part that can't be read never stops one. What was read up to the damage
-   * is kept. What's missed is only not passed on: a record that was here and isn't in the backup is then not sent as
-   * deleted, so it stays on the other devices and comes back from them at the next sync. [isDamage] says whether an
+   * is kept. What's missed is only not passed on: a delete made here that hadn't reached the PC is then not sent, so
+   * the record stays on the other devices and comes back from them at the next sync. [isDamage] says whether an
    * error is the damage; anything else is thrown on.
    */
   suspend fun beforeDespiteDamage(sql: SyncSql, device: String?, isDamage: (Throwable) -> Boolean): Before? {
@@ -97,20 +92,19 @@ object SyncRestore {
     if (device == null) return null
     val known = clock ?: if (clockRead) return null else RoomSyncStore.Clock(device.take(8), 0L, 0, 0L, "")
     if (known.epoch.startsWith(UNPAIRED) || known.device != device.take(8)) return null
-    return Before(
-      known,
-      live = logged.filter { it.gone == null }.associate { (it.table to it.uid) to it.born },
-      gone = logged.mapNotNull { row -> row.gone?.let { Deleted(row.table, row.uid, row.born, row.hlc, it) } },
-    )
+    return Before(known, gone = logged.mapNotNull { row -> row.gone?.let { Deleted(row.table, row.uid, row.born, row.hlc, it) } })
   }
 
   /**
    * After the backup's tables are in, inside the same transaction: the clock keeps this device's id, moves on past
-   * both clocks, and takes a new epoch; every restored row gets one fresh stamp; and records that were live before
-   * and aren't now are deleted. What was already deleted before, and the backup knows nothing of, stays deleted with
-   * the stamps it had: the PC may not have heard of the delete yet, and would send its copy back as something new. When this phone hadn't paired before the restore, nothing is stamped: a backup from a
-   * phone that synced keeps the stamps it came with, and changes here are logged from then on. The caller resets the
-   * peers' cursors once it's committed.
+   * both clocks, and takes a new epoch; and every restored row gets one fresh stamp. A record that was live before and
+   * isn't in the backup is not sent as deleted: a restore takes nothing off the other devices. The change log no
+   * longer knows it, so the PC sends it back at the next sync. What was already deleted before stays deleted with the
+   * stamps it had, when the backup knows nothing of it or only an older delete: the PC may not have heard of the
+   * delete yet, and would send its copy back as something new. One the backup holds live comes back everywhere. When
+   * this phone hadn't paired before the restore, nothing is stamped: a backup from a phone that synced keeps the
+   * stamps it came with, and changes here are logged from then on. The caller resets the peers' cursors once it's
+   * committed.
    */
   suspend fun after(sql: SyncSql, schema: SyncSchema, before: Before?, nowMs: Long) {
     dropUnsynced(sql, schema)
@@ -140,18 +134,13 @@ object SyncRestore {
       RoomSyncStore.newEpoch(),
     )
     val stamp = RoomSyncStore.nextStamp(sql, nowMs)
-    val live = stampAll(sql, schema, stamp)
+    stampAll(sql, schema, stamp, restored = true)
     var next = RoomSyncStore.clock(sql)!!.seq
-    for ((key, born) in before.live) {
-      if (key in live || !schema.syncs(key.first, key.second) || outsideDatabase(schema, key)) continue
-      sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", key.first, key.second, born, stamp, stamp, ++next)
-      sql.exec("DELETE FROM sync_fields WHERE table_name = ? AND uid = ?", key.first, key.second)
-    }
     for (row in before.gone) {
       val key = row.table to row.uid
       if (!schema.syncs(row.table, row.uid) || outsideDatabase(schema, key)) continue
-      if (sql.rows("SELECT 1 AS there FROM sync_rows WHERE table_name = ? AND uid = ?", row.table, row.uid).isNotEmpty()) continue
-      sql.exec("INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", row.table, row.uid, row.born, row.hlc, row.gone, ++next)
+      if (sql.rows("SELECT 1 AS there FROM sync_rows WHERE table_name = ? AND uid = ? AND (gone IS NULL OR gone >= ?)", row.table, row.uid, row.gone).isNotEmpty()) continue
+      sql.exec("INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)", row.table, row.uid, row.born, row.hlc, row.gone, ++next)
     }
     sql.exec("UPDATE sync_clock SET seq = ?, applying = 0", next)
     SyncTriggers.install(sql, schema)
@@ -187,8 +176,12 @@ object SyncRestore {
    * Gives every row of every synced phone table, and every record held whole, the one [stamp] as its birth, keeps only
    * held values in sync_fields (with that stamp), and marks deleted what sync_rows has live but no table holds. A
    * To do item deleted on this phone is sent as deleted, with its History. Returns the live records.
+   *
+   * A restore ([restored]) makes no delete of its own. An item deleted on this phone in the backup, and its History,
+   * keep the delete the backup's change log has for them, or none, and what that log has live with no row is
+   * forgotten.
    */
-  suspend fun stampAll(sql: SyncSql, schema: SyncSchema, stamp: String): Set<Pair<String, String>> {
+  suspend fun stampAll(sql: SyncSql, schema: SyncSchema, stamp: String, restored: Boolean = false): Set<Pair<String, String>> {
     var seq = RoomSyncStore.clock(sql)!!.seq
     val live = LinkedHashMap<Pair<String, String>, Boolean>()
     for (target in SyncTriggers.targets(schema) { SyncTriggers.columnsOf(sql, it) }) {
@@ -211,9 +204,14 @@ object SyncRestore {
     val known = sql.rows("SELECT table_name, uid FROM sync_rows WHERE gone IS NULL").map { it["table_name"] as String to it["uid"] as String }
     for (key in known) {
       if (key in live || outsideDatabase(schema, key)) continue
+      if (restored) {
+        for (log in listOf("sync_rows", "sync_fields")) sql.exec("DELETE FROM $log WHERE table_name = ? AND uid = ?", key.first, key.second)
+        continue
+      }
       sql.exec("UPDATE sync_rows SET gone = ?, hlc = ?, seq = ?, via = NULL WHERE table_name = ? AND uid = ?", stamp, stamp, ++seq, key.first, key.second)
     }
     for ((key, gone) in live) {
+      if (gone && restored) continue
       sql.exec(
         "INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via) VALUES (?, ?, ?, ?, ?, ?, NULL)",
         key.first,

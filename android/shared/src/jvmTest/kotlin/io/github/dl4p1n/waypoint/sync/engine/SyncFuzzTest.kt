@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
 import io.github.dl4p1n.waypoint.data.DatabasePlace
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.NoteEntity
+import io.github.dl4p1n.waypoint.data.Sync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
 import io.github.dl4p1n.waypoint.data.sync.SyncCursor
 import io.github.dl4p1n.waypoint.data.sync.SyncJson
@@ -619,10 +620,14 @@ private class FuzzPhone(val name: String, private val port: Int, private val fol
 
   /** Every record this phone would send a device it has never met, by table/uid. */
   suspend fun records(): Map<String, JsonObject> {
-    if (!store.isOn()) return emptyMap()
+    // A phone that isn't paired has no feed to read, whether or not a change log is left in its data.
+    if (!store.isOn() || identity.device == null) return emptyMap()
     val page = store.readFeed("ffffffffffffffffffffffffffffffff", SyncCursor("none", 0), Int.MAX_VALUE, Int.MAX_VALUE)
     return page.records.associate { "${it.table}/${it.uid}" to Json.parseToJsonElement(SyncJson.text(it)).jsonObject }
   }
+
+  /** The uid of every row in this phone's synced tables, for when it has no feed to read. */
+  suspend fun rowUids(): Set<String> = db.write { sql -> Sync.TABLES.flatMap { table -> sql.rows("SELECT uid FROM `$table` WHERE uid <> ''").map { it["uid"] as String } }.toSet() }
 
   /** How this phone's sync tables hold a record its feed doesn't give, for a failure's report. */
   suspend fun holds(key: String): String {
@@ -644,7 +649,7 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
   private var sim = LocalDateTime(2026, 12, 10, 9, 0)
   private val uids = HashMap<String, String>()
   private val made = LinkedHashMap<String, String>() // token to table
-  private val gone = HashSet<String>() // tokens the person deleted, or a restore took away
+  private val gone = HashSet<String>() // tokens the person deleted, or a restore took away for good
 
   /** How many merges on the phones were decided both ways and compared. */
   var compared = 0
@@ -681,6 +686,7 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
   }
 
   private suspend fun play(pc: FuzzPc, phones: Map<String, FuzzPhone>): String? {
+    devices = phones
     for ((index, step) in script.withIndex()) {
       sim = sim.toInstant(TimeZone.UTC).plus((3 + index % 7) * 60_000L, DateTimeUnit.MILLISECOND).toLocalDateTime(TimeZone.UTC)
       val d = step.getValue("d").jsonPrimitive.content
@@ -724,7 +730,7 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
   }
 
   /** The PC's step: the same JSON with tokens swapped for uids and words. */
-  private fun pcStep(pc: FuzzPc, step: JsonObject): String {
+  private suspend fun pcStep(pc: FuzzPc, step: JsonObject): String {
     val op = step.s("op")!!
     val tok = step.s("tok")
     val etok = step.s("etok")
@@ -788,7 +794,7 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
       "listAdd" -> { entryList[etok!!] = tok!!; return born(etok, "list_entries", answer.s("uid")) }
       "folderCreate" -> return born(tok!!, "note_folders", answer.s("uid"))
       "backup" -> pcBackups[step.getValue("n").jsonPrimitive.int] = answer.s("path")!!
-      "restore" -> afterRestore(before!!, liveUids(pcRecords(pc)))
+      "restore" -> afterRestore(before!!, liveUids(pcRecords(pc)), liveElsewhere(pc, null))
       "delete", "noteDelete", "expenseDelete", "listRemove" -> gone += (etok ?: tok)!!
       "listDelete" -> goneList(tok!!)
       "folderDelete" -> if (answer.s("result") == "Deleted") gone += tok!!
@@ -807,16 +813,22 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
     for ((entry, list) in entryList) if (list == tok) gone += entry
   }
 
-  /** A restore takes away what the device knew and its backup doesn't hold, on every device, and may bring back what was deleted since. */
-  private fun afterRestore(before: Set<String>, after: Set<String>) {
+  /**
+   * A restore takes nothing off the other devices: what the device knew and its backup doesn't hold comes back from
+   * one that still has it ([elsewhere]). Only what no other device has is gone. It may bring back what was deleted since.
+   */
+  private fun afterRestore(before: Set<String>, after: Set<String>, elsewhere: Set<String>) {
     for ((tok, uid) in uids) {
       val key = "${made[tok]}/$uid"
-      if (key in before && key !in after) gone += tok
+      if (key in before && key !in after && key !in elsewhere) gone += tok
     }
-    restored = true
   }
 
-  private var restored = false
+  private var devices: Map<String, FuzzPhone> = emptyMap()
+
+  /** The live records of every device but the one restoring ([restoring], or null for the PC). */
+  private suspend fun liveElsewhere(pc: FuzzPc, restoring: FuzzPhone?): Set<String> =
+    (if (restoring == null) emptySet() else liveUids(pcRecords(pc))) + devices.values.filter { it !== restoring }.flatMap { liveUids(it.records()) }
 
   private fun liveUids(records: Map<String, JsonObject>): Set<String> = records.filter { it.value["gone"].let { g -> g == null || g is JsonNull } }.keys
 
@@ -960,10 +972,17 @@ class FuzzRun(private val hostPath: String, private val script: List<JsonObject>
       "restore" -> {
         val file = p.backupFiles[step.getValue("n").jsonPrimitive.int] ?: return "skip: no such backup"
         val before = liveUids(p.records())
+        val rows = if (before.isEmpty()) p.rowUids() else emptySet()
         val chosen = (p.backups.prepare(file) as? BackupChoice.Ready)?.chosen ?: return "skip: the backup wasn't taken"
         val said = p.backups.restore(chosen)
         p.deleted.clear(); p.removedEntries.clear(); p.deletedNotes.clear(); p.startedOver.clear()
-        if (before.isNotEmpty()) afterRestore(before, liveUids(p.records())) else restored = true
+        if (before.isNotEmpty()) afterRestore(before, liveUids(p.records()), liveElsewhere(pc, p))
+        else {
+          // A phone that isn't paired: what its tables held, the backup doesn't, and no other device has is gone.
+          val left = p.rowUids()
+          val elsewhere = liveElsewhere(pc, p)
+          for ((tok, uid) in uids) if (uid in rows && uid !in left && "${made[tok]}/$uid" !in elsewhere) gone += tok
+        }
         return said
       }
       else -> return "skip: not a phone step"

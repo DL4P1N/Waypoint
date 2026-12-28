@@ -6,8 +6,9 @@ namespace Waypoint.Core.Data;
 
 /// <summary>
 /// The restore rule (docs/design/sync-design.md 2.9): a restore puts everything the backup holds back as it was, on every
-/// device. Restored rows are stamped again so they win everywhere, rows that were here before and aren't in the
-/// backup are sent as deleted, and a new epoch sends every peer's cursor back to the start.
+/// device, and deletes nothing from the others. Restored rows are stamped again so they win everywhere, and a new
+/// epoch sends every peer's cursor back to the start. A row that was here before and isn't in the backup is forgotten
+/// here, never sent as deleted, so it comes back from a device that still has it.
 /// </summary>
 public sealed partial class WaypointDatabase
 {
@@ -18,7 +19,6 @@ public sealed partial class WaypointDatabase
         string Device,
         HlcClock Clock,
         long Seq,
-        List<(string Table, string Uid, string Born)> Live,
         Dictionary<string, List<(long Row, string Uid, string Mark)>> Uids,
         List<(string Table, string Uid, string Born, string Hlc, string Gone)> Gone);
 
@@ -40,8 +40,8 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Damaged data is a good reason to restore, so a part of it that can't be read never stops one. What was read up
-    /// to the damage is kept. What's missed is only not passed on: a row that was here and isn't in the backup then
-    /// stays on the phone, and comes back from it at the next sync.
+    /// to the damage is kept. What's missed is only not passed on: a delete that hadn't reached a phone yet isn't
+    /// sent, so the row stays there and comes back from it at the next sync.
     /// </summary>
     private SyncBeforeRestore? ReadSyncBeforeRestore()
     {
@@ -64,23 +64,15 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        var live = new List<(string, string, string)>();
         var gone = new List<(string, string, string, string, string)>();
         ReadDespiteDamage(() =>
         {
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT table_name, uid, born, hlc, gone FROM sync_rows";
+            command.CommandText = "SELECT table_name, uid, born, hlc, gone FROM sync_rows WHERE gone IS NOT NULL";
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                if (reader.IsDBNull(4))
-                {
-                    live.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
-                }
-                else
-                {
-                    gone.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
-                }
+                gone.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
             }
         });
 
@@ -100,7 +92,7 @@ public sealed partial class WaypointDatabase
             });
         }
 
-        return new SyncBeforeRestore(device!, clock, seq, live, uids, gone);
+        return new SyncBeforeRestore(device!, clock, seq, uids, gone);
     }
 
     /// <summary>False when the data being read is too damaged to read (SQLite's corrupt and not-a-database), which is logged. Anything else is thrown on.</summary>
@@ -183,51 +175,22 @@ public sealed partial class WaypointDatabase
             UPDATE sync_fields SET stamp = '{stamp}', base = NULL;
             """);
 
-        // Every uid that was live before and isn't now is sent as deleted, so it goes from the other devices too.
-        var live = new HashSet<(string, string)>();
-        using (var read = connection.CreateCommand())
-        {
-            read.CommandText = "SELECT table_name, uid FROM sync_rows WHERE gone IS NULL";
-            using var reader = read.ExecuteReader();
-            while (reader.Read())
-            {
-                live.Add((reader.GetString(0), reader.GetString(1)));
-            }
-        }
-
-        var missing = (before?.Live ?? []).Where(row => !live.Contains((row.Table, row.Uid))).ToList();
-        if (missing.Count > 0)
-        {
-            var (gone, _) = TickSyncClock(connection);
-            foreach (var (table, uid, born) in missing)
-            {
-                RunSql(connection, "UPDATE sync_clock SET seq = seq + 1");
-                using var mark = connection.CreateCommand();
-                mark.CommandText = """
-                    INSERT OR REPLACE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
-                    VALUES ($table, $uid, $born, $gone, $gone, (SELECT seq FROM sync_clock), NULL);
-                    DELETE FROM sync_fields WHERE table_name = $table AND uid = $uid;
-                    """;
-                mark.Parameters.AddWithValue("$table", table);
-                mark.Parameters.AddWithValue("$uid", uid);
-                mark.Parameters.AddWithValue("$born", born);
-                mark.Parameters.AddWithValue("$gone", gone);
-                mark.ExecuteNonQuery();
-            }
-        }
-
-        // What was already deleted before the restore, and the backup knows nothing of, stays deleted, with the stamps
-        // it had: a device the delete hadn't reached still has its copy, and offers it again after the new epoch,
-        // where it would come back as something new. A change made there after the delete still brings it back, as
-        // it would have without the restore.
+        // A row that was here before and isn't in the backup is not sent as deleted: a restore takes nothing off the
+        // other devices. The change log no longer knows it, so a device that has it sends it back at the next sync.
+        // What was already deleted before the restore stays deleted, with the stamps it had, when the backup knows
+        // nothing of it or only an older delete: a device the delete hadn't reached still has its copy, and offers it
+        // again after the new epoch, where it would come back as something new. A change made there after the delete
+        // still brings it back, as it would have without the restore. One the backup holds live comes back everywhere.
         foreach (var (table, uid, born, hlc, gone) in before?.Gone ?? [])
         {
             using var keep = connection.CreateCommand();
             keep.CommandText = """
                 UPDATE sync_clock SET seq = seq + 1
-                  WHERE NOT EXISTS (SELECT 1 FROM sync_rows WHERE table_name = $table AND uid = $uid);
-                INSERT OR IGNORE INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
-                VALUES ($table, $uid, $born, $hlc, $gone, (SELECT seq FROM sync_clock), NULL);
+                  WHERE NOT EXISTS (SELECT 1 FROM sync_rows WHERE table_name = $table AND uid = $uid AND (gone IS NULL OR gone >= $gone));
+                INSERT INTO sync_rows (table_name, uid, born, hlc, gone, seq, via)
+                VALUES ($table, $uid, $born, $hlc, $gone, (SELECT seq FROM sync_clock), NULL)
+                ON CONFLICT (table_name, uid) DO UPDATE SET born = excluded.born, hlc = excluded.hlc, gone = excluded.gone, seq = excluded.seq, via = NULL
+                  WHERE sync_rows.gone < excluded.gone;
                 """;
             keep.Parameters.AddWithValue("$table", table);
             keep.Parameters.AddWithValue("$uid", uid);
@@ -242,11 +205,10 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// A backup from before sync was turned on has no uids, and one from before a table synced has none for its rows.
-    /// The phones already know those rows by the uids they were given here since. With new uids the old ones would be
-    /// sent as deleted, and a phone that changes one before it hears of the restore would bring it back beside the
-    /// restored copy (a change newer than a delete wins): the same thing twice. So each such row takes the uid the row
-    /// with its row id had before the restore, when it is still the same row (<see cref="RowMark"/>) and nothing in
-    /// the backup has that uid. The rest get new uids as before.
+    /// The phones already know those rows by the uids they were given here since. With new uids the phones' copies
+    /// would come back beside the restored ones: the same thing twice. So each such row takes the uid the row with its
+    /// row id had before the restore, when it is still the same row (<see cref="RowMark"/>) and nothing in the backup
+    /// has that uid. The rest get new uids as before.
     /// </summary>
     private static void KeepUids(SqliteConnection connection, SyncBeforeRestore? before)
     {

@@ -17,10 +17,11 @@ public static class ExclusiveRestore
 
     /// <summary>
     /// Said under the question before a restore, only while a phone is paired: the restore puts the backup back on
-    /// every device (docs/design/sync-design.md 2.9), so what was made since goes from the phones too. The phones say
-    /// the same before their own restore (BackupWords.OTHER_DEVICES).
+    /// every device (docs/design/sync-design.md 2.9) and takes nothing off them, so what was added since is gone
+    /// here only until a phone sends it back. The phones say the same before their own restore
+    /// (BackupWords.OTHER_DEVICES).
     /// </summary>
-    public const string OtherDevices = "Anything newer than the backup is removed from your other devices too.";
+    public const string OtherDevices = "Changes made since the backup are undone on your other devices too. Anything added since then comes back from them at the next sync.";
 
     /// <summary>What's said under the question before a restore. <paramref name="paired"/> is whether a phone is paired.</summary>
     public static string Detail(bool paired) =>

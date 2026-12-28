@@ -188,7 +188,7 @@ private fun RestoreDialog(question: String, otherDevices: Boolean, onRestore: ()
     text = {
       Column {
         Text(question, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text)
-        // Only while this phone is paired: the restore then takes what's newer off the other devices too.
+        // Only while this phone is paired: the restore then puts the backup back on the other devices too.
         if (otherDevices) {
           Text(BackupWords.OTHER_DEVICES, style = MaterialTheme.typography.bodyLarge, color = WaypointTheme.colors.text, modifier = Modifier.padding(top = 8.dp).testTag(BackupTags.OTHER_DEVICES))
         }

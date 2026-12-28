@@ -121,7 +121,7 @@ class SyncStoreRoomTest {
       val born = one("SELECT born FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'")!!
       assertTrue("What the backup holds is stamped again, so it wins everywhere", born > bornBefore)
       assertNull(one("SELECT gone FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000021'"))
-      assertNotNull("What it doesn't hold is deleted everywhere", one("SELECT gone FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000022'"))
+      assertEquals("What it doesn't hold isn't sent as deleted: the change log forgets it", "0", one("SELECT count(*) FROM sync_rows WHERE uid = '7a000000-0000-4000-8000-000000000022'"))
       assertEquals("0", one("SELECT applying FROM sync_clock"))
       assertNotNull("The change log's triggers are back", one("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync_log_items_%'"))
     } finally {

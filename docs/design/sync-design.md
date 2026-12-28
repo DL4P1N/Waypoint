@@ -399,8 +399,9 @@ the PC's importer (`StatementImport`), so it writes the same rows with the same 
   `sync/vectors/merge/import-key-join.json` has the cases.
 - A purchase with an `import_key` that someone deleted (so it's canceled) stays on the PC canceled, with its key, even
   when another device's record of it goes. It still reads as gone in sync. Without that, the next bank sync or the same
-  file would add it again. One that goes without having been canceled went because a restored phone backup never had it,
-  so its row and key go, and the next bank sync or file adds it again.
+  file would add it again. One that goes without having been canceled went because a phone on a version from before
+  2026-12-28 restored a backup that never had it (2.9), so its row and key go, and the next bank sync or file adds it
+  again.
 - A file imported on one device and synced to the other is already counted there, so importing it again says
   "Nothing new".
 - The phone reads files with the profiles the PC sent, or the PC's built-in ones before it has, as a PC with no profile
@@ -923,31 +924,69 @@ Steps 2 to 4 happen on a working copy of the backup (`waypoint.db.restoring`), o
 an older version's tables are brought up to date before sync looks at them. The working copy then replaces the live
 data in one write. If any step fails, or Waypoint is killed before that write, nothing has changed.
 
-1. Before anything else, it reads the live `sync_clock` and the set of live uids per table.
+1. Before anything else, it reads the live `sync_clock`, every delete the change log holds, and each table's uids
+   (for a backup from before sync, below).
 2. In the working copy, `sync_clock` gets this device's id, a `wall`, `counter` and `seq` at least as high as before, and a
    new epoch. This sits next to the existing `ForgetChangeStamps()`.
 3. Every live restored row gets one fresh stamp for every group (its `born` is set to it, and its `sync_fields` rows
    keep only their held values, with the same stamp), so the restored values win on every device.
-4. Every uid that was live before and is missing now is marked deleted, so it goes from the other devices too.
-   Rows made on the phone that never reached this device aren't in that set, so they stay. On a phone, neither are the
-   PC's bank profiles, which its backups leave out, nor a To do item the PC only canceled.
-   Every delete known before the restore, for a uid the backup knows nothing of, is kept with the stamps it had. A
-   device that hadn't heard of the delete still has its copy, and offers it again after the new epoch: without the
-   delete it would come back as something new. A change made there after the delete still brings the row back
-   (2.7, rule 5). A paired phone's restore keeps them the same way.
+4. Nothing is marked deleted: a restore takes nothing off the other devices. A uid that was live before and is
+   missing now has no entry in the restored change log. This device no longer knows it, says nothing about it, and
+   takes it back as something new from a device that still has it. Whoever made the row and however old it is, it
+   stays: a phone that pairs and then restores its own copy from before pairing would otherwise delete everything
+   only the PC ever had. It can't be told by a row's birth stamp whether it is newer than the backup, since turning
+   sync on gives every old row a new one. The cost is that what was added since the backup comes back at the next
+   sync, so a restore doesn't remove it everywhere. A row no other device has is gone, and is only in the copy saved
+   before the restore.
+   Every delete known before the restore is kept with the stamps it had, when the backup knows nothing of the uid or
+   only an older delete of it. A device that hadn't heard of the delete still has its copy, and offers it again after
+   the new epoch: without the delete it would come back as something new. A change made there after the delete still
+   brings the row back (2.7, rule 5). A row the backup holds live comes back everywhere, deleted since or not:
+   getting something back is what a restore is for. A delete in the backup's own change log keeps its stamps, so a row
+   that was deleted when the backup was made and brought back since stays on the other devices and comes back here. A
+   paired phone's restore does all of this the same way. It also covers a To do item deleted on the phone, which the
+   phone keeps as a canceled row: no row that goes or comes in during a restore is logged as a change, and such an
+   item gets no delete stamp of the restore's own. The PC's bank profiles, which a phone's backups leave out, stay
+   as they are.
 5. Every peer cursor goes back to 0.
+
+**How what the backup lacks comes back.** The new epoch does it, with what was already there for a backup put in
+place and for a phone that began again empty (both below). The restored device's cursors are at 0, so it reads every
+peer's feed from the start. A peer that sees its feed has started over (another epoch than its cursor's) clears `via`
+on what that device sent it (`OfferAgain` on the PC, `offerAgain` on a phone), so the feed also gives back the rows
+the restored device made itself after the backup. A device with no cursor for the other does the same, since it
+can't tell: a phone that paired again or restored a backup, a PC whose own epoch is new. Otherwise a PC restore
+followed by a phone pairing again before its next sync would leave rows on that phone that the PC never gets back. A phone only syncs with the PC, so what another phone made comes
+back from the PC, and what only a phone that's away has comes back when it next syncs. Until the next sync the
+restored device shows only what the backup holds.
 
 If the backup is from before sync, step 2 first turns sync on for it (1.7). Its rows have no uids, and the phones
 already know them by the uids they were given since. So each row takes the uid the row with its row id had just before
-the restore (`KeepUids`), and step 3 stamps it like any restored row. New uids here would send the old ones as deleted,
-and a phone that changed one before hearing of the restore would bring it back beside the restored copy, since a change
-newer than a delete wins. A row id can be given out again after its row is deleted, so the uid is only kept when the
-row is still the same one: made at the same moment, and for an item from the same capture. Any other row gets a new uid
-and the old one is sent as deleted, as before. The same goes for the rows of a table that began to sync after the
-backup was made.
+the restore (`KeepUids`), and step 3 stamps it like any restored row. With new uids here the phones' copies, under
+the old uids, would come back beside the restored ones: the same thing twice. A row id can be given out again after
+its row is deleted, so the uid is only kept when the row is still the same one: made at the same moment, and for an
+item from the same capture. Any other row gets a new uid, and the row that had the old one comes back from a phone as
+the other row it is. The same goes for the rows of a table that began to sync after the backup was made.
 
-The rule for the user: **a restore puts everything the backup holds back as it was, on every device.** Changes made
-on the phone that hadn't reached the PC before the restore are kept only for rows the backup doesn't have.
+The rule for the user: **a restore puts everything the backup holds back as it was, on every device, and deletes
+nothing from the others.** What was added since the backup is missing on the restored device only until the next
+sync. Changes made on the phone that hadn't reached the PC before the restore are kept only for rows the backup
+doesn't have. Before a restore on a paired device the question says: "Changes made since the backup are undone on
+your other devices too. Anything added since then comes back from them at the next sync."
+
+**What restored values winning leaves behind.** Rows added since the backup stay, so some of them now sit beside
+older values:
+
+- History keeps the closes made since. An item the backup holds open is open again everywhere, with its later Done
+  still in History; doing it again makes the two closes one (2.7, rule 4). A repeating item finished on another device
+  since the backup stays moved on: that Done is still a current close, and it beats the restored schedule (rule 3).
+  Finished on the restored device itself, it goes back to the occurrence the backup holds.
+- A list, category or account whose restored name is the name of one made since joins it, with every entry kept
+  (rule 7).
+- A note edited on another device since the backup keeps the restored text, and the other becomes a copy (rule 6).
+- Undoing a restore with the copy saved before it, after a sync, puts the values back, but what the first restore
+  brought back from a delete stays, like anything else a restore doesn't hold.
+- A device on a version from before 2026-12-28 still sends what its backup lacks as deleted when it restores.
 
 **A backup put in place of a database that couldn't be opened** (`PutBack`). Nobody chose to go back in time, so nothing
 is stamped again or marked deleted: the PC only takes a new epoch, both sides read each other's feed from the start,
@@ -961,9 +1000,9 @@ your PC again." Its rows then merge by uid, and anything deleted elsewhere since
 newer.
 
 **A restore over damaged data.** Damaged data is a good reason to restore, so a part of it that can't be read never
-stops one. What sync knew is read up to the damage and kept. What's missed is only not passed on: a row that was here
-and isn't in the backup isn't sent as deleted, so it stays on the other devices and comes back from them at the next
-sync. The PC does this in `ReadSyncBeforeRestore`. A phone does the same (`SyncRestore.beforeDespiteDamage`) when it
+stops one. What sync knew is read up to the damage and kept. What's missed is only not passed on: a delete made here
+that hadn't reached the other devices isn't sent, so the row stays on them and comes back at the next sync. The PC
+does this in `ReadSyncBeforeRestore`. A phone does the same (`SyncRestore.beforeDespiteDamage`) when it
 makes the restore ready as a new database for its next start (android/docs/backup-format.md); if the clock itself
 can't be read, the device id comes from the identity file and the clock starts from now.
 
@@ -974,8 +1013,8 @@ new pairing: a new epoch, and no deletes in the feed. Two things make the rest c
 over with the change log (`RoomSyncStore.turnOn`), so it reads the PC's feed from the start instead of from where the
 old database had got to. And a PC that sees a phone's feed start over (another epoch than its cursor's) clears `via`
 on what that phone sent it (`OfferAgain`), as a phone does for a PC: without that the feed would never send a phone
-back the rows it made itself. After a phone's restore the same happens and changes nothing, since what it restored
-is stamped newer. Such a phone isn't asked whose settings to keep (2.3). It is the same pairing, and what it has are
+back the rows it made itself. After a phone's restore the same happens, and brings back what it made after the
+backup. Such a phone isn't asked whose settings to keep (2.3). It is the same pairing, and what it has are
 at most the few settings touched since it began again, so the PC's are taken, and one only the phone has is kept.
 
 **A backup restored on a phone that isn't paired**: one that never paired, or that has synced and isn't paired now
@@ -984,7 +1023,7 @@ file, not from the change log. There is no "every device" to put back, and the b
 weeks old by the time the phone pairs. So a backup from a phone that synced keeps the stamps, births and deletes it came
 with; only `via` is cleared, so everything is offered to the PC. The clock gets a device part of its own until pairing
 gives it the real one, changes here are logged from the restore on, and its epoch is marked `unpaired:`, so restoring
-again before pairing starts over rather than deleting everywhere what the second file doesn't hold. A backup from a
+again before pairing starts over rather than stamping the second file as a paired phone's restore would. A backup from a
 phone that never synced has no stamps, so its rows are new when the phone pairs, like any phone's own.
 
 **Trial runs on the PC** (`TrialRun`) never listen or sync, the same way they don't start alerts.
@@ -1323,7 +1362,8 @@ staging and merge with every rule in 2.7, embedded reminders, held values and re
 - the whole existing test suite passes unchanged, with sync on and with it off;
 - turning sync on for a made-up database of 10,000 items and 20,000 History rows takes under 3 seconds;
 - a trigger test per table: insert, each group's update, delete, and nothing logged while applying;
-- restore tests: restored values win, missing uids are deleted, cursors reset, and a pre-sync backup doesn't double;
+- restore tests: restored values win, missing uids are forgotten and come back, cursors reset, and a pre-sync backup
+  doesn't double;
 - no trigger name starts with `stamp_`, and `ChangeStampTests` still pass.
 
 **T2. PC listener and pairing** (`src/Waypoint.Core/Sync/Net/`): message framing, `SyncListener`, the certificate and
