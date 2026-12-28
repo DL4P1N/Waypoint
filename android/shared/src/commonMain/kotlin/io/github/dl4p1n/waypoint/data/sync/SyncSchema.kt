@@ -72,6 +72,12 @@ class SyncTable(json: JsonObject) {
   /** The only uids that sync (only_keys, each as pref:<key>), or null when every record does. See [SyncSchema.syncs]. */
   val onlyUids: Set<String>? = (json["only_keys"] as? JsonArray)?.map { "pref:" + it.jsonPrimitive.content }?.toSet()
 
+  /**
+   * The settings a new pairing asks about (asked_keys, each as pref:<key>): the ones a person sets on either device.
+   * See SettingsChoice.
+   */
+  val askedUids: Set<String> = (json["asked_keys"] as? JsonArray)?.map { "pref:" + it.jsonPrimitive.content }?.toSet().orEmpty()
+
   /** Records that land in another phone table, such as a Note in notes. */
   val androidRoutes: List<Route> = (json["android_routes"] as? JsonArray).orEmpty().map { Route(it.jsonObject) }
 

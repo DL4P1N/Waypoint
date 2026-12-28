@@ -88,6 +88,8 @@ class SyncOnDeviceTest {
           override suspend fun turnOn(now: Instant) = this@SyncOnDeviceTest.store.turnOn(now)
 
           override suspend fun clockDevice() = this@SyncOnDeviceTest.store.clockDevice()
+
+          override suspend fun localChangeSeq() = this@SyncOnDeviceTest.store.localChangeSeq()
         },
       connector = Connector { endpoint, pins, seen ->
         opened.incrementAndGet()
@@ -131,6 +133,39 @@ class SyncOnDeviceTest {
     val status = engine().syncNow()
     assertNull(status.problem)
     assertEquals("Another made up thing", one("SELECT title FROM items WHERE uid = '7a000000-0000-4000-8000-000000000002'"))
+  }
+
+  /** "Which settings do you want to keep?" (docs/design/sync-design.md 2.3), settled in Android's own SQLite. */
+  @Test
+  fun pairing_asks_whose_settings_to_keep_and_keeps_the_ones_chosen() = runBlocking {
+    val sql = db.openHelper.writableDatabase
+    sql.execSQL("INSERT INTO preferences (value, uid, changed_at) VALUES ('20.00', 'pref:hourly_rate', '')")
+    sql.execSQL("INSERT INTO preferences (value, uid, changed_at) VALUES ('36', 'pref:wait_hours', '')")
+    listener.addToFeed(madeUpSetting("hourly_rate", "11.25", "1796742060000-0000-3f2a9c1b"))
+    listener.addToFeed(madeUpSetting("theme", "amber", "1796742060000-0000-3f2a9c1b"))
+    listener.addToFeed(madeUpItem("7a000000-0000-4000-8000-000000000003", "Made up thing from the PC", "1796742060000-0000-3f2a9c1b"))
+    val engine = engine()
+    assertEquals(PairOutcome.Paired("Desk PC"), engine.pair(listener.invite(PairCrypto.random(8), PairCrypto.random(32))))
+
+    // The pay rate is set differently on the two, so it asks. Meanwhile no setting moves, and everything else does.
+    assertTrue(engine.status.value.settingsQuestion)
+    assertEquals("20.00", one("SELECT value FROM preferences WHERE uid = 'pref:hourly_rate'"))
+    assertNull(one("SELECT value FROM preferences WHERE uid = 'pref:theme'"))
+    assertTrue(listener.merged.none { it.table == "preferences" })
+    assertEquals("Made up thing from the PC", one("SELECT title FROM items WHERE uid = '7a000000-0000-4000-8000-000000000003'"))
+    compose.setContent { WaypointTheme { SyncSectionContent(engine.status.value, ZoneOffset.UTC, {}, {}) } }
+    compose.onNodeWithText("Your PC's settings").assertExists()
+    compose.onNodeWithText("This phone's settings").assertExists()
+
+    // The PC's: its pay rate and its look come here, and the one only this phone had is kept and sent.
+    val status = engine.keepSettings(fromPc = true)
+    assertNull(status.problem)
+    assertTrue(!status.settingsQuestion)
+    assertEquals("11.25", one("SELECT value FROM preferences WHERE uid = 'pref:hourly_rate'"))
+    assertEquals("amber", one("SELECT value FROM preferences WHERE uid = 'pref:theme'"))
+    assertEquals("36", one("SELECT value FROM preferences WHERE uid = 'pref:wait_hours'"))
+    assertEquals(listOf("pref:wait_hours"), listener.merged.filter { it.table == "preferences" }.map { it.uid })
+    assertEquals("0", one("SELECT count(*) FROM sync_rows WHERE born LIKE '0000000000000-%' OR hlc LIKE '0000000000000-%'"))
   }
 
   @Test

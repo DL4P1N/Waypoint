@@ -32,7 +32,8 @@ import kotlinx.serialization.json.booleanOrNull
  * SQLite driver. [afterMerge] runs once it's committed: the app sets its reminder alarms again and takes down
  * notifications for items that are done or gone. Rows schema.json keeps out of the database (the PC's bank profiles)
  * go to [privateRows], written once the transaction has committed. Only the preferences sync/schema.json lists
- * ([SyncSchema.syncs]) are sent or taken in. [schema] is that file, as each app packs it.
+ * ([SyncSchema.syncs]) are sent or taken in. [schema] is that file, as each app packs it. After a new pairing the
+ * settings a person sets are held back, both ways, until it's known whose to keep ([SettingsChoice]).
  */
 class RoomSyncStore(
   private val db: RoomDatabase,
@@ -134,6 +135,8 @@ class RoomSyncStore(
     val reset = since.epoch != clock.epoch
     val from = if (reset) 0L else since.seq
     val codec = PhoneCodec(schema, zone(), phoneDb(sql), device8)
+    // While a new pairing's settings question is open, this phone's settings stay here.
+    val choice = identity.settingsChoice
     val records = ArrayList<SyncRecord>()
     var bytes = 0
     // The last change number read to its end, the one being read, and the last of its records read.
@@ -168,7 +171,7 @@ class RoomSyncStore(
         break
       }
       place = at
-      if (row["via"] == peer || !schema.syncs(at.table, at.uid)) continue
+      if (row["via"] == peer || !schema.syncs(at.table, at.uid) || SettingsChoice.holds(schema, choice, at.table, at.uid)) continue
       val record = codec.read(at.table, at.uid)?.takeIf { schema.syncs(it.table, it.uid) } ?: continue
       val size = SyncJson.text(record).encodeToByteArray().size
       // One record that's more than a message can carry, such as a note of many megabytes, can never be sent. It's
@@ -213,7 +216,7 @@ class RoomSyncStore(
   override suspend fun mergeStaged(peer: String, through: SyncCursor, now: Instant): SyncMergeResult {
     // A record that came twice (it changed on the PC between a session that broke off and the one that went on from
     // it) counts once, as its latest copy.
-    val incoming = stagedLock.locked {
+    val arrived = stagedLock.locked {
       kept.remove(peer)
       val all = staged.remove(peer).orEmpty()
       val latest = LinkedHashMap<String, SyncRecord>()
@@ -223,9 +226,17 @@ class RoomSyncStore(
     var summary: MergeSummary? = null
     var privateDb: PrivatePhoneDb? = null
     var looked: String? = null
+    // A new pairing's settings question, as it stood when this merge began, and as it stands once it has committed.
+    val choice = identity.settingsChoice
+    var choiceAfter = choice
     val result = io { sql ->
       // A clock still days ahead would stamp what the merge decides days ahead too.
       ClockFix.restampAhead(sql, now.toEpochMilliseconds())
+      // The settings a pairing asks about stay out of the merge until it's known whose to keep, and are stamped to
+      // win or lose once it is.
+      val settings = choice?.let { SettingsChoice.step(sql, schema, it, arrived, now.toEpochMilliseconds()) }
+      val incoming = settings?.incoming ?: arrived
+      choiceAfter = settings?.next
       val start = clock(sql) ?: error("Sync is off")
       val phoneDb = phoneDb(sql).also { privateDb = it }
       val codec = PhoneCodec(schema, zone(), phoneDb, device8)
@@ -287,6 +298,9 @@ class RoomSyncStore(
       // The database's part has committed, so the rows kept apart from it follow.
       privateDb?.commit()
       identity.setCursor(peer, through, schema.settingKeys)
+      // After the cursor: if the app is closed in between, the feed is read from the start and settled again, which
+      // comes out the same.
+      if (choiceAfter != choice) identity.setSettingsChoice(choiceAfter)
       summary?.let { afterMerge(it) }
     }
     return result
@@ -294,10 +308,12 @@ class RoomSyncStore(
 
   /**
    * After an update that syncs more settings this is back at the feed's start, once, so one the older version refused
-   * isn't missed (docs/design/sync-design.md 1.8). What's already here merges as no change.
+   * isn't missed (docs/design/sync-design.md 1.8). What's already here merges as no change. The same while a merge
+   * is still to find out whether to ask "Which settings do you want to keep?", or to settle its answer: the PC's
+   * settings were left out of every merge while it was open, and that merge needs them all ([SettingsChoice]).
    */
   override suspend fun cursorFor(peer: String): SyncCursor? =
-    identity.cursor(peer)?.let { if (identity.cursorSettings(peer) == schema.settingKeys) it else it.copy(seq = 0) }
+    identity.cursor(peer)?.let { if (identity.cursorSettings(peer) == schema.settingKeys && !SettingsChoice.needsWholeFeed(identity.settingsChoice)) it else it.copy(seq = 0) }
 
   override suspend fun offerAgain(peer: String) = io { sql -> sql.exec("UPDATE sync_rows SET via = NULL WHERE via = ?", peer) }
 

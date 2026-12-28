@@ -22,6 +22,8 @@ phones' sync engine lives in the shared module (`android/shared/.../sync/`), and
   together (a date with its time and reminders). On top of that: Done beats a concurrent edit of the same occurrence,
   Done beats Past, two closes of one occurrence become one, notes edited in two places keep both versions, and
   same-name lists join.
+- **Settings at pairing:** when a phone pairs and a setting is set differently on it and on the PC, the phone asks
+  whose settings to keep (2.3). Everything else is kept from both.
 - **Reminders** travel inside their item, as one list, not as rows. That stops two devices from each making a copy
   of the same reminder.
 - **PC schema:** a `uid` column on each synced table, filled for existing rows, plus four `sync_*` tables and
@@ -332,7 +334,9 @@ again later merges cleanly.
   (the last pay date the pay calendar running out was said for, so one device says it and the others don't), and
   `bank_linked_accounts` (the budget account names the PC's linked banks count as, a JSON list of names and nothing
   else about the bank; only the PC writes it, and a phone reads it to say why such an account can't be taken off the
-  budget). Each key is a whole value, newest wins.
+  budget). Each key is a whole value, newest wins. The ones a person sets are also `asked_keys` in
+  `sync/schema.json`: a new pairing asks whose to keep when they differ (2.3). The rest are in `asked_never`, each
+  with why, and a test holds every synced key to one list or the other.
 - **Only those keys, both ways.** They are `only_keys` in `sync/schema.json`, which both apps read. A `preferences`
   record whose uid isn't exactly `pref:<key>` for one of them is refused: by the merge on either side, when either
   reads its feed to send, when a phone stages what came in, and when a phone restores a backup. That covers a delete
@@ -556,7 +560,8 @@ later is useless.
    proofs), adds the phone to the members, and answers `paired`: the member list plus
    `HMAC-SHA256(k, "waypoint pair v1 pc" || the same fields)`. The phone checks it, which also proves the PC saw this
    QR.
-6. The session goes on as a normal sync, and the first exchange merges both sides' data (2.6).
+6. The session goes on as a normal sync, and the first exchange merges both sides' data (2.6), except the settings
+   a person sets, which wait until it's known whose to keep (below).
 
 **A pairing cut off between steps 4 and 5.** The PC has taken the code and added the phone, but its answer may never
 reach the phone, and then no phone holds that key. So the PC shows a phone as paired only at its first `hello`: until
@@ -568,6 +573,44 @@ id and verifier), and is answered again with nothing added; anyone else is told 
 by itself on a new connection, and keeps that device id and key for its next try with that PC until one finishes, so
 a new code replaces the PC's entry rather than adding one. Nothing on the wire changed: a phone or PC from before this
 pairs as before (an older phone's cut-off pairing leaves an entry that is never shown).
+
+**Whose settings to keep.** Both sides have settings of their own before they pair. Turning sync on stamps
+everything the phone holds as changed just then, so by the newest change alone the phone's settings would replace the
+PC's without anyone having said so. That is what used to happen: at a first pairing every setting the phone had a row
+for won, even one that had been cleared. Now the phone asks, once it's paired and before any setting is merged:
+"Which settings do you want to keep? Some are different on this phone and on Desk PC. Everything else, such as your
+To do list, notes and lists, is kept from both." with **Your PC's settings** and **This phone's settings**.
+
+- **What it covers.** The synced preferences a person sets, `asked_keys` in `sync/schema.json`: `class_schedule`,
+  `bedtime_choices`, `bedtime_reminders`, `work_commute_minutes`, `hourly_rate`, `wait_hours`,
+  `monthly_budget_cents`, the four `savings_goal_*` keys, `theme` and `theme_background`. The other synced keys are
+  never asked about (`asked_never`): `bank_profiles`, `bank_transfers` and `bank_linked_accounts` are written only by
+  the PC, and `pay_calendar_notice` isn't something a person sets. Those sync as they always did, and so does every
+  table of rows (To do, notes, lists, purchases, budget categories and accounts, calendars, work hours, the pay
+  schedule): they merge from both sides as 2.6 says.
+- **When it's asked.** Only when one of those settings is set on both and the two values differ. An empty value
+  counts as not set, and so does a setting the PC has deleted. With nothing to choose between nothing is asked: the
+  PC's settings apply, and a setting only the phone has is kept and sent. So a phone that's new isn't asked.
+- **Whichever is chosen**, a setting only one side has is kept, and for the rest the chosen side's value wins on the
+  PC, on this phone, and on every other phone at its next sync.
+- **Until it's answered**, none of those settings is sent or merged, and everything else syncs as usual. The
+  question stays under Settings, Sync with your PC, and on the pairing screen while that's open, however often the
+  app is closed. An answer given while the PC is out of reach is kept, and the next sync that gets through applies it.
+- **A second phone** is compared with what the PC holds then, which includes what the first phone sent. **Pairing
+  again** (after Stop syncing, Remove, Start over or a restore) asks again only if a setting has come apart since.
+  **A paired phone that began again empty** (2.9) is never asked: it takes the PC's.
+- **How.** Nothing on the wire or on the PC changed. Where the question stands is in the phone's identity file
+  (`settings`: `check`, `ask`, `pc`, `phone`, or not there), written as `check` in the same write as the pairing.
+  While it's there the phone's feed leaves those settings out, and its merge drops them from what came in
+  (`SettingsChoice`). The first merge has the PC's whole feed, so it can tell whether to ask. Once answered, the phone
+  reads the PC's feed from the start once more, and in that merge's own write it stamps each of those settings it
+  holds: older than anything real where the PC's stays, so the merge takes the PC's record whole and nothing is sent
+  back, or anew and later than the PC's own stamp where the phone's stays, so it wins there even with the PC's clock
+  ahead. The stamps made to lose never leave the phone. What the phone keeps goes to the PC in one more session
+  straight after. The file is changed only after the merge has committed, and a merge that still has to decide or
+  settle always reads the PC's feed from the start, so an app closed anywhere in between comes out the same.
+- **Older versions.** An older phone with this PC pairs as before, its settings winning. This phone with an older PC
+  asks as above: that PC only sees the phone's settings arrive one session later, already stamped to win or lose.
 
 The key in the QR does exactly one job: it shows the phone scanned this code, in time. Every later session is
 encrypted by TLS, the PC is proved by its pinned certificate, and the phone logs in with its own key. That gives
@@ -586,7 +629,8 @@ The change reaches the phone the next time it connects, and a removed phone that
 forgets its key.
 
 **Pair again.** Same as the first time. The phone gets a new device id. Rows it already shares with the PC have the
-same uids, so nothing doubles.
+same uids, so nothing doubles. After Stop syncing or Remove the change log is still there, so stamps aren't made
+anew. Settings that differ by then are asked about as at any pairing.
 
 **Start over** (PC, behind a confirmation): a new group id, a new TLS certificate, every member removed. Every device
 pairs again. This is for "someone else may have been in".
@@ -715,7 +759,8 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
     starts another sync (`SyncOnChange`, shared by Android and the iPhone).
   - PC: it only answers. It never starts a session.
 - **The first sync** after pairing is a union. Each side sends everything, and rows with different uids are all kept.
-  The same task typed on both devices before pairing shows twice, and Delete fixes that.
+  The same task typed on both devices before pairing shows twice, and Delete fixes that. The settings a person sets
+  are the exception: where they differ the phone asks whose to keep (2.3).
 - **Retention.** A deleted record stays in the PC's `sync_rows` for 400 days, and after that until every paired
   device has merged the delete. Each phone says in `hello` how far it has merged the PC's feed (`yours`), the PC keeps
   that beside its cursors (`merged` in `sync-cursors.json`, for the feed's present epoch only), and once a day at a
@@ -930,7 +975,8 @@ over with the change log (`RoomSyncStore.turnOn`), so it reads the PC's feed fro
 old database had got to. And a PC that sees a phone's feed start over (another epoch than its cursor's) clears `via`
 on what that phone sent it (`OfferAgain`), as a phone does for a PC: without that the feed would never send a phone
 back the rows it made itself. After a phone's restore the same happens and changes nothing, since what it restored
-is stamped newer.
+is stamped newer. Such a phone isn't asked whose settings to keep (2.3). It is the same pairing, and what it has are
+at most the few settings touched since it began again, so the PC's are taken, and one only the phone has is kept.
 
 **A backup restored on a phone that isn't paired**: one that never paired, or that has synced and isn't paired now
 (Stop syncing, or the PC removed it), whose change log is still in its database. Which it is comes from the identity
@@ -1202,6 +1248,10 @@ Plain, kind, no em dashes. "Done" for finished, "Delete" for removing (and "Remo
   **Cancel**, **Pair**.
 - Working: "Pairing with Desk PC..." then "Paired with Desk PC. Your lists are being put together. The first time can
   take a minute."
+- Settings set differently on the two (2.3), in place of those closing words and under the status line until it's
+  answered: "Which settings do you want to keep? Some are different on this phone and on Desk PC. Everything else,
+  such as your To do list, notes and lists, is kept from both." Buttons: **Your PC's settings**, **This phone's
+  settings**.
 - Problems:
   - "Couldn't reach your PC. Make sure Waypoint is open on it and both are on the same Wi-Fi, then try again."
   - "That code has run out. Show a new one on your PC and scan it again."

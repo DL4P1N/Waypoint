@@ -36,9 +36,9 @@ class SyncScreensTest {
   private val zone = ZoneOffset.UTC
   private val quarterPastThree = LocalDateTime.of(2026, 12, 8, 15, 15).toInstant(zone).toEpochMilli()
 
-  private fun section(status: SyncStatus, onPair: () -> Unit = {}, onStop: () -> Unit = {}) {
+  private fun section(status: SyncStatus, onPair: () -> Unit = {}, onStop: () -> Unit = {}, onKeepSettings: (Boolean) -> Unit = {}) {
     var shown by mutableStateOf(status)
-    compose.setContent { WaypointTheme { SyncSectionContent(shown, zone, onPair, onStop) } }
+    compose.setContent { WaypointTheme { SyncSectionContent(shown, zone, onPair, onStop, onKeepSettings = onKeepSettings) } }
   }
 
   private fun paired(problem: String? = null, syncedAt: Long? = quarterPastThree, clockNote: Long? = null) =
@@ -123,6 +123,63 @@ class SyncScreensTest {
     compose.onNodeWithTag(SyncTags.STOP).performClick()
     compose.onNodeWithText("Stop syncing").performClick()
     assertEquals(1, stopped)
+  }
+
+  private val question =
+    "Which settings do you want to keep? Some are different on this phone and on Desk PC. Everything else, such as your To do list, notes and lists, is kept from both."
+
+  @Test
+  fun settings_set_differently_ask_whose_to_keep() {
+    val kept = ArrayList<Boolean>()
+    section(paired().copy(settingsQuestion = true), onKeepSettings = { kept += it })
+    compose.onNodeWithText(question).assertExists()
+    compose.onNodeWithText("Your PC's settings").performClick()
+    compose.onNodeWithText("This phone's settings").performClick()
+    assertEquals(listOf(true, false), kept)
+  }
+
+  @Test
+  fun the_settings_question_isnt_there_unless_theres_one_to_ask() {
+    section(paired())
+    compose.onNodeWithTag(SyncTags.SETTINGS_QUESTION).assertDoesNotExist()
+    compose.onNodeWithTag(SyncTags.KEEP_PC).assertDoesNotExist()
+    compose.onNodeWithTag(SyncTags.KEEP_PHONE).assertDoesNotExist()
+  }
+
+  @Test
+  fun the_settings_answers_wait_while_a_sync_runs() {
+    val kept = ArrayList<Boolean>()
+    section(paired().copy(settingsQuestion = true, busy = true), onKeepSettings = { kept += it })
+    compose.onNodeWithTag(SyncTags.KEEP_PC).assertIsNotEnabled().performClick()
+    compose.onNodeWithTag(SyncTags.KEEP_PHONE).assertIsNotEnabled().performClick()
+    assertEquals(emptyList<Boolean>(), kept)
+  }
+
+  @Test
+  fun pairing_ends_with_the_settings_question_when_theres_one_and_then_the_closing_words() {
+    var asking by mutableStateOf(true)
+    val kept = ArrayList<Boolean>()
+    compose.setContent {
+      WaypointTheme {
+        SyncPairContent(PairStep.Done("Desk PC"), {}, {}, {}, {}, {}, {}, {}, settingsQuestion = asking, onKeepSettings = { kept += it })
+      }
+    }
+    compose.onNodeWithText(question).assertExists()
+    compose.onNodeWithTag(SyncPairTags.CLOSE).assertDoesNotExist()
+    compose.onNodeWithTag(SyncTags.KEEP_PHONE).performClick()
+    assertEquals(listOf(false), kept)
+    asking = false
+    compose.waitForIdle()
+    compose.onNodeWithTag(SyncTags.SETTINGS_QUESTION).assertDoesNotExist()
+    compose.onNodeWithText("Paired with Desk PC. Your lists are being put together. The first time can take a minute.").assertExists()
+    compose.onNodeWithTag(SyncPairTags.CLOSE).assertExists()
+  }
+
+  @Test
+  fun the_settings_question_only_shows_once_paired() {
+    compose.setContent { WaypointTheme { SyncPairContent(PairStep.Working("Desk PC"), {}, {}, {}, {}, {}, {}, {}, settingsQuestion = true) } }
+    compose.onNodeWithText("Pairing with Desk PC...").assertExists()
+    compose.onNodeWithTag(SyncTags.SETTINGS_QUESTION).assertDoesNotExist()
   }
 
   private fun pairScreen(step: PairStep, calls: MutableList<String> = ArrayList()) {

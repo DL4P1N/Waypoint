@@ -85,6 +85,14 @@ interface SyncIdentity {
 
   /** Every peer reads this phone's feed again from the start (after a restore). */
   fun resetCursors()
+
+  /**
+   * Where "Which settings do you want to keep?" stands for this pairing ([SettingsChoice]), or null when there's
+   * nothing to settle. Kept beside the database like the cursors, so closing the app can't lose it.
+   */
+  val settingsChoice: String? get() = null
+
+  fun setSettingsChoice(choice: String?) {}
 }
 
 /** An identity held in memory, for tests. */
@@ -100,6 +108,13 @@ class MemorySyncIdentity(override val device: String?) : SyncIdentity {
   }
 
   override fun resetCursors() = cursors.clear()
+
+  override var settingsChoice: String? = null
+    private set
+
+  override fun setSettingsChoice(choice: String?) {
+    settingsChoice = choice
+  }
 }
 
 /** What a merge changed, for the app to act on: the local ids of To do items it finished or deleted. */

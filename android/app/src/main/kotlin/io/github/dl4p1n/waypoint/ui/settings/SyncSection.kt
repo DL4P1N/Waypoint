@@ -4,7 +4,9 @@ import io.github.dl4p1n.waypoint.ui.common.Appear
 import io.github.dl4p1n.waypoint.ui.common.AppearWith
 import io.github.dl4p1n.waypoint.ui.common.dialogIn
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import io.github.dl4p1n.waypoint.ui.common.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -48,9 +50,15 @@ object SyncTags {
   const val STOP = "sync-stop"
   const val STOP_DIALOG = "sync-stop-dialog"
   const val STOP_CONFIRM = "sync-stop-confirm"
+  const val SETTINGS_QUESTION = "sync-settings-question"
+  const val KEEP_PC = "sync-keep-pc-settings"
+  const val KEEP_PHONE = "sync-keep-phone-settings"
 }
 
-/** Settings, Sync with your PC: off, paired with its last sync, or asking to pair again. */
+/**
+ * Settings, Sync with your PC: off, paired with its last sync, or asking to pair again. A new pairing that found
+ * settings set differently on the two asks here whose to keep, for as long as that's unanswered.
+ */
 @Composable
 fun SyncSection() {
   val app = WaypointApp.of(LocalContext.current)
@@ -66,6 +74,7 @@ fun SyncSection() {
     nearby = nearby.state,
     onAllowNearby = nearby.allow,
     onOpenNearbySettings = nearby.openSettings,
+    onKeepSettings = { fromPc -> app.scope.launch { app.sync.keepSettings(fromPc) } },
   )
 }
 
@@ -79,6 +88,7 @@ fun SyncSectionContent(
   nearby: NearbyState = NearbyState.Granted,
   onAllowNearby: () -> Unit = {},
   onOpenNearbySettings: () -> Unit = {},
+  onKeepSettings: (fromPc: Boolean) -> Unit = {},
 ) {
   var confirming by remember { mutableStateOf(false) }
   val pc = status.pcName ?: SyncWords.YOUR_PC
@@ -97,6 +107,7 @@ fun SyncSectionContent(
       }
       PairState.PAIRED -> {
         StatusLine(pairedLine(status, pc, zone))
+        Appear(status.settingsQuestion) { KeepSettingsQuestion(pc, onKeepSettings, Modifier.padding(top = 12.dp), enabled = !status.busy) }
         AppearWith(status.clockNote) { Note(SyncWords.clocksApart(pc, it), Modifier.testTag(SyncTags.CLOCK_NOTE)) }
         // Only when sync couldn't reach the PC, and never while unpaired.
         Appear(status.problem == "not_near" || status.problem == "local_network") { NearbyNote(nearby, onAllowNearby, onOpenNearbySettings) }
@@ -124,6 +135,27 @@ fun SyncSectionContent(
         )
       },
     )
+  }
+}
+
+/**
+ * "Which settings do you want to keep?", asked after pairing when a setting is set differently on the phone and the
+ * PC (docs/design/sync-design.md 2.3). The two answers are equals, so neither is the filled button. They wait while a
+ * sync runs ([enabled]), since the answer is only taken once that sync is over.
+ */
+@Composable
+fun KeepSettingsQuestion(pc: String, onKeep: (fromPc: Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(
+      SyncWords.settingsQuestion(pc),
+      style = MaterialTheme.typography.bodyLarge,
+      color = WaypointTheme.colors.text,
+      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(SyncTags.SETTINGS_QUESTION),
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      SecondaryButton(SyncWords.KEEP_PC_SETTINGS, onClick = { onKeep(true) }, modifier = Modifier.testTag(SyncTags.KEEP_PC), enabled = enabled)
+      SecondaryButton(SyncWords.KEEP_PHONE_SETTINGS, onClick = { onKeep(false) }, modifier = Modifier.testTag(SyncTags.KEEP_PHONE), enabled = enabled)
+    }
   }
 }
 

@@ -47,7 +47,8 @@ enum class PairState {
 /**
  * This phone's sync identity (docs/design/sync-design.md 1.5), in one small file that backups never copy: its device id, its
  * device key sealed by [box], the group, the PC it paired with, the member list, the address that worked last, how
- * far it has merged each peer's feed, and what the last sync said. A restored database can't move any of it back, and
+ * far it has merged each peer's feed, what the last sync said, and where a new pairing's question about whose
+ * settings to keep stands ([SettingsChoice]). A restored database can't move any of it back, and
  * a removed or restored phone can't come back by itself. The file's format is Android's, so both phones read it alike.
  */
 class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) : SyncIdentity {
@@ -102,6 +103,10 @@ class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) :
   /** When the user last opened Pair with your PC, so a tapped pairing link is only taken within 10 minutes of it. */
   val pairingOpenedAt: Long? get() = long("pairing_opened")
 
+  /**
+   * A new pairing. Its settings wait until the first merge has seen the PC's ([SettingsChoice.CHECK]), in the same
+   * write as the pairing itself, so there is no moment when the phone is paired and they would simply go.
+   */
   fun savePairing(device: String, key: ByteArray, group: String, peer: String, members: Members, lastGood: Endpoint?) =
     lock.locked {
       save(
@@ -113,6 +118,7 @@ class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) :
             "peer" to JsonPrimitive(peer),
             "members" to members.toJson(),
             "last_good" to (lastGood?.let { JsonPrimitive(it.toString()) } ?: JsonNull),
+            "settings" to JsonPrimitive(SettingsChoice.CHECK),
           )
         )
       )
@@ -169,6 +175,10 @@ class SyncIdentityFile(private val file: TextStorage, private val box: KeyBox) :
     }
 
   override fun resetCursors() = lock.locked { save(JsonObject(state - "cursors")) }
+
+  override val settingsChoice: String? get() = text("settings")
+
+  override fun setSettingsChoice(choice: String?) = put("settings", choice?.let(::JsonPrimitive) ?: JsonNull)
 
   private fun snapshot(): JsonObject = lock.locked { state }
 
