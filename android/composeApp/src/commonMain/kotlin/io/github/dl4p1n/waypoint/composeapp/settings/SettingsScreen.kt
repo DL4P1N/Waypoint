@@ -73,7 +73,7 @@ object SettingsWords {
  * EveningStore, used by bedtime and pay straight away), Calendar links (the links this phone reads itself, with each
  * calendar's options, as Android's Settings, Schedule), Time to leave (minutes to get there for each calendar and
  * regular class, Android's per-calendar options), a link to Bedtime's own settings, the morning and Sunday
- * summaries (this phone's switches), Sync with your PC, Backup (Android's file, so a backup moves between the phones),
+ * summaries (this phone's switches), Checking minimum and cushion, Sync with your PC, Backup (Android's file, so a backup moves between the phones),
  * and About. The regular schedule is here as on Android (ScheduleSection). Android's card sound and Feedback aren't
  * here: iOS plays notification sounds itself, and the iPhone has no This didn't help. Pair with your PC slides in over
  * the page and back out on ←.
@@ -120,6 +120,7 @@ private fun SettingsList(deps: SettingsDeps, topBar: PageBar, openPage: (Page) -
         deps.leave?.let { LeaveSection(it) }
         BedtimeLink { openPage(Page.Bedtime) }
         SummariesSection(evening, deps.afterEveningChange)
+        BudgetSection(evening, deps.afterEveningChange)
         SyncSection(deps.sync, onPair = onPair, onAskStop = { stopFor = it })
         if (backup != null) BackupSection(backup, deps.backup!!.backups)
         AboutSection(deps.version, onLicense = { license = true })

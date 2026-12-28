@@ -165,10 +165,10 @@ public sealed class SettingsViewTests
             .Where(button => (button.Content as string)?.StartsWith("Save", StringComparison.Ordinal) == true && button.Content as string != "Save my spot")
             .ToList();
 
-        Assert.Equal(11, saves.Count);
+        Assert.Equal(15, saves.Count);
         Assert.All(saves, button => Assert.Equal("Save", button.Content));
         Assert.Equal(
-            ["Save regular hours", "Save commute", "Save hourly pay", "Save to your schedule", "Save calendar name", "Save bedtime", "Save AI provider", "Save Discord", "Save email", "Save Teller application ID", "Save this PC's name"],
+            ["Save regular hours", "Save commute", "Save hourly pay", "Save take-home share", "Save days to payday", "Save to your schedule", "Save calendar name", "Save bedtime", "Save AI provider", "Save Discord", "Save email", "Save checking minimum", "Save cushion target", "Save Teller application ID", "Save this PC's name"],
             saves.Select(System.Windows.Automation.AutomationProperties.GetName));
     });
 
@@ -860,6 +860,8 @@ public sealed class SettingsFieldHintTests
             "DescribeTonight" => "",
             "GetWorkDates" => Database.GetWorkDates((DateOnly)args![0]!),
             "SetHourlyRate" => Database.SetHourlyRate((decimal?)args![0]),
+            "GetMoneyNumbers" => Database.GetMoneyNumbers(),
+            "SetMoneyNumber" => Database.SetMoneyNumber((Waypoint.Core.Budget.MoneyNumber)args![0]!, (string)args[1]!),
             "GetUnsureSeries" => Array.Empty<Waypoint.Core.Data.UnsureSeries>(),
             "GetHiddenSeries" => Array.Empty<Waypoint.Core.Data.HiddenSeries>(),
             _ => throw new NotSupportedException(method.Name),
@@ -918,6 +920,47 @@ public sealed class SettingsFieldHintTests
         Assert.Equal(System.Windows.Visibility.Visible, rate.Visibility);
         Assert.Equal("Try a number of minutes, like 15.", commute.Text);
         Assert.Equal(System.Windows.Visibility.Collapsed, UiTest.Named<System.Windows.Controls.TextBlock>(view, "WorkStatus").Visibility);
+    });
+
+    [Fact]
+    public void The_money_numbers_save_from_their_boxes_and_an_emptied_one_goes_back_to_the_usual() => Ui.Run(ui =>
+    {
+        var view = new SettingsView();
+        view.Connect(new MemorySettings(), ui.Database, null, new BedtimeSettings(), () => [], () => { });
+        ui.Host(view);
+        view.Load();
+        ui.Pump();
+        string Say(string box, string text, string note)
+        {
+            UiTest.Named<TextBox>(view, box).Text = text;
+            UiTest.Call(view, $"On{box}Saved", view, new RoutedEventArgs());
+            var said = UiTest.Named<TextBlock>(view, note);
+            Assert.Equal(Visibility.Visible, said.Visibility);
+            return said.Text;
+        }
+
+        Assert.Equal(
+            ("86", "7", "150.00", "500.00"),
+            (UiTest.Named<TextBox>(view, "TakeHome").Text, UiTest.Named<TextBox>(view, "PayLag").Text, UiTest.Named<TextBox>(view, "CheckingMinimum").Text, UiTest.Named<TextBox>(view, "CushionTarget").Text));
+
+        Assert.Equal("Type it as a percent, like 86.", Say("TakeHome", "0.86", "TakeHomeHint"));
+        Assert.Equal("Take-home share is now 84.5%, for estimating paychecks from your shifts.", Say("TakeHome", "84,5%", "WorkStatus"));
+        Assert.Equal("84.5", UiTest.Named<TextBox>(view, "TakeHome").Text);
+        Assert.Equal("It has to be a whole number of days from 0 to 31, like 7.", Say("PayLag", "32", "PayLagHint"));
+        Assert.Equal("Payday is now the day a pay period ends.", Say("PayLag", "0", "WorkStatus"));
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<TextBlock>(view, "PayLagHint").Visibility);
+        Assert.Equal("Checking minimum is now $0.00.", Say("CheckingMinimum", "0", "BalancesStatus"));
+        Assert.Equal("Cushion target can't be below $0.00.", Say("CushionTarget", "-5", "CushionTargetHint"));
+        Assert.Equal("Cushion target is now $1,000.00.", Say("CushionTarget", "$1000", "BalancesStatus"));
+
+        // One typed and not saved is kept when the page is filled again, and the rest show what's saved.
+        UiTest.Named<TextBox>(view, "CheckingMinimum").Text = "75";
+        view.Load();
+        Assert.Equal(("84.5", "75", "1000.00"), (UiTest.Named<TextBox>(view, "TakeHome").Text, UiTest.Named<TextBox>(view, "CheckingMinimum").Text, UiTest.Named<TextBox>(view, "CushionTarget").Text));
+        Assert.Equal(SettingsView.NotSavedYet, UiTest.Named<TextBlock>(view, "BalancesStatus").Text);
+
+        Assert.Equal("Checking minimum is back to $150.00.", Say("CheckingMinimum", "", "BalancesStatus"));
+        Assert.Equal("150.00", UiTest.Named<TextBox>(view, "CheckingMinimum").Text);
     });
 }
 

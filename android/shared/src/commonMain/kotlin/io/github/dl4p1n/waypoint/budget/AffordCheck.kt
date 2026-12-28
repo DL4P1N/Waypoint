@@ -5,7 +5,7 @@ import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import kotlinx.datetime.LocalDate
 
-/** Everything needed to work out a purchase. [checkingSeenOn] is the last day the balance was known for sure. */
+/** Everything needed to work out a purchase. [checkingSeenOn] is the last day the balance was known for sure, and [numbers] the checking minimum and cushion target in use. */
 data class AffordRequest(
   val priceCents: Long,
   val today: LocalDate,
@@ -18,6 +18,7 @@ data class AffordRequest(
   val cushion: BudgetAccount? = null,
   val safeToSpendCents: Long? = null,
   val goal: SavingsGoalStatus? = null,
+  val numbers: MoneyNumbers = MoneyNumbers.USUAL,
 )
 
 /** [lowestCents] is the low point if it's bought, or null without a checking balance. */
@@ -40,19 +41,20 @@ object AffordCheck {
     val outlook = BudgetMath.untilPayday(checking.balanceCents, request.today, request.schedule, request.cards, request.received)
     val (lowest, headline) = if (card == null) inCash(request, outlook) else onCard(request, checking, card)
 
-    val minimum = money(BudgetMath.CHECKING_MINIMUM_CENTS)
+    val minimumCents = request.numbers.checkingMinimumCents
+    val minimum = money(minimumCents)
     val overSafe = request.safeToSpendCents != null && request.priceCents > request.safeToSpendCents
     val safeLine = "It's more than today's ${money(maxOf(request.safeToSpendCents ?: 0, 0))} safe to spend."
-    val goalLine = request.goal?.let { goalLine(it, lowest, request.today) }
+    val goalLine = request.goal?.let { goalLine(it, lowest, minimumCents, request.today) }
     val offGoal = request.goal != null && goalLine != null &&
-      lowest >= BudgetMath.CHECKING_MINIMUM_CENTS && lowest - request.goal.setAsideCents < BudgetMath.CHECKING_MINIMUM_CENTS
+      lowest >= minimumCents && lowest - request.goal.setAsideCents < minimumCents
 
     val facts = mutableListOf(headline)
     if (card != null) cardShare(card, request.priceCents, request.today)?.let { facts += it }
 
     val verdict: String
-    if (lowest < BudgetMath.CHECKING_MINIMUM_CENTS) {
-      verdict = "No, not comfortably. Checking would go ${money(BudgetMath.CHECKING_MINIMUM_CENTS - lowest)} under your $minimum checking minimum."
+    if (lowest < minimumCents) {
+      verdict = "No, not comfortably. Checking would go ${money(minimumCents - lowest)} under your $minimum checking minimum."
       if (overSafe) facts += safeLine
     } else if (overSafe) {
       verdict = "Yes, but it's tight. $safeLine"
@@ -62,18 +64,19 @@ object AffordCheck {
       verdict = "Yes. Checking stays above your $minimum checking minimum."
     }
 
-    request.cushion?.takeIf { it.balanceCents < BudgetMath.CUSHION_FLOOR_CENTS }?.let {
-      facts += "Your cushion is ${money(BudgetMath.CUSHION_FLOOR_CENTS - it.balanceCents)} short of ${money(BudgetMath.CUSHION_FLOOR_CENTS)}."
+    val target = request.numbers.cushionTargetCents
+    request.cushion?.takeIf { target > 0 && it.balanceCents < target }?.let {
+      facts += "Your cushion is ${money(target - it.balanceCents)} short of ${money(target)}."
     }
     if (goalLine != null) facts += goalLine
 
     val details = "${assumptions(outlook)} ${incomplete(request)}"
     val text = "$verdict\n${facts.joinToString("\n") { "• $it" }}\n\n$details"
-    return AffordAnswer(lowest, outlook.payday?.date, lowest < BudgetMath.CHECKING_MINIMUM_CENTS, text, offGoal)
+    return AffordAnswer(lowest, outlook.payday?.date, lowest < minimumCents, text, offGoal)
   }
 
   /** What the savings goal's share does to the low point. Nothing is said without a date, or once it's met. */
-  private fun goalLine(goal: SavingsGoalStatus, lowest: Long, today: LocalDate): String? {
+  private fun goalLine(goal: SavingsGoalStatus, lowest: Long, minimumCents: Long, today: LocalDate): String? {
     val by = goal.goal.by
     if (goal.isMet || goal.setAsideCents <= 0 || by == null) return null
     val whenText = when {
@@ -83,7 +86,7 @@ object AffordCheck {
     }
     val after = lowest - goal.setAsideCents
     val line = "To stay on track for ${money(goal.goal.targetCents)} saved by ${short(by)}, about ${money(goal.setAsideCents)} would go to savings $whenText, leaving checking at about ${money(after)}."
-    return if (lowest >= BudgetMath.CHECKING_MINIMUM_CENTS && after < BudgetMath.CHECKING_MINIMUM_CENTS) {
+    return if (lowest >= minimumCents && after < minimumCents) {
       "$line That's under your checking minimum, so buying it would push the savings goal back."
     } else {
       line

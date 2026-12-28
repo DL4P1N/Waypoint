@@ -328,6 +328,9 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
    */
   fun hourlyRate(): Decimal? = BudgetText.parseDecimal(data.preferences[HOURLY_RATE_KEY])?.takeIf { it.signum() > 0 }
 
+  /** The take-home share, days to payday, checking minimum and cushion target in use (the PC's GetMoneyNumbers). */
+  fun moneyNumbers(): MoneyNumbers = MoneyNumbers.read { data.preferences[it] }
+
   /** The shifts on a date as pay counts them: typed hours, and the shifts in calendars set to Usually Work shift ([PayShifts]). */
   fun shifts(date: LocalDate): List<WorkShift> = payShifts(date)
 
@@ -360,11 +363,12 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     val saved = schedule()
     val main = mainPaycheck(saved)
     val rate = hourlyRate()
+    val numbers = moneyNumbers()
     val sent =
       if (saved.any(TransferCheck::watches)) TransferCheck.seenEarly(today, saved, scheduleAddedOn(), transferSightings(today.minusDays((TransferCheck.LOOK_BACK_DAYS + 7).toLong())))
       else emptyMap()
     val schedule = saved
-      .map { if (main != null && it.id == main.id && rate != null) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, ::shifts) else it }
+      .map { if (main != null && it.id == main.id && rate != null) PayEstimate.withEstimates(it, today, BudgetMath.FORECAST_DAYS, rate, numbers, ::shifts) else it }
       .map { item -> sent[item.id]?.let { item.copy(sent = it) } ?: item }
     val billNames = schedule.filter { it.isBill }.map { it.label }
     val open = data.openItems.sortedBy { it.id }.sortedWith(
@@ -391,7 +395,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
       date == null -> "${pay.label}: about ${BudgetText.money(pay.amountCents)}."
       estimated.amounts?.containsKey(date) == true && rate != null -> {
         how = "How this is worked out: from your shifts at ${BudgetText.money(BudgetText.multiply(rate, Decimal.of(100)).toLong())} an hour." +
-          (PayEstimate.explain(pay, date, rate, ::shifts)?.let { " $it" } ?: "") + " "
+          (PayEstimate.explain(pay, date, rate, moneyNumbers(), ::shifts)?.let { " $it" } ?: "") + " "
         "Next pay: about ${BudgetText.wholeDollars(estimated.amountOn(date))} on ${BudgetText.dayAndDate(date)}."
       }
       else -> "Next pay: about ${BudgetText.money(pay.amountCents)} on ${BudgetText.dayAndDate(date)}."
@@ -548,7 +552,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     val at = if (isToday(today)) now!! else today.atStartOfDay()
     val accounts = currentAccounts(today)
     val transfers = transferStatuses(today)
-    return BudgetReport.build(today, categories(), rows, accounts, schedule, received) +
+    return BudgetReport.build(today, categories(), rows, accounts, schedule, received, moneyNumbers()) +
       BudgetReport.extras(at, waitList(), schedule, otherIncome(today.year), received, transfers) +
       TransferCheck.section(transfers, checkingExportThrough(), data.brokerageDeposits.isNotEmpty(), bankTransfers().through)
   }

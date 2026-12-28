@@ -3,6 +3,8 @@ package io.github.dl4p1n.waypoint.evening
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import io.github.dl4p1n.waypoint.budget.BudgetData
+import io.github.dl4p1n.waypoint.budget.MoneyNumber
+import io.github.dl4p1n.waypoint.budget.MoneyNumbers
 import io.github.dl4p1n.waypoint.budget.SummaryMoney
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
 import io.github.dl4p1n.waypoint.calendar.toStored
@@ -184,6 +186,19 @@ class EveningStore(
     if (Work.rateProblem(cents)) return EveningReply(Work.RATE_HINT, true)
     setPreference(Work.HOURLY_RATE_KEY, Work.storeRate(cents!!))
     return EveningReply(Work.rateSaved(cents))
+  }
+
+  /** The take-home share, days to payday, checking minimum and cushion target in use, for Settings' boxes. */
+  fun observeMoneyNumbers(): Flow<MoneyNumbers> =
+    dao.observePreferences().map { rows -> MoneyNumbers.read { key -> rows.firstOrNull { it.uid == PreferenceEntity.uidFor(key) }?.value } }
+
+  /** Saves what was typed for one of the money numbers. An emptied box goes back to the usual number. */
+  suspend fun setMoneyNumber(which: MoneyNumber, typed: String): EveningReply {
+    val number = MoneyNumbers.typed(which, typed)
+    val value = number.value ?: return EveningReply(number.text, true)
+    // A blank is only written over a number that was set, so clearing an untouched box saves nothing.
+    if (value.isNotEmpty() || !preference(which.key).isNullOrEmpty()) setPreference(which.key, value)
+    return EveningReply(number.text)
   }
 
   suspend fun shiftsOn(date: LocalDate): List<WorkShift> = Work.shiftsOn(date, weekly(), dates(), commuteMinutes())

@@ -32,6 +32,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.dl4p1n.waypoint.WaypointApp
+import io.github.dl4p1n.waypoint.budget.MoneyNumber
+import io.github.dl4p1n.waypoint.budget.MoneyNumbers
 import io.github.dl4p1n.waypoint.budget.TypedMoney
 import io.github.dl4p1n.waypoint.evening.EveningReply
 import io.github.dl4p1n.waypoint.evening.WeeklyHours
@@ -94,6 +96,8 @@ interface WorkActions {
   suspend fun setWorkFromHome(remote: Boolean): EveningReply
 
   suspend fun setHourlyRate(cents: Long?): EveningReply
+
+  suspend fun setMoneyNumber(which: MoneyNumber, typed: String): EveningReply
 }
 
 /**
@@ -109,6 +113,7 @@ fun WorkSection() {
   val dates by remember(data, today) { data.observeDates(today) }.collectAsStateWithLifecycle(emptyList())
   val commute by remember(data) { data.observePreference(Work.COMMUTE_KEY) }.collectAsStateWithLifecycle(null)
   val rate by remember(data) { data.observePreference(Work.HOURLY_RATE_KEY) }.collectAsStateWithLifecycle(null)
+  val numbers by remember(data) { data.observeMoneyNumbers() }.collectAsStateWithLifecycle(MoneyNumbers.USUAL)
   val actions =
     remember(data) {
       object : WorkActions {
@@ -129,6 +134,8 @@ fun WorkSection() {
         override suspend fun setWorkFromHome(remote: Boolean) = data.setWorkFromHome(remote).also { app.alarms.rearm() }
 
         override suspend fun setHourlyRate(cents: Long?) = data.setHourlyRate(cents)
+
+        override suspend fun setMoneyNumber(which: MoneyNumber, typed: String) = data.setMoneyNumber(which, typed)
       }
     }
   WorkSectionContent(
@@ -139,6 +146,7 @@ fun WorkSection() {
     rateCents = Work.readRate(rate),
     today = today,
     actions = actions,
+    numbers = numbers,
   )
 }
 
@@ -146,7 +154,15 @@ fun WorkSection() {
 private class Removed(val text: String, val undo: suspend () -> EveningReply, val show: (String) -> Unit)
 
 @Composable
-fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote: Boolean, rateCents: Long?, today: LocalDate, actions: WorkActions) {
+fun WorkSectionContent(
+  weekly: List<WeeklyHours>,
+  dates: List<WorkDate>,
+  remote: Boolean,
+  rateCents: Long?,
+  today: LocalDate,
+  actions: WorkActions,
+  numbers: MoneyNumbers = MoneyNumbers.USUAL,
+) {
   val scope = rememberCoroutineScope()
   val picked = remember { mutableStateListOf<DayOfWeek>() }
   var weeklyStart by remember { mutableStateOf("") }
@@ -310,6 +326,10 @@ fun WorkSectionContent(weekly: List<WeeklyHours>, dates: List<WorkDate>, remote:
     }
     StatusNote(rateHint, WorkTags.RATE_HINT)
     StatusNote(workStatus, WorkTags.STATUS)
+
+    MoneyNumberField(MoneyNumber.TakeHome, MoneyNumbers.TAKE_HOME_LABEL, "Take-home share in percent", "Save take-home share", numbers, actions::setMoneyNumber)
+    Note(MoneyNumbers.TAKE_HOME_NOTE)
+    MoneyNumberField(MoneyNumber.PayLag, MoneyNumbers.PAY_LAG_LABEL, "Days from the end of a pay period to payday", "Save days to payday", numbers, actions::setMoneyNumber)
   }
 
   if (picking) {

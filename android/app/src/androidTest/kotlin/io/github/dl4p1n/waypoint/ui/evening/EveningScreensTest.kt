@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.dl4p1n.waypoint.budget.MoneyNumber
+import io.github.dl4p1n.waypoint.budget.MoneyNumbers
 import io.github.dl4p1n.waypoint.evening.BedtimeChoices
 import io.github.dl4p1n.waypoint.evening.BedtimePlan
 import io.github.dl4p1n.waypoint.evening.BedtimeSettings
@@ -32,6 +36,8 @@ import io.github.dl4p1n.waypoint.evening.WorkShift
 import io.github.dl4p1n.waypoint.ui.settings.BedtimeSectionContent
 import io.github.dl4p1n.waypoint.ui.settings.BedtimeTags
 import io.github.dl4p1n.waypoint.ui.settings.BedtimeWords
+import io.github.dl4p1n.waypoint.ui.settings.BudgetSectionContent
+import io.github.dl4p1n.waypoint.ui.settings.MoneyNumberTags
 import io.github.dl4p1n.waypoint.ui.settings.SummariesSectionContent
 import io.github.dl4p1n.waypoint.ui.settings.SummariesTags
 import io.github.dl4p1n.waypoint.ui.settings.WorkActions
@@ -76,6 +82,9 @@ class EveningScreensTest {
 
       override suspend fun setHourlyRate(cents: Long?) =
         (if (Work.rateProblem(cents)) EveningReply(Work.RATE_HINT, true) else EveningReply(Work.rateSaved(cents!!))).also { calls += "rate $cents" }
+
+      override suspend fun setMoneyNumber(which: MoneyNumber, typed: String) =
+        MoneyNumbers.typed(which, typed).let { EveningReply(it.text, it.value == null) }.also { calls += "$which $typed" }
     }
 
   private fun work(weekly: List<WeeklyHours> = emptyList()) =
@@ -86,6 +95,35 @@ class EveningScreensTest {
         }
       }
     }
+
+  @Test
+  fun the_take_home_share_and_days_to_payday_say_how_saving_went_under_their_boxes() {
+    work()
+    compose.onNodeWithTag(MoneyNumberTags.box(MoneyNumber.TakeHome)).performScrollTo().performTextReplacement("0.86")
+    compose.onNodeWithTag(MoneyNumberTags.save(MoneyNumber.TakeHome)).performScrollTo().performClick()
+    compose.onNodeWithTag(MoneyNumberTags.status(MoneyNumber.TakeHome)).assertTextEquals("Type it as a percent, like 86.")
+    compose.onNodeWithTag(MoneyNumberTags.box(MoneyNumber.PayLag)).performScrollTo().performTextReplacement("5")
+    compose.onNodeWithTag(MoneyNumberTags.save(MoneyNumber.PayLag)).performScrollTo().performClick()
+    compose.onNodeWithTag(MoneyNumberTags.status(MoneyNumber.PayLag)).assertTextEquals("Payday is now 5 days after a pay period ends.")
+    assertEquals(listOf("TakeHome 0.86", "PayLag 5"), calls)
+  }
+
+  @Test
+  fun the_checking_minimum_can_be_zero_and_an_emptied_target_shows_the_usual_one() {
+    compose.setContent {
+      WaypointTheme {
+        Column(Modifier.verticalScroll(rememberScrollState())) { BudgetSectionContent(MoneyNumbers(checkingMinimumCents = 20_000), actions::setMoneyNumber) }
+      }
+    }
+    compose.onNodeWithText("200.00").assertIsDisplayed()
+    compose.onNodeWithTag(MoneyNumberTags.box(MoneyNumber.CheckingMinimum)).performTextReplacement("0")
+    compose.onNodeWithTag(MoneyNumberTags.save(MoneyNumber.CheckingMinimum)).performClick()
+    compose.onNodeWithTag(MoneyNumberTags.status(MoneyNumber.CheckingMinimum)).assertTextEquals("Checking minimum is now \$0.00.")
+    compose.onNodeWithTag(MoneyNumberTags.box(MoneyNumber.CushionTarget)).performTextReplacement("")
+    compose.onNodeWithTag(MoneyNumberTags.save(MoneyNumber.CushionTarget)).performClick()
+    compose.onNodeWithTag(MoneyNumberTags.status(MoneyNumber.CushionTarget)).assertTextEquals("Cushion target is back to \$500.00.")
+    compose.onNodeWithText("500.00").assertIsDisplayed()
+  }
 
   @Test
   fun regular_hours_need_a_day_then_save_from_one_box() {

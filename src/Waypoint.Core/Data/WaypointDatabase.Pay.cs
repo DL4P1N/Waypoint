@@ -53,11 +53,12 @@ public sealed partial class WaypointDatabase
         var saved = GetSchedule();
         var main = MainPaycheck(saved);
         var rate = GetHourlyRate();
+        var numbers = GetMoneyNumbers();
         var sent = saved.Any(TransferCheck.Watches)
             ? TransferCheck.SeenEarly(day, saved, GetScheduleAddedOn(), GetTransferSightings(day.AddDays(-TransferCheck.LookBackDays - 7)))
             : new Dictionary<long, IReadOnlySet<DateOnly>>();
         var schedule = saved
-            .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, GetPayShifts()) : item)
+            .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, numbers, GetPayShifts()) : item)
             .Select(item => sent.TryGetValue(item.Id, out var dates) ? item with { Sent = dates } : item)
             .ToList();
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -294,7 +295,7 @@ public sealed partial class WaypointDatabase
         {
             next = $"Next pay: about {WholeDollars(estimated.AmountOn(date))} on {date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}.";
             how = $"How this is worked out: from your shifts at {Briefing.Money((long)(rate * 100))} an hour."
-                + (PayEstimate.Explain(pay, date, rate, GetPayShifts()) is { } explained ? $" {explained}" : "") + " ";
+                + (PayEstimate.Explain(pay, date, rate, GetMoneyNumbers(), GetPayShifts()) is { } explained ? $" {explained}" : "") + " ";
         }
         else
         {
@@ -366,7 +367,8 @@ public sealed partial class WaypointDatabase
             card,
             accounts.FirstOrDefault(account => account.Kind == AccountKind.Cushion),
             GetSafeToSpend(today),
-            GetSavingsGoalStatus(today)));
+            GetSavingsGoalStatus(today),
+            GetMoneyNumbers()));
         return new OpReply(answer.Text, true);
     }
 
@@ -392,6 +394,22 @@ public sealed partial class WaypointDatabase
         var rate = Math.Round(dollars.Value, 2);
         SetPreference(HourlyRateKey, rate.ToString(CultureInfo.InvariantCulture));
         return new OpReply($"Hourly rate is now {Briefing.Money((long)(rate * 100))}. Paychecks are estimated from your shifts at that rate.");
+    }
+
+    /// <summary>The take-home share, days to payday, checking minimum and cushion target in use: the usual ones until they're set.</summary>
+    public MoneyNumbers GetMoneyNumbers() => MoneyNumbers.Read(GetPreference);
+
+    /// <summary>Saves what was typed for one of the money numbers. An emptied box goes back to the usual number.</summary>
+    public OpReply SetMoneyNumber(MoneyNumber which, string typed)
+    {
+        var number = MoneyNumbers.Typed(which, typed);
+        // A blank is only written over a number that was set, so clearing an untouched box saves nothing.
+        if (number.Value is { } value && (value.Length > 0 || GetPreference(MoneyNumbers.Key(which)) is { Length: > 0 }))
+        {
+            SetPreference(MoneyNumbers.Key(which), value);
+        }
+
+        return new OpReply(number.Text, number.Value is null);
     }
 
     public int GetDefaultWaitHours() =>
@@ -644,10 +662,11 @@ public sealed partial class WaypointDatabase
     {
         var main = MainPaycheck(schedule);
         var rate = GetHourlyRate();
+        var numbers = GetMoneyNumbers();
         return schedule
             .Where(item => item.AmountCents > 0)
             .Select(item => main is not null && item.Id == main.Id && rate is { } perHour
-                ? PayEstimate.WithEstimates(item, day.AddDays(-BudgetMath.PayMatchDays), BudgetMath.PayMatchDays * 2, perHour, GetPayShifts())
+                ? PayEstimate.WithEstimates(item, day.AddDays(-BudgetMath.PayMatchDays), BudgetMath.PayMatchDays * 2, perHour, numbers, GetPayShifts())
                 : item)
             .ToList();
     }

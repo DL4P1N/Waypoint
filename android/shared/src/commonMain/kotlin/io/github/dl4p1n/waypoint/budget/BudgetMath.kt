@@ -14,9 +14,6 @@ import kotlinx.datetime.isoDayNumber
 
 /** The budget's arithmetic, ported from the PC's BudgetMath. */
 object BudgetMath {
-  const val CHECKING_MINIMUM_CENTS = 15000L
-  const val CUSHION_FLOOR_CENTS = 50000L
-  const val CUSHION_TOP_CENTS = 60000L
   const val DEFAULT_CATEGORY = "Buffer"
 
   /** Stored for a purchase left uncategorized on purpose. Never a category itself. */

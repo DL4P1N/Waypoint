@@ -456,8 +456,9 @@ class StatementImport(
   private fun incomeNear(schedule: List<ScheduledItem>, day: LocalDate): List<ScheduledItem> {
     val main = book.mainPaycheck(schedule)
     val rate = book.hourlyRate()
+    val numbers = book.moneyNumbers()
     return schedule.filter { it.amountCents > 0 }.map { item ->
-      if (main != null && item.id == main.id && rate != null) PayEstimate.withEstimates(item, day.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, book::shifts) else item
+      if (main != null && item.id == main.id && rate != null) PayEstimate.withEstimates(item, day.minusDays(BudgetMath.PAY_MATCH_DAYS.toLong()), BudgetMath.PAY_MATCH_DAYS * 2, rate, numbers, book::shifts) else item
     }
   }
 

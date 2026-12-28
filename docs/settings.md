@@ -17,7 +17,7 @@ Settings on the PC has a search box and these entries down its side:
 | Entry | What's there |
 | --- | --- |
 | Look | Background, accent, text size, and a sound with reminder cards |
-| Work | **Work hours**: regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay |
+| Work | **Work hours**: regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay with the take-home share and days to payday its [estimates](budget.md#pay-and-can-i-afford-this) use |
 | Schedule | **Regular schedule**: classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)). **Calendar links**: your calendars, each with its options, such as which one is your work calendar ([more](pc.md#calendar-links)) |
 | Bedtime | **Bedtime reminders** on or off, sleep, wind-down steps, routine steps, and late-night check-ins ([more](pc.md#bedtime)) |
 | Notes and recording | Where note files live, and the offer to record at the start of each class |
@@ -25,10 +25,10 @@ Settings on the PC has a search box and these entries down its side:
 | Discord | Bot token, user ID, channels, and forums ([more](discord.md#setup)) |
 | Connections | Email, for noticing replies to waits |
 | Sync | This PC's name, **Pair a phone**, paired phones, and **Start over** ([more](phones.md#sync-with-the-pc)) |
-| Budget | **Bank sync with Teller**: [linking banks](budget.md#bank-sync-with-teller) |
+| Budget | **Checking minimum and cushion**: the least you want in checking, and what the [cushion](budget.md#transfers-the-cushion-and-savings) should reach. **Bank sync with Teller**: [linking banks](budget.md#bank-sync-with-teller) |
 | Feedback | Every **This didn't help**, with **Clear all** |
 
-Ticks and switches save as soon as you click them; typed boxes keep their **Save** button.
+Ticks and switches save as soon as you click them; typed boxes keep their **Save** button. The take-home share, days to payday, checking minimum and cushion target sync with the phones, whose Settings have them too. Empty one of those boxes and save to go back to the usual number.
 
 ## Look
 

@@ -40,7 +40,7 @@ public partial class SettingsView : UserControl
     public static readonly IReadOnlyList<SettingsSection> Sections =
     [
         new("look", "Look", "theme color colour accent gray grey blue amber teal mono dark see-through blur transparent solid text size font letters bigger larger smaller zoom"),
-        new("work", "Work", "work hours shifts shift day off commute remote home from home hourly pay rate paycheck"),
+        new("work", "Work", "work hours shifts shift day off commute remote home from home hourly pay rate paycheck take-home share tax withholding payday period"),
         new("classes", "Schedule", "schedule calendar calendars link links ics webcal google outlook icloud canvas feed class classes course courses term semester days start end time place room travel leave regular weekly practice shift appointment event usually reminders check these hidden show again"),
         new("bedtime", "Bedtime", "sleep ready dim wind-down steps name quiet evening routine"),
         new("notes", "Notes and recording", "notes folder obsidian markdown files record recording class lecture"),
@@ -48,7 +48,7 @@ public partial class SettingsView : UserControl
         new("discord", "Discord", "bot token user id channel capture alerts budget test message phone"),
         new("connections", "Connections", "email outlook app id replies waiting"),
         new("sync", "Sync", "sync phone pair pairing android pixel qr code typed code remove start over firewall wi-fi network"),
-        new("budget", "Budget", "bank sync teller link bank card checking savings balance certificate teller.zip application id"),
+        new("budget", "Budget", "checking minimum cushion target goal bank sync teller link bank card checking savings balance certificate teller.zip application id"),
         new("feedback", "Feedback", "this didn't help didnt feedback notes clear"),
     ];
 
@@ -79,6 +79,7 @@ public partial class SettingsView : UserControl
     private readonly Unsaved _commuteEdits;
     private readonly Unsaved _rateEdits;
     private readonly Unsaved _bedtimeEdits;
+    private readonly IReadOnlyList<NumberBox> _numbers;
     private readonly Unsaved _entryEdits;
     private readonly Unsaved _discordEdits;
     private readonly Unsaved _feedEdits;
@@ -94,6 +95,13 @@ public partial class SettingsView : UserControl
         ShowShiftDate();
         _commuteEdits = new(WorkStatus, () => Commute.Text);
         _rateEdits = new(WorkStatus, () => HourlyRate.Text);
+        _numbers =
+        [
+            new(MoneyNumber.TakeHome, TakeHome, TakeHomeHint, new(WorkStatus, () => TakeHome.Text)),
+            new(MoneyNumber.PayLag, PayLag, PayLagHint, new(WorkStatus, () => PayLag.Text)),
+            new(MoneyNumber.CheckingMinimum, CheckingMinimum, CheckingMinimumHint, new(BalancesStatus, () => CheckingMinimum.Text)),
+            new(MoneyNumber.CushionTarget, CushionTarget, CushionTargetHint, new(BalancesStatus, () => CushionTarget.Text)),
+        ];
         _bedtimeEdits = new(BedtimeNote, () => Unsaved.Join(SleepHours.Text, ReadyMinutes.Text, LatestBedtime.Text, RoutineSteps.Text, EveningStepName.Text, WindDownStepName.Text));
         _entryEdits = new(EntryStatus, EntryState);
         _discordEdits = new(DiscordNote, () => Unsaved.Join(
@@ -496,7 +504,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var kept = new[] { _commuteEdits, _rateEdits, _bedtimeEdits, _entryEdits, _discordEdits, _feedEdits, _emailEdits, _syncNameEdits }.Where(part => part.Edited).ToList();
+        var kept = new[] { _commuteEdits, _rateEdits, _bedtimeEdits, _entryEdits, _discordEdits, _feedEdits, _emailEdits, _syncNameEdits }.Concat(_numbers.Select(number => number.Edits)).Where(part => part.Edited).ToList();
         if (_commuteEdits.Edited)
         {
             WorkRemote.IsChecked = _settings.GetCommuteMinutes() == 0;
@@ -510,6 +518,12 @@ public partial class SettingsView : UserControl
         {
             HourlyRate.Text = _settings.GetHourlyRate()?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
             _rateEdits.Filled();
+        }
+
+        var numbers = _settings.GetMoneyNumbers();
+        foreach (var number in _numbers.Where(number => !number.Edits.Edited))
+        {
+            number.Fill(numbers);
         }
 
         var settings = _settings.GetBedtime();
@@ -539,6 +553,7 @@ public partial class SettingsView : UserControl
         WeeklyStatus.Visibility = Visibility.Collapsed;
         ShiftStatus.Visibility = Visibility.Collapsed;
         WorkStatus.Visibility = Visibility.Collapsed;
+        BalancesStatus.Visibility = Visibility.Collapsed;
         BedtimeNote.Visibility = Visibility.Collapsed;
         _loading = true;
         OfferRecordOn.IsChecked = Waypoint.Core.Recording.ClassStartOffer.IsOn(_database.GetPreference(Waypoint.Core.Recording.ClassStartOffer.Preference));
@@ -930,29 +945,51 @@ public partial class SettingsView : UserControl
         await FieldSaved(() => _settings.SetHourlyRate(rate), HourlyRateHint, TypedMoney.Problem(typed, "Try an amount like 20.00."), _rateEdits);
     }
 
+    private async void OnTakeHomeSaved(object sender, RoutedEventArgs e) => await NumberSaved(MoneyNumber.TakeHome);
+
+    private async void OnPayLagSaved(object sender, RoutedEventArgs e) => await NumberSaved(MoneyNumber.PayLag);
+
+    private async void OnCheckingMinimumSaved(object sender, RoutedEventArgs e) => await NumberSaved(MoneyNumber.CheckingMinimum);
+
+    private async void OnCushionTargetSaved(object sender, RoutedEventArgs e) => await NumberSaved(MoneyNumber.CushionTarget);
+
+    /// <summary>Saves a money number's box, then fills it from what's in use, so an emptied one shows the usual number again.</summary>
+    private async Task NumberSaved(MoneyNumber which)
+    {
+        var number = _numbers.Single(found => found.Which == which);
+        var typed = number.Box.Text;
+        if (await FieldSaved(() => _settings.SetMoneyNumber(which, typed), number.Hint, null, number.Edits, text => ShowNote(number.Edits.Note, text)))
+        {
+            number.Fill(Work.Peek(() => _settings.GetMoneyNumbers()));
+        }
+    }
+
     /// <summary>
     /// Something the field can't use is answered under it with an example, the way the other forms do, rather than
-    /// with the question the chat would ask.
+    /// with the question the chat would ask, or with the reply itself when <paramref name="tryThis"/> is null.
+    /// True when it was saved.
     /// </summary>
-    private async Task FieldSaved(Func<OpReply> change, TextBlock hint, string tryThis, Unsaved part)
+    private async Task<bool> FieldSaved(Func<OpReply> change, TextBlock hint, string? tryThis, Unsaved part, Action<string>? show = null)
     {
+        show ??= ShowWork;
         WorkBar.Changed();
         hint.Visibility = Visibility.Collapsed;
-        var (ok, reply) = await Change(change, ShowWork);
+        var (ok, reply) = await Change(change, show);
         if (!ok)
         {
-            return;
+            return false;
         }
 
         // The setters only answer with a question when what was typed couldn't be used, and then nothing is saved.
         if (reply.IsAnswer)
         {
-            ShowNote(hint, tryThis);
-            return;
+            ShowNote(hint, tryThis ?? reply.Text);
+            return false;
         }
 
         part.Filled();
-        WorkSaved(reply, ShowWork);
+        WorkSaved(reply, show);
+        return true;
     }
 
     /// <summary>
@@ -1301,6 +1338,16 @@ public partial class SettingsView : UserControl
         public void Filled() => _filled = state();
 
         public static string Join(params IEnumerable<string> parts) => string.Join('\u001f', parts);
+    }
+
+    /// <summary>One of the money numbers' boxes, with the line under it for what can't be used.</summary>
+    private sealed record NumberBox(MoneyNumber Which, TextBox Box, TextBlock Hint, Unsaved Edits)
+    {
+        public void Fill(MoneyNumbers numbers)
+        {
+            Box.Text = numbers.Box(Which);
+            Edits.Filled();
+        }
     }
 
     private sealed class WorkRow(string label, string removeLabel, WeeklyHours? weekly = null, IReadOnlyList<WorkDate>? dates = null)

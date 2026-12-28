@@ -1,5 +1,6 @@
 using System.Globalization;
 using Waypoint.Core.Background;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
@@ -22,6 +23,22 @@ internal sealed class MemorySettings : ISettingsData
     public int GetCommuteMinutes() => 15;
 
     public decimal? GetHourlyRate() => 20.00m;
+
+    /// <summary>The money numbers saved, by key, read back as the database reads them.</summary>
+    public Dictionary<string, string> Numbers { get; } = [];
+
+    public MoneyNumbers GetMoneyNumbers() => MoneyNumbers.Read(key => Numbers.GetValueOrDefault(key));
+
+    public OpReply SetMoneyNumber(MoneyNumber which, string typed)
+    {
+        var number = MoneyNumbers.Typed(which, typed);
+        if (number.Value is { } value)
+        {
+            Numbers[MoneyNumbers.Key(which)] = value;
+        }
+
+        return new(number.Text, number.Value is null);
+    }
 
     public BedtimeSettings GetBedtime() => new(Reminders: Reminders);
 

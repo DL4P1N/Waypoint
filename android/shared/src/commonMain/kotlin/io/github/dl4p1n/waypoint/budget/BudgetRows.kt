@@ -147,7 +147,7 @@ data class OpenItemRow(
 /**
  * Everything the budget reads, at one moment. [workHours] and [workDates] are the PC's work tables, which pay
  * estimates read shifts from (GetShifts). [preferences] holds the synced keys by name (monthly_budget_cents,
- * savings_goal_cents, savings_goal_by, savings_goal_set_on, savings_goal_start_cents, wait_hours, hourly_rate,
+ * savings_goal_cents, savings_goal_by, savings_goal_set_on, savings_goal_start_cents, wait_hours, hourly_rate, the four of [MoneyNumber],
  * work_commute_minutes), the same text values the PC keeps.
  *
  * Two more than the budget tables, since the PC's page reads them too: [openItems], the open to-dos the forecast

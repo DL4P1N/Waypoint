@@ -326,7 +326,8 @@ again later merges cleanly.
   whole. The PC writes `off` itself at a start with sync on when settings.json has no reminder minutes, and remembers
   that it did in a preference that never syncs. At a start where the minutes are back and nobody has picked since,
   here or on a phone, it writes an empty value, which every app reads as never picked, so bedtime is on again), `work_commute_minutes`, `hourly_rate`,
-  `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
+  `take_home_percent`, `pay_lag_days`, `checking_minimum_cents` and `cushion_target_cents` (the money numbers in
+  Settings; no row, a blank or a value out of range means the usual one), `wait_hours`, and in phase 3 `monthly_budget_cents`, the `savings_goal_*` keys and `bank_profiles` (the PC's
   bank-profiles.json, sent one way, see 1.9), and `bank_transfers` (what bank sync on the PC saw leave checking, as
   JSON with `through` and rows of `id`, `on`, `cents`, `description`, `told`, where negative cents is money back from
   savings; only the PC writes it, and the phone's transfer check, savings and cushion read it), and `theme` and
@@ -584,8 +585,10 @@ for won, even one that had been cleared. Now the phone asks, once it's paired an
 To do list, notes and lists, is kept from both." with **Your PC's settings** and **This phone's settings**.
 
 - **What it covers.** The synced preferences a person sets, `asked_keys` in `sync/schema.json`: `class_schedule`,
-  `bedtime_choices`, `bedtime_reminders`, `work_commute_minutes`, `hourly_rate`, `wait_hours`,
-  `monthly_budget_cents`, the four `savings_goal_*` keys, `theme` and `theme_background`. The four goal keys are kept together, as one goal. The other synced keys are
+  `bedtime_choices`, `bedtime_reminders`, `work_commute_minutes`, `hourly_rate`, `take_home_percent`,
+  `pay_lag_days`, `checking_minimum_cents`, `cushion_target_cents`, `wait_hours`, `monthly_budget_cents`,
+  the four `savings_goal_*` keys, `theme` and `theme_background`. The four goal keys are kept together, as one goal.
+  The other synced keys are
   never asked about (`asked_never`): `bank_profiles`, `bank_transfers` and `bank_linked_accounts` are written only by
   the PC, `pay_calendar_notice` isn't something a person sets, and the `date_order_*` keys are about the files a bank
   gives, where the newest is right. Those sync as they always did, and so does every

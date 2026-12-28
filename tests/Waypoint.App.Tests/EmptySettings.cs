@@ -1,4 +1,5 @@
 using Waypoint.Core.Background;
+using Waypoint.Core.Budget;
 using Waypoint.Core.Calendar;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
@@ -32,6 +33,8 @@ internal sealed class EmptySettings : ISettingsData
 
     public decimal? GetHourlyRate() => Rate;
 
+    public MoneyNumbers GetMoneyNumbers() => MoneyNumbers.Usual;
+
     public BedtimeSettings GetBedtime() => new();
 
     public string DescribeTonight(DateTime now) => Tonight;
@@ -53,6 +56,8 @@ internal sealed class EmptySettings : ISettingsData
     public OpReply SetCommute(string? minutes) => new(NotSaved);
 
     public OpReply SetHourlyRate(decimal? dollars) => new(NotSaved);
+
+    public OpReply SetMoneyNumber(MoneyNumber which, string typed) => new(NotSaved);
 
     public DiscordForm GetDiscord() => new(null, null, null, null, false);
 
