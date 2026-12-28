@@ -1,0 +1,139 @@
+{
+  "about": [
+    "Which shifts estimated pay counts, and how each counts once: the PC's PayShifts.cs and the phone's PayShifts.kt both run every case.",
+    "weekly is the usual hours, [weekday, start, end]. dates is hours typed for one date, [date, start, end], with nulls for a day off.",
+    "calendar is the timed shifts of the calendars set to Usually Work shift, [calendar, start, end], in local wall time, the calendar higher in Settings first.",
+    "expected is what counts from the first day through the last, [date, start, end, calendar], with null for typed hours. An end at or before its start is the next day.",
+    "Everything here is made up."
+  ],
+  "cases": [
+    {
+      "name": "With no work calendar, typed hours count as they always did",
+      "weekly": [["Monday", "09:00", "17:00"], ["Tuesday", "22:00", "06:00"], ["Wednesday", "05:00", "13:00"]],
+      "dates": [["2026-11-05", "10:00", "14:00"]],
+      "calendar": [],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", null], ["2026-11-03", "22:00", "06:00", null], ["2026-11-04", "05:00", "13:00", null], ["2026-11-05", "10:00", "14:00", null]]
+    },
+    {
+      "name": "A work calendar's shifts count with no typed hours",
+      "weekly": [],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T17:00"], ["Rota", "2026-11-04T12:00", "2026-11-04T16:30"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", "Rota"], ["2026-11-04", "12:00", "16:30", "Rota"]]
+    },
+    {
+      "name": "A shift in the usual hours and the calendar counts once",
+      "weekly": [["Monday", "09:00", "17:00"]],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T17:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", "Rota"]]
+    },
+    {
+      "name": "The calendar's hours that day take the place of the usual ones",
+      "why": "As a one-off shift typed for the day does.",
+      "weekly": [["Monday", "09:00", "17:00"], ["Tuesday", "09:00", "17:00"]],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T12:00", "2026-11-02T20:00"], ["Rota", "2026-11-03T18:00", "2026-11-03T22:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "12:00", "20:00", "Rota"], ["2026-11-03", "18:00", "22:00", "Rota"]]
+    },
+    {
+      "name": "Hours typed for a date are that date's, and so is a day off",
+      "weekly": [["Monday", "09:00", "17:00"]],
+      "dates": [["2026-11-02", "09:00", "12:00"], ["2026-11-04", null, null]],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T17:00"], ["Rota", "2026-11-04T09:00", "2026-11-04T17:00"], ["Rota", "2026-11-05T09:00", "2026-11-05T17:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "12:00", null], ["2026-11-05", "09:00", "17:00", "Rota"]]
+    },
+    {
+      "name": "The same shift in two calendars counts once",
+      "weekly": [],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T17:00"], ["Rota copy", "2026-11-02T09:00", "2026-11-02T17:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", "Rota"]]
+    },
+    {
+      "name": "Time two shifts share counts once",
+      "weekly": [],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T17:00"], ["Rota", "2026-11-02T12:00", "2026-11-02T13:00"], ["Nights", "2026-11-02T16:00", "2026-11-02T18:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", "Rota"], ["2026-11-02", "17:00", "18:00", "Nights"]]
+    },
+    {
+      "name": "Two shifts back to back both count",
+      "weekly": [],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T12:00"], ["Rota", "2026-11-02T12:00", "2026-11-02T17:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "12:00", "Rota"], ["2026-11-02", "12:00", "17:00", "Rota"]]
+    },
+    {
+      "name": "Usual hours the calendar dropped or moved this week don't count",
+      "why": "The calendar has them the week before and the week after, so leaving Monday out says canceled or moved.",
+      "weekly": [["Monday", "09:00", "17:00"]],
+      "dates": [],
+      "calendar": [["Rota", "2026-10-26T09:00", "2026-10-26T17:00"], ["Rota", "2026-11-03T09:00", "2026-11-03T17:00"], ["Rota", "2026-11-09T09:00", "2026-11-09T17:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-03", "09:00", "17:00", "Rota"]]
+    },
+    {
+      "name": "Usual hours count on a weekday the calendar never has",
+      "weekly": [["Monday", "09:00", "17:00"], ["Friday", "09:00", "17:00"]],
+      "dates": [],
+      "calendar": [["Rota", "2026-10-26T09:00", "2026-10-26T17:00"], ["Rota", "2026-11-02T09:00", "2026-11-02T17:00"], ["Rota", "2026-11-09T09:00", "2026-11-09T17:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", "Rota"], ["2026-11-06", "09:00", "17:00", null]]
+    },
+    {
+      "name": "A night shift belongs to the day it starts",
+      "weekly": [],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T22:00", "2026-11-03T06:00"], ["Rota", "2026-11-08T20:00", "2026-11-09T02:30"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "22:00", "06:00", "Rota"], ["2026-11-08", "20:00", "02:30", "Rota"]]
+    },
+    {
+      "name": "A night shift the calendar writes as two halves isn't counted on top of the typed one",
+      "weekly": [["Monday", "22:00", "06:00"]],
+      "dates": [["2026-11-02", "22:00", "06:00"]],
+      "calendar": [["Rota", "2026-11-02T22:00", "2026-11-03T00:00"], ["Rota", "2026-11-03T00:00", "2026-11-03T06:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "22:00", "06:00", null]]
+    },
+    {
+      "name": "A shift that starts before the last night's ends counts from there",
+      "weekly": [],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T22:00", "2026-11-03T06:00"], ["Rota", "2026-11-03T05:00", "2026-11-03T13:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "22:00", "06:00", "Rota"], ["2026-11-03", "06:00", "13:00", "Rota"]]
+    },
+    {
+      "name": "A shift with no length, or of a day or more, counts for nothing and leaves the usual hours",
+      "weekly": [["Monday", "09:00", "17:00"], ["Tuesday", "09:00", "17:00"]],
+      "dates": [],
+      "calendar": [["Rota", "2026-11-02T09:00", "2026-11-02T09:00"], ["Rota", "2026-11-03T09:00", "2026-11-04T09:00"], ["Rota", "2026-11-05T08:00", "2026-11-07T20:00"]],
+      "from": "2026-11-02",
+      "through": "2026-11-08",
+      "expected": [["2026-11-02", "09:00", "17:00", null], ["2026-11-03", "09:00", "17:00", null]]
+    }
+  ]
+}

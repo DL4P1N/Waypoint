@@ -7,6 +7,9 @@ public sealed record WorkShift(DateOnly Date, TimeOnly Start, TimeOnly End, int 
 
     private static readonly TimeOnly Noon = new(12, 0);
 
+    /// <summary>The calendar it was read from, for how a pay estimate was worked out, or null for typed hours.</summary>
+    public string? Calendar { get; init; }
+
     public DateTime Starts => Date.ToDateTime(Start);
 
     /// <summary>One that ends at or before the time it starts runs past midnight.</summary>

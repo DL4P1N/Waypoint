@@ -123,6 +123,9 @@ data class RepaymentShareRow(val repaymentKey: String, val itemUid: String, val 
 /** A weekly shift: day is a DayOfWeek name as the PC writes it ("Monday"), times "HH:mm". */
 data class WorkHourRow(val day: String, val startTime: String, val endTime: String)
 
+/** A timed work shift from a calendar set to Usually Work shift: the calendar's name, and UTC instants. */
+data class WorkCalendarRow(val calendar: String, val startAt: String, val endAt: String)
+
 /** A shift on one date, overriding that weekday's usual hours. Null times mean no work that day. */
 data class WorkDateRow(val workDate: String, val startTime: String?, val endTime: String?)
 
@@ -171,6 +174,7 @@ data class BudgetData(
   val repaymentShares: List<RepaymentShareRow> = emptyList(),
   val workHours: List<WorkHourRow> = emptyList(),
   val workDates: List<WorkDateRow> = emptyList(),
+  val workCalendar: List<WorkCalendarRow> = emptyList(),
   val preferences: Map<String, String> = emptyMap(),
   val openItems: List<OpenItemRow> = emptyList(),
   val firstUsedOn: String? = null,

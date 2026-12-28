@@ -18,7 +18,7 @@ Settings on the PC has a search box and these entries down its side:
 | --- | --- |
 | Look | Background, accent, text size, and a sound with reminder cards |
 | Work | **Work hours**: regular hours, one-off shifts and days off, commute or **I work from home**, and hourly pay |
-| Schedule | **Regular schedule**: classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)). **Calendar links**: your calendars, each with its options ([more](pc.md#calendar-links)) |
+| Schedule | **Regular schedule**: classes, practices, and shifts that happen every week ([more](pc.md#regular-schedule)). **Calendar links**: your calendars, each with its options, such as which one is your work calendar ([more](pc.md#calendar-links)) |
 | Bedtime | **Bedtime reminders** on or off, sleep, wind-down steps, routine steps, and late-night check-ins ([more](pc.md#bedtime)) |
 | Notes and recording | Where note files live, and the offer to record at the start of each class |
 | AI | **AI** and **AI apps (MCP)**, both below |

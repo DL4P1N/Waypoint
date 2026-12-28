@@ -10,6 +10,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -327,13 +328,21 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
    */
   fun hourlyRate(): Decimal? = BudgetText.parseDecimal(data.preferences[HOURLY_RATE_KEY])?.takeIf { it.signum() > 0 }
 
-  /** The shifts on a date: that date's own hours when it has any, or else that weekday's usual hours. */
-  fun shifts(date: LocalDate): List<WorkShift> {
+  /** The shifts on a date as pay counts them: typed hours, and the shifts in calendars set to Usually Work shift ([PayShifts]). */
+  fun shifts(date: LocalDate): List<WorkShift> = payShifts(date)
+
+  private val payShifts: (LocalDate) -> List<WorkShift> by lazy {
+    fun local(at: String) = Instant.parse(at).toLocalDateTime(zone)
+    PayShifts.join(data.workCalendar.map { WorkCalendarShift(it.calendar, local(it.startAt), local(it.endAt)) }, ::typedShifts)
+  }
+
+  /** That date's own hours when it has any, or else that weekday's usual hours, and whether they're the date's own. */
+  private fun typedShifts(date: LocalDate): Pair<List<WorkShift>, Boolean> {
     val dated = data.workDates.filter { BudgetText.date(it.workDate) == date }.map { it.startTime to it.endTime }
     val hours = dated.ifEmpty { data.workHours.filter { it.day == BudgetText.dayName(date.dayOfWeek) }.map { it.startTime to it.endTime } }
     return hours.filter { it.first != null }
       .map { WorkShift(date, BudgetText.time(it.first!!), BudgetText.time(it.second!!)) }
-      .sortedBy { it.start }
+      .sortedBy { it.start } to dated.isNotEmpty()
   }
 
   fun mainPaycheck(schedule: List<ScheduledItem> = schedule()): ScheduledItem? {

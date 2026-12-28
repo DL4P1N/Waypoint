@@ -55,7 +55,7 @@ public static class PayEstimate
 
     /// <summary>
     /// How a payday's estimate was worked out, to check against a pay stub: the days it pays for, the hours on the
-    /// schedule then, the rate, and the take-home share, which is a guess. Null if there's no period or no shifts.
+    /// schedule then, how many of them came from a work calendar, the rate, and the take-home share, which is a guess. Null if there's no period or no shifts.
     /// </summary>
     public static string? Explain(ScheduledItem pay, DateOnly payday, decimal rate, Func<DateOnly, IReadOnlyList<WorkShift>> shiftsOn)
     {
@@ -64,26 +64,35 @@ public static class PayEstimate
             return null;
         }
 
-        var hours = 0m;
+        var shifts = new List<WorkShift>();
         for (var day = period.From; day <= period.Through; day = day.AddDays(1))
         {
-            hours += shiftsOn(day).Sum(Hours);
+            shifts.AddRange(shiftsOn(day));
         }
 
+        var hours = shifts.Sum(Hours);
         if (hours <= 0)
         {
             return null;
         }
 
         var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var calendars = shifts.Where(shift => shift.Calendar is not null).Select(shift => shift.Calendar!).Distinct().ToList();
+        var from = calendars.Count == 0 ? "" : string.Format(
+            culture,
+            " ({0:0.##} of them from shifts in the {1} {2})",
+            shifts.Where(shift => shift.Calendar is not null).Sum(Hours),
+            calendars.Count == 1 ? "calendar" : "calendars",
+            string.Join(" and ", calendars));
         return string.Format(
             culture,
-            "It pays for {0:MMM d} to {1:MMM d}: {2:0.##} hours on your schedule × ${3:0.00} × {4:0%} take-home, which is a rough guess at withholding. If a pay stub says otherwise, the hours or the share are off.",
+            "It pays for {0:MMM d} to {1:MMM d}: {2:0.##} hours on your schedule{5} × ${3:0.00} × {4:0%} take-home, which is a rough guess at withholding. If a pay stub says otherwise, the hours or the share are off.",
             period.From,
             period.Through,
             hours,
             rate,
-            TakeHomeShare);
+            TakeHomeShare,
+            from);
     }
 
     /// <summary>

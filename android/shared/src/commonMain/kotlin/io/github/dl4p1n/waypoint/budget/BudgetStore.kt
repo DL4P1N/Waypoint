@@ -26,6 +26,7 @@ import io.github.dl4p1n.waypoint.find.PurchaseSearch as FindPurchaseSearch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -69,9 +70,9 @@ class BudgetStore(
   /** Told of payment app money read from a file on this phone, before it's kept: its reply says so, so no notification does (notify.MoneyNotices). */
   var paymentsImported: suspend (List<RepaymentRow>) -> Unit = {}
 
-  /** The budget as it is, again after every change to it, to the work hours, or to the bank profiles. */
+  /** The budget as it is, again after every change to it, to the work hours, to a work calendar's shifts, or to the bank profiles. */
   fun observe(): Flow<BudgetData> =
-    combine(dao.observeChanges(), db.evening().observeWeekly(), profiles) { changes, _, bank ->
+    combine(dao.observeChanges(), db.evening().observeWeekly(), db.calendars().observeWorkShifts().distinctUntilChanged(), profiles) { changes, _, _, bank ->
         BankProfiles.adopt(bank)
         changes
       }
@@ -264,6 +265,7 @@ class BudgetStore(
       repaymentShares = dao.allRepaymentShares().mapNotNull { row -> row.itemUid?.let { RepaymentShareRow(row.repaymentKey, it, row.cents, row.id, row.answerId) } },
       workHours = evening.weekly().map { WorkHourRow(it.day, it.startTime, it.endTime) },
       workDates = evening.dates().map { WorkDateRow(it.workDate, it.startTime, it.endTime) },
+      workCalendar = db.calendars().workShifts(),
       preferences = dao.preferences().filter { it.uid.startsWith(PREF) }.associate { it.uid.removePrefix(PREF) to it.value },
       // A to-do's amount lives on the PC, and sync holds it here to send back. The forecast reads it from there, so
       // a repeating to-do with an amount is a bill on the phone as it is on the PC (GetForecastSchedule).

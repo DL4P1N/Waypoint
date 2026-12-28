@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
+import io.github.dl4p1n.waypoint.budget.WorkCalendarRow
 import io.github.dl4p1n.waypoint.core.CalendarGroup
 import io.github.dl4p1n.waypoint.core.StandInRow
 import io.github.dl4p1n.waypoint.core.calendar.EventType
@@ -171,6 +172,11 @@ const val NOT_SHOWN_HIGHER =
  */
 const val LAST_DAY = "(CASE WHEN o.end_date > o.date THEN date(o.end_date, '-1 day') ELSE o.date END)"
 
+private const val WORK_SHIFTS =
+  "SELECT c.name AS calendar, o.start_at AS startAt, o.end_at AS endAt FROM calendar_occurrences o " +
+    "JOIN calendars c ON c.id = o.calendar_id AND c.removed_at IS NULL AND c.usually = 'Shift' " +
+    "WHERE o.type = 'Shift' AND o.hidden = 0 AND o.all_day = 0 AND o.start_at IS NOT NULL AND o.end_at IS NOT NULL ORDER BY c.position, c.id, o.id"
+
 @Dao
 interface CalendarDao {
   @Query("SELECT * FROM calendars WHERE removed_at IS NULL ORDER BY position, id") fun observeActive(): Flow<List<CalendarEntity>>
@@ -218,6 +224,14 @@ interface CalendarDao {
   fun observeGroups(today: String): Flow<List<CalendarGroup>>
 
   @Query("SELECT * FROM calendar_occurrences WHERE calendar_id = :calendarId") suspend fun occurrencesOf(calendarId: Long): List<OccurrenceEntity>
+
+  /**
+   * The timed shifts in calendars set to Usually Work shift, which count toward estimated pay (the PC's
+   * GetWorkCalendarShifts). No other calendar's do. One checked off was worked, so it's here too.
+   */
+  @Query(WORK_SHIFTS) suspend fun workShifts(): List<WorkCalendarRow>
+
+  @Query(WORK_SHIFTS) fun observeWorkShifts(): Flow<List<WorkCalendarRow>>
 
   @Insert suspend fun insertOccurrences(rows: List<OccurrenceEntity>)
 

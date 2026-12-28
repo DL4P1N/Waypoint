@@ -8,7 +8,13 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 /** One work shift on a date, as the PC's WorkShift (only its times matter to pay). */
-data class WorkShift(val date: LocalDate, val start: LocalTime, val end: LocalTime)
+data class WorkShift(
+  val date: LocalDate,
+  val start: LocalTime,
+  val end: LocalTime,
+  /** The calendar it was read from, for how an estimate was worked out, or null for typed hours. */
+  val calendar: String? = null,
+)
 
 /**
  * Estimates each paycheck from the work shifts in its pay period and the hourly rate, ported from the PC's
@@ -54,22 +60,23 @@ object PayEstimate {
     return null
   }
 
-  private fun hoursIn(period: Pair<LocalDate, LocalDate>, shiftsOn: (LocalDate) -> List<WorkShift>): Decimal {
-    var hours = Decimal.ZERO
-    var day = period.first
-    while (day <= period.second) {
-      for (shift in shiftsOn(day)) hours = hours.add(hours(shift))
-      day = day.plusDays(1)
-    }
-    return hours
-  }
+  private fun shiftsIn(period: Pair<LocalDate, LocalDate>, shiftsOn: (LocalDate) -> List<WorkShift>): List<WorkShift> =
+    generateSequence(period.first) { it.plusDays(1) }.takeWhile { it <= period.second }.flatMap { shiftsOn(it) }.toList()
+
+  private fun hoursIn(shifts: List<WorkShift>): Decimal = shifts.fold(Decimal.ZERO) { hours, shift -> hours.add(hours(shift)) }
 
   /** How a payday's estimate was worked out, to check against a pay stub. Null if there's no period or no shifts. */
   fun explain(pay: ScheduledItem, payday: LocalDate, rate: Decimal, shiftsOn: (LocalDate) -> List<WorkShift>): String? {
     val period = period(pay, payday) ?: return null
-    val hours = hoursIn(period, shiftsOn)
+    val shifts = shiftsIn(period, shiftsOn)
+    val hours = hoursIn(shifts)
     if (hours.signum() <= 0) return null
-    return "It pays for ${BudgetText.short(period.first)} to ${BudgetText.short(period.second)}: ${BudgetText.upToTwoPlaces(hours)} hours on your schedule × " +
+    val fromCalendar = shifts.filter { it.calendar != null }
+    val calendars = fromCalendar.mapNotNull { it.calendar }.distinct()
+    val from =
+      if (calendars.isEmpty()) ""
+      else " (${BudgetText.upToTwoPlaces(hoursIn(fromCalendar))} of them from shifts in the ${if (calendars.size == 1) "calendar" else "calendars"} ${calendars.joinToString(" and ")})"
+    return "It pays for ${BudgetText.short(period.first)} to ${BudgetText.short(period.second)}: ${BudgetText.upToTwoPlaces(hours)} hours on your schedule$from × " +
       "$${BudgetText.twoPlaces(rate)} × ${BudgetText.percent(TAKE_HOME_SHARE)} take-home, which is a rough guess at withholding. " +
       "If a pay stub says otherwise, the hours or the share are off."
   }
@@ -81,7 +88,7 @@ object PayEstimate {
       val payday = today.plusDays(offset.toLong())
       if (!BudgetMath.falls(pay, payday)) continue
       val period = period(pay, payday) ?: continue
-      cents(hoursIn(period, shiftsOn), rate)?.let { amounts[payday] = it }
+      cents(hoursIn(shiftsIn(period, shiftsOn)), rate)?.let { amounts[payday] = it }
     }
     return if (amounts.isNotEmpty()) pay.copy(amounts = amounts) else pay
   }

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Budget;
 using Waypoint.Core.Capture;
+using Waypoint.Core.Schedule;
 
 namespace Waypoint.Core.Data;
 
@@ -42,7 +43,7 @@ public sealed partial class WaypointDatabase
     /// <summary>
     /// The schedule plus any open recurring item that already carries an amount, at its next date. A to-do with the
     /// same name as a bill on the schedule is that bill, so it isn't counted twice. Once an hourly rate is set, the main
-    /// paycheck is estimated from the shifts in each pay period, and keeps its flat amount for a period with none.
+    /// paycheck is estimated from the shifts in each pay period (<see cref="GetPayShifts"/>), and keeps its flat amount for a period with none.
     /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck. A transfer already seen
     /// leaving checking ahead of its date is left out for that date, since the balance is already down by it.
     /// </summary>
@@ -56,7 +57,7 @@ public sealed partial class WaypointDatabase
             ? TransferCheck.SeenEarly(day, saved, GetScheduleAddedOn(), GetTransferSightings(day.AddDays(-TransferCheck.LookBackDays - 7)))
             : new Dictionary<long, IReadOnlySet<DateOnly>>();
         var schedule = saved
-            .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, GetShifts) : item)
+            .Select(item => main is not null && item.Id == main.Id && rate is { } perHour ? PayEstimate.WithEstimates(item, day, BudgetMath.ForecastDays, perHour, GetPayShifts()) : item)
             .Select(item => sent.TryGetValue(item.Id, out var dates) ? item with { Sent = dates } : item)
             .ToList();
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -64,6 +65,47 @@ public sealed partial class WaypointDatabase
             .Where(item => item is { Recurs: not null, DueDate: not null, AmountCents: > 0 } && item.Kind != ItemKind.Expense && !billNames.Contains(item.Title))
             .Select(item => new ScheduledItem(item.Title, -item.AmountCents!.Value, [], Pattern: PayPattern.Once, Anchor: item.DueDate));
         return schedule.Concat(bills).ToList();
+    }
+
+    /// <summary>
+    /// A day's shifts as pay counts them: typed hours, and the shifts in calendars set to Usually Work shift
+    /// (<see cref="PayShifts"/>). No other calendar's count, whatever a correction calls its events.
+    /// </summary>
+    private Func<DateOnly, IReadOnlyList<WorkShift>> GetPayShifts() =>
+        GetWorkCalendarShifts() is { Count: > 0 } calendar ? PayShifts.Join(calendar, date => (GetShifts(date), HasDatedHours(date))) : GetShifts;
+
+    private List<WorkCalendarShift> GetWorkCalendarShifts()
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        // A shift checked off was worked, so it stays. A hidden, canceled or all-day one doesn't count.
+        command.CommandText = """
+            SELECT c.name, e.due_at, e.ends_at
+            FROM calendar_events e JOIN calendars c ON c.id = e.calendar_id AND c.removed_at IS NULL AND c.usually = 'Shift'
+            WHERE e.type = 'Shift' AND e.hidden = 0 AND e.canceled = 0 AND e.due_at IS NOT NULL AND e.ends_at IS NOT NULL AND e.due_override IS NULL
+            ORDER BY c.position, c.id, e.id
+            """;
+        var shifts = new List<WorkCalendarShift>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            shifts.Add(new WorkCalendarShift(
+                reader.GetString(0),
+                DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture).LocalDateTime,
+                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture).LocalDateTime));
+        }
+
+        return shifts;
+    }
+
+    /// <summary>Whether a date has hours typed for it alone, a day off included.</summary>
+    private bool HasDatedHours(DateOnly date)
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM work_dates WHERE work_date = $date)";
+        command.Parameters.AddWithValue("$date", Day(date));
+        return (long)command.ExecuteScalar()! != 0;
     }
 
     public OpReply SetPaySchedule(string? pattern, IReadOnlyList<string> days, long? cents, DateTime? next)
@@ -252,7 +294,7 @@ public sealed partial class WaypointDatabase
         {
             next = $"Next pay: about {WholeDollars(estimated.AmountOn(date))} on {date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}.";
             how = $"How this is worked out: from your shifts at {Briefing.Money((long)(rate * 100))} an hour."
-                + (PayEstimate.Explain(pay, date, rate, GetShifts) is { } explained ? $" {explained}" : "") + " ";
+                + (PayEstimate.Explain(pay, date, rate, GetPayShifts()) is { } explained ? $" {explained}" : "") + " ";
         }
         else
         {
@@ -605,7 +647,7 @@ public sealed partial class WaypointDatabase
         return schedule
             .Where(item => item.AmountCents > 0)
             .Select(item => main is not null && item.Id == main.Id && rate is { } perHour
-                ? PayEstimate.WithEstimates(item, day.AddDays(-BudgetMath.PayMatchDays), BudgetMath.PayMatchDays * 2, perHour, GetShifts)
+                ? PayEstimate.WithEstimates(item, day.AddDays(-BudgetMath.PayMatchDays), BudgetMath.PayMatchDays * 2, perHour, GetPayShifts())
                 : item)
             .ToList();
     }
