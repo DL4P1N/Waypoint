@@ -121,6 +121,28 @@ table, its groups, its references, and the columns that never leave a device.
   passed on. When a later version gains the column, table or kind, it takes the held values in, with their stamps.
   The phone does this as each merge starts (PhoneCodec.adoptHeldFields and SyncAdopt): a held field moves into its
   new column or child table, and a record held whole that it can now show waits to be let out by that merge.
+- **What a newer version sends an older PC** (2026-12-28). The phone is often updated first, so the PC keeps what it
+  doesn't know yet and passes it on to the other phones, as the phones do:
+  - *A table* `schema.json` doesn't list: the record is kept whole in `sync_held` and is in the change log, so the
+    feed sends it on as it came. Deleted, only the delete stays, in the change log. The table's name has to be
+    written as `schema.json` writes them, the uid and every stamp well formed, and nothing else in it is looked at.
+  - *A group or a field* it doesn't list, in a table it does: kept in `sync_fields.held` beside the record's row and
+    sent on with it. A change made on the PC to that group keeps the field, as it keeps any held value.
+  - *A value* it doesn't know in a field it does (a kind, a way of repeating, what a History row did, a filter's
+    sort, a day of the week): the row is written as it came and sent on as it is. Whatever reads that table leaves
+    the row out (`WaypointDatabase.Knows`, `Recurrence.TryParse`): it's never shown as some other kind or brought
+    back on days the PC would be guessing at, and nothing rings for it. The row isn't kept out of its table as the
+    phones keep a kind they can't show, for two reasons. An older version started again after a roll-back finds such
+    rows already in its tables, written by the newer version on this same PC, so reading past them has to be safe
+    whatever sync does. And the PC's rows point at each other by row id, from tables that never sync too, so taking
+    one out and putting it back later would cut those links.
+
+  The version that knows them takes them in when it first opens the database (`WaypointDatabase.TakeInHeld`, run when
+  the sync triggers have changed, which they do whenever `schema.json` gives the PC a table, group or column): a held
+  value goes into its column with its group's stamp, and a record held whole goes into its table through a merge of
+  nothing. Neither gets a new change number, since every other device already has it. A whole record whose parent or
+  required value isn't here, or that the database won't take, stays whole and is tried again by each merge. It's
+  never left waiting outside the change log, where it would read as deleted.
 
 ### 1.3 `items`, field by field
 
@@ -174,7 +196,8 @@ item isn't on.
   one group per column. Each gets a `uid` column.
 - **Preferences**: one record per listed key, with uid `pref:<key>` and one group, `value`.
 - **A table the phone gains later.** A record the phone held whole because it had no table for it is written into
-  that table at the next merge after an update brings one, so nothing has to be sent again.
+  that table at the next merge after an update brings one, so nothing has to be sent again. The PC does the same when
+  the updated version opens, and at each merge after (1.2).
 
 ### 1.5 Sync bookkeeping
 
@@ -348,7 +371,9 @@ again later merges cleanly.
   there, and the cursor moves past it. So each cursor keeps the list of keys the version that set it knew, and after
   an update that knows others the device reads the peer's feed from the start once, which brings the row it refused and
   changes nothing else. A version from before that needed the key stamped again, so the PC stamps
-  `bank_linked_accounts` again after each bank sync, changed or not.
+  `bank_linked_accounts` again after each bank sync, changed or not. A setting that doesn't sync is never kept for a
+  later version either: it's refused before the merge looks at what it doesn't know (1.2), so it is in neither
+  `sync_held` nor the change log, and is never passed on.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
   key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
@@ -749,6 +774,17 @@ asked. A newer member list comes with the `welcome` when `members_version` diffe
   group by group before the merge, so a newer stamp wins whichever copy holds it. A record with a value that can't be
   read (it doesn't fit `schema.json`, or isn't a record at all) is skipped. Both are logged by table and uid only,
   never their values.
+- **Left out, and the cursor.** The PC's cursor moves past a record its merge skipped, so the phone doesn't send it
+  again. A later version may be able to take it, so the cursor is saved with a mark naming the build that skipped
+  (`skipped` in `sync-cursors.json`), and the first build that isn't that one reads the phone's feed from the start
+  once, as after an update that syncs more settings (1.8). What's already here merges as no change. The mark goes
+  once such a merge leaves nothing out.
+- **Room for what nobody can see.** Records of tables this version doesn't know can't be seen or deleted on the PC,
+  so another device isn't let fill it with them: `sync_held` keeps at most 10,000 records whole, and about 32 MB of
+  them (`SyncMerger.MaxHeldRecords`, `MaxHeldBytes`). Past either, a new one is skipped with a line in the log, the
+  rest of the merge lands, and the cursor's mark brings it back after an update. One already kept still takes its
+  changes while they fit the bytes. Groups and fields the PC doesn't know have no limit of their own: they belong to
+  a record the person can see and delete, and one record is never more than a message carries.
 - **Idempotency.** Merging the same record again changes nothing: equal stamps are a no-op. A push whose answer was
   lost is just sent again. There are no once-keys for data. `ring` and `check` are questions, so asking twice is harmless.
 - **When sessions run.**
@@ -1139,7 +1175,8 @@ PC and pair the phone again.
 
 **Parsing.** Every message is length-checked before reading. JSON is parsed strictly against `schema.json` types.
 References are checked and text lengths capped. A held value is only data, never code. A session over its limits is
-closed.
+closed. What `schema.json` doesn't list is from a later version and is kept, not refused (1.2): the PC checks the
+table's name, the uid and the stamps, reads nothing else of it, and never names the table in its log.
 
 **Logs.** Never a key, QR, join code or record's contents: only counts, device ids and errors.
 

@@ -367,10 +367,17 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
+            // One of a sort this version doesn't know is left out, and stays as it is.
+            var source = FilterSource.Group;
+            if (reader.GetString(2) != "Class" && !Knows(reader.GetString(2), out source))
+            {
+                continue;
+            }
+
             filters.Add(new ToDoFilter(
                 reader.GetInt64(0),
                 reader.GetString(1),
-                reader.GetString(2) == "Class" ? FilterSource.Group : Enum.Parse<FilterSource>(reader.GetString(2)),
+                source,
                 reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.GetInt32(4)));
         }

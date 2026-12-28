@@ -69,6 +69,15 @@ public sealed partial class WaypointDatabase
                 }
             }
 
+            // A field this version doesn't know is kept in held too, and passed on.
+            foreach (var (name, node) in stored.Held ?? [])
+            {
+                if (group.Fields.All(field => field.Name != name))
+                {
+                    value[name] = node?.DeepClone();
+                }
+            }
+
             record.Groups[group.Name] = new MergeGroup(stored.Stamp ?? born, stored.Base, value);
         }
 
@@ -342,6 +351,15 @@ public sealed partial class WaypointDatabase
         public IEnumerable<string> Find(string table, string field, string value, bool noCase) => FindSyncUids(connection, table, field, value, noCase);
 
         public IReadOnlyList<HeldRecord> Held() => ReadSyncHeld(connection);
+
+        public (int Records, long Bytes) HeldWholeSize()
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*), COALESCE(SUM(LENGTH(record)), 0) FROM sync_held WHERE waiting_for IS NULL";
+            using var reader = command.ExecuteReader();
+            reader.Read();
+            return ((int)reader.GetInt64(0), reader.GetInt64(1));
+        }
     }
 
     // ---- Writing ----
@@ -413,15 +431,20 @@ public sealed partial class WaypointDatabase
     private static void ApplyOnce(SqliteConnection connection, MergeOutcome outcome, TimeZoneInfo zone, Dictionary<string, string?> left)
     {
         RunSql(connection, "UPDATE sync_clock SET applying = 1");
-        var written = outcome.Written.ToHashSet(StringComparer.Ordinal);
         var all = outcome.After
             .Where(pair => pair.Value is not null)
             .Select(pair => (Key: pair.Key, After: pair.Value!, Before: outcome.Before.GetValueOrDefault(pair.Key)))
             .OrderBy(change => Sync.Order(change.After.Table))
             .ThenBy(change => change.After.Uid, StringComparer.Ordinal)
             .ToList();
-        LeaveOutChildren(all.Where(change => written.Contains(change.Key)).Select(change => change.After).ToList(), left);
-        var changes = all.Where(change => !left.ContainsKey(change.Key)).ToList();
+        var decided = outcome.Written.ToHashSet(StringComparer.Ordinal);
+        LeaveOutChildren(all.Where(change => decided.Contains(change.Key)).Select(change => change.After).ToList(), left);
+
+        // A record kept whole until now that can't be written after all stays whole, with what the merge made of it,
+        // and is still passed on. Were it left waiting it would read as deleted, since the change log knows it.
+        var whole = left.Keys.Where(outcome.TakenIn.Contains).ToHashSet(StringComparer.Ordinal);
+        var written = decided.Where(key => !whole.Contains(key)).ToHashSet(StringComparer.Ordinal);
+        var changes = all.Where(change => !left.ContainsKey(change.Key) || whole.Contains(change.Key)).ToList();
 
         // Rows on their way out give up their key first, so a joined record can take its name.
         foreach (var (key, after, before) in changes.Where(change => written.Contains(change.Key) && !change.After.Live))
@@ -456,8 +479,10 @@ public sealed partial class WaypointDatabase
         var seq = clock.Seq;
         foreach (var (key, after, before) in changes)
         {
+            // One taken in from sync_held gets its groups' stamps and held values written, which sync_held kept until now.
             var contentChanged = !after.SameAs(before);
-            if (!contentChanged && after.Via == before?.Via)
+            var takenIn = outcome.TakenIn.Contains(key) && !whole.Contains(key);
+            if (!contentChanged && after.Via == before?.Via && !takenIn)
             {
                 continue;
             }
@@ -467,10 +492,10 @@ public sealed partial class WaypointDatabase
                 seq++;
             }
 
-            WriteSyncState(connection, after, contentChanged ? seq : null);
+            WriteSyncState(connection, after, contentChanged ? seq : null, takenIn);
         }
 
-        foreach (var key in outcome.HeldRemoved)
+        foreach (var key in outcome.HeldRemoved.Where(key => !whole.Contains(key)))
         {
             var slash = key.IndexOf('/', StringComparison.Ordinal);
             using var remove = connection.CreateCommand();
@@ -481,8 +506,10 @@ public sealed partial class WaypointDatabase
         }
 
         // A record left out keeps the merge's result, stamps and all, so a later copy still wins or loses by them.
-        var waiting = all.Where(change => left.GetValueOrDefault(change.Key) is not null)
-            .Select(change => new HeldRecord(change.After.Table, change.After.Uid, left[change.Key], change.After.ToRecord(), change.After.Via ?? change.Before?.Via));
+        var waiting = all.Where(change => left.GetValueOrDefault(change.Key) is not null || whole.Contains(change.Key))
+            .Select(change => whole.Contains(change.Key)
+                ? new HeldRecord(change.After.Table, change.After.Uid, null, change.After.ToRecord())
+                : new HeldRecord(change.After.Table, change.After.Uid, left[change.Key], change.After.ToRecord(), change.After.Via ?? change.Before?.Via));
         foreach (var held in outcome.HeldPut.Values.Where(held => !left.ContainsKey(held.Key)).Concat(waiting))
         {
             var json = SyncJson.ToJson(held.Record);
@@ -538,8 +565,11 @@ public sealed partial class WaypointDatabase
         }
     }
 
-    /// <summary>sync_rows and sync_fields for one record. A null change number keeps the one it has.</summary>
-    private static void WriteSyncState(SqliteConnection connection, MergeRecord record, long? seq)
+    /// <summary>
+    /// sync_rows and sync_fields for one record. A null change number keeps the one it has, and then sync_fields is
+    /// left alone unless <paramref name="fields"/> asks for it.
+    /// </summary>
+    private static void WriteSyncState(SqliteConnection connection, MergeRecord record, long? seq, bool fields = false)
     {
         using (var row = connection.CreateCommand())
         {
@@ -556,11 +586,18 @@ public sealed partial class WaypointDatabase
             row.ExecuteNonQuery();
         }
 
-        if (seq is null)
+        if (seq is not null || fields)
         {
-            return;
+            WriteSyncFields(connection, record);
         }
+    }
 
+    /// <summary>
+    /// sync_fields for one record: each group changed since birth, or with values this PC has no column for. A record
+    /// of a table this version doesn't know has none, since sync_held keeps all of it.
+    /// </summary>
+    private static void WriteSyncFields(SqliteConnection connection, MergeRecord record)
+    {
         using (var clear = connection.CreateCommand())
         {
             clear.CommandText = "DELETE FROM sync_fields WHERE table_name = $table AND uid = $uid";
@@ -570,7 +607,7 @@ public sealed partial class WaypointDatabase
         }
 
         var spec = Sync.Table(record.Table);
-        foreach (var (name, group) in record.Live ? record.Groups : [])
+        foreach (var (name, group) in record.Live && spec is not null ? record.Groups : [])
         {
             var held = HeldOf(spec?.Group(name), group.Value);
             if (group.Stamp == record.Born && group.Base is null && held is null)
@@ -590,7 +627,10 @@ public sealed partial class WaypointDatabase
         }
     }
 
-    /// <summary>The group's values this PC has no column for, or null when there are none.</summary>
+    /// <summary>
+    /// The group's values this PC has no column for, or null when there are none: a field sync/schema.json gives no
+    /// place on the PC, and one this version doesn't know, which a later version sent.
+    /// </summary>
     private static JsonObject? HeldOf(SyncGroupSpec? group, JsonObject value)
     {
         if (group is null)
@@ -599,11 +639,11 @@ public sealed partial class WaypointDatabase
         }
 
         var held = new JsonObject();
-        foreach (var field in group.Fields.Where(field => field.Pc.Kind == SyncPlaceKind.Held))
+        foreach (var (name, node) in value)
         {
-            if (value.TryGetPropertyValue(field.Name, out var node))
+            if (group.Fields.FirstOrDefault(field => field.Name == name) is not { Pc.HasPlace: true })
             {
-                held[field.Name] = node?.DeepClone();
+                held[name] = node?.DeepClone();
             }
         }
 

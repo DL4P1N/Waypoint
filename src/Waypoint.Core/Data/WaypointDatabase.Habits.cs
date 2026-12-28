@@ -76,7 +76,10 @@ public sealed partial class WaypointDatabase
                     continue;
                 }
 
-                sittings.Add(new PastSitting(Enum.Parse<ItemKind>(reader.GetString(4)), !reader.IsDBNull(0), ended, (ended - began).TotalMinutes));
+                if (Knows<ItemKind>(reader.GetString(4), out var kind))
+                {
+                    sittings.Add(new PastSitting(kind, !reader.IsDBNull(0), ended, (ended - began).TotalMinutes));
+                }
             }
         }
 
@@ -105,8 +108,10 @@ public sealed partial class WaypointDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                var entry = ReadHistory(reader);
-                finishes.Add(new PastFinish(entry.Kind, entry.DueDate!.Value, DateOnly.FromDateTime(entry.At)));
+                if (ReadHistory(reader) is { } entry)
+                {
+                    finishes.Add(new PastFinish(entry.Kind, entry.DueDate!.Value, DateOnly.FromDateTime(entry.At)));
+                }
             }
         }
 

@@ -47,6 +47,12 @@ public static partial class SyncValues
         uid.Length > 0 && (!UuidPattern().IsMatch(uid) || uid.Equals(uid.ToLowerInvariant(), StringComparison.Ordinal));
 
     /// <summary>
+    /// A table's name as sync/schema.json writes them: lower case letters, digits and underscores, starting with a
+    /// letter. Asked of a table this version doesn't know before its record is kept.
+    /// </summary>
+    public static bool ValidTable(string table) => TablePattern().IsMatch(table);
+
+    /// <summary>
     /// A record named for a log line, with nothing of the person's in it: table/uid for a random uid, or only the table
     /// for one made from something else, such as a calendar feed's own UID. A table sync/schema.json doesn't list is
     /// named unknown.
@@ -188,6 +194,9 @@ public static partial class SyncValues
 
     [GeneratedRegex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")]
     private static partial Regex UuidPattern();
+
+    [GeneratedRegex("^[a-z][a-z0-9_]{0,63}$")]
+    private static partial Regex TablePattern();
 }
 
 /// <summary>Records to and from their wire JSON: {t, u, born, gone, g: {group: {s, b, v}}}.</summary>

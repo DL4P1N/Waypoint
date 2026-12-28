@@ -48,7 +48,12 @@ public sealed partial class WaypointDatabase
                 return null;
             }
 
-            item = ReadItem(reader);
+            if (ReadItem(reader) is not { } found)
+            {
+                return null;
+            }
+
+            item = found;
             repeatMinutes = reader.IsDBNull(11) ? null : reader.GetInt32(11);
         }
 

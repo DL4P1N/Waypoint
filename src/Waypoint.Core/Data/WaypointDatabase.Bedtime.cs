@@ -380,7 +380,10 @@ public sealed partial class WaypointDatabase : IBedtimeLog
             var weekly = new List<(DayOfWeek Day, string Start, string End)>();
             while (reader.Read())
             {
-                weekly.Add((Enum.Parse<DayOfWeek>(reader.GetString(0)), reader.GetString(1), reader.GetString(2)));
+                if (Knows<DayOfWeek>(reader.GetString(0), out var day))
+                {
+                    weekly.Add((day, reader.GetString(1), reader.GetString(2)));
+                }
             }
 
             lines.AddRange(weekly

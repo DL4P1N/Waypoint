@@ -27,7 +27,10 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            entries.Add(ReadHistory(reader));
+            if (ReadHistory(reader) is { } entry)
+            {
+                entries.Add(entry);
+            }
         }
 
         return entries;
@@ -65,8 +68,7 @@ public sealed partial class WaypointDatabase
         using var reader = command.ExecuteReader();
         while (entries.Count < limit && reader.Read())
         {
-            var entry = ReadHistory(reader);
-            if ($"{entry.Title} {entry.Course}".Contains(clean, StringComparison.OrdinalIgnoreCase))
+            if (ReadHistory(reader) is { } entry && $"{entry.Title} {entry.Course}".Contains(clean, StringComparison.OrdinalIgnoreCase))
             {
                 entries.Add(entry);
             }
@@ -388,13 +390,15 @@ public sealed partial class WaypointDatabase
         return reminders;
     }
 
-    private static HistoryEntry ReadHistory(SqliteDataReader reader) => new(
+    /// <summary>A History row, or null when what was done, where its item lives or its kind is one this version doesn't know (<see cref="Knows"/>).</summary>
+    private static HistoryEntry? ReadHistory(SqliteDataReader reader) =>
+        !Knows<HistoryAction>(reader.GetString(2), out var action) || !Knows<ItemSource>(reader.GetString(3), out var source) || !Knows<ItemKind>(reader.GetString(5), out var kind) ? null : new(
         reader.GetInt64(0),
         DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture),
-        Enum.Parse<HistoryAction>(reader.GetString(2)),
-        Enum.Parse<ItemSource>(reader.GetString(3)),
+        action,
+        source,
         reader.GetInt64(4),
-        Enum.Parse<ItemKind>(reader.GetString(5)),
+        kind,
         reader.GetString(6),
         reader.IsDBNull(7) ? null : reader.GetString(7),
         reader.IsDBNull(8) ? null : DateOnly.Parse(reader.GetString(8), CultureInfo.InvariantCulture),

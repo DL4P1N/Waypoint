@@ -32,6 +32,27 @@ public sealed record Recurrence(RecurrenceUnit Unit, int Interval = 1, int? DayO
             parts[2].Length > 0 ? int.Parse(parts[2], CultureInfo.InvariantCulture) : null);
     }
 
+    /// <summary>
+    /// What <see cref="Format"/> wrote, or null when it isn't a way of repeating this version knows: a later version on
+    /// another device wrote it, and reading it as anything else could bring the item back on the wrong days.
+    /// </summary>
+    public static Recurrence? TryParse(string text)
+    {
+        var parts = text.Split('/');
+        if (parts.Length != 3 || !Enum.TryParse<RecurrenceUnit>(parts[0], out var unit) || !Enum.IsDefined(unit) || unit.ToString() != parts[0]
+            || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var interval))
+        {
+            return null;
+        }
+
+        if (parts[2].Length == 0)
+        {
+            return new Recurrence(unit, interval);
+        }
+
+        return int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var day) ? new Recurrence(unit, interval, day) : null;
+    }
+
     /// <summary>The first occurrence after <paramref name="after"/>, so missed ones don't pile up.</summary>
     public DateOnly Next(DateOnly from, DateOnly after)
     {

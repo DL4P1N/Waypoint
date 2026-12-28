@@ -24,6 +24,12 @@ public sealed class PcSyncStore : ISyncStore
 
     // Kept with each cursor: the settings this version syncs. A version that didn't know one refused its row and moved on.
     private static readonly string SettingKeys = string.Join(',', SyncSchema.Shared.Table("preferences")?.OnlyKeys ?? []);
+
+    /// <summary>
+    /// Which build of Waypoint this is. Kept with a cursor whose merge left a record out, so the first build that isn't
+    /// this one reads that feed again from the start (<see cref="CursorFor"/>).
+    /// </summary>
+    internal string Build { get; init; } = typeof(PcSyncStore).Assembly.ManifestModule.ModuleVersionId.ToString("N");
     private readonly Dictionary<string, List<SyncRecord>> _staged = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
@@ -114,7 +120,7 @@ public sealed class PcSyncStore : ISyncStore
             Changed?.Invoke(this, new SyncChangedEventArgs(outcome.Written));
         }
 
-        SaveCursor(peer, through);
+        SaveCursor(peer, through, outcome.Skipped > 0);
 
         return new SyncMergeResult(outcome.Merged, outcome.Written, null);
     }
@@ -130,6 +136,8 @@ public sealed class PcSyncStore : ISyncStore
     /// <summary>
     /// How far the peer's feed is merged. After an update that syncs more settings it's back at the start, once, so one
     /// the older version refused isn't missed (docs/design/sync-design.md 1.8); what's already here merges as no change.
+    /// The same after any update, when a merge by the version before left a record out: the cursor had moved past it,
+    /// and this version may be able to take it.
     /// </summary>
     public SyncCursor? CursorFor(string peer)
     {
@@ -140,9 +148,12 @@ public sealed class PcSyncStore : ISyncStore
         }
 
         return file["cursors"]?[peer] is JsonObject cursor
-            ? new SyncCursor(cursor["epoch"]!.GetValue<string>(), cursor["settings"]?.GetValue<string>() == SettingKeys ? cursor["seq"]!.GetValue<long>() : 0)
+            ? new SyncCursor(cursor["epoch"]!.GetValue<string>(), cursor["settings"]?.GetValue<string>() == SettingKeys && !SkippedByAnother(cursor) ? cursor["seq"]!.GetValue<long>() : 0)
             : null;
     }
+
+    /// <summary>Whether a merge up to this cursor left a record out, and it wasn't this build that did.</summary>
+    private bool SkippedByAnother(JsonObject cursor) => cursor["skipped"] is JsonValue skipped && skipped.TryGetValue<string>(out var build) && build != Build;
 
     /// <summary>How long a deleted record stays in the change log at least (docs/design/sync-design.md 2.6).</summary>
     public static readonly TimeSpan KeepDeletes = TimeSpan.FromDays(400);
@@ -204,7 +215,8 @@ public sealed class PcSyncStore : ISyncStore
         return merged <= 0 ? 0 : _database.DropOldSyncDeletes((now - KeepDeletes).ToUnixTimeMilliseconds(), merged);
     }
 
-    private void SaveCursor(string peer, SyncCursor through)
+    /// <param name="skipped">The merge left a record out. Kept until a merge by another build leaves none out.</param>
+    private void SaveCursor(string peer, SyncCursor through, bool skipped)
     {
         lock (_gate)
         {
@@ -215,7 +227,13 @@ public sealed class PcSyncStore : ISyncStore
                 file = new JsonObject { ["epoch"] = Epoch, ["cursors"] = new JsonObject() };
             }
 
-            file["cursors"]![peer] = new JsonObject { ["epoch"] = through.Epoch, ["seq"] = through.Seq, ["settings"] = SettingKeys };
+            var cursor = new JsonObject { ["epoch"] = through.Epoch, ["seq"] = through.Seq, ["settings"] = SettingKeys };
+            if (skipped || (file["cursors"]![peer] is JsonObject before && before["skipped"] is JsonValue was && was.TryGetValue<string>(out var build) && build == Build))
+            {
+                cursor["skipped"] = Build;
+            }
+
+            file["cursors"]![peer] = cursor;
             Platform.DurableFile.WriteAllText(_cursorFile, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
     }
