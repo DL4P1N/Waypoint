@@ -46,8 +46,28 @@ public sealed class SyncViewTests : IDisposable
         public TimeSpan? IdleFor(DateTime now) => Idle;
     }
 
+    /// <summary>
+    /// Runs PcSync's work on the window's thread, as the app does. Work from that thread runs at once, so a test sees it
+    /// without pumping. The file watcher's and the listener's comes from other threads, and may not touch the window there.
+    /// </summary>
+    private static Action<Action> Post()
+    {
+        var window = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        return action =>
+        {
+            if (window.CheckAccess())
+            {
+                action();
+            }
+            else
+            {
+                window.BeginInvoke(action);
+            }
+        };
+    }
+
     private PcSync Sync(UiTest ui, bool listens = false, PcPresence? presence = null, ISyncAdvertiser? advertiser = null) =>
-        new(_folder, ui.Database, listens, presence ?? new PcPresence(new FakeIdle(), watchLock: false), advertiser ?? new SilentAdvertiser(), action => action(),
+        new(_folder, ui.Database, listens, presence ?? new PcPresence(new FakeIdle(), watchLock: false), advertiser ?? new SilentAdvertiser(), Post(),
             keys: () => new SyncKeyFile(Path.Combine(_folder, SyncKeyFile.FileName), null))
         {
             ListenAddress = IPAddress.Loopback,
@@ -1058,7 +1078,7 @@ public sealed class SyncViewTests : IDisposable
     [Fact]
     public void Turning_sync_on_while_the_settings_file_cant_be_read_stores_no_defaults_as_bedtime() => Ui.Run(ui =>
     {
-        var sync = new PcSync(_folder, ui.Database, false, new PcPresence(new FakeIdle(), watchLock: false), new SilentAdvertiser(), action => action(),
+        var sync = new PcSync(_folder, ui.Database, false, new PcPresence(new FakeIdle(), watchLock: false), new SilentAdvertiser(), Post(),
             keys: () => new SyncKeyFile(Path.Combine(_folder, SyncKeyFile.FileName), null))
         {
             SettingsCouldNotBeRead = true,
