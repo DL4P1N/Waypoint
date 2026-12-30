@@ -133,15 +133,21 @@ class SessionViewModel(private val app: WaypointApp) : ViewModel() {
 
   fun smaller() = act { app.sessions.smaller() }
 
-  fun pause() = act { app.sessions.pause() }
+  /** Pause and Pick up take down a check-in that's still showing, as on the iPhone: it asked about a session going on. */
+  fun pause() = withoutCheckIn { app.sessions.pause() }
 
   fun trial() = act { app.sessions.trial() }
 
-  fun pickUp() = act { app.sessions.resume() }
+  fun pickUp() = withoutCheckIn { app.sessions.resume() }
 
   fun end() {
     val id = state.session?.id ?: return
     act { app.sessions.end(id) }
+  }
+
+  private fun withoutCheckIn(change: suspend () -> SessionReply) {
+    val id = state.session?.id
+    act { change().also { id?.let(app.notifier::cancelSessionPrompt) } }
   }
 
   fun startHeld() {
