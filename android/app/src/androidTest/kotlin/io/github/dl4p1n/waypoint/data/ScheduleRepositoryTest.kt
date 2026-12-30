@@ -346,10 +346,12 @@ class ScheduleRepositoryTest {
     val old = listOf("UID:old", "DTSTART:20261109T150000Z", "DTEND:20261109T160000Z", "SUMMARY:Made-up breakfast")
     val day = listOf("UID:day", "DTSTART;VALUE=DATE:20261109", "SUMMARY:Made-up holiday")
     val later = listOf("UID:later", "DTSTART:20261109T200000Z", "DTEND:20261109T210000Z", "SUMMARY:Made-up lunch")
+    // Still to come, so the last read below isn't an empty one, which would keep everything once.
+    val ahead = listOf("UID:ahead", "DTSTART:20261220T150000Z", "DTEND:20261220T160000Z", "SUMMARY:Made-up dinner")
     fun uids() = runBlocking { repo.observeOccurrences(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)).first() }.map { it.eventUid }.toSet()
     // 10 AM on Dec 8: everything on Nov 9 is under 30 days old.
     now = Instant.parse("2026-12-08T16:00:00Z")
-    body = feed(old, day, later)
+    body = feed(old, day, later, ahead)
     repo.addLink("https://calendar.example.com/made-up.ics")
     assertEquals(setOf("old", "day", "later"), uids())
 
@@ -360,7 +362,7 @@ class ScheduleRepositoryTest {
     assertEquals(setOf("old", "day", "later"), uids())
 
     // The 2 PM one isn't yet, so taking it out of the calendar takes it off here.
-    body = feed(old, day)
+    body = feed(old, day, ahead)
     now = now.plus(Duration.ofMinutes(61))
     repo.refresh()
     assertEquals(setOf("old", "day"), uids())
