@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Waypoint.Core.Capture;
 using Waypoint.Core.Data;
+using Waypoint.Core.Sync;
 
 namespace Waypoint.Core.Tests;
 
@@ -300,7 +302,51 @@ public sealed class RingCardTests : IDisposable
         Assert.Equal(Tomorrow, Reload(bins).DueDate);
         Assert.Contains(Database.GetDueReminders(At(Tomorrow, 23, 59)), next => next.Item.Id == bins.Id);
         var history = Database.GetHistory().Where(entry => entry.ItemId == bins.Id).Select(entry => (entry.Action, entry.DueDate));
-        Assert.Equal(pastIsHere ? [(HistoryAction.Done, (DateOnly?)Today)] : [], history);
+        // With the phone's Past still to come, the answer is kept as a Done of its own, which the merge joins with it.
+        Assert.Equal([(HistoryAction.Done, (DateOnly?)Today)], history);
+    }
+
+    [Fact]
+    public void Done_on_a_ring_card_reads_done_after_the_phones_past_for_that_day_arrives()
+    {
+        // The phone moves a repeating reminder on as it goes out and rings straight away. Its ring's record moves the
+        // item on here too, but the Past it wrote only comes at its next sync, after the card is up and answered.
+        var bins = Store("Made up bins", 9, 0, dose: false);
+        var due = Assert.Single(Database.GetDueReminders(At(Today, 9, 0)));
+        Run($"DELETE FROM reminders WHERE item_id = {bins.Id}; UPDATE items SET due_date = '{Tomorrow:yyyy-MM-dd}' WHERE id = {bins.Id}");
+
+        Database.FinishFromCard(Database.FindRingCard(Uid(bins), due.RemindAt!, Today, followUp: false).Reminder!);
+
+        const string phone = "2f7ae4ac000000000000000000000000";
+        var stamp = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 30_000:D13}-0000-2f7ae4ac";
+        var past = new JsonObject
+        {
+            ["t"] = "item_history",
+            ["u"] = "1f000000-0000-4000-8000-0000000000c3",
+            ["born"] = stamp,
+            ["gone"] = null,
+            ["g"] = new JsonObject
+            {
+                ["entry"] = new JsonObject
+                {
+                    ["s"] = stamp,
+                    ["v"] = new JsonObject
+                    {
+                        ["happened_at"] = Wire(Today, 9, 0), ["action"] = "Past", ["item"] = Uid(bins), ["kind"] = "Reminder", ["title"] = "Made up bins",
+                        ["due_date"] = Today.ToString("O"), ["next_due_date"] = Tomorrow.ToString("O"), ["usual_date"] = null, ["reminders"] = null, ["undoes"] = null,
+                    },
+                },
+                ["shown"] = new JsonObject { ["s"] = stamp, ["v"] = new JsonObject { ["hidden"] = false } },
+            },
+        };
+        var store = new PcSyncStore(Database, new string('a', 32), Path.Combine(_place.Folder, "sync-cursors.json"), PcMergeVectorChecks.Zone);
+        store.Stage(phone, [SyncJson.FromJson(past)]);
+        Assert.Null(store.MergeStaged(phone, new SyncCursor("e", 1), DateTimeOffset.UtcNow).Refused);
+
+        // Answered Done on this PC, so History says Done, and the next time is untouched.
+        var history = Database.GetHistory().Where(entry => entry.ItemId == bins.Id).Select(entry => (entry.Action, entry.DueDate));
+        Assert.Equal([(HistoryAction.Done, (DateOnly?)Today)], history);
+        Assert.Equal(Tomorrow, Reload(bins).DueDate);
     }
 
     [Fact]

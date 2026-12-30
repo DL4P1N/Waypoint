@@ -113,8 +113,10 @@ public sealed partial class WaypointDatabase
     /// Done on a reminder's card. A repeating item's card that a phone rang about is for the day the phone said
     /// (<see cref="DueReminder.DueOn"/>). The phone moves such an item on as its reminder goes out, so by the time the
     /// card is answered the item is on its next day, and finishing it would use that one up. That day's Past in History
-    /// becomes Done instead, once it has come by sync, and the next time stays as it is. The phones'
-    /// doneFromNotification. Any other card finishes its item as To do's box does.
+    /// becomes Done instead, and the next time stays as it is. The phone rings as soon as it has moved the item on, and
+    /// the Past it wrote only comes at its next sync, so mostly it isn't here yet: then a Done for that day is written
+    /// here, and the merge makes the two one close, Done (rule 4). A day that already has its close here is left as it
+    /// is. The phones' doneFromNotification. Any other card finishes its item as To do's box does.
     /// </summary>
     public void FinishFromCard(DueReminder reminder)
     {
@@ -122,20 +124,32 @@ public sealed partial class WaypointDatabase
         using var transaction = Begin(connection);
         var now = DateTime.Now;
         if (reminder.DueOn is { } day && reminder.Item.Source == ItemSource.Capture
-            && FindItem(connection, ItemSource.Capture, reminder.Item.Id) is { Dose: false, Recurs: not null, Done: false, DueDate: { } current } && current > day)
+            && FindItem(connection, ItemSource.Capture, reminder.Item.Id) is { Dose: false, Recurs: not null, Done: false, DueDate: { } current } item && current > day)
         {
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                UPDATE item_history SET action = 'Done', happened_at = $at
-                WHERE id = (SELECT id FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $day
-                              AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
-                            ORDER BY happened_at DESC, id DESC LIMIT 1);
-                DELETE FROM reminders WHERE item_id = $item AND follow_up = 1;
-                """;
-            command.Parameters.AddWithValue("$item", reminder.Item.Id);
-            command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$at", FormatReminder(now));
-            command.ExecuteNonQuery();
+            int turned;
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    UPDATE item_history SET action = 'Done', happened_at = $at
+                    WHERE id = (SELECT id FROM item_history WHERE source = 'Capture' AND item_id = $item AND action = 'Past' AND due_date = $day
+                                  AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+                                ORDER BY happened_at DESC, id DESC LIMIT 1)
+                    """;
+                command.Parameters.AddWithValue("$item", item.Id);
+                command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("$at", FormatReminder(now));
+                turned = command.ExecuteNonQuery();
+            }
+
+            if (turned == 0 && !HasClose(connection, item.Id, day))
+            {
+                LogHistory(connection, HistoryAction.Done, item with { DueDate = day }, now, current);
+            }
+
+            using var drop = connection.CreateCommand();
+            drop.CommandText = "DELETE FROM reminders WHERE item_id = $item AND follow_up = 1";
+            drop.Parameters.AddWithValue("$item", item.Id);
+            drop.ExecuteNonQuery();
         }
         else if (TakeDose(connection, reminder.Item, null, now) is null)
         {
@@ -143,6 +157,21 @@ public sealed partial class WaypointDatabase
         }
 
         transaction.Commit();
+    }
+
+    /// <summary>Whether a day of an item has a close in History that still stands: Done, Past or Canceled, and not undone.</summary>
+    private static bool HasClose(SqliteConnection connection, long itemId, DateOnly day)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1 FROM item_history
+            WHERE source = 'Capture' AND item_id = $item AND due_date = $day AND action IN ('Done', 'Past', 'Canceled')
+              AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+            LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$item", itemId);
+        command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteScalar() is not null;
     }
 
     /// <summary>
