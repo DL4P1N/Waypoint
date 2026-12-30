@@ -31,6 +31,9 @@ internal static class IcsLimits
     /// <summary>Looking for a zone by a name that hasn't been met yet, which is slow when it isn't known.</summary>
     public const int ZoneCost = 100;
 
+    /// <summary>Reading a file's own rules for one, and comparing them with the zones that are known.</summary>
+    public const int ZoneRulesCost = 5_000;
+
     /// <summary>Characters in all the occurrences together, since each repeat carries its event's whole text.</summary>
     public const long Text = 40_000_000;
 

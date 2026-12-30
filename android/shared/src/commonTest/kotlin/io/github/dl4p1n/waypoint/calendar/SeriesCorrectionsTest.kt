@@ -123,6 +123,71 @@ class SeriesCorrectionsTest {
     assertNull(corrections.seriesRemindBefore(first.id))
   }
 
+  private val whole = "club@google.com"
+  private val split = "club_R20261215T180000@google.com"
+
+  /** A series Google split in two with "this and following", with the same title. Gives an occurrence of each. */
+  private suspend fun fillSplit(db: WaypointDatabase): Triple<Long, Long, Long> {
+    val calendar = db.calendars().insert(CalendarEntity(name = "Made-up club", host = "calendar.example.com", position = 0, addedAt = "2026-11-01T09:00:00"))
+    db.calendars().insertOccurrences(
+      listOf(occurrence(calendar, whole, "Book club", "2026-12-08", "2026-12-09T00:00:00Z"), occurrence(calendar, split, "Book club", "2026-12-15", "2026-12-16T00:00:00Z"))
+    )
+    val rows = db.calendars().occurrencesOf(calendar).associate { it.eventUid to it.id }
+    return Triple(calendar, rows.getValue(whole), rows.getValue(split))
+  }
+
+  @Test
+  fun whatWasSaidAboutASeriesGoesOnForThePartSplitOffIt() = withStore { db, corrections ->
+    val (calendar, first, later) = fillSplit(db)
+    val reply = assertNotNull(corrections.correct(first, EventType.Appointment))
+    assertNull(reply.also, "The later part follows it already")
+    corrections.remindBefore(first, 30)
+    assertEquals(listOf("Appointment" to false), typesOf(db, calendar, split))
+    assertEquals(30, corrections.seriesRemindBefore(later))
+
+    corrections.correct(first, null)
+    assertEquals(listOf("Appointment" to true), typesOf(db, calendar, split))
+    corrections.show(db.typeRules().liveFor(calendar).single())
+    assertEquals(listOf("Appointment" to false), typesOf(db, calendar, split))
+  }
+
+  @Test
+  fun whatIsSaidAboutTheSplitPartCountsThereAndLeavesTheSeriesAlone() = withStore { db, corrections ->
+    val (calendar, first, later) = fillSplit(db)
+    corrections.correct(first, EventType.Class)
+    corrections.remindBefore(first, 30)
+
+    // No reminder on the later part: it stays a class, and the series keeps its reminder.
+    val none = assertNotNull(corrections.remindBefore(later, null))
+    corrections.applyNow(calendar)
+    assertNull(corrections.seriesRemindBefore(later))
+    assertEquals(30, corrections.seriesRemindBefore(first))
+    assertEquals(listOf("Class" to false), typesOf(db, calendar, split))
+    none.undo!!()
+    assertEquals(30, corrections.seriesRemindBefore(later))
+
+    val pick = assertNotNull(corrections.correct(later, EventType.Appointment))
+    assertEquals(listOf("Class" to false) to listOf("Appointment" to false), typesOf(db, calendar, whole) to typesOf(db, calendar, split))
+    assertEquals(30, corrections.seriesRemindBefore(later))
+    pick.undo!!()
+    assertEquals(listOf("Class" to false), typesOf(db, calendar, split))
+  }
+
+  @Test
+  fun aSplitPartShownAgainShowsEvenWhenTheSeriesIsHidden() = withStore { db, corrections ->
+    val (calendar, first, later) = fillSplit(db)
+    corrections.correct(later, null)
+    assertEquals(listOf("Event" to false), typesOf(db, calendar, whole))
+    corrections.correct(first, null)
+
+    corrections.show(db.typeRules().find(calendar, TypeRuleEntity.SERIES, split)!!)
+    assertEquals(listOf(true) to listOf(false), typesOf(db, calendar, whole).map { it.second } to typesOf(db, calendar, split).map { it.second })
+
+    // A choice of no reminder there with nothing else said still keeps the series' rule away.
+    corrections.remindBefore(later, null)
+    assertTrue(db.typeRules().find(calendar, TypeRuleEntity.SERIES, split)!!.live)
+  }
+
   @Test
   fun homeReadsTheNextCommitment() = withStore { db, _ ->
     val calendar = fill(db)

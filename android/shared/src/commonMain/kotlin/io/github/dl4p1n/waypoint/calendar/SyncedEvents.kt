@@ -2,6 +2,7 @@ package io.github.dl4p1n.waypoint.calendar
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import io.github.dl4p1n.waypoint.calendar.links.NewEventIds
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.data.StoredForms
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -52,7 +53,8 @@ class SyncedEvents(
 
   /**
    * Brings calendar_occurrences in line with the events kept from the PC, writing only what differs. An event keeps its
-   * row, so its id, its match with a typed item and Not the same all stay. Returns whether anything changed.
+   * row, so its id, its match with a typed item and Not the same all stay, and so does one whose calendar gave it a new
+   * UID ([NewEventIds]). Returns whether anything changed.
    */
   suspend fun refresh(): Boolean =
     db.useWriterConnection { connection ->
@@ -70,9 +72,15 @@ class SyncedEvents(
             // Two PCs can hold the same event under two uids: the one changed last is it.
             .associateBy { it.key }
         val had = sql.rows("SELECT DISTINCT calendar_id FROM calendar_occurrences").map { it["calendar_id"] as Long }.filter { it !in ownIds }.flatMap { dao.occurrencesOf(it) }.associateBy { it.key }
-        val wanted = arrived.values.groupBy { it.calendarId }.flatMap { (calendarId, rows) -> corrections.typed(calendarId, rows) }.map { row -> had[row.key]?.let { row.inPlaceOf(it) } ?: row }
+        val wanted =
+          arrived.values.groupBy { it.calendarId }.flatMap { (calendarId, rows) ->
+            val before = had.values.filter { it.calendarId == calendarId }
+            val carried = NewEventIds.of(rows, before.map { it.eventUid to it.occurrence }.toSet(), before.filter { it.key !in arrived }).rows
+            corrections.typed(calendarId, rows).map { row -> (had[row.key] ?: carried[row.eventUid to row.occurrence])?.let { row.inPlaceOf(it) } ?: row }
+          }
 
-        val gone = had.filterKeys { it !in arrived }.values.map { it.id }
+        val kept = wanted.map { it.id }.toSet()
+        val gone = had.filterKeys { it !in arrived }.values.map { it.id }.filter { it !in kept }
         val changed = wanted.filter { it.id != 0L && it != had[it.key] }
         val new = wanted.filter { it.id == 0L }
         gone.chunked(500).forEach { dao.deleteOccurrences(it) }

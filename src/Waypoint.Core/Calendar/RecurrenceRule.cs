@@ -17,9 +17,10 @@ internal readonly record struct ByDay(int? Position, DayOfWeek Day);
 
 /// <summary>
 /// The part of an RRULE Waypoint reads: FREQ DAILY to YEARLY, INTERVAL, COUNT, UNTIL, WKST, BYDAY (with positions for
-/// MONTHLY and YEARLY), BYMONTHDAY (negative too) and BYMONTH. <see cref="Supported"/> is false when the rule has a
-/// part Waypoint can't read (BYSETPOS, BYWEEKNO, BYYEARDAY, BYHOUR and below, or SECONDLY to HOURLY): then only the
-/// first occurrence is kept. <see cref="Until"/> is the raw UNTIL value, read against the series by the parser.
+/// MONTHLY and YEARLY), BYMONTHDAY (negative too), BYMONTH and BYSETPOS. BYHOUR, BYMINUTE and BYSECOND are left out
+/// when they only repeat DTSTART's time. <see cref="Supported"/> is false when the rule has a part Waypoint can't read
+/// (BYWEEKNO, BYYEARDAY, another BYHOUR, BYMINUTE or BYSECOND, or SECONDLY to HOURLY): then only the first occurrence
+/// is kept. <see cref="Until"/> is the raw UNTIL value, read against the series by the parser.
 /// <para>The phone's RecurrenceRule.kt works the same way, step for step, so both give the same dates.</para>
 /// </summary>
 internal sealed partial record RecurrenceRule(
@@ -31,12 +32,13 @@ internal sealed partial record RecurrenceRule(
     IReadOnlyList<ByDay>? ByDays = null,
     IReadOnlyList<int>? ByMonthDays = null,
     IReadOnlyList<int>? ByMonths = null,
+    IReadOnlyList<int>? BySetPositions = null,
     bool Supported = true)
 {
     /// <summary>A safety stop for rules that never make a date, such as BYMONTHDAY=30;BYMONTH=2.</summary>
     private const long MostPeriods = 100_000;
 
-    private static readonly HashSet<string> UnsupportedParts = ["BYSETPOS", "BYWEEKNO", "BYYEARDAY", "BYHOUR", "BYMINUTE", "BYSECOND"];
+    private static readonly HashSet<string> UnsupportedParts = ["BYWEEKNO", "BYYEARDAY"];
 
     private static readonly Dictionary<string, DayOfWeek> Weekdays = new(StringComparer.Ordinal)
     {
@@ -55,8 +57,12 @@ internal sealed partial record RecurrenceRule(
 
     public IReadOnlyList<int> ByMonth => ByMonths ?? [];
 
+    /// <summary>Which of a period's dates count, from the first (1) or the last (-1). All of them when empty.</summary>
+    public IReadOnlyList<int> BySetPos => BySetPositions ?? [];
+
     /// <summary>Reads an RRULE value. A FREQ Waypoint can't read gives an unsupported rule, which keeps the first occurrence.</summary>
-    public static RecurrenceRule Parse(string text)
+    /// <param name="time">DTSTART's time of day. Null for a whole day, which has no hour for BYHOUR to change.</param>
+    public static RecurrenceRule Parse(string text, TimeOnly? time = null)
     {
         var parts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var part in text.Split(';'))
@@ -76,9 +82,12 @@ internal sealed partial record RecurrenceRule(
             "YEARLY" => RecurrenceFrequency.Yearly,
             _ => null,
         };
+        var until = parts.GetValueOrDefault("UNTIL");
+        var interval = Integer(parts.GetValueOrDefault("INTERVAL")) is { } step && step > 0 ? step : 1;
+        var count = Integer(parts.GetValueOrDefault("COUNT")) is { } times && times > 0 ? times : (int?)null;
         if (frequency is not { } freq)
         {
-            return new RecurrenceRule(RecurrenceFrequency.Daily, Supported: false);
+            return new RecurrenceRule(RecurrenceFrequency.Daily, interval, count, until, Supported: false);
         }
 
         var supported = !parts.Keys.Any(UnsupportedParts.Contains);
@@ -104,6 +113,14 @@ internal sealed partial record RecurrenceRule(
             }
 
             return numbers;
+        }
+
+        if (time is { } own)
+        {
+            var sameTime = Numbers("BYHOUR").All(hour => hour == own.Hour)
+                & Numbers("BYMINUTE").All(minute => minute == own.Minute)
+                & Numbers("BYSECOND").All(second => second == own.Second);
+            supported &= sameTime;
         }
 
         var byDay = new List<ByDay>();
@@ -134,11 +151,24 @@ internal sealed partial record RecurrenceRule(
 
         var byMonthDay = Numbers("BYMONTHDAY").Where(day => day != 0 && day is >= -31 and <= 31).Distinct().ToList();
         var byMonth = Numbers("BYMONTH").Where(month => month is >= 1 and <= 12).Distinct().ToList();
-        var interval = Integer(parts.GetValueOrDefault("INTERVAL")) is { } step && step > 0 ? step : 1;
-        var count = Integer(parts.GetValueOrDefault("COUNT")) is { } times && times > 0 ? times : (int?)null;
+        var bySetPos = Numbers("BYSETPOS").Distinct().ToList();
+        supported &= !bySetPos.Contains(0);
         var weekStart = Weekdays.TryGetValue(parts.GetValueOrDefault("WKST")?.ToUpperInvariant() ?? "", out var first) ? first : DayOfWeek.Monday;
-        return new RecurrenceRule(freq, interval, count, parts.GetValueOrDefault("UNTIL"), weekStart, byDay.Distinct().ToList(), byMonthDay, byMonth, supported);
+        return new RecurrenceRule(freq, interval, count, until, weekStart, byDay.Distinct().ToList(), byMonthDay, byMonth, bySetPos, supported);
     }
+
+    /// <summary>
+    /// True when a rule with a COUNT has surely used it up before <paramref name="day"/>, at one date or more a period.
+    /// Only for a rule that can't be read, to tell whether that still matters.
+    /// </summary>
+    public bool CountedOutBefore(DateOnly start, DateOnly day) => Count is { } count
+        && start.DayNumber + ((long)count * Interval * Frequency switch
+        {
+            RecurrenceFrequency.Daily => 1,
+            RecurrenceFrequency.Weekly => 7,
+            RecurrenceFrequency.Monthly => 31,
+            _ => 366,
+        }) < day.DayNumber;
 
     /// <summary>An integer as Kotlin's toIntOrNull reads it: an optional sign, then digits only.</summary>
     private static int? Integer(string? text) =>
@@ -236,7 +266,7 @@ internal sealed partial record RecurrenceRule(
                 return;
             }
 
-            foreach (var date in candidates.Distinct().Order())
+            foreach (var date in AtPositions(candidates.Distinct().Order().ToList()))
             {
                 if (date > start && !accept(date))
                 {
@@ -347,6 +377,11 @@ internal sealed partial record RecurrenceRule(
 
         return start.Day <= DateTime.DaysInMonth(year, start.Month) ? [new DateOnly(year, start.Month, start.Day)] : [];
     }
+
+    /// <summary>The dates BYSETPOS keeps out of one period's, still in order.</summary>
+    private IEnumerable<DateOnly> AtPositions(List<DateOnly> dates) => BySetPos.Count == 0
+        ? dates
+        : dates.Where((_, index) => BySetPos.Contains(index + 1) || BySetPos.Contains(index - dates.Count));
 
     private static IEnumerable<DateOnly> Positioned(List<DateOnly> all, int? position) => position switch
     {

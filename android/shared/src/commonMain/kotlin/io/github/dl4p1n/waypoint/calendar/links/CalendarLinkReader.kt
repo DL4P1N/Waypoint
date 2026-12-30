@@ -105,7 +105,7 @@ class CalendarLinkReader(
       val byId = reads.associateBy { it.calendarId }
       calendars.map { row ->
         val here = links.link(row.uid) != null
-        LinkedCalendar(row.toInfo(), if (here) status(byId[row.id]) else CalendarLinks.FROM_PC, here)
+        LinkedCalendar(row.toInfo(), if (here) status(byId[row.id], links.note(row.uid)) else CalendarLinks.FROM_PC, here)
       }
     }
 
@@ -137,6 +137,7 @@ class CalendarLinkReader(
         CalendarEntity(name = name, host = host, usually = CalendarLinks.usuallyFor(host)?.name, position = (active.maxOfOrNull { it.position } ?: -1) + 1, addedAt = moment(), uid = uid)
       )
     links.save(uid, link)
+    links.keepNote(uid, read.zoneNote())
     linkChanges.value++
     val found = store(db.calendars().find(id)!!.toInfo(), read, at)
     readIn[id] = zone().id
@@ -221,11 +222,21 @@ class CalendarLinkReader(
           when (val parsed = parse(fetched.body, at)) {
             // Nothing was stored, so the next read mustn't take the same body as already handled.
             is Parsed.Failed -> outcome = state.failed(at, parsed.reason)
-            is Parsed.Read -> {
-              found = store(calendar.toInfo(), parsed.read, at, changes)
-              partial = parsed.read.partialRepeats
-              readIn[calendar.id] = zoneNow.id
-            }
+            is Parsed.Read ->
+              if (parsed.read.occurrences.isEmpty() && found > 0) {
+                // A calendar can come back empty by mistake, and clearing it would lose every check-off. found is 0 from
+                // here on, so a second empty read in a row clears it, and nothing is kept that would let that read
+                // count as unchanged. As on the PC.
+                found = 0
+                partial = false
+                outcome = outcome.copy(etag = null, lastModified = null, bodyHash = null)
+                links.keepNote(calendar.uid, IcsRead.EMPTY_NOTE)
+              } else {
+                found = store(calendar.toInfo(), parsed.read, at, changes)
+                partial = parsed.read.partialRepeats
+                readIn[calendar.id] = zoneNow.id
+                links.keepNote(calendar.uid, parsed.read.zoneNote())
+              }
           }
         }
         db.calendars().saveRead(readRow(calendar.id, outcome, found, partial, at))
@@ -247,36 +258,44 @@ class CalendarLinkReader(
     // By the moment, as the reader does: on the day an event turns 30 days old the file may still have it.
     val windowStart = at - IcsParser.WINDOW_DAYS_BEFORE.days
     fun startOf(row: OccurrenceEntity) = row.startAt?.let(Instant::parse) ?: LocalDate.parse(row.date).atStartOfDayIn(zone)
-    db.useWriterConnection { connection ->
+    val rows =
+      typed.map { t ->
+        val o = t.occurrence
+        OccurrenceEntity(
+          calendarId = calendar.id,
+          eventUid = o.uid,
+          occurrence = o.occurrence,
+          title = o.title,
+          group = o.group,
+          allDay = o.allDay,
+          startAt = o.start?.toString(),
+          endAt = o.end?.toString(),
+          date = o.date.toString(),
+          endDate = o.endDate?.toString(),
+          location = o.location,
+          repeats = o.repeats,
+          type = t.type.name,
+          guess = t.guess.name,
+          confidence = t.confidence,
+          typeSource = t.source.name.lowercase(),
+          hidden = t.hidden,
+        )
+      }
+    val renamed = db.useWriterConnection { connection ->
       connection.immediateTransaction {
         val dao = db.calendars()
         val existing = dao.occurrencesOf(calendar.id).associateBy { it.eventUid to it.occurrence }
+        // A read cut off at its limit says nothing from the last event it kept on: what's stored from there stays.
+        val cut = read.cutAt(zone)
+        val inRead = rows.map { it.eventUid to it.occurrence }.toSet()
+        val missing = existing.values.filter { (it.eventUid to it.occurrence) !in inRead && startOf(it) >= windowStart && (cut == null || startOf(it) < cut) }
+        val carried = NewEventIds.of(rows, existing.keys, missing)
         val keep = mutableSetOf<Long>()
         val inserts = mutableListOf<OccurrenceEntity>()
         val updates = mutableListOf<OccurrenceEntity>()
-        for (t in typed) {
-          val o = t.occurrence
-          val row =
-            OccurrenceEntity(
-              calendarId = calendar.id,
-              eventUid = o.uid,
-              occurrence = o.occurrence,
-              title = o.title,
-              group = o.group,
-              allDay = o.allDay,
-              startAt = o.start?.toString(),
-              endAt = o.end?.toString(),
-              date = o.date.toString(),
-              endDate = o.endDate?.toString(),
-              location = o.location,
-              repeats = o.repeats,
-              type = t.type.name,
-              guess = t.guess.name,
-              confidence = t.confidence,
-              typeSource = t.source.name.lowercase(),
-              hidden = t.hidden,
-            )
-          val old = existing[o.uid to o.occurrence]
+        for (row in rows) {
+          val key = row.eventUid to row.occurrence
+          val old = existing[key] ?: carried.rows[key]
           if (old == null) inserts += row
           else {
             keep += old.id
@@ -289,14 +308,14 @@ class CalendarLinkReader(
             }
           }
         }
-        // A read cut off at its limit says nothing from the last event it kept on: what's stored from there stays.
-        val cut = read.cutAt(zone)
-        val gone = existing.values.filter { it.id !in keep && startOf(it) >= windowStart && (cut == null || startOf(it) < cut) }.map { it.id }
+        val gone = missing.map { it.id }.filter { it !in keep }
         if (gone.isNotEmpty()) gone.chunked(500).forEach { dao.deleteOccurrences(it) }
         if (updates.isNotEmpty()) dao.updateOccurrences(updates)
         if (inserts.isNotEmpty()) dao.insertOccurrences(inserts)
+        carried.renamed
       }
     }
+    if (renamed.isNotEmpty()) corrections.moveRules(calendar.id, renamed)
     return typed.size
   }
 
@@ -329,8 +348,8 @@ class CalendarLinkReader(
     else db.items().find(itemId)?.let { db.items().update(it.copy(dueDate = date.toString(), uid = "", changedAt = "")) }
   }
 
-  /** "Read at 10:42 AM", or why the last try didn't work and when it tries again. Never the link. */
-  fun status(read: CalendarReadEntity?): String {
+  /** "Read at 10:42 AM" with what [note] adds, or why the last try didn't work and when it tries again. Never the link. */
+  fun status(read: CalendarReadEntity?, note: String? = null): String {
     if (read == null) return CalendarLinks.NOT_READ
     val zone = zone()
     fun at(text: String?) = text?.let { TodoWords.time(Instant.parse(it).toLocalDateTime(zone).time) }
@@ -339,7 +358,7 @@ class CalendarLinkReader(
     return if (read.lastError != null) {
       "Couldn't read it at ${at(read.triedAt) ?: at(read.checkedAt)}: " +
         "${read.lastError}. Waypoint keeps what it had and tries again at ${at(read.nextTryAt) ?: "the next hour"}."
-    } else "Read at ${at(read.checkedAt)}. $events.$partial"
+    } else "Read at ${at(read.checkedAt)}. $events.${note?.let { " $it" }.orEmpty()}$partial"
   }
 
   /**

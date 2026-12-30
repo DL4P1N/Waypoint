@@ -62,7 +62,7 @@ public sealed partial class WaypointDatabase
         var before = SaveRule(connection, calendarId, TypeRuleScope.Series, eventUid, type, hide, title, now);
         ApplyTypeRules(connection, calendarId);
         var stem = EventGuesser.Packed.TitleStem(title);
-        var likeIt = SeriesOfCalendar(connection, calendarId).Where(series => series.Uid != eventUid && EventGuesser.Packed.TitleStem(series.Title) == stem).Select(series => series.Uid).Distinct().Count();
+        var likeIt = SeriesOfCalendar(connection, calendarId).Where(series => !Follows(connection, calendarId, series.Uid, eventUid) && EventGuesser.Packed.TitleStem(series.Title) == stem).Select(series => series.Uid).Distinct().Count();
         transaction.Commit();
         return new TypeCorrection(calendarId, TypeRuleScope.Series, eventUid, title, type, hide, likeIt, before);
     }
@@ -134,13 +134,18 @@ public sealed partial class WaypointDatabase
         }
 
         var before = ReadRule(connection, calendarId, TypeRuleScope.Series, eventUid);
+
+        // A part split off a series keeps the type it had from there when it gets a rule of its own.
+        var inUse = RuleInUse(connection, calendarId, eventUid)?.Rule;
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, remind_before, title, created_at) VALUES ($calendar, 'series', $key, NULL, 0, $remind, $title, $at)
+                INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, remind_before, title, created_at) VALUES ($calendar, 'series', $key, $type, $hidden, $remind, $title, $at)
                 ON CONFLICT (calendar_id, scope, key) DO UPDATE SET remind_before = excluded.remind_before, title = excluded.title,
-                    type = CASE WHEN removed_at IS NULL THEN type END, hidden = CASE WHEN removed_at IS NULL THEN hidden ELSE 0 END, removed_at = NULL
+                    type = CASE WHEN removed_at IS NULL THEN type ELSE excluded.type END, hidden = CASE WHEN removed_at IS NULL THEN hidden ELSE excluded.hidden END, removed_at = NULL
                 """;
+            command.Parameters.AddWithValue("$type", (object?)inUse?.Type?.ToString() ?? DBNull.Value);
+            command.Parameters.AddWithValue("$hidden", inUse?.Hidden == true ? 1 : 0);
             command.Parameters.AddWithValue("$calendar", calendarId);
             command.Parameters.AddWithValue("$key", eventUid);
             command.Parameters.AddWithValue("$remind", (object?)minutes ?? DBNull.Value);
@@ -159,17 +164,42 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT r.remind_before FROM calendar_events e
-            JOIN calendar_type_rules r ON r.calendar_id = e.calendar_id AND r.scope = 'series' AND r.key = e.event_uid AND r.removed_at IS NULL
-            WHERE e.id = $id
-            """;
+        command.CommandText = "SELECT calendar_id, event_uid FROM calendar_events WHERE id = $id AND calendar_id IS NOT NULL";
         command.Parameters.AddWithValue("$id", eventId);
-        return command.ExecuteScalar() is long minutes ? (int)minutes : null;
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? RuleInUse(connection, reader.GetInt64(0), reader.GetString(1))?.Rule.RemindBefore : null;
     }
 
-    /// <summary>Planned reminders of a series (or of every series in a calendar) go, so they're planned again with the rules as they are now.</summary>
+    /// <summary>The series rule that counts for an event with this UID, and its key (<see cref="SeriesRules"/>). Null when there's none.</summary>
+    private static (string Key, TypeRuleState Rule)? RuleInUse(SqliteConnection connection, long calendarId, string eventUid)
+    {
+        TypeRuleState? Live(string key) => ReadRule(connection, calendarId, TypeRuleScope.Series, key) is { RemovedAt: null } rule ? rule : null;
+        var key = SeriesRules.KeyFor(eventUid, uid => Live(uid) is not null);
+        return Live(key) is { } found ? (key, found) : null;
+    }
+
+    /// <summary>True when a rule for the series <paramref name="key"/> counts for the series <paramref name="uid"/>: it's the same one, or a part split off it with no rule of its own.</summary>
+    private static bool Follows(SqliteConnection connection, long calendarId, string uid, string key) =>
+        uid == key || (SeriesRules.BaseOf(uid) == key && ReadRule(connection, calendarId, TypeRuleScope.Series, uid) is null or { RemovedAt: not null });
+
+    /// <summary>
+    /// Planned reminders of a series and the parts split off it that follow its rule (or of every series in a calendar)
+    /// go, so they're planned again with the rules as they are now.
+    /// </summary>
     private static void ReplanSeries(SqliteConnection connection, long calendarId, string? eventUid)
+    {
+        if (eventUid is not null)
+        {
+            foreach (var (uid, _) in SeriesOfCalendar(connection, calendarId).Where(series => series.Uid != eventUid && Follows(connection, calendarId, series.Uid, eventUid)))
+            {
+                ReplanOne(connection, calendarId, uid);
+            }
+        }
+
+        ReplanOne(connection, calendarId, eventUid);
+    }
+
+    private static void ReplanOne(SqliteConnection connection, long calendarId, string? eventUid)
     {
         var which = $"calendar_id = $calendar {(eventUid is null ? "" : "AND event_uid = $uid")} AND nudges = 'planned' AND due_override IS NULL";
         using var command = connection.CreateCommand();
@@ -272,13 +302,17 @@ public sealed partial class WaypointDatabase
         using (Connect(out var connection))
         {
             using var transaction = Begin(connection);
+
+            // A part split off a hidden series keeps a rule that says nothing, or the series' own would hide it again.
+            var split = hidden.Scope == TypeRuleScope.Series && SeriesRules.BaseOf(hidden.Key) is { } whole && RuleInUse(connection, hidden.CalendarId, whole) is not null;
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = """
                     UPDATE calendar_type_rules SET hidden = 0,
-                        removed_at = CASE WHEN type IS NULL AND remind_before IS NULL THEN $now ELSE removed_at END
+                        removed_at = CASE WHEN type IS NULL AND remind_before IS NULL AND $split = 0 THEN $now ELSE removed_at END
                     WHERE id = $id
                     """;
+                command.Parameters.AddWithValue("$split", split ? 1 : 0);
                 command.Parameters.AddWithValue("$now", Moment(now));
                 command.Parameters.AddWithValue("$id", ruleId);
                 command.ExecuteNonQuery();
@@ -352,6 +386,7 @@ public sealed partial class WaypointDatabase
         }
 
         var guesser = EventGuesser.Packed;
+        var ruled = rules.Where(rule => rule.Scope == TypeRuleScope.Series).Select(rule => rule.Key).ToHashSet(StringComparer.Ordinal);
         var changed = 0;
         foreach (var row in rows)
         {
@@ -362,9 +397,10 @@ public sealed partial class WaypointDatabase
             }
 
             var stem = guesser.TitleStem(row.Title);
-            var series = rules.FirstOrDefault(rule => rule.Scope == TypeRuleScope.Series && rule.Key == row.Uid && rule.Type is not null);
+            var key = SeriesRules.KeyFor(row.Uid, ruled.Contains);
+            var series = rules.FirstOrDefault(rule => rule.Scope == TypeRuleScope.Series && rule.Key == key && rule.Type is not null);
             var title = rules.FirstOrDefault(rule => rule.Scope == TypeRuleScope.Title && rule.Key == stem && rule.Type is not null);
-            var hidden = rules.Any(rule => rule.Hidden && (rule.Scope == TypeRuleScope.Series ? rule.Key == row.Uid : rule.Key == stem));
+            var hidden = rules.Any(rule => rule.Hidden && (rule.Scope == TypeRuleScope.Series ? rule.Key == key : rule.Key == stem));
             string type, source;
             if (series.Type is { } seriesType)
             {
@@ -420,20 +456,23 @@ public sealed partial class WaypointDatabase
     {
         var before = ReadRule(connection, calendarId, scope, key);
 
-        // Hiding keeps a type picked before; picking a type keeps the series hidden only if it was.
-        var keepType = hidden && before is { RemovedAt: null } ? before.Type : null;
-        var keepHidden = !hidden && before is { RemovedAt: null, Hidden: true };
+        // Hiding keeps a type picked before; picking a type keeps the series hidden only if it was. A part split off a
+        // series starts from that one's rule.
+        var inUse = scope == TypeRuleScope.Series ? RuleInUse(connection, calendarId, key)?.Rule : before is { RemovedAt: null } ? before : null;
+        var keepType = hidden ? inUse?.Type : null;
+        var keepHidden = !hidden && inUse is { Hidden: true };
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, title, created_at) VALUES ($calendar, $scope, $key, $type, $hidden, $title, $at)
+            INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, remind_before, title, created_at) VALUES ($calendar, $scope, $key, $type, $hidden, $remind, $title, $at)
             ON CONFLICT (calendar_id, scope, key) DO UPDATE SET type = excluded.type, hidden = excluded.hidden, title = excluded.title,
-                remind_before = CASE WHEN removed_at IS NULL THEN remind_before END, removed_at = NULL
+                remind_before = CASE WHEN removed_at IS NULL THEN remind_before ELSE excluded.remind_before END, removed_at = NULL
             """;
         command.Parameters.AddWithValue("$calendar", calendarId);
         command.Parameters.AddWithValue("$scope", ScopeText(scope));
         command.Parameters.AddWithValue("$key", key);
         command.Parameters.AddWithValue("$type", (object?)(type ?? keepType)?.ToString() ?? DBNull.Value);
         command.Parameters.AddWithValue("$hidden", hidden || keepHidden ? 1 : 0);
+        command.Parameters.AddWithValue("$remind", (object?)inUse?.RemindBefore ?? DBNull.Value);
         command.Parameters.AddWithValue("$title", title);
         command.Parameters.AddWithValue("$at", Moment(now));
         command.ExecuteNonQuery();

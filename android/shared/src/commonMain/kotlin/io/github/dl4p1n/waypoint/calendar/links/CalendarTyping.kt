@@ -4,6 +4,7 @@ import io.github.dl4p1n.waypoint.core.calendar.CalendarOccurrence
 import io.github.dl4p1n.waypoint.core.calendar.EventGuesser
 import io.github.dl4p1n.waypoint.core.calendar.EventType
 import io.github.dl4p1n.waypoint.core.calendar.GuessCalendar
+import io.github.dl4p1n.waypoint.core.calendar.SeriesRules
 import io.github.dl4p1n.waypoint.core.calendar.TypeRule
 import io.github.dl4p1n.waypoint.core.calendar.TypeRuleScope
 import io.github.dl4p1n.waypoint.core.calendar.TypeSource
@@ -41,6 +42,7 @@ object CalendarTyping {
     userRules: List<TypeRule> = emptyList(),
   ): List<TypedOccurrence> {
     val weekly = WeeklySeries.seenWeekly(read, zone) { guesser.titleStem(it) }
+    val ruled = SeriesRules.ruled(userRules)
     val hiddenSeries = userRules.filter { it.hidden && it.scope == TypeRuleScope.Series }.map { it.key }.toSet()
     val hiddenTitles = userRules.filter { it.hidden && it.scope == TypeRuleScope.Title }.map { it.key }.toSet()
     return read.map { occurrence ->
@@ -49,7 +51,7 @@ object CalendarTyping {
         if (guess.type == EventType.Shift && guess.source == TypeSource.Guess && calendar.usually != EventType.Shift) {
           calendar.usually?.takeIf { it != EventType.Shift } ?: guesser.rules.fallback
         } else guess.type
-      val hidden = occurrence.uid in hiddenSeries || guesser.titleStem(occurrence.summary) in hiddenTitles
+      val hidden = SeriesRules.keyFor(occurrence.uid) { it in ruled } in hiddenSeries || guesser.titleStem(occurrence.summary) in hiddenTitles
       TypedOccurrence(occurrence, type, guess.guess, guess.confidence, guess.source, hidden)
     }
   }

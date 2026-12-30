@@ -138,7 +138,8 @@ public sealed class TypedItemAndCalendarTests : IDisposable
         Assert.Equal([(ItemSource.Capture, "Dentist")], Rows());
         Assert.Equal(new TimeOnly(14, 0), TimeOnly.FromDateTime(kept.DueAt!.Value.LocalDateTime));
 
-        // The calendar drops it: the typed item is still there, on its own.
+        // The calendar drops it: the typed item is still there, on its own. An empty calendar only counts the second time.
+        await Read("");
         await Read("");
         Assert.Equal([(ItemSource.Capture, "Dentist")], Rows());
         Assert.Empty(_database.GetCalendarMatches());

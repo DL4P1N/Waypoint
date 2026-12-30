@@ -628,6 +628,27 @@
       "event": {"uid": "e44-phrase-hides-exam-word", "title": "Blood test", "start": "2026-12-17T08:00:00", "end": "2026-12-17T08:15:00", "allDay": false, "rrule": null, "location": null},
       "rules": [],
       "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 100, "source": "guess"}
+    },
+    {
+      "id": "e45-split-follows-series", "calendar": "personal",
+      "note": "The part Google made with 'this and following events' has no rule of its own, so the series' rule counts.",
+      "event": {"uid": "e45abc_R20270114T190000@google.com", "title": "Book club", "start": "2027-01-14T19:00:00", "end": "2027-01-14T20:30:00", "allDay": false, "rrule": "FREQ=MONTHLY;BYDAY=2TH", "location": null},
+      "rules": [{"scope": "series", "key": "e45abc@google.com", "type": "Class"}],
+      "expect": {"type": "Class", "guess": "Class", "confidence": 100, "source": "user"}
+    },
+    {
+      "id": "e46-split-rule-wins", "calendar": "personal",
+      "note": "A rule on the split part wins there.",
+      "event": {"uid": "e45abc_R20270114T190000@google.com", "title": "Book club", "start": "2027-01-14T19:00:00", "end": "2027-01-14T20:30:00", "allDay": false, "rrule": "FREQ=MONTHLY;BYDAY=2TH", "location": null},
+      "rules": [{"scope": "series", "key": "e45abc@google.com", "type": "Class"}, {"scope": "series", "key": "e45abc_R20270114T190000@google.com", "type": "Appointment"}],
+      "expect": {"type": "Appointment", "guess": "Appointment", "confidence": 100, "source": "user"}
+    },
+    {
+      "id": "e47-split-rule-without-type", "calendar": "personal",
+      "note": "The split part's own rule only hides, so it has no type and the series' rule doesn't count: guessed as in e32.",
+      "event": {"uid": "e45abc_R20270114T190000@google.com", "title": "Book club", "start": "2027-01-14T19:00:00", "end": "2027-01-14T20:30:00", "allDay": false, "rrule": "FREQ=MONTHLY;BYDAY=2TH", "location": null},
+      "rules": [{"scope": "series", "key": "e45abc@google.com", "type": "Class"}, {"scope": "series", "key": "e45abc_R20270114T190000@google.com", "type": null, "hidden": true}],
+      "expect": {"type": "Event", "guess": "Event", "confidence": 20, "source": "guess"}
     }
   ]
 }

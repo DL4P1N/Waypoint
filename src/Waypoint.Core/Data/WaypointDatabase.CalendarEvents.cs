@@ -12,11 +12,14 @@ namespace Waypoint.Core.Data;
 /// </summary>
 public sealed record CalendarWindow(DateTimeOffset Start, DateTimeOffset End, DateOnly Today, TimeZoneInfo Zone)
 {
+    /// <summary>The moment of the read on the wall clock, to tell reminders already due.</summary>
+    public DateTime Now { get; init; } = DateTime.Now;
+
     /// <summary>The window of a read at <paramref name="now"/>, as the parser keeps it.</summary>
     public static CalendarWindow For(DateTimeOffset now, TimeZoneInfo zone)
     {
         var options = IcsReadOptions.For(now, zone);
-        return new(options.WindowStart, options.WindowEnd, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime), zone);
+        return new(options.WindowStart, options.WindowEnd, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime), zone) { Now = TimeZoneInfo.ConvertTime(now, zone).DateTime };
     }
 
     /// <summary>
@@ -333,7 +336,8 @@ public sealed partial class WaypointDatabase
             }
 
             var stem = EventGuesser.Packed.TitleStem(events.GetString(3));
-            var rule = list.FirstOrDefault(found => found.Scope == "series" && found.Key == events.GetString(2));
+            var key = RuleInUse(connection, events.GetInt64(1), events.GetString(2))?.Key;
+            var rule = list.FirstOrDefault(found => found.Scope == "series" && found.Key == key);
             if (rule.Key is null)
             {
                 rule = list.FirstOrDefault(found => found.Scope == "title" && found.Key == stem);
@@ -398,6 +402,7 @@ public sealed partial class WaypointDatabase
     {
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
+        var renamed = CarryToNewIds(connection, calendarId, events, window);
         var following = FollowingItems(connection, calendarId);
 
         RunSql(connection, """
@@ -427,7 +432,10 @@ public sealed partial class WaypointDatabase
                     nudges = CASE
                         WHEN calendar_events.nudges = 'planned' AND calendar_events.due_override IS NULL
                             AND (calendar_events.due_date <> excluded.due_date OR calendar_events.due_at IS NOT excluded.due_at
-                                 OR calendar_events.type <> excluded.type)
+                                 OR calendar_events.type <> excluded.type
+                                 -- Its reminder can have the old title in it. One already due, or put off, is left as it is.
+                                 OR (calendar_events.title <> excluded.title AND NOT EXISTS (SELECT 1 FROM calendar_reminders r
+                                     WHERE r.event_id = calendar_events.id AND (r.follow_up = 1 OR r.remind_at <= $now))))
                         THEN NULL ELSE calendar_events.nudges END,
                     due_date = excluded.due_date,
                     due_at = excluded.due_at,
@@ -445,14 +453,10 @@ public sealed partial class WaypointDatabase
             var newId = upsert.Parameters.Add("$id", SqliteType.Integer);
             var parameters = new[] { "$calendar", "$uid", "$occurrence", "$title", "$course", "$dueDate", "$dueAt", "$endsAt", "$endDate", "$location", "$repeats", "$type", "$guess", "$confidence", "$source", "$hidden" }
                 .ToDictionary(name => name, name => upsert.Parameters.Add(name, SqliteType.Text));
+            upsert.Parameters.AddWithValue("$now", FormatReminder(window.Now));
             foreach (var typed in events)
             {
                 var occurrence = typed.Occurrence;
-                if (occurrence.Title.Length == 0)
-                {
-                    continue;
-                }
-
                 object Value(object? value) => value ?? DBNull.Value;
                 string? Local(DateTimeOffset? at) => at is { } instant ? TimeZoneInfo.ConvertTime(instant, window.Zone).ToString("O", CultureInfo.InvariantCulture) : null;
                 parameters["$calendar"].Value = calendarId;
@@ -484,12 +488,6 @@ public sealed partial class WaypointDatabase
             WritePreference(connection, LastEventIdKey, (nextId - 1).ToString(CultureInfo.InvariantCulture));
         }
 
-        // Only rows that start inside the window can have left the read. A whole day starts at midnight in the zone, so
-        // the day the window opens partway through is outside it, as it is for the parser, which no longer gives it.
-        var inWindow = """
-            (CASE WHEN due_at IS NULL THEN due_date >= $startDate AND due_date < $endDate
-                  ELSE julianday(due_at) >= julianday($start) AND julianday(due_at) < julianday($end) END)
-            """;
         using (var removeStale = connection.CreateCommand())
         {
             removeStale.CommandText = $"""
@@ -497,7 +495,7 @@ public sealed partial class WaypointDatabase
                 DELETE FROM gone_events;
                 INSERT INTO gone_events (id)
                 SELECT id FROM calendar_events
-                WHERE calendar_id = $calendar AND {inWindow}
+                WHERE calendar_id = $calendar AND {InWindow}
                   AND NOT EXISTS (SELECT 1 FROM current_events k WHERE k.event_uid = calendar_events.event_uid AND k.occurrence = calendar_events.occurrence);
 
                 -- A past deadline or exam that leaves the calendar still happened, so the log keeps it.
@@ -518,16 +516,12 @@ public sealed partial class WaypointDatabase
                 DROP TABLE current_events;
                 DROP TABLE put_off_events;
                 """;
-            var zoneStart = window.Start == DateTimeOffset.MinValue ? DateOnly.MinValue : FirstDayFrom(window.Start, window.Zone);
-            var zoneEnd = window.End == DateTimeOffset.MaxValue ? DateOnly.MaxValue : FirstDayFrom(window.End, window.Zone);
-            removeStale.Parameters.AddWithValue("$calendar", calendarId);
-            removeStale.Parameters.AddWithValue("$start", window.Start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
-            removeStale.Parameters.AddWithValue("$end", window.End.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
-            removeStale.Parameters.AddWithValue("$startDate", zoneStart.ToString("O", CultureInfo.InvariantCulture));
-            removeStale.Parameters.AddWithValue("$endDate", zoneEnd.ToString("O", CultureInfo.InvariantCulture));
+            AddWindow(removeStale, calendarId, window);
             removeStale.Parameters.AddWithValue("$today", window.Today.ToString("O", CultureInfo.InvariantCulture));
             removeStale.ExecuteNonQuery();
         }
+
+        MoveRulesToNewIds(connection, calendarId, renamed);
 
         // The types were worked out before this write began. A pick made since then wins, rather than being written over.
         ApplyTypeRules(connection, calendarId);
@@ -541,6 +535,121 @@ public sealed partial class WaypointDatabase
             {
                 _root._calendarFollows.AddRange(follows);
             }
+        }
+    }
+
+    /// <summary>
+    /// SQL for an event that starts inside $start to $end. Only those can have left a read. A whole day starts at
+    /// midnight in the zone, so the day the window opens partway through is outside it, as it is for the parser, which no
+    /// longer gives it.
+    /// </summary>
+    private const string InWindow = """
+        (CASE WHEN due_at IS NULL THEN due_date >= $startDate AND due_date < $endDate
+              ELSE julianday(due_at) >= julianday($start) AND julianday(due_at) < julianday($end) END)
+        """;
+
+    private static void AddWindow(SqliteCommand command, long calendarId, CalendarWindow window)
+    {
+        var zoneStart = window.Start == DateTimeOffset.MinValue ? DateOnly.MinValue : FirstDayFrom(window.Start, window.Zone);
+        var zoneEnd = window.End == DateTimeOffset.MaxValue ? DateOnly.MaxValue : FirstDayFrom(window.End, window.Zone);
+        command.Parameters.AddWithValue("$calendar", calendarId);
+        command.Parameters.AddWithValue("$start", window.Start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$end", window.End.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$startDate", zoneStart.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$endDate", zoneEnd.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// For a calendar that gives its events new ids: a stored event the read no longer has takes the id of the only new
+    /// one with its title and start, when it's the only such stored one too. Its row stays, with its done mark, moved
+    /// date, matched item and reminders, and nothing counts as gone. Returns each old UID with its new one.
+    /// </summary>
+    private static List<(string Old, string New)> CarryToNewIds(SqliteConnection connection, long calendarId, IReadOnlyList<TypedOccurrence> events, CalendarWindow window)
+    {
+        var read = events.Select(typed => (typed.Occurrence.Uid, typed.Occurrence.Occurrence)).ToHashSet();
+        var stored = new HashSet<(string Uid, string Occurrence)>();
+        var gone = new List<(long Id, string Uid, (string Title, string Start) Same)>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"SELECT id, event_uid, occurrence, title, due_date, due_at, {InWindow} FROM calendar_events WHERE calendar_id = $calendar";
+            AddWindow(command, calendarId, window);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var key = (reader.GetString(1), reader.GetString(2));
+                stored.Add(key);
+                if (reader.GetInt64(6) != 0 && !read.Contains(key))
+                {
+                    var start = reader.IsDBNull(5) ? reader.GetString(4) : StartKey(DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture));
+                    gone.Add((reader.GetInt64(0), key.Item1, (reader.GetString(3), start)));
+                }
+            }
+        }
+
+        var renamed = new List<(string Old, string New)>();
+        if (gone.Count == 0)
+        {
+            return renamed;
+        }
+
+        var added = events.Select(typed => typed.Occurrence)
+            .Where(occurrence => !stored.Contains((occurrence.Uid, occurrence.Occurrence)))
+            .GroupBy(occurrence => (occurrence.Title, occurrence.Start is { } at ? StartKey(at) : occurrence.Date.ToString("O", CultureInfo.InvariantCulture)))
+            .Where(same => same.Count() == 1)
+            .ToDictionary(same => same.Key, same => same.Single());
+        foreach (var same in gone.GroupBy(row => row.Same).Where(same => same.Count() == 1))
+        {
+            if (!added.TryGetValue(same.Key, out var occurrence))
+            {
+                continue;
+            }
+
+            var row = same.Single();
+            using var move = connection.CreateCommand();
+            move.CommandText = "UPDATE calendar_events SET event_uid = $uid, occurrence = $occurrence WHERE id = $id";
+            move.Parameters.AddWithValue("$uid", occurrence.Uid);
+            move.Parameters.AddWithValue("$occurrence", occurrence.Occurrence);
+            move.Parameters.AddWithValue("$id", row.Id);
+            move.ExecuteNonQuery();
+            if (row.Uid != occurrence.Uid)
+            {
+                renamed.Add((row.Uid, occurrence.Uid));
+            }
+        }
+
+        return renamed.Distinct().ToList();
+
+        static string StartKey(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// What the user said about a series (its type, hidden, "Remind me before") goes to its new id too, when that has no
+    /// rule. The rule itself moves, so a calendar that gives new ids every time doesn't collect them, unless other events
+    /// still go by it, such as ones from before the window: then it's copied. A series that came back as many separate
+    /// events keeps its rule to itself.
+    /// </summary>
+    private static void MoveRulesToNewIds(SqliteConnection connection, long calendarId, List<(string Old, string New)> renamed)
+    {
+        foreach (var (old, now) in renamed.GroupBy(pair => pair.Old).Where(news => news.Count() == 1).Select(news => news.Single()))
+        {
+            if (RuleInUse(connection, calendarId, old) is not { } rule || ReadRule(connection, calendarId, TypeRuleScope.Series, now) is not null || RuleInUse(connection, calendarId, now) is not null)
+            {
+                continue;
+            }
+
+            var stillUsed = SeriesOfCalendar(connection, calendarId).Exists(series => Follows(connection, calendarId, series.Uid, rule.Key));
+            using var command = connection.CreateCommand();
+            command.CommandText = stillUsed
+                ? """
+                    INSERT INTO calendar_type_rules (calendar_id, scope, key, type, hidden, remind_before, title, created_at)
+                    SELECT calendar_id, scope, $new, type, hidden, remind_before, title, created_at FROM calendar_type_rules
+                    WHERE calendar_id = $calendar AND scope = 'series' AND key = $old
+                    """
+                : "UPDATE calendar_type_rules SET key = $new WHERE calendar_id = $calendar AND scope = 'series' AND key = $old";
+            command.Parameters.AddWithValue("$calendar", calendarId);
+            command.Parameters.AddWithValue("$old", rule.Key);
+            command.Parameters.AddWithValue("$new", now);
+            command.ExecuteNonQuery();
         }
     }
 

@@ -58,34 +58,52 @@ internal readonly partial record struct IcsTime(IcsForm Form, DateTime Local, Ti
 
     public static IcsTime OnDay(DateOnly date) => new(IcsForm.Day, date.ToDateTime(TimeOnly.MinValue), null);
 
-    /// <summary>Eight digits: a whole day, whatever VALUE says.</summary>
-    internal static DateOnly? ParseDate(string text) =>
-        DateOnlyPattern().IsMatch(text) && DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date
-            : null;
-
-    /// <summary>A date and time with an optional Z, as <c>yyyyMMddTHHmmss</c>.</summary>
-    internal static (DateTime Local, bool Utc)? ParseDateTime(string text)
+    /// <summary>
+    /// Eight digits: a whole day, whatever VALUE says. A day past the month's end, such as April 31, is its last day,
+    /// as the phone's IcsDates.kt reads it.
+    /// </summary>
+    internal static DateOnly? ParseDate(string text)
     {
-        var match = DateTimePattern().Match(text);
-        if (!match.Success
-            || !DateTime.TryParseExact(match.Groups[1].Value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        if (!DateOnlyPattern().IsMatch(text))
         {
             return null;
         }
 
-        return (local, match.Groups[2].Value.Length > 0);
+        var (year, month, day) = (Number(text, 0, 4), Number(text, 4, 2), Number(text, 6, 2));
+        return year < 1 || month is < 1 or > 12 || day is < 1 or > 31
+            ? null
+            : new DateOnly(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
     }
+
+    /// <summary>A date and time with an optional Z, as <c>yyyyMMddTHHmmss</c>. 24:00:00 is midnight at the end of the day.</summary>
+    internal static (DateTime Local, bool Utc)? ParseDateTime(string text)
+    {
+        if (!DateTimePattern().IsMatch(text) || ParseDate(text[..8]) is not { } date)
+        {
+            return null;
+        }
+
+        var (hour, minute, second) = (Number(text, 9, 2), Number(text, 11, 2), Number(text, 13, 2));
+        var endOfDay = hour == 24 && minute == 0 && second == 0 && date < DateOnly.MaxValue;
+        if ((hour > 23 && !endOfDay) || minute > 59 || second > 59)
+        {
+            return null;
+        }
+
+        return (endOfDay ? date.AddDays(1).ToDateTime(TimeOnly.MinValue) : date.ToDateTime(new TimeOnly(hour, minute, second)), text.EndsWith('Z'));
+    }
+
+    private static int Number(string text, int start, int length) => int.Parse(text.AsSpan(start, length), NumberStyles.None, CultureInfo.InvariantCulture);
 
     [GeneratedRegex("^[0-9]{8}$")]
     private static partial Regex DateOnlyPattern();
 
-    [GeneratedRegex("^([0-9]{8}T[0-9]{6})(Z?)$")]
+    [GeneratedRegex("^[0-9]{8}T[0-9]{6}Z?$")]
     private static partial Regex DateTimePattern();
 }
 
 /// <summary>Finds zones by the names calendars use, and turns wall-clock times into moments the way java.time does.</summary>
-internal static class IcsZones
+internal static partial class IcsZones
 {
     private static readonly Lazy<IReadOnlyDictionary<string, string>> PackedWindowsNames = new(() =>
     {
@@ -97,16 +115,24 @@ internal static class IcsZones
     public static IReadOnlyDictionary<string, string> WindowsNames => PackedWindowsNames.Value;
 
     /// <summary>
-    /// A zone from a TZID: an IANA name (America/Chicago), a Windows name (Eastern Standard Time, from Outlook), or
-    /// either behind a path such as <c>/mozilla.org/20050126_1/America/New_York</c>. Null when none of those is known.
+    /// A zone from a TZID: an IANA name (America/Chicago), a name from windows-zones.json (Eastern Standard Time, from
+    /// Outlook, or Eastern Time (US &amp; Canada)), an offset (GMT-0500), or any of those behind a path such as
+    /// <c>/mozilla.org/20050126_1/America/New_York</c>. Null when none of those is known.
     /// </summary>
     public static TimeZoneInfo? Find(string tzid, IReadOnlyDictionary<string, string>? windowsNames = null)
     {
         windowsNames ??= WindowsNames;
-        var candidates = new List<string> { tzid };
-        if (tzid.StartsWith('/'))
+        var name = tzid.Trim().Trim('"').Trim();
+        if (name.StartsWith(MicrosoftZone, StringComparison.OrdinalIgnoreCase))
         {
-            var parts = tzid.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            // The other one, tzone://Microsoft/Custom, only means something with the file's own rules.
+            return name[MicrosoftZone.Length..].Equals("Utc", StringComparison.OrdinalIgnoreCase) ? TimeZoneInfo.Utc : null;
+        }
+
+        var candidates = new List<string> { name };
+        if (name.StartsWith('/'))
+        {
+            var parts = name.Split('/', StringSplitOptions.RemoveEmptyEntries);
             for (var skip = 0; skip < parts.Length; skip++)
             {
                 candidates.Add(string.Join('/', parts[skip..]));
@@ -115,26 +141,74 @@ internal static class IcsZones
 
         foreach (var candidate in candidates)
         {
-            if (Iana(candidate) is { } zone)
+            // A short name is only what the shared list says: what else a system knows them as differs, and IST or BST
+            // is more than one zone.
+            var zone = IsShort(candidate) ? null : AtOffset(candidate) ?? Iana(candidate);
+            if (zone is not null)
             {
                 return zone;
             }
 
-            if (windowsNames.TryGetValue(candidate, out var mapped) && Iana(mapped) is { } fromWindows)
+            var listed = IsShort(candidate) ? candidate.ToUpperInvariant() : ShownOffset().Replace(candidate, "");
+            if (windowsNames.TryGetValue(listed, out var mapped) && Iana(mapped) is { } fromList)
             {
-                return fromWindows;
+                return fromList;
             }
         }
 
         return null;
     }
 
+    private const string MicrosoftZone = "tzone://Microsoft/";
+
+    /// <summary>EST, UTC, NZ or Z. A file's own rules for one come before the shared list, since EST can be a place that never changes its clocks.</summary>
+    public static bool IsShort(string name) => ShortName().IsMatch(name);
+
+    /// <summary>A zone that is always this far from UTC. Null past 14 hours, which no real zone is.</summary>
+    public static TimeZoneInfo? AtOffset(int minutes)
+    {
+        if (minutes == 0)
+        {
+            return TimeZoneInfo.Utc;
+        }
+
+        var name = $"UTC{(minutes < 0 ? '-' : '+')}{Math.Abs(minutes) / 60:00}:{Math.Abs(minutes) % 60:00}";
+        return Math.Abs(minutes) > 14 * 60 ? null : TimeZoneInfo.CreateCustomTimeZone(name, TimeSpan.FromMinutes(minutes), name, name);
+    }
+
+    /// <summary>GMT-0500, UTC+2, UTC-05:00 or +02:00.</summary>
+    private static TimeZoneInfo? AtOffset(string name)
+    {
+        var match = OffsetName().Match(name);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        int Part(int group) => match.Groups[group].Value is { Length: > 0 } digits ? int.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture) : 0;
+        return Part(3) > 59 ? null : AtOffset(((Part(2) * 60) + Part(3)) * (match.Groups[1].Value == "-" ? -1 : 1));
+    }
+
     /// <summary>
     /// An IANA name. A name with a space is a Windows name, which only the shared list maps, so the PC and the phone
     /// know the same names.
     /// </summary>
-    private static TimeZoneInfo? Iana(string name) =>
-        string.IsNullOrWhiteSpace(name) || name.Contains(' ') ? null : TimeZones.Find(name);
+    internal static TimeZoneInfo? Iana(string name) =>
+        string.IsNullOrWhiteSpace(name) || name.Contains(' ') || OffsetLike().IsMatch(name) ? null : TimeZones.Find(name);
+
+    [GeneratedRegex("^[A-Za-z]{1,3}$")]
+    private static partial Regex ShortName();
+
+    [GeneratedRegex("^(?:UTC|GMT)?([+-])([0-9]{1,2})(?::?([0-9]{2}))?$")]
+    private static partial Regex OffsetName();
+
+    /// <summary>What java.time takes as an offset and .NET doesn't, such as UT+2 or +02:00:30.</summary>
+    [GeneratedRegex("^(?:UTC|GMT|UT)?[+-]")]
+    private static partial Regex OffsetLike();
+
+    /// <summary>The offset Windows shows in front of a zone's name: <c>(UTC-05:00) Eastern Time (US &amp; Canada)</c>.</summary>
+    [GeneratedRegex("^\\((?:UTC|GMT)(?:[+-][0-9]{1,2}[:.][0-9]{2})?\\) *")]
+    private static partial Regex ShownOffset();
 
     /// <summary>
     /// The moment a wall-clock time names in a zone. A time skipped by a clock change moves forward by the gap

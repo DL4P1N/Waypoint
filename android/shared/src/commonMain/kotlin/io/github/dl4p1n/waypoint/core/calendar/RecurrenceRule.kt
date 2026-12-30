@@ -11,6 +11,7 @@ import io.github.dl4p1n.waypoint.core.time.plusMonths
 import io.github.dl4p1n.waypoint.core.time.plusWeeks
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.yearMonth
@@ -23,9 +24,10 @@ data class ByDay(val ordinal: Int?, val day: DayOfWeek)
 
 /**
  * The part of an RRULE Waypoint reads: FREQ DAILY to YEARLY, INTERVAL, COUNT, UNTIL, WKST, BYDAY (with positions for
- * MONTHLY and YEARLY), BYMONTHDAY (negative too) and BYMONTH. [supported] is false when the rule has a part Waypoint
- * can't read (BYSETPOS, BYWEEKNO, BYYEARDAY, BYHOUR and below, or SECONDLY to HOURLY): then only the first
- * occurrence is kept. [until] is the raw UNTIL value, read against the series by the parser.
+ * MONTHLY and YEARLY), BYMONTHDAY (negative too), BYMONTH and BYSETPOS. BYHOUR, BYMINUTE and BYSECOND are left out when
+ * they only repeat DTSTART's time. [supported] is false when the rule has a part Waypoint can't read (BYWEEKNO,
+ * BYYEARDAY, another BYHOUR, BYMINUTE or BYSECOND, or SECONDLY to HOURLY): then only the first occurrence is kept.
+ * [until] is the raw UNTIL value, read against the series by the parser.
  */
 data class RecurrenceRule(
   val frequency: Frequency,
@@ -36,6 +38,8 @@ data class RecurrenceRule(
   val byDay: List<ByDay> = emptyList(),
   val byMonthDay: List<Int> = emptyList(),
   val byMonth: List<Int> = emptyList(),
+  /** Which of a period's dates count, from the first (1) or the last (-1). All of them when empty. */
+  val bySetPos: List<Int> = emptyList(),
   val supported: Boolean = true,
 ) {
   /**
@@ -85,11 +89,29 @@ data class RecurrenceRule(
         }
       }
       if (first.isAfter(lastDate)) return
-      for (date in candidates.distinct().sorted()) {
+      for (date in atPositions(candidates.distinct().sorted())) {
         if (date.isAfter(start) && !accept(date)) return
       }
       period++
     }
+  }
+
+  /** The dates BYSETPOS keeps out of one period's, still in order. */
+  private fun atPositions(dates: List<LocalDate>): List<LocalDate> =
+    if (bySetPos.isEmpty()) dates else dates.filterIndexed { index, _ -> index + 1 in bySetPos || index - dates.size in bySetPos }
+
+  /**
+   * True when a rule with a COUNT has surely used it up before [day], at one date or more a period. Only for a rule
+   * that can't be read, to tell whether that still matters.
+   */
+  fun countedOutBefore(start: LocalDate, day: LocalDate): Boolean {
+    val period = when (frequency) {
+      Frequency.Daily -> 1
+      Frequency.Weekly -> 7
+      Frequency.Monthly -> 31
+      Frequency.Yearly -> 366
+    }
+    return count != null && start.toEpochDays() + count.toLong() * interval * period < day.toEpochDays()
   }
 
   /** The first period that can reach [skipTo], never past it. */
@@ -166,30 +188,41 @@ data class RecurrenceRule(
     /** A safety stop for rules that never make a date, such as BYMONTHDAY=30;BYMONTH=2. */
     private const val MAX_PERIODS = 100_000L
 
-    private val unsupportedParts = setOf("BYSETPOS", "BYWEEKNO", "BYYEARDAY", "BYHOUR", "BYMINUTE", "BYSECOND")
+    private val unsupportedParts = setOf("BYWEEKNO", "BYYEARDAY")
     private val weekdays = mapOf(
       "MO" to DayOfWeek.MONDAY, "TU" to DayOfWeek.TUESDAY, "WE" to DayOfWeek.WEDNESDAY, "TH" to DayOfWeek.THURSDAY,
       "FR" to DayOfWeek.FRIDAY, "SA" to DayOfWeek.SATURDAY, "SU" to DayOfWeek.SUNDAY,
     )
     private val byDayPattern = Regex("^([+-]?[0-9]{1,2})?(MO|TU|WE|TH|FR|SA|SU)$")
 
-    /** Reads an RRULE value. A FREQ Waypoint can't read gives an unsupported rule, which keeps the first occurrence. */
-    fun parse(text: String): RecurrenceRule {
+    /**
+     * Reads an RRULE value. A FREQ Waypoint can't read gives an unsupported rule, which keeps the first occurrence.
+     * [time] is DTSTART's time of day, or null for a whole day, which has no hour for BYHOUR to change.
+     */
+    fun parse(text: String, time: LocalTime? = null): RecurrenceRule {
       val parts = text.split(';').mapNotNull { part ->
         val equals = part.indexOf('=')
         if (equals <= 0) null else part.substring(0, equals).trim().uppercase() to part.substring(equals + 1).trim()
       }.toMap()
+      val interval = parts["INTERVAL"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+      val count = parts["COUNT"]?.toIntOrNull()?.takeIf { it > 0 }
       val frequency = when (parts["FREQ"]?.uppercase()) {
         "DAILY" -> Frequency.Daily
         "WEEKLY" -> Frequency.Weekly
         "MONTHLY" -> Frequency.Monthly
         "YEARLY" -> Frequency.Yearly
-        else -> return RecurrenceRule(Frequency.Daily, supported = false)
+        else -> return RecurrenceRule(Frequency.Daily, interval, count, parts["UNTIL"], supported = false)
       }
       var supported = parts.keys.none { it in unsupportedParts }
       fun numbers(name: String): List<Int> = parts[name]?.split(',')?.mapNotNull {
         it.trim().toIntOrNull() ?: run { supported = false; null }
       } ?: emptyList()
+
+      if (time != null) {
+        val sameTime = numbers("BYHOUR").all { it == time.hour } and numbers("BYMINUTE").all { it == time.minute } and
+          numbers("BYSECOND").all { it == time.second }
+        if (!sameTime) supported = false
+      }
 
       val byDay = parts["BYDAY"]?.split(',')?.mapNotNull { entry ->
         val match = byDayPattern.find(entry.trim().uppercase()) ?: run { supported = false; return@mapNotNull null }
@@ -201,10 +234,10 @@ data class RecurrenceRule(
       }?.distinct() ?: emptyList()
       val byMonthDay = numbers("BYMONTHDAY").filter { it != 0 && it in -31..31 }.distinct()
       val byMonth = numbers("BYMONTH").filter { it in 1..12 }.distinct()
-      val interval = parts["INTERVAL"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1
-      val count = parts["COUNT"]?.toIntOrNull()?.takeIf { it > 0 }
+      val bySetPos = numbers("BYSETPOS").distinct()
+      if (0 in bySetPos) supported = false
       val weekStart = weekdays[parts["WKST"]?.uppercase()] ?: DayOfWeek.MONDAY
-      return RecurrenceRule(frequency, interval, count, parts["UNTIL"], weekStart, byDay, byMonthDay, byMonth, supported)
+      return RecurrenceRule(frequency, interval, count, parts["UNTIL"], weekStart, byDay, byMonthDay, byMonth, bySetPos, supported)
     }
   }
 }

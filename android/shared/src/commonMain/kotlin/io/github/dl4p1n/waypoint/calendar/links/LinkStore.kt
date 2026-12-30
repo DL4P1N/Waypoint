@@ -18,6 +18,11 @@ interface LinkStore {
 
   fun forget(calendarUid: String)
 
+  /** What Settings adds to the calendar's status after its last read (times that may be off), or null. */
+  fun note(calendarUid: String): String?
+
+  fun keepNote(calendarUid: String, note: String?)
+
   /** The calendars this phone has a link for. */
   fun uids(): Set<String>
 }
@@ -30,7 +35,7 @@ interface LinkStore {
  * and nothing is written over it meanwhile.
  */
 class FileLinkStore(private val file: TextStorage) : LinkStore {
-  @Serializable private data class Kept(val read: Boolean = false, val links: Map<String, String> = emptyMap())
+  @Serializable private data class Kept(val read: Boolean = false, val links: Map<String, String> = emptyMap(), val notes: Map<String, String> = emptyMap())
 
   private var loaded: Kept? = null
 
@@ -56,7 +61,11 @@ class FileLinkStore(private val file: TextStorage) : LinkStore {
 
   override fun save(calendarUid: String, link: String) = keep { it.copy(links = it.links + (calendarUid to link)) }
 
-  override fun forget(calendarUid: String) = keep { it.copy(links = it.links - calendarUid) }
+  override fun forget(calendarUid: String) = keep { it.copy(links = it.links - calendarUid, notes = it.notes - calendarUid) }
+
+  override fun note(calendarUid: String): String? = kept()?.notes?.get(calendarUid)
+
+  override fun keepNote(calendarUid: String, note: String?) = keep { it.copy(notes = if (note == null) it.notes - calendarUid else it.notes + (calendarUid to note)) }
 
   override fun uids(): Set<String> = kept()?.links?.keys.orEmpty()
 
@@ -68,6 +77,7 @@ class FileLinkStore(private val file: TextStorage) : LinkStore {
 /** A store in memory, for tests. */
 class MemoryLinkStore(override var readLinks: Boolean = true) : LinkStore {
   val links = linkedMapOf<String, String>()
+  private val notes = mutableMapOf<String, String>()
 
   override fun link(calendarUid: String) = links[calendarUid]
 
@@ -77,6 +87,13 @@ class MemoryLinkStore(override var readLinks: Boolean = true) : LinkStore {
 
   override fun forget(calendarUid: String) {
     links.remove(calendarUid)
+    notes.remove(calendarUid)
+  }
+
+  override fun note(calendarUid: String) = notes[calendarUid]
+
+  override fun keepNote(calendarUid: String, note: String?) {
+    if (note == null) notes.remove(calendarUid) else notes[calendarUid] = note
   }
 
   override fun uids(): Set<String> = links.keys.toSet()

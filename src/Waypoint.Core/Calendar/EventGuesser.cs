@@ -87,8 +87,10 @@ public sealed partial class EventGuesser
     public EventGuess Guess(GuessEvent calendarEvent, GuessCalendar calendar, IEnumerable<TypeRule>? userRules = null)
     {
         // Step 0: the user's own corrections win outright.
-        var typed = userRules?.Where(rule => rule.Type is not null).ToList() ?? [];
-        if (typed.FirstOrDefault(rule => rule.Scope == TypeRuleScope.Series && rule.Key == calendarEvent.Uid) is { Type: { } seriesType })
+        var all = userRules?.ToList() ?? [];
+        var typed = all.Where(rule => rule.Type is not null).ToList();
+        var key = SeriesRules.KeyFor(calendarEvent.Uid, uid => all.Exists(rule => rule.Scope == TypeRuleScope.Series && rule.Key == uid));
+        if (typed.FirstOrDefault(rule => rule.Scope == TypeRuleScope.Series && rule.Key == key) is { Type: { } seriesType })
         {
             return Decided(seriesType, Rules.UserRules.Series, TypeSource.User);
         }

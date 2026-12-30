@@ -56,9 +56,10 @@ object CalendarReminders {
     return true
   }
 
-  /** The live Remind me before for an occurrence: its series rule's, else its title rule's. Null when neither has one. */
+  /** The live Remind me before for an occurrence: its series rule's ([SeriesRules]), else its title rule's. Null when neither has one. [rules] are all the calendar's live ones. */
   fun remindBefore(eventUid: String, title: String, rules: List<TypeRule>, stem: (String) -> String): Int? {
-    rules.firstOrNull { it.scope == TypeRuleScope.Series && it.key == eventUid && it.remindBefore != null }?.let { return it.remindBefore }
+    val key = SeriesRules.keyFor(eventUid) { uid -> rules.any { it.scope == TypeRuleScope.Series && it.key == uid } }
+    rules.firstOrNull { it.scope == TypeRuleScope.Series && it.key == key && it.remindBefore != null }?.let { return it.remindBefore }
     val s = stem(title)
     return rules.firstOrNull { it.scope == TypeRuleScope.Title && it.key == s && it.remindBefore != null }?.remindBefore
   }

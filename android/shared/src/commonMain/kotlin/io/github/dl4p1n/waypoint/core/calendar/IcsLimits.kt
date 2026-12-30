@@ -30,6 +30,9 @@ internal object IcsLimits {
   /** Looking for a zone by a name that hasn't been met yet, which is slow when it isn't known. */
   const val ZONE_COST = 100L
 
+  /** Reading a file's own rules for one, and comparing them with the zones that are known. */
+  const val ZONE_RULES_COST = 5_000L
+
   /** Characters in all the occurrences together, since each repeat carries its event's whole text. */
   const val TEXT = 40_000_000L
 

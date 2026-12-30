@@ -126,6 +126,11 @@ class CalendarRemindersTest {
     assertEquals(15, CalendarReminders.remindBefore("u1", "Book club", rules, stem))
     assertEquals(60, CalendarReminders.remindBefore("u2", "Book Club", rules, stem))
     assertNull(CalendarReminders.remindBefore("u3", "Chess", rules, stem))
+    // A part split off a series goes by its rule, until it has one of its own, even one with no reminder.
+    val series = listOf(TypeRule(TypeRuleScope.Series, "u4@google.com", null, remindBefore = 30))
+    val split = "u4_R20270105T150000@google.com"
+    assertEquals(30, CalendarReminders.remindBefore(split, "Chess", series, stem))
+    assertNull(CalendarReminders.remindBefore(split, "Chess", series + TypeRule(TypeRuleScope.Series, split, EventType.Class), stem))
   }
 
   @Test

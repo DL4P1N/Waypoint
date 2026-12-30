@@ -58,10 +58,10 @@ class SyncedEventsTest {
 
   private fun event(
     n: Int, title: String, date: String, at: String? = null, ends: String? = null, endDate: String? = null, type: String = "Deadline", done: Boolean = false,
-    canceled: Boolean = false, hidden: Boolean = false, override: String? = null, overrideAt: String? = null, calendar: String? = school, course: String? = null, s: String = stamp(n),
+    canceled: Boolean = false, hidden: Boolean = false, override: String? = null, overrideAt: String? = null, calendar: String? = school, course: String? = null, s: String = stamp(n), eventUid: String = "made-up-$n",
   ) =
     SyncRecord("calendar_events", uid(n), stamp(n), null, mapOf(
-      "feed" to SyncGroup(s, null, json("title" to title, "course" to course, "due_date" to date, "due_at" to at, "calendar" to calendar, "event_uid" to "made-up-$n", "occurrence" to "", "ends_at" to ends, "end_date" to endDate, "location" to null, "repeats" to false)),
+      "feed" to SyncGroup(s, null, json("title" to title, "course" to course, "due_date" to date, "due_at" to at, "calendar" to calendar, "event_uid" to eventUid, "occurrence" to "", "ends_at" to ends, "end_date" to endDate, "location" to null, "repeats" to false)),
       "type" to SyncGroup(s, null, json("type" to type, "guess" to type, "confidence" to 90, "type_source" to "guess", "hidden" to hidden)),
       "close" to SyncGroup(s, null, json("done" to done, "done_at" to null, "canceled" to canceled, "reopened" to false)),
       "override" to SyncGroup(s, null, json("due_override" to override, "due_override_at" to overrideAt)),
@@ -124,6 +124,16 @@ class SyncedEventsTest {
     assertEquals(listOf<Any?>("Paper 2, part 1", LocalDate(2026, 12, 14), 99L), listOf(moved.title, moved.date, moved.matchedItemId))
     arrive(SyncRecord("calendar_events", uid(2), stamp(2), stamp(2, minute = 6), emptyMap()))
     assertEquals(listOf("Paper 2, part 1"), shown().map { it.title })
+  }
+
+  @Test
+  fun an_event_whose_calendar_gave_it_a_new_uid_keeps_its_place_and_match() = withPhone {
+    arrive(calendar(), event(1, "Paper 2", "2026-12-10"))
+    val paper = shown().single()
+    db.calendars().setMatch(paper.id, 99)
+    arrive(event(1, "Paper 2", "2026-12-10", s = stamp(1, minute = 5), eventUid = "made-up-new"))
+    assertEquals(listOf<Any?>(paper.id, 99L, "made-up-new"), db.calendars().occurrence(paper.id)!!.let { listOf(it.id, it.matchedItemId, it.eventUid) })
+    assertEquals(1, shown().size)
   }
 
   @Test

@@ -204,6 +204,16 @@ public sealed class CalendarLinkSync(
             try
             {
                 var (read, typed) = await WorkOutAsync(fetch.Body!, now, _ => calendar.ForGuesser(), database.GetTypeRules(calendarId), cancellationToken);
+                if (typed.Count == 0 && calendar.Found > 0)
+                {
+                    // A calendar can come back empty by mistake, and clearing it would lose every check-off. Found is 0
+                    // from here on, so a second empty read in a row clears it, and nothing is kept that would let that
+                    // read count as unchanged.
+                    var again = fetch.State with { ETag = null, LastModified = null, BodyHash = null };
+                    database.SaveCalendarRead(calendarId, again, now, 0, [CalendarRead.EmptyNote]);
+                    return;
+                }
+
                 await StoreAsync(calendarId, read, typed, now);
 
                 // Usually changed while this was worked out, so the next read still takes the whole calendar again.
@@ -247,8 +257,7 @@ public sealed class CalendarLinkSync(
                 () =>
                 {
                     var read = IcsParser.Read(body, IcsReadOptions.For(now, here) with { Stop = stop });
-                    var titled = read.Events.Where(occurrence => occurrence.Title.Length > 0).ToList();
-                    return (read, CalendarTyping.Type(titled, calendar(read), here, _guesser, rules, stop));
+                    return (read, CalendarTyping.Type(read.Events, calendar(read), here, _guesser, rules, stop));
                 },
                 stop);
         }

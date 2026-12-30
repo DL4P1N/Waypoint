@@ -74,7 +74,8 @@ class EventGuesser(val rules: GuessRules) {
   fun guess(event: GuessEvent, calendar: GuessCalendar, userRules: List<TypeRule> = emptyList()): EventGuess {
     // Step 0: the user's own corrections win outright.
     val typed = userRules.filter { it.type != null }
-    typed.firstOrNull { it.scope == TypeRuleScope.Series && it.key == event.uid }?.let {
+    val key = SeriesRules.keyFor(event.uid) { uid -> userRules.any { it.scope == TypeRuleScope.Series && it.key == uid } }
+    typed.firstOrNull { it.scope == TypeRuleScope.Series && it.key == key }?.let {
       return decided(it.type!!, rules.userRules.series, TypeSource.User)
     }
     val stem = titleStem(event.title)
