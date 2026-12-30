@@ -3,6 +3,9 @@ package io.github.dl4p1n.waypoint.testing
 /** Reads a file as UTF-8 text, or gives null when it isn't there. */
 internal expect fun readTextFile(path: String): String?
 
+/** Reads a file's bytes as they are, or gives null when it isn't there. */
+internal expect fun readBytesFile(path: String): ByteArray?
+
 /** Every file under a folder, as paths relative to it with forward slashes, or null when the folder isn't there. */
 internal expect fun listFilesUnder(folder: String): List<String>?
 
@@ -17,6 +20,9 @@ object RepoFiles {
   fun text(relative: String): String = readTextFile(path(relative)) ?: error("$relative isn't in the repo at ${TestSettings.REPO_ROOT}")
 
   fun textOrNull(relative: String): String? = readTextFile(path(relative))
+
+  /** A file's bytes, for one that isn't UTF-8 text. */
+  fun bytes(relative: String): ByteArray = readBytesFile(path(relative)) ?: error("$relative isn't in the repo at ${TestSettings.REPO_ROOT}")
 
   /** Every file under a folder of the repo, relative to the repo, in a fixed order. */
   fun list(folder: String): List<String> =

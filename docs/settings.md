@@ -153,6 +153,8 @@ It's read at startup, and anything left out keeps its built-in value. If it can'
 
 With sync on, the file is read again whenever it changes and its text goes to the phones, so their Budget names accounts and reads bank files the same way. The PC's file stays the one to edit: nothing from a phone is written to it. `bank-profiles.json` is in `.gitignore`.
 
+Backups hold the copy the phones use and not the file. On a new PC set up from a backup, or one whose file was lost with the data folder, the phones keep their profiles, and **Settings, Phone sync** says the PC has no `bank-profiles.json` with a **Put the file back** button. It makes the file from the copy and never writes over one that's there. Deleting the file on the PC that had it still takes the profiles off the phones.
+
 ## Data and backups
 
 Everything lives in `%LOCALAPPDATA%\Waypoint`. Waypoint backs up the database once a day into its `backups` folder and keeps 14 days. Each copy is checked before it's kept, and if backups stop working for a few days, or the data turns out to be damaged, Ask says so. **Back up now**, **Restore a backup...**, and **Export notes...** are in the tray menu. A restore saves the current data first as a `-before-restore` copy, so a wrong pick can be undone. With a phone paired, what the backup holds is put back on the phones too, and nothing is deleted from them: anything added since the backup comes back to the PC at the next sync. Those copies all stay for 14 days, however many backups you look through, and the newest three stay longer. A backup that can't be used changes nothing. Feedback notes are in the database, so backups keep them, and Export notes also writes them to `Feedback.txt`.

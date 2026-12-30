@@ -173,6 +173,40 @@ class BudgetModelTest {
   }
 
   @Test
+  fun a_card_file_that_doesnt_show_which_amounts_are_purchases_is_asked_about_one_row() = withModel { store, scope ->
+    val minus = StatementFile("Transaction Date,Description,Amount\n2026-03-02,CORNER MARKET,-12.50\n2026-03-03,PIE SHOP,-3.50\n")
+    val refund = StatementFile("Transaction Date,Description,Amount\n2026-03-05,SOFA HOUSE,-90.00\n")
+    suspend fun amounts() = store.snapshot().expenses.map { it.amountCents }
+    val model = BudgetModel(store, scope)
+
+    model.importFiles(listOf(minus))!!.join()
+    val asked = assertNotNull(model.state.value.unclearMinus)
+    assertEquals("CORNER MARKET, -12.50 on Mar 2. The rest of the file is read the same way.", asked.describe())
+    assertEquals(emptyList(), amounts())
+
+    // Closed: the file is left out, and nothing of it is kept as refunds.
+    model.answerMinus(null)!!.join()
+    assertNull(model.state.value.unclearMinus)
+    assertEquals("Couldn't import that file. Purchase or refund wasn't picked for it.", model.state.value.bar?.text)
+    assertEquals(emptyList(), amounts())
+    assertNull(model.answerMinus(true))
+
+    // Each file that doesn't show it is asked about, and a file holding just one refund can say so.
+    model.importFiles(listOf(minus, refund))!!.join()
+    model.answerMinus(true)!!.join()
+    assertEquals("SOFA HOUSE", model.state.value.unclearMinus?.title)
+    model.answerMinus(false)!!.join()
+    assertNull(model.state.value.unclearMinus)
+    assertEquals("Added 3 purchases to Budget.", model.state.value.bar?.text)
+    assertEquals(listOf(1250L, 350L, -9000L), amounts())
+
+    // Picked again, what's kept for the card shows which way the file goes.
+    model.importFiles(listOf(minus))!!.join()
+    assertNull(model.state.value.unclearMinus)
+    assertEquals("Nothing new. All 2 were already counted.", model.state.value.bar?.text)
+  }
+
+  @Test
   fun where_the_month_is_written_first_nothing_is_asked() = withModel { store, scope ->
     val model = BudgetModel(store, scope)
     model.importFiles(listOf(StatementFile("Transaction Date,Description,Amount\n01/03/2026,CORNER SHOP,4.00\n")))!!.join()

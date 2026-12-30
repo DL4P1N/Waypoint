@@ -54,6 +54,8 @@ data class BudgetState(
   val patterns: List<String>? = null,
   /** A bank file being imported whose dates read both ways, asked about before anything goes in ([BudgetModel.answerDates]). */
   val unclearDates: DateOrderUnclear? = null,
+  /** A card file being imported that doesn't show whether its amounts are purchases or refunds, asked about the same way ([BudgetModel.answerMinus]). */
+  val unclearMinus: MinusUnclear? = null,
 ) {
   /**
    * The month's categories with the purchases the search box matches, as the Purchases section lists them; with
@@ -215,16 +217,17 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
    * Bank files picked from the + menu, as the PC's Import card or bank CSV, already read ([StatementFile.read]):
    * imported, and what came of it said in the bar. When it brought payment app money to ask about, Overview shows the
    * questions; otherwise, when purchases were added, Purchases shows them, as the PC does. A file whose dates read both
-   * ways is asked about first ([BudgetState.unclearDates]).
+   * ways is asked about first ([BudgetState.unclearDates]), and so is a card file that doesn't show whether its amounts
+   * are purchases or refunds ([BudgetState.unclearMinus]).
    */
   fun importFiles(files: List<StatementFile>): Job? {
     if (files.isEmpty()) return null
     show(if (files.size == 1) "Reading the file" else "Reading ${files.size} files")
-    return importNow(files, emptyMap())
+    return importNow(files, emptyMap(), emptyMap())
   }
 
   /** The files waiting on an answer, the answers so far, and which file is asked about. */
-  private class Waiting(val files: List<StatementFile>, val orders: Map<Int, DateOrder?>, val index: Int)
+  private class Waiting(val files: List<StatementFile>, val orders: Map<Int, DateOrder?>, val minus: Map<Int, MinusIs?>, val index: Int, val asked: MinusUnclear? = null)
 
   private var waiting: Waiting? = null
 
@@ -232,16 +235,28 @@ class BudgetModel(private val store: BudgetStore, private val scope: CoroutineSc
   fun answerDates(order: DateOrder?): Job? {
     val asked = waiting ?: return null
     waiting = null
-    ui.update { it.copy(unclearDates = null) }
-    return importNow(asked.files, asked.orders + (asked.index to order))
+    ui.update { it.copy(unclearDates = null, unclearMinus = null) }
+    return importNow(asked.files, asked.orders + (asked.index to order), asked.minus)
   }
 
-  private fun importNow(files: List<StatementFile>, orders: Map<Int, DateOrder?>): Job =
+  /**
+   * The answer about the row in [BudgetState.unclearMinus]: whether it's a purchase, or null to leave that file out.
+   * The import goes on with it.
+   */
+  fun answerMinus(purchase: Boolean?): Job? {
+    val asked = waiting ?: return null
+    val row = asked.asked ?: return null
+    waiting = null
+    ui.update { it.copy(unclearDates = null, unclearMinus = null) }
+    return importNow(asked.files, asked.orders, asked.minus + (asked.index to purchase?.let(row::whenIt)))
+  }
+
+  private fun importNow(files: List<StatementFile>, orders: Map<Int, DateOrder?>, minus: Map<Int, MinusIs?> = emptyMap()): Job =
     scope.launch {
-      val done = withContext(Dispatchers.Default) { store.importStatements(files, orders) }
+      val done = withContext(Dispatchers.Default) { store.importStatements(files, orders, minus) }
       if (done.unclear != null) {
-        waiting = Waiting(files, orders, done.unclear.index)
-        ui.update { it.copy(unclearDates = done.unclear.dates, bar = null) }
+        waiting = Waiting(files, orders, minus, done.unclear.index, done.unclear.minus)
+        ui.update { it.copy(unclearDates = done.unclear.dates, unclearMinus = done.unclear.minus, bar = null) }
         return@launch
       }
       val section =

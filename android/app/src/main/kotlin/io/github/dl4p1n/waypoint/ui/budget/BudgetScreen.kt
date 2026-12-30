@@ -232,6 +232,12 @@ fun BudgetRoute(viewModel: BudgetViewModel) {
     val spec = remember(unclear) { forms.dateOrder(unclear) }
     BudgetFormDialog(spec, state.today, onDone = {}, onDismiss = { viewModel.answerDates(null) })
   }
+  // A card file that doesn't show whether its amounts are purchases or refunds. Closing it leaves that file out.
+  val unclearMinus = state.unclearMinus
+  if (unclearMinus != null) {
+    val spec = remember(unclearMinus) { forms.minus(unclearMinus) }
+    BudgetFormDialog(spec, state.today, onDone = {}, onDismiss = { viewModel.answerMinus(null) })
+  }
 }
 
 /** What the page's rows and menus can do, each the same change or form as on the PC. */

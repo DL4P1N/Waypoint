@@ -16,7 +16,8 @@ public sealed class CsvShapesTests
     private static string Checking(string csv) =>
         string.Join("; ", CheckingImport.Read(csv).Rows.Select(r => $"{r.Date:MM-dd} {r.Description} {r.Cents}"));
 
-    private static string Refused(string csv) => Assert.Throws<FormatException>(() =>
+    // A file that's asked about where someone can be is refused where nobody can, with what it says here.
+    private static string Refused(string csv) => Assert.ThrowsAny<FormatException>(() =>
     {
         if (CheckingImport.IsChecking(csv))
         {
@@ -126,8 +127,9 @@ public sealed class CsvShapesTests
     [InlineData("($10.00)", -1000)]
     public void Amounts_with_signs_and_commas(string amount, long cents)
     {
+        // One purchase beside one amount with a minus doesn't show which is the purchase, so the file is read as answered.
         var csv = $"Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,50.00\n03/03/2026,CORNER SHOP,{amount}\n";
-        Assert.Equal(cents, CsvImport.Read(csv).Purchases[1].AmountCents);
+        Assert.Equal(cents, CsvImport.Read(csv, minus: MinusIs.Refunds).Purchases[1].AmountCents);
     }
 
     [Theory]
@@ -228,10 +230,111 @@ public sealed class CsvShapesTests
         Assert.Equal("03-02 CORNER SHOP 1000", Purchases("Transaction Date,Description,Amount\n03 / 02 / 2026,CORNER SHOP,10.00\n"));
     }
 
+    // Until the type column's own words were read, this file was refused: its plus amounts looked like money coming in.
     [Fact]
-    public void A_type_column_file_with_plus_purchases_is_refused()
+    public void A_type_column_file_with_plus_purchases_reads_them_by_what_the_type_says()
     {
-        Assert.Contains("money coming in", Refused("Date,Description,Type,Amount\n03/02/2026,A,Sale,10.00\n03/03/2026,B,Sale,4.00\n03/04/2026,C,Sale,8.00\n"));
+        Assert.Equal("03-02 A 1000; 03-03 B 400; 03-04 C 800",
+            Purchases("Date,Description,Type,Amount\n03/02/2026,A,Sale,10.00\n03/03/2026,B,Sale,4.00\n03/04/2026,C,Sale,8.00\n"));
+    }
+
+    [Fact]
+    public void A_type_column_whose_rows_speak_against_each_other_is_refused()
+    {
+        Assert.Contains("which way the amounts", Refused("Date,Description,Type,Amount\n03/02/2026,A,Sale,-10.00\n03/03/2026,B,Sale,4.00\n"));
+    }
+
+    [Theory]
+    [InlineData("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,-10.00\n")]
+    [InlineData("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,-10.00\n03/03/2026,CORNER CAFE,-4.00\n")]
+    [InlineData("Transaction Date,Description,Amount\n03/02/2026,A,-10.00\n03/03/2026,B,-4.00\n03/04/2026,C,-8.00\n03/05/2026,D,2.00\n03/06/2026,E,1.00\n")]
+    public void Minus_amounts_that_nothing_explains_are_asked_about_and_read_as_answered(string csv)
+    {
+        var asked = Assert.Throws<MinusUnclear>(() => CsvImport.Read(csv));
+        Assert.Equal("-10.00", asked.Written);
+        Assert.Equal(MinusIs.Purchases, asked.When(purchase: true));
+        Assert.Equal(MinusIs.Refunds, asked.When(purchase: false));
+
+        Assert.Equal(1000, CsvImport.Read(csv, minus: MinusIs.Purchases).Purchases[0].AmountCents);
+        Assert.Equal(-1000, CsvImport.Read(csv, minus: MinusIs.Refunds).Purchases[0].AmountCents);
+    }
+
+    [Theory]
+    [InlineData("03/02/2026,CORNER SHOP REFUND,-10.00\n")]
+    [InlineData("03/02/2026,A,10.00\n03/03/2026,B,4.00\n03/05/2026,CORNER SHOP,-2.00\n")]
+    [InlineData("03/02/2026,A,10.00\n03/05/2026,CORNER SHOP,-2.00\n03/06/2026,PAYMENT THANK YOU,-50.00\n")]
+    public void Money_back_that_says_so_or_sits_among_purchases_or_beside_a_payment_isnt_asked_about(string rows)
+    {
+        Assert.Contains(CsvImport.Read("Transaction Date,Description,Amount\n" + rows).Purchases, row => row.AmountCents < 0);
+    }
+
+    [Fact]
+    public void A_file_with_a_running_balance_is_a_cards_only_when_something_in_it_is()
+    {
+        const string Header = "Date,Description,Amount,Balance\n";
+        Assert.Contains("bank account export", Refused(Header + "03/02/2026,DEPOSIT,200.00,1200.00\n03/03/2026,INTEREST,1.25,1201.25\n"));
+        Assert.Equal("03-02 CORNER SHOP 1000", Purchases(Header + "03/02/2026,CORNER SHOP,10.00,110.00\n03/03/2026,PAYMENT THANK YOU,-100.00,10.00\n"));
+        Assert.Equal("03-02 CORNER SHOP 1000", Purchases("Date,Description,Type,Amount,Running Total\n03/02/2026,CORNER SHOP,Sale,-10.00,110.00\n"));
+    }
+
+    [Fact]
+    public void Checking_columns_are_found_by_name_and_the_first_three_only_when_none_is_named()
+    {
+        Assert.Equal("03-02 FEE -400", Checking("Date,Reference,Amount,Details,Balance\n03/02/2026,POS,-4.00,FEE,96.00\n"));
+        Assert.Equal("03-02 FEE -400", Checking("Date,Details,Original Amount,Amount,Balance\n03/02/2026,FEE,-9.00,-4.00,96.00\n"));
+        Assert.Equal("03-02 FEE -400", Checking("Posted,Details,Value,Balance\n03/02/2026,FEE,-4.00,96.00\n"));
+        Assert.Contains("which column", Refused("Account,Details,Date,Balance\n1234,FEE,03/02/2026,96.00\n"));
+
+        // As it read before, so a row kept then is still known.
+        var row = Assert.Single(CheckingImport.Read("Date,Reference,Amount,Details,Balance\n03/02/2026,POS,-4.00,FEE,96.00\n").Rows);
+        Assert.Equal(new OldRead(new DateOnly(2026, 3, 2), "POS", -400), row.Old);
+    }
+
+    [Fact]
+    public void Unsigned_amounts_go_the_way_their_type_says_or_the_file_is_refused()
+    {
+        const string Header = "Date,Details,Type,Amount,Balance\n";
+        Assert.Equal("03-02 RENT -5000; 03-03 CHECK 12 -4000; 03-04 PAY 90000",
+            Checking(Header + "03/02/2026,RENT,Withdrawal,50.00,950.00\n03/03/2026,CHECK 12,Check,40.00,910.00\n03/04/2026,PAY,Deposit,900.00,1810.00\n"));
+        Assert.Contains("The Type column in that file says which way some amounts go and not others",
+            Refused(Header + "03/02/2026,RENT,Withdrawal,50.00,950.00\n03/03/2026,CASH,ATM,40.00,910.00\n"));
+
+        // Money in on every row that says anything is how the file read before, so it still does.
+        Assert.Equal("03-03 CASH 4000; 03-04 PAY 90000", Checking(Header + "03/03/2026,CASH,ATM,40.00,910.00\n03/04/2026,PAY,Deposit,900.00,1810.00\n"));
+    }
+
+    [Fact]
+    public void A_very_long_line_is_read_in_a_moment()
+    {
+        // A quote every few characters, which once copied the cell so far each time.
+        var line = string.Concat(Enumerable.Repeat("ab\"c ", 100_000));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var records = CsvImport.Records("Transaction Date,Description,Amount\n" + line + "\n").ToList();
+        Assert.Equal(2, records.Count);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"Took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public void Balance_lines_are_passed_over_and_rows_with_no_date_are_counted()
+    {
+        var export = CsvImport.Read("Transaction Date,Description,Amount\n03/01/2026,Opening balance,100.00\n03/02/2026,CORNER SHOP,10.00\nPending,CORNER CAFE,4.00\n,PIE SHOP,3.00\n03/09/2026,Total due,110.00\n,,\n");
+        Assert.Equal(["CORNER SHOP"], export.Purchases.Select(row => row.Description));
+        Assert.Equal(2, export.Unreadable);
+    }
+
+    [Fact]
+    public void Dots_between_thousands_are_read_when_the_file_shows_thats_what_they_are()
+    {
+        Assert.Equal("03-02 SOFA 123400; 03-03 PIE 2500", Purchases("Transaction Date;Description;Amount\n2026-03-02;SOFA;1.234\n2026-03-03;PIE;25\n"));
+        Assert.Equal("03-02 HOUSE 123456700", Purchases("Transaction Date;Description;Amount\n2026-03-02;HOUSE;1.234.567\n"));
+        Assert.Equal("03-02 SOFA 123; 03-03 PIE 2550", Purchases("Transaction Date,Description,Amount\n2026-03-02,SOFA,1.234\n2026-03-03,PIE,25.50\n"));
+        Assert.Contains("thousands or cents", Refused("Transaction Date;Description;Amount\n2026-03-02;SOFA;1.234\n"));
+    }
+
+    [Fact]
+    public void Lines_that_end_with_a_carriage_return_alone_are_lines()
+    {
+        Assert.Equal("03-02 CORNER SHOP 1000; 03-03 PIE SHOP 300", Purchases("Transaction Date,Description,Amount\r03/02/2026,CORNER SHOP,10.00\r03/03/2026,PIE SHOP,3.00\r"));
     }
 
     [Fact]

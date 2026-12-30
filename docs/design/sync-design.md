@@ -498,8 +498,16 @@ syncs too, one way:
   watcher), and starts using the new profiles itself without a restart. It keeps the SHA-256 of the text it last
   copied in `bank_profiles_copied`, which never syncs, so only a change to its own file is sent, and a value that
   arrived from another device isn't sent back over and over. A file that can't be read as profiles isn't copied and
-  the profiles in use stay as they were. Taking the file away deletes the preference. Nothing from sync is ever
-  written to the file (`BankProfilesSync`).
+  the profiles in use stay as they were. Taking the file away deletes the preference. Sync never writes to the file
+  on its own (`BankProfilesSync`).
+- **Only the PC that had the file can take it away (2026-12-30).** A backup holds the preference and the mark and
+  not the file, so a new PC set up from one saw a file that was "gone" and deleted the profiles from every phone.
+  The mark is now `{device id}:{hash}`. A missing file deletes the preference only when the mark names this PC's
+  own sync device, which a backup restored on another PC never does, and neither does a mark from before this
+  (a bare hash). Otherwise the copy is left untouched, the PC reads bank files with the built-in profiles, and
+  Settings says so under Phone sync with **Put the file back**, which writes the file from the copy. It never
+  writes over a file that's there, and the copy's contents are never shown or logged. A file that matches a mark
+  from another device is taken as this PC's from then on.
 - **The phone only reads it.** schema.json lists `pref:bank_profiles` under the preferences table's
   `android_private`, so the phone keeps that record's value out of its database, in `sync_private.xml`, which
   Android's backups leave out, as calendar links are. Only its stamps are in `sync_rows` and `sync_fields`.

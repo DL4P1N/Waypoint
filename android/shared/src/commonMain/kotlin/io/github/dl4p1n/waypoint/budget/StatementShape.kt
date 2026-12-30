@@ -10,21 +10,24 @@ import kotlinx.datetime.daysUntil
  * asked which way round the dates are.
  */
 internal class StatementShape private constructor(
-  text: String,
+  lines: List<String>,
   /** The column names' line and the lines about the account above it. */
   private val top: String,
   /** The line the column names are on, as written. */
   val headerLine: String,
   private val delimiter: Char,
+  /** Reads the file as it was read before, for the keys its rows were kept under then ([OldRead]). */
+  private val old: Boolean,
 ) {
   /** Where the date, description and amount are. An [amount] of -1 is a column each for money out and money in. */
   data class Columns(val date: Int, val text: Int, val amount: Int)
 
   /**
    * The rows with each amount in the [amount] column, and which comes first in their dates. [bankSigned] is set when the
-   * columns said the direction, so money out is negative.
+   * columns said the direction, so money out is negative. [dots] is set when the file's dots are between thousands, as
+   * in 1.234 ([dotsAreThousands]).
    */
-  data class Amounts(val rows: List<CsvRecord>, val amount: Int, val bankSigned: Boolean, val order: DateOrder)
+  data class Amounts(val rows: List<CsvRecord>, val amount: Int, val bankSigned: Boolean, val order: DateOrder, val dots: Boolean)
 
   val isEmpty: Boolean
 
@@ -32,10 +35,10 @@ internal class StatementShape private constructor(
   val headers: List<String>
 
   /** The records after the column names. */
-  private val rows: List<CsvRecord>
+  val rows: List<CsvRecord>
 
   init {
-    val records = StatementCsv.records(text, delimiter)
+    val records = StatementCsv.records(lines, delimiter)
     isEmpty = records.isEmpty()
     headers = if (isEmpty) emptyList() else names(records[0].cells)
     rows = records.drop(1)
@@ -53,8 +56,8 @@ internal class StatementShape private constructor(
   }
 
   /**
-   * A checking export's columns. They're the first three unless the names say the amounts are elsewhere: a column
-   * called Amount, or a column each for money out and money in.
+   * A checking export's date, description and amount columns, by their names: a column called Amount, or a column each
+   * for money out and money in. A file that names none of them has them first, second and third.
    */
   fun checkingColumns(): Columns {
     val date = find(dateNames + CardExports.dateHeaders()).coerceAtLeast(0)
@@ -62,34 +65,46 @@ internal class StatementShape private constructor(
     val amount = headers.indexOf("amount")
     if (amount < 0 && hasPair) return Columns(date, text, -1)
     val third = headers.getOrElse(2) { "" }
-    if (amount >= 0 && amount != 2 && "amount" !in third) return Columns(date, text, amount)
-    if ("balance" in third || ("amount" !in third && notMoney.containsMatchIn(third)) || pairs.any { third == it.first || third == it.second }) throw StatementProblem(NO_AMOUNT_COLUMN)
-    return Columns(0, 1, 2)
+    if (old) {
+      // Before, a third column with amount in its name was taken with the first two, whatever the names said.
+      if (amount >= 0 && amount != 2 && "amount" !in third) return Columns(date, text, amount)
+    } else if (amount >= 0) {
+      return Columns(date, text, amount)
+    }
+    if ("balance" in third || ("amount" !in third && notMoney.containsMatchIn(third)) || pairs.any { third == it.first || third == it.second } ||
+      (!old && (date == 2 || text == 2))
+    ) throw StatementProblem(NO_AMOUNT_COLUMN)
+    return if (old) Columns(0, 1, 2) else Columns(date, text, 2)
   }
 
-  /** The rows with each amount in one column, after refusing a file that can't be read right. */
-  fun amounts(columns: Columns, today: LocalDate, known: DateOrderKnown): Amounts {
+  /**
+   * The rows with each amount in one column, after refusing a file that can't be read right. [card] says the file is a
+   * card's, where a payment is money in.
+   */
+  fun amounts(columns: Columns, today: LocalDate, known: DateOrderKnown, card: Boolean = false): Amounts {
     val (date, text, amount) = columns
     val pair = if (amount < 0) findPair(headers) else null
     val dated = rows.filter { row -> !row.broken && cell(row, date).any { it in '0'..'9' } && !StatementCsv.isSummary(cell(row, text)) }
     val order = orderOf(dated.map { cell(it, date) }, delimiter, today, top, known)
     val amountColumns = if (pair != null) listOf(pair.first, pair.second) else listOf(amount)
-    if (dated.any { row -> amountColumns.any { centsComma.containsMatchIn(cell(row, it)) } }) throw StatementProblem(CENTS_COMMA)
+    val written = dated.flatMap { row -> amountColumns.map { cell(row, it) } }.filter { it.isNotEmpty() }
+    if (written.any { centsComma.containsMatchIn(it) }) throw StatementProblem(CENTS_COMMA)
+    val dots = !old && dotsAreThousands(written)
     if (pair != null) {
       assertOneSign(dated, pair.first)
       assertOneSign(dated, pair.second)
-      return appended(order) { signed(it, date, pair.first, pair.second) }
+      return appended(order, dots) { signed(it, date, pair.first, pair.second) }
     }
-    val indicator = indicator(dated, date, text, amount) ?: return Amounts(rows, amount, false, order)
-    return appended(order) { row ->
+    val indicator = indicator(dated, date, text, amount, card) ?: return Amounts(rows, amount, false, order, dots)
+    return appended(order, dots) { row ->
       val value = cell(row, amount)
-      if (isDebit(cell(row, indicator)) && value.isNotEmpty()) "-" + value.trim('+', '$', '£', ' ') else value
+      if (isOut(cell(row, indicator)) && value.isNotEmpty()) "-" + value.trim('+', '$', '£', ' ') else value
     }
   }
 
-  private fun appended(order: DateOrder, value: (CsvRecord) -> String): Amounts {
+  private fun appended(order: DateOrder, dots: Boolean, value: (CsvRecord) -> String): Amounts {
     val width = maxOf(headers.size, rows.maxOfOrNull { it.cells.size } ?: 0)
-    return Amounts(rows.map { row -> row.copy(cells = row.cells + List(width - row.cells.size) { "" } + value(row)) }, width, true, order)
+    return Amounts(rows.map { row -> row.copy(cells = row.cells + List(width - row.cells.size) { "" } + value(row)) }, width, true, order, dots)
   }
 
   private fun cell(row: CsvRecord, column: Int): String = row.cells.getOrNull(column)?.trim() ?: ""
@@ -107,7 +122,7 @@ internal class StatementShape private constructor(
   private fun signed(row: CsvRecord, date: Int, outColumn: Int, inColumn: Int): String {
     val moneyOut = cell(row, outColumn)
     val moneyIn = cell(row, inColumn)
-    if (cell(row, date).none { it in '0'..'9' }) return ""
+    if (old && cell(row, date).none { it in '0'..'9' }) return ""
     val left = if (moneyOut.isEmpty()) 0 else StatementCsv.readAmount(moneyOut)?.signum() ?: return "?"
     val came = if (moneyIn.isEmpty()) 0 else StatementCsv.readAmount(moneyIn)?.signum() ?: return "?"
     if (left != 0 && came != 0) return "?"
@@ -119,22 +134,43 @@ internal class StatementShape private constructor(
     }
   }
 
-  private fun isDebit(cell: String) = cell.equals("debit", ignoreCase = true) || cell.equals("dr", ignoreCase = true)
+  /** Whether a direction column's cell says money out. Before, only debit and credit were known. */
+  private fun isOut(cell: String) =
+    if (old) cell.equals("debit", ignoreCase = true) || cell.equals("dr", ignoreCase = true) else cell.lowercase() in outWords
 
-  private fun isCredit(cell: String) = cell.equals("credit", ignoreCase = true) || cell.equals("cr", ignoreCase = true)
+  private fun isIn(cell: String, card: Boolean) =
+    if (old) cell.equals("credit", ignoreCase = true) || cell.equals("cr", ignoreCase = true)
+    else cell.lowercase().let { it in inWords || (card && it in cardInWords) }
 
   /**
-   * The column that says which way each amount goes, when the amounts have no sign of their own: every row says debit
-   * or credit there, some say debit (or the column is named for the direction, since a column of only credits could be
-   * a kind of card), and no amount is written as a minus.
+   * The column that says which way each amount goes, when the amounts have no sign of their own: every row says so
+   * there in a word that's known (debit or credit, withdrawal or deposit, check, sale and the like), some say money
+   * out (or the column is named for the direction, since a column of only credits could be a kind of card), and no
+   * amount is written as a minus. A column named for the direction that says money out for some rows and nothing
+   * that's known for others would leave those read as money in, so that file is refused.
    */
-  private fun indicator(dated: List<CsvRecord>, date: Int, text: Int, amount: Int): Int? {
+  private fun indicator(dated: List<CsvRecord>, date: Int, text: Int, amount: Int, card: Boolean): Int? {
     val used = dated.filter { cell(it, amount).isNotEmpty() }
     if (used.isEmpty() || used.any { '-' in cell(it, amount) || '(' in cell(it, amount) }) return null
-    return headers.indices.firstOrNull { column ->
-      column != date && column != text && column != amount &&
-        used.all { isDebit(cell(it, column)) || isCredit(cell(it, column)) } &&
-        (headers[column] in directionNames || used.any { isDebit(cell(it, column)) })
+    // A column called Type could say the kind of card on every row, so it only counts when some row says money out.
+    val named = if (old) directionNames else directionNames + laterDirectionNames
+    val typed = named + "type" + BankProfiles.current.statements.rewardsTypeColumn.trim().lowercase()
+    fun says(row: CsvRecord, column: Int) = isOut(cell(row, column)) || isIn(cell(row, column), card)
+    val columns = headers.indices.filter { it != date && it != text && it != amount }
+    columns.firstOrNull { column -> used.all { says(it, column) } && (headers[column] in named || used.any { isOut(cell(it, column)) }) }?.let { return it }
+    val partly = if (old) null else columns.firstOrNull { column -> headers[column] in typed && used.any { isOut(cell(it, column)) } && !used.all { says(it, column) } }
+    if (partly != null) {
+      throw StatementProblem("The ${titleCase(headers[partly])} column in that file says which way some amounts go and not others, so I can't tell them all. Nothing was imported from it.")
+    }
+    return null
+  }
+
+  /** A column's name with each word's first letter a capital, as the PC's ToTitleCase writes one that's all lower case. */
+  private fun titleCase(name: String): String = buildString(name.length) {
+    var start = true
+    for (character in name) {
+      append(if (start && character.isLetter()) character.uppercaseChar() else character)
+      start = !character.isLetter() && character != '\''
     }
   }
 
@@ -145,13 +181,44 @@ internal class StatementShape private constructor(
     private const val UNCLEAR_DATES = "I can't tell whether the dates in that file put the day or the month first, so nothing was imported from it."
     private const val CENTS_COMMA = "The amounts in that file use a comma for the cents, which I can't read, so nothing was imported from it."
     private const val NO_AMOUNT_COLUMN = "I can't tell which column in that file holds the amounts, so nothing was imported from it."
+    private const val DOTS_UNCLEAR = "I can't tell whether the dots in that file's amounts mark thousands or cents, so nothing was imported from it."
 
     private val delimiters = charArrayOf(',', ';', '\t')
     private val dateNames = listOf("date", "posting date", "posted date", "transaction date", "posted")
-    private val descriptionNames = listOf("description", "payee", "transaction details", "details", "name", "merchant", "memo")
+    private val descriptionNames = listOf("description", "payee", "narrative", "transaction details", "details", "name", "merchant", "memo")
 
     /** The names of a column that says which way each amount goes. */
     private val directionNames = listOf("direction", "debit/credit", "credit/debit", "dr/cr", "cr/dr", "transaction type")
+
+    /** More of them, known since. */
+    private val laterDirectionNames = listOf("credit debit indicator", "debit credit indicator", "indicator")
+
+    /** What such a column says for money out, lower case. */
+    private val outWords = setOf("debit", "dr", "withdrawal", "check", "cheque", "purchase", "sale", "charge", "fee", "money out", "paid out", "out")
+
+    /** What it says for money in. */
+    private val inWords = setOf("credit", "cr", "deposit", "refund", "money in", "paid in", "in")
+
+    /** What it says for money in on a card, where a payment pays the card. In a bank account a payment could go either way. */
+    private val cardInWords = setOf("payment", "return")
+
+    /** A running balance column, which a bank account's export has. */
+    fun isBalance(header: String): Boolean = "balance" in header || "running bal" in header || "running total" in header
+
+    /** A whole amount with dots between its thousands, as in 1.234 or 12.345.678. */
+    val dotGroups = Regex("""^[^0-9.,]*[1-9][0-9]{0,2}(?:\.[0-9]{3})+[^0-9.,]*$""")
+
+    /**
+     * Whether the dots in a file's amounts are between thousands, as in 1.234 for one thousand two hundred and
+     * thirty-four. They are when every amount with a dot is written in threes that way and something shows it's no
+     * decimal point: an amount with two dots, or one with no dot at all. An amount such as 12.50 or 0.500 shows the dot
+     * is a decimal point. A file whose every amount could be either is refused.
+     */
+    private fun dotsAreThousands(written: List<String>): Boolean {
+      if (written.none { dotGroups.matches(it) } || written.any { '.' in it && !dotGroups.matches(it) }) return false
+      if (written.any { cell -> cell.count { it == '.' } > 1 || ('.' !in cell && cell.any { it in '0'..'9' }) }) return true
+      throw StatementProblem(DOTS_UNCLEAR)
+    }
 
     /** A column whose name says it holds something other than money, such as a reference number. */
     private val notMoney = Regex("""\b(?:ref|reference|number|no|id|code|type|category|check)\b|#""")
@@ -173,20 +240,21 @@ internal class StatementShape private constructor(
     /** A comma with one or two digits to the end of the number, as in 12,34 or 1.234,56. */
     val centsComma = Regex(""",[0-9]{1,2}[^0-9.,]*$""")
 
-    fun of(csv: String): StatementShape {
-      val lines = csv.split('\n')
+    /** [old] reads the file as it was read before: lines end only at a line feed, and the rules that changed since are the old ones. */
+    fun of(csv: String, old: Boolean = false): StatementShape {
+      val lines = if (old) csv.split('\n') else StatementText.lines(csv)
       // Column names that are known come first, then a line with the checking profile's own.
       for (known in listOf(true, false)) {
         for (at in 0 until minOf(lines.size, HEADER_SEARCH_LINES)) {
           for (delimiter in delimiters) {
             val cells = StatementCsv.cells(lines[at], delimiter)
             if (cells.size >= 3 && (if (known) isHeader(names(cells)) else CheckingExports.hasHeaders(lines[at]))) {
-              return StatementShape(if (at == 0) csv else lines.drop(at).joinToString("\n"), lines.take(at + 1).joinToString("\n"), lines[at], delimiter)
+              return StatementShape(lines.drop(at), lines.take(at + 1).joinToString("\n"), lines[at], delimiter, old)
             }
           }
         }
       }
-      return StatementShape(csv, lines[0], lines[0], ',')
+      return StatementShape(lines, lines[0], lines[0], ',', old)
     }
 
     private fun names(cells: List<String>): List<String> = cells.map { it.trim().trim('\uFEFF').lowercase() }

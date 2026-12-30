@@ -28,6 +28,33 @@ public sealed class BankProfilesTests : IDisposable
     }
 
     [Fact]
+    public void A_list_set_to_null_is_empty_and_one_holding_null_is_refused()
+    {
+        var profiles = BankProfiles.Parse("""
+            {
+              "checking": { "csvHeaders": null, "savingsDescriptors": null },
+              "card": { "paymentDescriptors": null, "creditDescriptors": null, "exportPaymentDescriptors": null, "csvDateHeaders": null },
+              "brokerage": { "checkingDescriptors": null },
+              "paymentApp": { "checkingDescriptors": null }
+            }
+            """);
+        Assert.Empty(profiles.Checking.CsvHeaders);
+        Assert.Empty(profiles.Card.PaymentDescriptors);
+        Assert.Empty(profiles.Brokerage.CheckingDescriptors);
+
+        // Used, they find nothing rather than end the import. No column names means no file is checking's.
+        using (BankProfiles.Use(profiles))
+        {
+            Assert.False(CheckingImport.IsChecking("Date,Details,Amount,Balance\n03/02/2026,FEE,-4.00,96.00\n"));
+            Assert.Single(CsvImport.Read("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,10.00\n").Purchases);
+            Assert.Single(CheckingImport.Read("Date,Details,Amount,Balance\n03/02/2026,CONTOSO CARD AUTOPAY,-4.00,96.00\n").Rows);
+        }
+
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "card": { "paymentDescriptors": ["CONTOSO", null] } }"""));
+        Assert.Throws<InvalidDataException>(() => BankProfiles.Parse("""{ "paymentApp": { "csvDoneStatuses": null } }"""));
+    }
+
+    [Fact]
     public void Imports_land_on_the_accounts_the_profile_names()
     {
         using var _ = BankProfiles.Use(Own);
@@ -120,9 +147,12 @@ public sealed class BankProfilesTests : IDisposable
         Assert.True(CsvImport.IsTypeColumnExport(export));
         Assert.Equal(3000, CsvImport.Parse(export).Single().AmountCents);
 
+        // Without that column the file is the other card's, whose minus amounts are money back. One on its own doesn't
+        // show that, so it's asked about, where it was once kept as a refund.
         using var _ = BankProfiles.Use(Own);
         Assert.False(CsvImport.IsTypeColumnExport(export));
-        Assert.Equal(-3000, CsvImport.Parse(export).Single().AmountCents);
+        Assert.Throws<MinusUnclear>(() => CsvImport.Parse(export));
+        Assert.Equal(-3000, CsvImport.Read(export, minus: MinusIs.Refunds).Purchases.Single().AmountCents);
         Assert.True(CsvImport.IsTypeColumnExport("\"Date\",\"Description\",\"Amount\",\"KIND\"\n"));
     }
 

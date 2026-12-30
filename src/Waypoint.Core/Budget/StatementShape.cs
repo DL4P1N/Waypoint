@@ -17,13 +17,26 @@ internal sealed partial class StatementShape
     private const string UnclearDates = "I can't tell whether the dates in that file put the day or the month first, so nothing was imported from it.";
     private const string CentsComma = "The amounts in that file use a comma for the cents, which I can't read, so nothing was imported from it.";
     private const string NoAmountColumn = "I can't tell which column in that file holds the amounts, so nothing was imported from it.";
+    private const string DotsUnclear = "I can't tell whether the dots in that file's amounts mark thousands or cents, so nothing was imported from it.";
 
     private static readonly char[] Delimiters = [',', ';', '\t'];
     private static readonly string[] DateNames = ["date", "posting date", "posted date", "transaction date", "posted"];
-    private static readonly string[] DescriptionNames = ["description", "payee", "transaction details", "details", "name", "merchant", "memo"];
+    private static readonly string[] DescriptionNames = ["description", "payee", "narrative", "transaction details", "details", "name", "merchant", "memo"];
 
     /// <summary>The names of a column that says which way each amount goes.</summary>
     private static readonly string[] DirectionNames = ["direction", "debit/credit", "credit/debit", "dr/cr", "cr/dr", "transaction type"];
+
+    /// <summary>More of them, known since.</summary>
+    private static readonly string[] LaterDirectionNames = ["credit debit indicator", "debit credit indicator", "indicator"];
+
+    /// <summary>What such a column says for money out, lower case.</summary>
+    private static readonly string[] OutWords = ["debit", "dr", "withdrawal", "check", "cheque", "purchase", "sale", "charge", "fee", "money out", "paid out", "out"];
+
+    /// <summary>What it says for money in.</summary>
+    private static readonly string[] InWords = ["credit", "cr", "deposit", "refund", "money in", "paid in", "in"];
+
+    /// <summary>What it says for money in on a card, where a payment pays the card. In a bank account a payment could go either way.</summary>
+    private static readonly string[] CardInWords = ["payment", "return"];
 
     /// <summary>The names of a column for money out and the column for money in beside it.</summary>
     private static readonly (string Out, string In)[] Pairs =
@@ -35,12 +48,16 @@ internal sealed partial class StatementShape
     /// <summary>The column names' line and the lines about the account above it.</summary>
     private readonly string _top;
 
-    private StatementShape(string text, string top, string headerLine, char delimiter)
+    /// <summary>Reads the file as it was read before, for the keys its rows were kept under then (<see cref="OldRead"/>).</summary>
+    private readonly bool _old;
+
+    private StatementShape(string[] lines, string top, string headerLine, char delimiter, bool old)
     {
         _top = top;
+        _old = old;
         HeaderLine = headerLine;
         Delimiter = delimiter;
-        var records = CsvImport.Records(text, delimiter).ToList();
+        var records = CsvImport.Records(lines, delimiter).ToList();
         IsEmpty = records.Count == 0;
         Headers = IsEmpty ? [] : Names(records[0].Cells);
         Rows = records.Skip(1).ToList();
@@ -59,9 +76,10 @@ internal sealed partial class StatementShape
     /// <summary>The records after the column names.</summary>
     public List<CsvRecord> Rows { get; }
 
-    public static StatementShape Of(string csv)
+    /// <param name="old">Reads the file as it was read before: lines end only at a line feed, and the rules that changed since are the old ones.</param>
+    public static StatementShape Of(string csv, bool old = false)
     {
-        var lines = csv.Split('\n');
+        var lines = old ? csv.Split('\n') : StatementText.Lines(csv);
 
         // Column names that are known come first, then a line with the checking profile's own.
         foreach (var known in new[] { true, false })
@@ -73,13 +91,13 @@ internal sealed partial class StatementShape
                     var cells = CsvImport.Cells(lines[at], delimiter);
                     if (cells.Count >= 3 && (known ? IsHeader(Names(cells)) : CheckingImport.HasHeaders(lines[at])))
                     {
-                        return new StatementShape(at == 0 ? csv : string.Join('\n', lines[at..]), string.Join('\n', lines[..(at + 1)]), lines[at], delimiter);
+                        return new StatementShape(lines[at..], string.Join('\n', lines[..(at + 1)]), lines[at], delimiter, old);
                     }
                 }
             }
         }
 
-        return new StatementShape(csv, lines[0], lines[0], ',');
+        return new StatementShape(lines, lines[0], lines[0], ',', old);
     }
 
     private static List<string> Names(List<string> cells) => cells.Select(cell => cell.Trim().Trim('\uFEFF').ToLowerInvariant()).ToList();
@@ -105,9 +123,12 @@ internal sealed partial class StatementShape
 
     public bool HasPair => FindPair(Headers) is not null;
 
+    /// <summary>A running balance column, which a bank account's export has.</summary>
+    public static bool IsBalance(string header) => header.Contains("balance") || header.Contains("running bal") || header.Contains("running total");
+
     /// <summary>
-    /// A checking export's date, description and amount columns. They're the first three unless the names say the
-    /// amounts are elsewhere: a column called Amount, or a column each for money out and money in (amount is -1).
+    /// A checking export's date, description and amount columns, by their names: a column called Amount, or a column
+    /// each for money out and money in (amount is -1). A file that names none of them has them first, second and third.
     /// </summary>
     public (int Date, int Text, int Amount) CheckingColumns()
     {
@@ -121,49 +142,79 @@ internal sealed partial class StatementShape
         }
 
         var third = Headers.Count > 2 ? Headers[2] : "";
-        if (amount >= 0 && amount != 2 && !third.Contains("amount"))
+        if (_old)
+        {
+            // Before, a third column with amount in its name was taken with the first two, whatever the names said.
+            if (amount >= 0 && amount != 2 && !third.Contains("amount"))
+            {
+                return (date, text, amount);
+            }
+        }
+        else if (amount >= 0)
         {
             return (date, text, amount);
         }
 
-        if (third.Contains("balance") || (!third.Contains("amount") && NotMoney().IsMatch(third)) || Pairs.Any(pair => third == pair.Out || third == pair.In))
+        if (third.Contains("balance") || (!third.Contains("amount") && NotMoney().IsMatch(third)) || Pairs.Any(pair => third == pair.Out || third == pair.In)
+            || (!_old && (date == 2 || text == 2)))
         {
             throw new FormatException(NoAmountColumn);
         }
 
-        return (0, 1, 2);
+        return _old ? (0, 1, 2) : (date, text, 2);
     }
 
     /// <summary>
     /// The rows with each amount in one column, and which comes first in their dates, after refusing a file that can't
     /// be read right. BankSigned is set when the direction came from the columns, so money out is negative however the
     /// file's own numbers are signed. With an amount column of -1, the file has a column for money out and one for
-    /// money in.
+    /// money in. Dots is set when the file's dots are between thousands, as in 1.234 (<see cref="DotsAreThousands"/>).
     /// </summary>
-    public (List<CsvRecord> Rows, int Amount, bool BankSigned, DateOrder Order) Amounts(int date, int text, int amount, DateOnly today, DateOrderKnown known)
+    /// <param name="card">The file is a card's, where a payment is money in.</param>
+    public (List<CsvRecord> Rows, int Amount, bool BankSigned, DateOrder Order, bool Dots) Amounts(int date, int text, int amount, DateOnly today, DateOrderKnown known, bool card = false)
     {
         var pair = amount < 0 ? FindPair(Headers) : null;
         var dated = Rows.Where(row => !row.Broken && Cell(row, date).Any(char.IsAsciiDigit) && !CsvImport.IsSummary(Cell(row, text))).ToList();
         var order = OrderOf(dated.Select(row => Cell(row, date)), Delimiter, today, _top, known);
         var amountColumns = pair is { } found ? [found.Out, found.In] : new[] { amount };
-        if (dated.Any(row => amountColumns.Any(column => CommaForCents().IsMatch(Cell(row, column)))))
+        var written = dated.SelectMany(row => amountColumns.Select(column => Cell(row, column))).Where(cell => cell.Length > 0).ToList();
+        if (written.Any(cell => CommaForCents().IsMatch(cell)))
         {
             throw new FormatException(CentsComma);
         }
 
+        var dots = !_old && DotsAreThousands(written);
         if (pair is { } both)
         {
             AssertOneSign(dated, both.Out);
             AssertOneSign(dated, both.In);
-            return Appended(row => Signed(row, date, both.Out, both.In), order);
+            return Appended(row => Signed(row, date, both.Out, both.In), order, dots);
         }
 
-        return Indicator(dated, date, text, amount) is { } indicator
-            ? Appended(row => IsDebit(Cell(row, indicator)) && Cell(row, amount).Length > 0 ? "-" + Cell(row, amount).Trim('+', '$', '£', ' ') : Cell(row, amount), order)
-            : (Rows, amount, false, order);
+        return Indicator(dated, date, text, amount, card) is { } indicator
+            ? Appended(row => IsOut(Cell(row, indicator)) && Cell(row, amount).Length > 0 ? "-" + Cell(row, amount).Trim('+', '$', '£', ' ') : Cell(row, amount), order, dots)
+            : (Rows, amount, false, order, dots);
     }
 
-    private (List<CsvRecord>, int, bool, DateOrder) Appended(Func<CsvRecord, string> value, DateOrder order)
+    /// <summary>
+    /// Whether the dots in a file's amounts are between thousands, as in 1.234 for one thousand two hundred and
+    /// thirty-four. They are when every amount with a dot is written in threes that way and something shows it's no
+    /// decimal point: an amount with two dots, or one with no dot at all. An amount such as 12.50 or 0.500 shows the
+    /// dot is a decimal point. A file whose every amount could be either is refused.
+    /// </summary>
+    private static bool DotsAreThousands(List<string> written)
+    {
+        if (!written.Any(cell => DotGroups().IsMatch(cell)) || written.Any(cell => cell.Contains('.') && !DotGroups().IsMatch(cell)))
+        {
+            return false;
+        }
+
+        return written.Any(cell => cell.Count(character => character == '.') > 1 || (!cell.Contains('.') && cell.Any(char.IsAsciiDigit)))
+            ? true
+            : throw new FormatException(DotsUnclear);
+    }
+
+    private (List<CsvRecord>, int, bool, DateOrder, bool) Appended(Func<CsvRecord, string> value, DateOrder order, bool dots)
     {
         var width = Rows.Select(row => row.Cells.Count).Append(Headers.Count).Max();
         var rows = Rows.Select(row =>
@@ -171,7 +222,7 @@ internal sealed partial class StatementShape
             var cells = row.Cells.Concat(Enumerable.Repeat("", width - row.Cells.Count)).Append(value(row)).ToList();
             return row with { Cells = cells };
         }).ToList();
-        return (rows, width, true, order);
+        return (rows, width, true, order, dots);
     }
 
     private static string Cell(CsvRecord row, int column) => column >= 0 && column < row.Cells.Count ? row.Cells[column].Trim() : "";
@@ -188,10 +239,10 @@ internal sealed partial class StatementShape
     }
 
     /// <summary>One signed amount from the money out and money in columns: "" for no money, "?" when it can't be told.</summary>
-    private static string Signed(CsvRecord row, int date, int outColumn, int inColumn)
+    private string Signed(CsvRecord row, int date, int outColumn, int inColumn)
     {
         var (moneyOut, moneyIn) = (Cell(row, outColumn), Cell(row, inColumn));
-        if (!Cell(row, date).Any(char.IsAsciiDigit))
+        if (_old && !Cell(row, date).Any(char.IsAsciiDigit))
         {
             return "";
         }
@@ -207,16 +258,23 @@ internal sealed partial class StatementShape
         return left != 0 ? "-" + moneyOut.Trim(signs) : came != 0 ? moneyIn.Trim(signs) : "";
     }
 
-    private static bool IsDebit(string cell) => cell.Equals("debit", StringComparison.OrdinalIgnoreCase) || cell.Equals("dr", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether a direction column's cell says money out. Before, only debit and credit were known.</summary>
+    private bool IsOut(string cell) => _old
+        ? cell.Equals("debit", StringComparison.OrdinalIgnoreCase) || cell.Equals("dr", StringComparison.OrdinalIgnoreCase)
+        : OutWords.Contains(cell.ToLowerInvariant());
 
-    private static bool IsCredit(string cell) => cell.Equals("credit", StringComparison.OrdinalIgnoreCase) || cell.Equals("cr", StringComparison.OrdinalIgnoreCase);
+    private bool IsIn(string cell, bool card) => _old
+        ? cell.Equals("credit", StringComparison.OrdinalIgnoreCase) || cell.Equals("cr", StringComparison.OrdinalIgnoreCase)
+        : InWords.Contains(cell.ToLowerInvariant()) || (card && CardInWords.Contains(cell.ToLowerInvariant()));
 
     /// <summary>
-    /// The column that says which way each amount goes, when the amounts have no sign of their own: every row says
-    /// debit or credit there, some say debit (or the column is named for the direction, since a column of only credits
-    /// could be a kind of card), and no amount is written as a minus.
+    /// The column that says which way each amount goes, when the amounts have no sign of their own: every row says so
+    /// there in a word that's known (debit or credit, withdrawal or deposit, check, sale and the like), some say money
+    /// out (or the column is named for the direction, since a column of only credits could be a kind of card), and no
+    /// amount is written as a minus. A column named for the direction that says money out for some rows and nothing
+    /// that's known for others would leave those read as money in, so that file is refused.
     /// </summary>
-    private int? Indicator(List<CsvRecord> dated, int date, int text, int amount)
+    private int? Indicator(List<CsvRecord> dated, int date, int text, int amount, bool card)
     {
         var rows = dated.Where(row => Cell(row, amount).Length > 0).ToList();
         if (rows.Count == 0 || rows.Any(row => Cell(row, amount).Contains('-') || Cell(row, amount).Contains('(')))
@@ -224,14 +282,23 @@ internal sealed partial class StatementShape
             return null;
         }
 
-        for (var column = 0; column < Headers.Count; column++)
+        // A column called Type could say the kind of card on every row, so it only counts when some row says money out.
+        var named = _old ? DirectionNames : [.. DirectionNames, .. LaterDirectionNames];
+        string[] typed = [.. named, "type", BankProfiles.Current.RewardsCard.TypeColumn.Trim().ToLowerInvariant()];
+        bool Says(CsvRecord row, int column) => IsOut(Cell(row, column)) || IsIn(Cell(row, column), card);
+        var columns = Enumerable.Range(0, Headers.Count).Where(column => column != date && column != text && column != amount).ToList();
+        foreach (var column in columns)
         {
-            if (column != date && column != text && column != amount
-                && rows.All(row => IsDebit(Cell(row, column)) || IsCredit(Cell(row, column)))
-                && (DirectionNames.Contains(Headers[column]) || rows.Any(row => IsDebit(Cell(row, column)))))
+            if (rows.All(row => Says(row, column)) && (named.Contains(Headers[column]) || rows.Any(row => IsOut(Cell(row, column)))))
             {
                 return column;
             }
+        }
+
+        if (!_old && columns.FirstOrDefault(column => typed.Contains(Headers[column]) && rows.Any(row => IsOut(Cell(row, column))) && !rows.All(row => Says(row, column)), -1) is >= 0 and var partly)
+        {
+            var name = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Headers[partly]);
+            throw new FormatException($"The {name} column in that file says which way some amounts go and not others, so I can't tell them all. Nothing was imported from it.");
         }
 
         return null;
@@ -389,4 +456,8 @@ internal sealed partial class StatementShape
     /// <summary>A comma with one or two digits to the end of the number, as in 12,34 or 1.234,56.</summary>
     [GeneratedRegex(@",[0-9]{1,2}[^0-9.,]*$")]
     internal static partial Regex CommaForCents();
+
+    /// <summary>A whole amount with dots between its thousands, as in 1.234 or 12.345.678.</summary>
+    [GeneratedRegex(@"^[^0-9.,]*[1-9][0-9]{0,2}(?:\.[0-9]{3})+[^0-9.,]*$")]
+    internal static partial Regex DotGroups();
 }

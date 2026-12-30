@@ -222,9 +222,10 @@ class BudgetStore(
    *
    * A file whose dates read both ways may have to be asked about first. Then nothing is stored, and
    * [ImportDone.unclear] says which file and why: ask, and call this again with every answer so far in [orders], by the
-   * file's place in [files], null for one to leave out.
+   * file's place in [files], null for one to leave out. A card file that doesn't show whether its amounts are purchases
+   * or refunds is asked about the same way, with the answers in [minus].
    */
-  suspend fun importStatements(files: List<StatementFile>, orders: Map<Int, DateOrder?> = emptyMap()): ImportDone {
+  suspend fun importStatements(files: List<StatementFile>, orders: Map<Int, DateOrder?> = emptyMap(), minus: Map<Int, MinusIs?> = emptyMap()): ImportDone {
     val bank = profiles.first()
     BankProfiles.adopt(bank)
     return write {
@@ -246,10 +247,17 @@ class BudgetStore(
               problems += DateOrderUnclear.NOT_PICKED
               continue
             }
+            if (index in minus && minus[index] == null) {
+              problems += MinusUnclear.NOT_PICKED
+              continue
+            }
             try {
-              results += engine.importStatement(text, orders[index])
+              results += engine.importStatement(text, orders[index], minus[index], file.before)
             } catch (problem: DateOrderUnclear) {
               unclear = UnclearFile(index, problem)
+              break
+            } catch (problem: MinusUnclear) {
+              unclear = UnclearFile(index, minus = problem)
               break
             } catch (problem: StatementProblem) {
               problems += problem.message ?: OPEN_PROBLEM
@@ -456,8 +464,8 @@ class BudgetStore(
   /** What importing bank files said, and how many payments it brought to ask about. */
   data class ImportDone(val reply: String, val questions: Int, val unclear: UnclearFile? = null)
 
-  /** The file at [index] of those picked, whose dates have to be asked about. */
-  data class UnclearFile(val index: Int, val dates: DateOrderUnclear)
+  /** The file at [index] of those picked, whose dates have to be asked about, or whether its amounts are purchases or refunds. */
+  data class UnclearFile(val index: Int, val dates: DateOrderUnclear? = null, val minus: MinusUnclear? = null)
 
   private companion object {
     const val PREF = "pref:"
@@ -467,15 +475,18 @@ class BudgetStore(
   }
 }
 
-/** A bank file the user picked: its text, or why it couldn't be opened. */
-data class StatementFile(val text: String?, val problem: String? = null) {
+/**
+ * A bank file the user picked: its text, or why it couldn't be opened. [before] is how the text read before files that
+ * aren't UTF-8 were told apart, when that differs ([BankFile.before]).
+ */
+data class StatementFile(val text: String?, val problem: String? = null, val before: String? = null) {
   companion object {
     /**
      * A picked file's bytes, as the Android app reads them: over [StatementText.MAX_BYTES] it isn't read, and the text
-     * is decoded as the PC's File.ReadAllText decodes it. [name] is how the file is named in what's said.
+     * is decoded as the PC's StatementText decodes it. [name] is how the file is named in what's said.
      */
     fun read(name: String, bytes: ByteArray): StatementFile =
-      if (bytes.size > StatementText.MAX_BYTES) StatementFile(null, StatementText.tooBig(name)) else StatementFile(StatementText.decode(bytes))
+      if (bytes.size > StatementText.MAX_BYTES) StatementFile(null, StatementText.tooBig(name)) else StatementText.read(bytes).let { StatementFile(it.text, null, it.before) }
 
     /** A file that couldn't be opened, in the Android app's words. */
     fun unreadable(name: String): StatementFile = StatementFile(null, "$name couldn't be opened.")

@@ -160,6 +160,14 @@ fun BudgetScreen(model: BudgetModel, topBar: PageBar, picker: StatementPicker? =
       onDone = {},
       onDismiss = { model.answerDates(null) },
     )
+    // A card file that doesn't show whether its amounts are purchases or refunds. Closing it leaves that file out.
+    val unclearMinus = state.unclearMinus
+    BudgetFormDialog(
+      remember(unclearMinus) { unclearMinus?.let(forms::minus) },
+      state.today,
+      onDone = {},
+      onDismiss = { model.answerMinus(null) },
+    )
   }
 }
 

@@ -75,22 +75,40 @@ public sealed class ImportVectorsTests
             var monthFirst = testCase["month_first_region"]?.GetValue<bool>() ?? true;
             foreach (var (at, file) in testCase["files"]!.AsArray().Index())
             {
-                var csv = File.ReadAllText(Shared("import", file!.GetValue<string>()));
+                var csv = StatementText.Read(Shared("import", file!.GetValue<string>()));
                 var answer = DateOrders.Read(testCase["answers"]?[at]?.GetValue<string>());
-                try
+                MinusIs? said = testCase["minus"]?[at]?.GetValue<string>() switch
+                {
+                    "purchases" => MinusIs.Purchases,
+                    "refunds" => MinusIs.Refunds,
+                    _ => null,
+                };
+
+                // Asked about its dates, then about its amounts, each answered once when the case has an answer.
+                DateOrder? order = null;
+                MinusIs? minus = null;
+                while (true)
                 {
                     try
                     {
-                        results.Add(database.ImportStatement(csv, today: today, monthFirstRegion: monthFirst));
+                        results.Add(database.ImportStatement(csv.Text, today: today, monthFirstRegion: monthFirst, order: order, minus: minus, before: csv.Before));
                     }
-                    catch (DateOrderUnclear) when (answer is not null)
+                    catch (DateOrderUnclear) when (answer is not null && order is null)
                     {
-                        results.Add(database.ImportStatement(csv, today: today, monthFirstRegion: monthFirst, order: answer));
+                        order = answer;
+                        continue;
                     }
-                }
-                catch (FormatException exception)
-                {
-                    problems.Add(exception.Message);
+                    catch (MinusUnclear) when (said is not null && minus is null)
+                    {
+                        minus = said;
+                        continue;
+                    }
+                    catch (FormatException exception)
+                    {
+                        problems.Add(exception.Message);
+                    }
+
+                    break;
                 }
             }
 
