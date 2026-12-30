@@ -114,6 +114,7 @@ object BackupWords {
     "Back up now saves a copy of everything where you pick, such as a folder in Files. Waypoint never sends it anywhere itself. A backup from Waypoint on Android restores here too."
   const val DAILY_NOTE =
     "The newest ${BackupFormat.KEPT} are kept. They go if the app is uninstalled, so use Back up now to keep one somewhere else too."
+  const val DAILY_FAILED = "The last daily copy couldn't be made. Waypoint tries again the next time it opens. If this phone is nearly full, free up some space."
   const val COPIES_HEADING = "Copies on this phone"
   const val NO_COPIES = "No copies yet."
   const val SAFETY_NOTE = "A copy of how things are right now is saved on this phone first, so you can switch back."

@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,11 @@ class Backups(
   /** Whether a copy is made each day the app runs. On by default, as on the PC. */
   val daily: StateFlow<Boolean> = dailyOn.asStateFlow()
 
+  private val dailyMissed = MutableStateFlow(false)
+
+  /** Whether the last daily copy that was due couldn't be made, so Settings says so until one is. */
+  val dailyFailed: StateFlow<Boolean> = dailyMissed.asStateFlow()
+
   fun setDaily(on: Boolean) {
     prefs.edit().putBoolean(DAILY_KEY, on).apply()
     dailyOn.value = on
@@ -112,11 +118,15 @@ class Backups(
         work {
           if (!dailyOn.value || !BackupFiles.isDue(listed.value, clock.now())) return@work false
           saveCopy(beforeRestore = false)
+          dailyMissed.value = false
           prune()
           true
         }
       }
-      .getOrDefault(false)
+      .getOrElse {
+        if (it !is CancellationException) dailyMissed.value = BackupFiles.isDue(listed.value, clock.now())
+        false
+      }
 
   /** Reads a picked file into the app's own storage and checks it, without changing anything. */
   suspend fun prepare(uri: Uri): Prepared =

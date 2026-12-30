@@ -645,6 +645,26 @@ class PhoneBackupsTest {
   }
 
   @Test
+  fun a_daily_copy_that_couldnt_be_made_is_known_until_one_is() = runBlocking<Unit> {
+    val db = database("phone")
+    db.seed()
+    var isFull = true
+    val backups = backups(db, open = { if (isFull) throw SQLiteException("Error code: 13, message: database or disk is full") else driver.open(it) })
+    assertFalse(backups.dailyFailed.value)
+    assertFalse(backups.backUpIfDue())
+    assertTrue(backups.dailyFailed.value)
+
+    isFull = false
+    assertTrue(backups.backUpIfDue())
+    assertFalse(backups.dailyFailed.value)
+
+    // With today's copy there, nothing is due, so there's nothing to say.
+    isFull = true
+    assertFalse(backups.backUpIfDue())
+    assertFalse(backups.dailyFailed.value)
+  }
+
+  @Test
   fun a_copy_that_fails_for_another_reason_still_stops_the_restore_with_nothing_changed() = runBlocking<Unit> {
     val db = database("phone")
     db.seed()

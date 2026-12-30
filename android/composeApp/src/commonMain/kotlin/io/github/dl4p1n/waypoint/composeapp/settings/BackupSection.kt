@@ -136,6 +136,7 @@ class BackupState(private val access: BackupAccess) {
 internal fun BackupSection(state: BackupState, backups: PhoneBackups) {
   val copies by backups.copies.collectAsState()
   val daily by backups.daily.collectAsState()
+  val dailyFailed by backups.dailyFailed.collectAsState()
   GroupHeading(BackupWords.SECTION)
   Column(Modifier.fillMaxWidth().padding(start = PageMargins.Start, end = PageMargins.End), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,6 +148,9 @@ internal fun BackupSection(state: BackupState, backups: PhoneBackups) {
   }
   Column(Modifier.padding(top = 12.dp)) {
     CheckRow(BackupWords.DAILY, daily, onCheckedChange = backups::setDaily, last = true)
+  }
+  Changing(daily && dailyFailed) { failed ->
+    if (failed) Note(BackupWords.DAILY_FAILED, Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp))
   }
   Note(BackupWords.DAILY_NOTE, Modifier.padding(start = PageMargins.Start, end = PageMargins.End, top = 8.dp))
   GroupHeading(BackupWords.COPIES_HEADING)

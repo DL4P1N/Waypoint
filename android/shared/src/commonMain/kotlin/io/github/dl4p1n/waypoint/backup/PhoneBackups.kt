@@ -108,6 +108,11 @@ class PhoneBackups(
   /** Whether a copy is made each day the app runs. On by default, as on the PC and Android. */
   val daily: StateFlow<Boolean> = dailyOn.asStateFlow()
 
+  private val dailyMissed = MutableStateFlow(false)
+
+  /** Whether the last daily copy that was due couldn't be made, so Settings says so until one is. */
+  val dailyFailed: StateFlow<Boolean> = dailyMissed.asStateFlow()
+
   fun setDaily(on: Boolean) {
     prefs.putBoolean(DAILY_KEY, on)
     dailyOn.value = on
@@ -140,12 +145,14 @@ class PhoneBackups(
       work {
         if (!dailyOn.value || !BackupNames.isDue(listed.value, localNow())) return@work false
         saveCopy(beforeRestore = false)
+        dailyMissed.value = false
         prune()
         true
       }
     } catch (e: CancellationException) {
       throw e
     } catch (_: Exception) {
+      dailyMissed.value = BackupNames.isDue(listed.value, localNow())
       false
     }
 

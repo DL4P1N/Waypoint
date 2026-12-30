@@ -77,6 +77,7 @@ fun BackupSection() {
 fun BackupSection(backups: Backups, scope: CoroutineScope) {
   val copies by backups.copies.collectAsStateWithLifecycle()
   val daily by backups.daily.collectAsStateWithLifecycle()
+  val dailyFailed by backups.dailyFailed.collectAsStateWithLifecycle()
   var status by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
   var pending by remember { mutableStateOf<PendingRestore?>(null) }
@@ -140,6 +141,7 @@ fun BackupSection(backups: Backups, scope: CoroutineScope) {
       )
     }
     CheckRow(BackupWords.DAILY, daily, backups::setDaily, Modifier.padding(top = 8.dp).testTag(BackupTags.DAILY))
+    Appear(daily && dailyFailed) { Note(BackupWords.DAILY_FAILED) }
     Note(BackupWords.DAILY_NOTE)
     Text(
       BackupWords.COPIES_HEADING,
