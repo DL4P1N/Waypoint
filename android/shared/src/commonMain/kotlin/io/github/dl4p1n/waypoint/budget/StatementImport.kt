@@ -57,16 +57,26 @@ class StatementImport(
 
   /**
    * Imports a card or checking export, skipping anything already counted. Throws [StatementProblem] for a file it can't
-   * read, and [DateOrderUnclear] for one whose dates read both ways, until [order] says what the person answered.
+   * read, [DateOrderUnclear] for one whose dates read both ways, until [order] says what the person answered, and
+   * [MinusUnclear] for a card file that doesn't show whether its amounts are purchases or refunds, until [minus] does.
+   * [before] is the file's text as it read before files that aren't UTF-8 were told apart, when that differs
+   * ([BankFile.before]).
    */
-  fun importStatement(csv: String, order: DateOrder? = null): ImportResult {
+  fun importStatement(csv: String, order: DateOrder? = null, minus: MinusIs? = null, before: String? = null): ImportResult {
+    // A spreadsheet, or UTF-16 with no byte order mark. Its numbers could be cut short where a NUL falls.
+    if ('\u0000' in csv) throw StatementProblem(StatementText.NOT_TEXT)
+
     // A date with no year is read as of the day its file was first imported, so the same file imported again after New
-    // Year gives the same dates, and nothing in it is counted twice.
-    val yearless = if (StatementCsv.hasYearlessDates(csv, today)) Sha256.digest(csv.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') } else null
-    val first = yearless?.let { hash -> readDays.firstOrNull { it.startsWith("$hash:") } }
+    // Year gives the same dates, and nothing in it is counted twice. The day is kept by the file's text, and found by
+    // how the text read before as well.
+    fun hash(text: String) = Sha256.digest(text.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+    val yearless = if (StatementCsv.hasYearlessDates(csv, today)) hash(csv) else null
+    val first = yearless?.let { own ->
+      readDays.firstOrNull { it.startsWith("$own:") } ?: before?.let { was -> hash(was).let { old -> readDays.firstOrNull { it.startsWith("$old:") } } }
+    }
     val readOn = first?.let { LocalDate.parse(it.substringAfter(':')) } ?: today
-    val result = importOn(csv, readOn, order)
-    if (yearless != null && first == null) {
+    val result = importOn(csv, readOn, order, minus, before)
+    if (yearless != null && (first == null || !first.startsWith("$yearless:"))) {
       readDays = (readDays + "$yearless:$readOn").takeLast(READ_DAYS_KEPT)
       writes += BudgetWrite.SetPreference(READ_DAYS_KEY, readDays.joinToString(","))
     }
@@ -95,7 +105,7 @@ class StatementImport(
     return found
   }
 
-  private fun importOn(csv: String, today: LocalDate, order: DateOrder?): ImportResult {
+  private fun importOn(csv: String, today: LocalDate, order: DateOrder?, minus: MinusIs?, before: String?): ImportResult {
     // The payment app's own export only brings money that came in, to ask what each was.
     if (PaymentAppExports.isExport(csv)) {
       val (money, unreadable) = dated(DateOrders.PAYMENT_APP_KEY, profiles.paymentAppName, order) { PaymentAppExports.read(csv, today, it) }
@@ -103,12 +113,12 @@ class StatementImport(
       return ImportResult(0, money.size - asked, unreadable = unreadable, questions = asked)
     }
     if (CheckingExports.isChecking(csv)) {
-      val (rows, unreadable) = dated(DateOrders.CHECKING_KEY, profiles.checkingName, order) { CheckingExports.read(csv, today, it) }
+      val (rows, unreadable) = dated(DateOrders.CHECKING_KEY, profiles.checkingName, order) { CheckingExports.read(csv, today, it, before) }
       return importChecking(rows).copy(unreadable = unreadable)
     }
     val rewards = CardExports.isTypeColumnExport(csv)
     val profileCard = if (rewards) profiles.rewardsCard.name else profiles.card.name
-    val export = dated(if (rewards) DateOrders.REWARDS_CARD_KEY else DateOrders.CARD_KEY, profileCard, order) { CardExports.read(csv, today, it) }
+    val export = dated(if (rewards) DateOrders.REWARDS_CARD_KEY else DateOrders.CARD_KEY, profileCard, order) { readCard(csv, today, it, minus, before, profileCard) }
     val account = cardOf(profileCard, export.purchases)
     val result = importTransactions(account, export.purchases, profileCard)
     addCardPayments(account, export.payments)
@@ -117,13 +127,45 @@ class StatementImport(
     return result.copy(unreadable = export.unreadable)
   }
 
+  /**
+   * A card file's rows. When nothing in it shows whether its amounts are purchases or refunds, what's kept from earlier
+   * card files can: purchases of this file already kept read one way, and none read the other. Only money spent counts,
+   * since money back kept before could be a purchase that was read the wrong way round then. Otherwise it asks by
+   * throwing.
+   */
+  private fun readCard(csv: String, today: LocalDate, known: DateOrderKnown, minus: MinusIs?, before: String?, profileCard: String): CardExport {
+    try {
+      return CardExports.read(csv, today, known, minus, before)
+    } catch (unclear: MinusUnclear) {
+      if (minus != null) throw unclear
+      // A file the person filed under another card is kept under that card's name.
+      val kept = expenses.filter { it.importKey != null && it.account != null && it.dueDate != null && it.amountCents != null }
+      val keptKeys = kept.map { it.importKey!! }.toSet()
+      val accounts = (kept.map { it.account!! } + profileCard).distinct()
+      fun countKept(export: CardExport) = accounts.maxOf { account ->
+        export.purchases.zip(importKeys(account, export.purchases)).count { (row, found) ->
+          row.amountCents > 0 && (found.key in keptKeys || (row.old?.cents == row.amountCents && found.oldKey != null && found.oldKey in keptKeys))
+        }
+      }
+      val asPurchases = CardExports.read(csv, today, known, MinusIs.Purchases, before)
+      val asRefunds = CardExports.read(csv, today, known, MinusIs.Refunds, before)
+      val purchases = countKept(asPurchases)
+      val refunds = countKept(asRefunds)
+      if ((purchases > 0) == (refunds > 0)) throw unclear
+      return if (purchases > 0) asPurchases else asRefunds
+    }
+  }
+
   /** The card a card file is for, by what's already kept ([CardFile]). Throws [StatementProblem] when it isn't certain. */
   private fun cardOf(profileCard: String, purchases: List<ImportedTransaction>): String {
     val kept = expenses.filter { it.importKey != null && it.account != null && it.dueDate != null && it.amountCents != null }
     val accounts = book.accounts()
     fun isCard(name: String) = name != profiles.checkingName && accounts.firstOrNull { it.name == name }.let { it == null || it.kind == AccountKind.Card }
     val linked = kept.filter { it.importKey!!.startsWith(BANK_KEY_PREFIX) }.map { it.account!! }.distinct().filter(::isCard)
-    CardFile.of(profileCard, purchases, importKeys(profileCard, purchases), kept, linked)?.let { return it }
+    // A row kept under the key it had before is known by that one.
+    val known = kept.map { it.importKey!! }.toSet()
+    val fileKeys = importKeys(profileCard, purchases).map { if (it.oldKey != null && it.key !in known && it.oldKey in known) it.oldKey else it.key }
+    CardFile.of(profileCard, purchases, fileKeys, kept, linked)?.let { return it }
     val cards = linked + accounts.filter { it.kind == AccountKind.Card }.map { it.name } + kept.filter { it.account == profileCard }.map { it.account!! }
     throw CardFile.unclear(cards.distinct().sorted())
   }
@@ -132,16 +174,24 @@ class StatementImport(
 
   /** A checking export: its rows, its card payments, its purchases, and the paychecks it shows. */
   private fun importChecking(rows: List<CheckingRow>): ImportResult {
-    val planned = planDeposits(rows)
+    // A row kept before under how it read then is this row, already counted. It stays as it was kept, and brings no
+    // payment, purchase or paycheck now.
+    val keptBefore = keptBefore(rows)
+    val fresh = rows.filterIndexed { at, _ -> at !in keptBefore }
+    val planned = planDeposits(fresh)
 
     val repeats = HashMap<String, Int>()
     val spending = ArrayList<ImportedTransaction>()
     var repeatsKept = 0
     var questions = 0
-    for (row in rows) {
+    for ((at, row) in rows.withIndex()) {
       val key = "${row.date}|${row.description}|${row.cents}"
       val count = (repeats[key] ?: 0) + 1
       repeats[key] = count
+      if (at in keptBefore) {
+        if (row.kind == CheckingKind.Spending) repeatsKept++
+        continue
+      }
       val isNew = addChecking(CheckingActivityRow("$key|$count", row.date.toString(), row.description, row.cents))
 
       // The first of like rows has no number in its key, as before they were told apart. A later one already in
@@ -166,13 +216,32 @@ class StatementImport(
       }
     }
 
-    for ((card, cardRows) in rows.filter { it.kind == CheckingKind.CardPayment }.groupBy { it.card!! }) {
+    for ((card, cardRows) in fresh.filter { it.kind == CheckingKind.CardPayment }.groupBy { it.card!! }) {
       addCardPayments(card, cardRows.map { ImportedTransaction(it.date, it.description, -it.cents) })
     }
 
     val result = importTransactions(profiles.checkingName, spending)
     confirmDeposits(planned)
     return result.copy(skipped = result.skipped + repeatsKept, questions = questions)
+  }
+
+  /**
+   * Which of a checking file's rows, by where they are in it, are kept already under the key they had when the file
+   * read differently ([OldRead]). That key is numbered as the file's rows were then, among the rows that read alike.
+   */
+  private fun keptBefore(rows: List<CheckingRow>): Set<Int> {
+    if (rows.all { it.old == null }) return emptySet()
+    val kept = checking.map { it.importKey }.toSet()
+    val repeats = HashMap<String, Int>()
+    val found = HashSet<Int>()
+    for ((at, row) in rows.withIndex()) {
+      val was = row.old ?: OldRead(row.date, row.description, row.cents)
+      val key = "${was.date}|${was.description}|${was.cents}"
+      val count = (repeats[key] ?: 0) + 1
+      repeats[key] = count
+      if (row.old != null && "$key|$count" in kept) found += at
+    }
+    return found
   }
 
   /**
@@ -301,8 +370,10 @@ class StatementImport(
     var waitsResolved = 0
     val keyed = transactions.zip(importKeys(fileCard, transactions))
     val left = ArrayList<Pair<ImportedTransaction, ExpenseRow>>()
-    for ((row, importKey) in keyed) {
-      if (importKey in keys) {
+    for ((row, found) in keyed) {
+      val importKey = found.key
+      // Kept before under the key it had then, it's the same purchase, already counted.
+      if (importKey in keys || (found.oldKey != null && found.oldKey in keys)) {
         skipped++
         continue
       }
@@ -330,14 +401,25 @@ class StatementImport(
     return ImportResult(added, skipped, waitsResolved)
   }
 
-  /** The key of each row: its own, or one made from its card and fields, with like rows numbered. */
-  private fun importKeys(account: String, transactions: List<ImportedTransaction>): List<String> {
+  /** A row's key, and the one it had when its file's row read differently. */
+  private class RowKey(val key: String, val oldKey: String?)
+
+  /**
+   * The key of each row: its own, or one made from its card and fields, with like rows numbered. The old key is the one
+   * it had when its file's row read differently ([OldRead]), numbered among the rows that read alike then.
+   */
+  private fun importKeys(account: String, transactions: List<ImportedTransaction>): List<RowKey> {
     val repeats = HashMap<String, Int>()
+    val oldRepeats = HashMap<String, Int>()
     return transactions.map { row ->
       val key = "$account|${row.date}|${row.description}|${row.amountCents}"
       val count = (repeats[key] ?: 0) + 1
       repeats[key] = count
-      row.key ?: "$key|$count"
+      val was = row.old ?: OldRead(row.date, row.description, row.amountCents)
+      val oldKey = "$account|${was.date}|${was.description}|${was.cents}"
+      val oldCount = (oldRepeats[oldKey] ?: 0) + 1
+      oldRepeats[oldKey] = oldCount
+      if (row.key != null) RowKey(row.key, null) else RowKey("$key|$count", if (row.old == null) null else "$oldKey|$oldCount")
     }
   }
 

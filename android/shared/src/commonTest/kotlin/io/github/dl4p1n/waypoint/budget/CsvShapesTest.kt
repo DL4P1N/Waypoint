@@ -92,8 +92,10 @@ class CsvShapesTest {
   @Test
   fun amounts_with_signs_and_commas() {
     val cases = mapOf("\$10.00" to 1000L, "\"\$1,234.56\"" to 123456L, "- \$10.00" to -1000L, "10.00-" to -1000L, "(\$10.00)" to -1000L)
+    // One purchase beside one amount with a minus doesn't show which is the purchase, so the file is read as answered.
     for ((amount, cents) in cases) {
-      assertEquals(cents, card("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,50.00\n03/03/2026,CORNER SHOP,$amount\n").purchases[1].amountCents, amount)
+      val csv = "Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,50.00\n03/03/2026,CORNER SHOP,$amount\n"
+      assertEquals(cents, BankProfiles.use(BankProfiles.NONE) { CardExports.read(csv, today, minus = MinusIs.Refunds) }.purchases[1].amountCents, amount)
     }
   }
 
@@ -261,7 +263,112 @@ class CsvShapesTest {
     assertContains(refused(head + "03/02/2026,CORNER SHOP,-10.00\n03/03/2026,CORNER CAFE,-4.00\n03/04/2026,BOOKS,-8.00\n"), "money coming in")
     assertContains(refused(head + "03/02/2026,CORNER SHOP,-10.00\n03/03/2026,ONLINE PAYMENT,100.00\n"), "money coming in")
     assertEquals("03-02 CORNER SHOP -1000", purchases(head + "03/02/2026,CORNER SHOP,-10.00\n03/03/2026,ONLINE PAYMENT,-100.00\n"))
-    assertContains(refused("Date,Description,Type,Amount\n03/02/2026,A,Sale,10.00\n03/03/2026,B,Sale,4.00\n03/04/2026,C,Sale,8.00\n"), "money coming in")
     assertContains(refused("Date,Details,Amount,Balance\n03/02/2026,CARD PURCHASE CORNER SHOP,10.00,990.00\n03/03/2026,CARD PURCHASE CORNER CAFE,4.00,986.00\n"), "which way")
+  }
+
+  // Until the type column's own words were read, the first file was refused: its plus amounts looked like money coming in.
+  @Test
+  fun a_type_column_says_which_way_plus_amounts_go() {
+    assertEquals("03-02 A 1000; 03-03 B 400; 03-04 C 800", purchases("Date,Description,Type,Amount\n03/02/2026,A,Sale,10.00\n03/03/2026,B,Sale,4.00\n03/04/2026,C,Sale,8.00\n"))
+    assertContains(refused("Date,Description,Type,Amount\n03/02/2026,A,Sale,-10.00\n03/03/2026,B,Sale,4.00\n"), "which way the amounts")
+  }
+
+  @Test
+  fun minus_amounts_that_nothing_explains_are_asked_about_and_read_as_answered() {
+    val head = "Transaction Date,Description,Amount\n"
+    val files = listOf(
+      "03/02/2026,CORNER SHOP,-10.00\n",
+      "03/02/2026,CORNER SHOP,-10.00\n03/03/2026,CORNER CAFE,-4.00\n",
+      "03/02/2026,A,-10.00\n03/03/2026,B,-4.00\n03/04/2026,C,-8.00\n03/05/2026,D,2.00\n03/06/2026,E,1.00\n",
+    )
+    for (rows in files) {
+      val asked = assertFailsWith<MinusUnclear>(rows) { card(head + rows) }
+      assertEquals("-10.00", asked.written)
+      assertEquals(MinusIs.Purchases, asked.whenIt(purchase = true))
+      assertEquals(MinusIs.Refunds, asked.whenIt(purchase = false))
+      BankProfiles.use(BankProfiles.NONE) {
+        assertEquals(1000, CardExports.read(head + rows, today, minus = MinusIs.Purchases).purchases[0].amountCents)
+        assertEquals(-1000, CardExports.read(head + rows, today, minus = MinusIs.Refunds).purchases[0].amountCents)
+      }
+    }
+    assertEquals("CORNER SHOP, -10.00 on Mar 2. The rest of the file is read the same way.", assertFailsWith<MinusUnclear> { card(head + files[0]) }.describe())
+
+    // Money back that says so, or sits among purchases, or beside a payment to the card, isn't asked about.
+    for (rows in listOf(
+      "03/02/2026,CORNER SHOP REFUND,-10.00\n",
+      "03/02/2026,A,10.00\n03/03/2026,B,4.00\n03/05/2026,CORNER SHOP,-2.00\n",
+      "03/02/2026,A,10.00\n03/05/2026,CORNER SHOP,-2.00\n03/06/2026,PAYMENT THANK YOU,-50.00\n",
+    )) assertEquals(true, card(head + rows).purchases.any { it.amountCents < 0 }, rows)
+  }
+
+  @Test
+  fun a_file_with_a_running_balance_is_a_cards_only_when_something_in_it_is() {
+    val head = "Date,Description,Amount,Balance\n"
+    assertContains(refused(head + "03/02/2026,DEPOSIT,200.00,1200.00\n03/03/2026,INTEREST,1.25,1201.25\n"), "bank account export")
+    assertEquals("03-02 CORNER SHOP 1000", purchases(head + "03/02/2026,CORNER SHOP,10.00,110.00\n03/03/2026,PAYMENT THANK YOU,-100.00,10.00\n"))
+    assertEquals("03-02 CORNER SHOP 1000", purchases("Date,Description,Type,Amount,Running Total\n03/02/2026,CORNER SHOP,Sale,-10.00,110.00\n"))
+  }
+
+  @Test
+  fun checking_columns_are_found_by_name_and_the_first_three_only_when_none_is_named() {
+    assertEquals("03-02 FEE -400", rows("Date,Reference,Amount,Details,Balance\n03/02/2026,POS,-4.00,FEE,96.00\n"))
+    assertEquals("03-02 FEE -400", rows("Date,Details,Original Amount,Amount,Balance\n03/02/2026,FEE,-9.00,-4.00,96.00\n"))
+    assertEquals("03-02 FEE -400", rows("Posted,Details,Value,Balance\n03/02/2026,FEE,-4.00,96.00\n"))
+    assertContains(refused("Account,Details,Date,Balance\n1234,FEE,03/02/2026,96.00\n"), "which column")
+
+    // As it read before, so a row kept then is still known.
+    assertEquals(OldRead(LocalDate(2026, 3, 2), "POS", -400), checking("Date,Reference,Amount,Details,Balance\n03/02/2026,POS,-4.00,FEE,96.00\n").single().old)
+  }
+
+  @Test
+  fun unsigned_amounts_go_the_way_their_type_says_or_the_file_is_refused() {
+    val head = "Date,Details,Type,Amount,Balance\n"
+    assertEquals(
+      "03-02 RENT -5000; 03-03 CHECK 12 -4000; 03-04 PAY 90000",
+      rows(head + "03/02/2026,RENT,Withdrawal,50.00,950.00\n03/03/2026,CHECK 12,Check,40.00,910.00\n03/04/2026,PAY,Deposit,900.00,1810.00\n"),
+    )
+    assertContains(
+      refused(head + "03/02/2026,RENT,Withdrawal,50.00,950.00\n03/03/2026,CASH,ATM,40.00,910.00\n"),
+      "The Type column in that file says which way some amounts go and not others",
+    )
+    // Money in on every row that says anything is how the file read before, so it still does.
+    assertEquals("03-03 CASH 4000; 03-04 PAY 90000", rows(head + "03/03/2026,CASH,ATM,40.00,910.00\n03/04/2026,PAY,Deposit,900.00,1810.00\n"))
+  }
+
+  @Test
+  fun balance_lines_are_passed_over_and_rows_with_no_date_are_counted() {
+    val export = card("Transaction Date,Description,Amount\n03/01/2026,Opening balance,100.00\n03/02/2026,CORNER SHOP,10.00\nPending,CORNER CAFE,4.00\n,PIE SHOP,3.00\n03/09/2026,Total due,110.00\n,,\n")
+    assertEquals(listOf("CORNER SHOP"), export.purchases.map { it.description })
+    assertEquals(2, export.unreadable)
+  }
+
+  @Test
+  fun dots_between_thousands_are_read_when_the_file_shows_thats_what_they_are() {
+    assertEquals("03-02 SOFA 123400; 03-03 PIE 2500", purchases("Transaction Date;Description;Amount\n2026-03-02;SOFA;1.234\n2026-03-03;PIE;25\n"))
+    assertEquals("03-02 HOUSE 123456700", purchases("Transaction Date;Description;Amount\n2026-03-02;HOUSE;1.234.567\n"))
+    assertEquals("03-02 SOFA 123; 03-03 PIE 2550", purchases("Transaction Date,Description,Amount\n2026-03-02,SOFA,1.234\n2026-03-03,PIE,25.50\n"))
+    assertContains(refused("Transaction Date;Description;Amount\n2026-03-02;SOFA;1.234\n"), "thousands or cents")
+  }
+
+  @Test
+  fun lines_that_end_with_a_carriage_return_alone_are_lines() {
+    assertEquals("03-02 CORNER SHOP 1000; 03-03 PIE SHOP 300", purchases("Transaction Date,Description,Amount\r03/02/2026,CORNER SHOP,10.00\r03/03/2026,PIE SHOP,3.00\r"))
+  }
+
+  @Test
+  fun a_very_long_line_is_read_in_a_moment() {
+    // A quote every few characters, which once copied the cell so far each time.
+    val line = "ab\"c ".repeat(100_000)
+    val took = kotlin.time.measureTime { assertEquals(2, StatementCsv.records("Transaction Date,Description,Amount\n$line\n").size) }
+    assertEquals(true, took < kotlin.time.Duration.parse("20s"), "Took $took")
+  }
+
+  @Test
+  fun a_profile_that_names_no_checking_columns_matches_no_file() {
+    val profiles = BankProfiles.parse("""{ "checking": { "csvHeaders": null }, "card": { "paymentDescriptors": null } }""")!!
+    BankProfiles.use(profiles) {
+      assertEquals(false, CheckingExports.isChecking("Date,Details,Amount,Balance\n03/02/2026,FEE,-4.00,96.00\n"))
+      assertEquals(1, CardExports.read("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,10.00\n", today).purchases.size)
+    }
   }
 }

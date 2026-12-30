@@ -4,10 +4,11 @@
   "and the phone's StatementImport with ImportReply.describe (android/.../core/budget/ImportVectorsTest.kt) import each case's files into its tables and must leave the expected rows.",
   "tables: rows per PC table, as shared/budget/vectors.json has them. An items row carries its capture's account (null when typed) and created_at.",
   "files: made-up bank files in shared/budget/import, imported one after another in one go, as picking several files at once does. Each is read as",
-  "File.ReadAllText reads it: a byte order mark says its encoding and isn't part of the text. The .gitattributes there keeps their bytes as written.",
+  "StatementText reads its bytes: a byte order mark says its encoding and isn't part of the text, and without one it's UTF-8 when its bytes are valid UTF-8 and Windows-1252 otherwise. The .gitattributes there keeps their bytes as written.",
   "profiles, when a case has it, is the text of a bank-profiles.json. A case without it is read with the PC's built-in profiles, which a phone uses until the PC sends its own.",
   "today is for a date in a file with no year, and for telling dates still to come. month_first_region says whether the device's region writes the month first, as the US does, and is true when left out.",
   "answers, when a case has it, is what the person says for each file in turn when asked which comes first in its dates: day, month, or null when nobody can be asked. A preference such as date_order_card is what's remembered for an account.",
+  "minus, when a case has it, is what the person says for each file in turn when asked whether one of a card file's rows is a purchase or a refund, as what the file's minus amounts are: purchases, refunds, or null when nobody can be asked.",
   "expected.reply is what each app says. purchases are every purchase with an import key, oldest first: [due_date, title, amount_cents, category, account, import_key].",
   "matches are [import_key, the matched purchase's import key or item-<id> for a typed one, typed], checking [import_key, posted_on, description, cents],",
   "card_payments [import_key, account, paid_on, cents], all sorted by import key; pay_deposits [label, due_on, received_on, cents, typed_key] by label and due date;",
@@ -1749,6 +1750,598 @@
     "questions": [
      ["checking|2038-01-06|TAILSPIN PAY CASHOUT MADE UP ME|64000|1", "Tailspin Pay", 64000, null, "2038-01-06", "pending", "bank|2038-01-06|64000|1", null]
     ]
+   }
+  },
+  {
+   "name": "a_bank_account_file_isnt_read_as_a_card",
+   "about": "A savings account's file has a date, a description and one amount column, as a card's has, and a running balance. Nothing in it is a card's own, so it's refused: its deposits would be taken for refunds. A card's file with a running balance still goes in when a row pays the card in a card's words.",
+   "today": "2026-03-11",
+   "files": ["fabrikam-savings.csv", "contoso-with-balance.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 1 file couldn't be imported. That looks like a bank account export, not a card's, so nothing was imported from it. If it's your checking account, put two of its column names in checking's csvHeaders in bank-profiles.json.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2026-03-04", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|PIE SHOP|350|1"]
+    ],
+    "matches": [],
+    "checking": [
+     ["alert|Contoso Card|export|2026-03-06|PAYMENT THANK YOU|10000|1", "2026-03-06", "PAYMENT THANK YOU", -10000]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|10000|1", "Contoso Card", "2026-03-06", 10000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_with_two_minus_purchases_and_nobody_to_ask",
+   "about": "Two purchases written as minus amounts, and nothing in the file or kept from before shows which way the file goes. Read as it stood they'd be kept as refunds, so nothing is kept and the reply says why.",
+   "today": "2026-03-11",
+   "files": ["contoso-minus-two.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Couldn't import that file. I can't tell purchases from refunds in that file, so nothing was imported from it. Import it on Budget, which asks about one of its rows.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_with_two_minus_purchases_said_to_be_purchases",
+   "about": "The same file once the person says its first row is a purchase: its minus amounts are money spent.",
+   "today": "2026-03-11",
+   "files": ["contoso-minus-two.csv"],
+   "minus": ["purchases"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2026-03-03", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_with_one_refund_said_to_be_a_refund",
+   "about": "A file holding one refund and nothing else can still go in: the person says the row is a refund.",
+   "today": "2026-03-11",
+   "files": ["contoso-one-refund.csv"],
+   "minus": ["refunds"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget.",
+    "purchases": [
+     ["2026-03-05", "SOFA HOUSE", -9000, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|SOFA HOUSE|-9000|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "minus_purchases_told_by_what_was_imported_before",
+   "about": "One of the file's rows is already kept as money spent, from an earlier file of the card that showed its direction. That settles this file the same way with no question: the kept row isn't added again and the other goes in as a purchase.",
+   "today": "2026-03-11",
+   "files": ["contoso-minus-two.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "CORNER MARKET", "due_date": "2026-03-02", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-02|CORNER MARKET|1250|1", "account": "Contoso Card", "created_at": "2026-03-02T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget. 1 was already counted.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2026-03-03", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "money_back_kept_before_doesnt_settle_a_files_direction",
+   "about": "The file's rows are kept as money back, as a file with a few minus purchases was read before. That could be the old wrong reading, so it settles nothing and the file is asked about. Said to be purchases, its rows are known by the keys they were kept under and aren't added again.",
+   "today": "2026-03-11",
+   "files": ["contoso-minus-two.csv", "contoso-minus-two.csv"],
+   "minus": [null, "purchases"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "CORNER MARKET", "due_date": "2026-03-02", "amount_cents": -1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-02|CORNER MARKET|-1250|1", "account": "Contoso Card", "created_at": "2026-03-02T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null},
+     {"id": 2, "kind": "Expense", "title": "PIE SHOP", "due_date": "2026-03-03", "amount_cents": -350, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-03|PIE SHOP|-350|1", "account": "Contoso Card", "created_at": "2026-03-03T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Nothing new. All 2 were already counted. 1 file couldn't be imported. I can't tell purchases from refunds in that file, so nothing was imported from it. Import it on Budget, which asks about one of its rows.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", -1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|-1250|1"],
+     ["2026-03-03", "PIE SHOP", -350, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|-350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "type_column_that_says_sale_beside_plus_amounts",
+   "about": "A type column file whose amounts have no minus. Its type column says which way each goes: a sale is money spent, and a payment or a return is money in.",
+   "today": "2026-03-11",
+   "files": ["lucerne-sale-plus.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget.",
+    "purchases": [
+     ["2026-03-03", "SUNNYSIDE MARKET", 3120, "Buffer", "Lucerne Card", "Lucerne Card|2026-03-03|SUNNYSIDE MARKET|3120|1"],
+     ["2026-03-04", "CEDAR PIZZA CO", 1875, "", "Lucerne Card", "Lucerne Card|2026-03-04|CEDAR PIZZA CO|1875|1"],
+     ["2026-03-07", "SUNNYSIDE MARKET", -500, "Buffer", "Lucerne Card", "Lucerne Card|2026-03-07|SUNNYSIDE MARKET|-500|1"]
+    ],
+    "matches": [],
+    "checking": [
+     ["alert|Lucerne Card|export|2026-03-05|LUCERNE CARD PAYMENT|12000|1", "2026-03-05", "LUCERNE CARD PAYMENT", -12000]
+    ],
+    "card_payments": [
+     ["Lucerne Card|2026-03-05|LUCERNE CARD PAYMENT|12000|1", "Lucerne Card", "2026-03-05", 12000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "three_minus_purchases_beside_two_refunds",
+   "about": "Three purchases as minus amounts beside two refunds as plus amounts, none of which says refund. First nobody can be asked, then the person says the first row is a purchase.",
+   "today": "2026-03-11",
+   "files": ["contoso-minus-and-refunds.csv", "contoso-minus-and-refunds.csv"],
+   "minus": [null, "purchases"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 5 purchases to Budget. 1 file couldn't be imported. I can't tell purchases from refunds in that file, so nothing was imported from it. Import it on Budget, which asks about one of its rows.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2026-03-03", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|350|1"],
+     ["2026-03-04", "SOFA HOUSE", 9000, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|SOFA HOUSE|9000|1"],
+     ["2026-03-05", "CORNER MARKET", -400, "Buffer", "Contoso Card", "Contoso Card|2026-03-05|CORNER MARKET|-400|1"],
+     ["2026-03-06", "PIE SHOP", -100, "Buffer", "Contoso Card", "Contoso Card|2026-03-06|PIE SHOP|-100|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_file_whose_third_column_is_the_amount",
+   "about": "The checking columns are found by their names. This file's third column is Amount and its second is a reference, with the description in a later column.",
+   "today": "2026-03-11",
+   "files": ["northwind-amount-third.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget.",
+    "purchases": [
+     ["2026-03-02", "BLUE KETTLE CAFE", 675, "", "Northwind Bank checking", "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675|1", "2026-03-02", "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", -675],
+     ["2026-03-03|CONTOSO CARD AUTOPAY 0304|-25000|1", "2026-03-03", "CONTOSO CARD AUTOPAY 0304", -25000],
+     ["2026-03-04|MADE UP EMPLOYER PAYROLL|90000|1", "2026-03-04", "MADE UP EMPLOYER PAYROLL", 90000]
+    ],
+    "card_payments": [
+     ["Contoso Card|2026-03-03|CONTOSO CARD AUTOPAY 0304|25000|1", "Contoso Card", "2026-03-03", 25000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_file_imported_before_its_columns_were_read_by_name",
+   "about": "The same file, imported before, when its first three columns were taken as date, description and amount: every row is kept with the reference as its description. Those rows are known by their old keys, so nothing is added again and they stay as kept.",
+   "today": "2026-03-11",
+   "files": ["northwind-amount-third.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "checking_activity": [
+     {"import_key": "2026-03-02|POS|-675|1", "posted_on": "2026-03-02", "description": "POS", "cents": -675},
+     {"import_key": "2026-03-03|ACH|-25000|1", "posted_on": "2026-03-03", "description": "ACH", "cents": -25000},
+     {"import_key": "2026-03-04|ACH|90000|1", "posted_on": "2026-03-04", "description": "ACH", "cents": 90000}
+    ]
+   },
+   "expected": {
+    "reply": "Nothing new. That one was already counted.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|POS|-675|1", "2026-03-02", "POS", -675],
+     ["2026-03-03|ACH|-25000|1", "2026-03-03", "ACH", -25000],
+     ["2026-03-04|ACH|90000|1", "2026-03-04", "ACH", 90000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_file_with_an_original_amount_column",
+   "about": "A column called Original Amount stands third, before the one called Amount. The amounts are the Amount column's.",
+   "today": "2026-03-11",
+   "files": ["northwind-original-amount.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget.",
+    "purchases": [
+     ["2026-03-02", "BLUE KETTLE CAFE", 675, "", "Northwind Bank checking", "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675|1", "2026-03-02", "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", -675]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_in_windows_1252",
+   "about": "A file that isn't UTF-8 and has no byte order mark is read as Windows-1252, so its accented letters and its dash are kept.",
+   "today": "2026-03-11",
+   "files": ["contoso-1252.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget.",
+    "purchases": [
+     ["2026-03-02", "CAFÉ LUNA", 1250, "", "Contoso Card", "Contoso Card|2026-03-02|CAFÉ LUNA|1250|1"],
+     ["2026-03-03", "CRÊPERIE DU PORT", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|CRÊPERIE DU PORT|825|1"],
+     ["2026-03-04", "PIE SHOP – MAIN ST", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|PIE SHOP – MAIN ST|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_in_windows_1252_imported_before",
+   "about": "The same file with one row kept from before, when the bytes that aren't UTF-8 read as replacement characters. That row is known by its old key and isn't added again.",
+   "today": "2026-03-11",
+   "files": ["contoso-1252.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "CAF� LUNA", "due_date": "2026-03-02", "amount_cents": 1250, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-02|CAF� LUNA|1250|1", "account": "Contoso Card", "created_at": "2026-03-02T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 1 was already counted.",
+    "purchases": [
+     ["2026-03-02", "CAF� LUNA", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CAF� LUNA|1250|1"],
+     ["2026-03-03", "CRÊPERIE DU PORT", 825, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|CRÊPERIE DU PORT|825|1"],
+     ["2026-03-04", "PIE SHOP – MAIN ST", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|PIE SHOP – MAIN ST|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "file_that_isnt_text",
+   "about": "UTF-16 with no byte order mark has a NUL after every letter. It isn't read at all.",
+   "today": "2026-03-11",
+   "files": ["not-text.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Couldn't import that file. That file isn't plain text, so nothing was imported from it.",
+    "purchases": [],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_file_with_a_type_for_each_unsigned_amount",
+   "about": "No amount has a minus, and a Type column says withdrawal, check or deposit for each. A file whose Type column says money out for one row and nothing that's known for another is refused.",
+   "today": "2026-03-11",
+   "files": ["northwind-types.csv", "northwind-types-partly.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget. 1 file couldn't be imported. The Type column in that file says which way some amounts go and not others, so I can't tell them all. Nothing was imported from it.",
+    "purchases": [
+     ["2026-03-02", "BLUE KETTLE CAFE", 675, "", "Northwind Bank checking", "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675|1", "2026-03-02", "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", -675],
+     ["2026-03-03|CHECK 1021|-4000|1", "2026-03-03", "CHECK 1021", -4000],
+     ["2026-03-04|MADE UP EMPLOYER PAYROLL|90000|1", "2026-03-04", "MADE UP EMPLOYER PAYROLL", 90000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "checking_file_with_types_imported_before_they_were_understood",
+   "about": "The same file imported before, when only debit and credit were understood and every amount read as money in. Its rows are known by their old keys and stay as kept.",
+   "today": "2026-03-11",
+   "files": ["northwind-types.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "checking_activity": [
+     {"import_key": "2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|675|1", "posted_on": "2026-03-02", "description": "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", "cents": 675},
+     {"import_key": "2026-03-03|CHECK 1021|4000|1", "posted_on": "2026-03-03", "description": "CHECK 1021", "cents": 4000},
+     {"import_key": "2026-03-04|MADE UP EMPLOYER PAYROLL|90000|1", "posted_on": "2026-03-04", "description": "MADE UP EMPLOYER PAYROLL", "cents": 90000}
+    ]
+   },
+   "expected": {
+    "reply": "Nothing new. That one was already counted.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|675|1", "2026-03-02", "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", 675],
+     ["2026-03-03|CHECK 1021|4000|1", "2026-03-03", "CHECK 1021", 4000],
+     ["2026-03-04|MADE UP EMPLOYER PAYROLL|90000|1", "2026-03-04", "MADE UP EMPLOYER PAYROLL", 90000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "balance_lines_and_rows_with_no_date",
+   "about": "Dated opening and closing balance lines aren't money moving. A row with an amount and a name but no date, or Pending for one, is counted as a row that couldn't be read.",
+   "today": "2026-03-11",
+   "files": ["northwind-balance-lines.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 1 purchase to Budget. 2 rows couldn't be read, so they were left out.",
+    "purchases": [
+     ["2026-03-02", "BLUE KETTLE CAFE", 675, "", "Northwind Bank checking", "checking|2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675"]
+    ],
+    "matches": [],
+    "checking": [
+     ["2026-03-02|CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890|-675|1", "2026-03-02", "CARD PURCHASE 03/01 BLUE KETTLE CAFE REF 1234567890", -675]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "card_file_with_carriage_return_line_ends",
+   "about": "Lines that end with a carriage return alone.",
+   "today": "2026-03-11",
+   "files": ["contoso-cr-only.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2026-03-03", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "amounts_with_dots_between_thousands",
+   "about": "Amounts of whole numbers with a dot between the thousands, beside one with no dot, which shows the dot isn't before cents. A file whose every amount could be either is refused.",
+   "today": "2026-03-11",
+   "files": ["contoso-dot-thousands.csv", "contoso-dots-unclear.csv"],
+   "tables": {
+    "budget_categories": []
+   },
+   "expected": {
+    "reply": "Added 3 purchases to Budget. 1 file couldn't be imported. I can't tell whether the dots in that file's amounts mark thousands or cents, so nothing was imported from it.",
+    "purchases": [
+     ["2026-03-02", "SOFA HOUSE", 123400, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|SOFA HOUSE|123400|1"],
+     ["2026-03-03", "PIE SHOP", 2500, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|2500|1"],
+     ["2026-03-04", "CORNER MARKET", 250000, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|CORNER MARKET|250000|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "dot_thousands_file_imported_before",
+   "about": "The same file with one row kept from before, when 1.234 was read as $1.23. It's known by its old key and stays as kept.",
+   "today": "2026-03-11",
+   "files": ["contoso-dot-thousands.csv"],
+   "tables": {
+    "budget_accounts": [
+     {"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 200000, "updated_on": "2026-03-01", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1},
+     {"name": "Contoso Card", "kind": "Card", "balance_cents": 30000, "updated_on": "2026-03-01", "limit_cents": 200000, "close_day": 28, "autopay_day": 20, "alert_cents": null, "set_at": null, "position": 2}
+    ],
+    "items": [
+     {"id": 1, "kind": "Expense", "title": "SOFA HOUSE", "due_date": "2026-03-02", "amount_cents": 123, "category": "Buffer", "one_off": 0, "reimbursed_cents": 0, "import_key": "Contoso Card|2026-03-02|SOFA HOUSE|123|1", "account": "Contoso Card", "created_at": "2026-03-02T18:00:00", "canceled": 0, "done": 1, "recurrence": null, "due_time": null}
+    ]
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 1 was already counted.",
+    "purchases": [
+     ["2026-03-02", "SOFA HOUSE", 123, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|SOFA HOUSE|123|1"],
+     ["2026-03-03", "PIE SHOP", 2500, "Buffer", "Contoso Card", "Contoso Card|2026-03-03|PIE SHOP|2500|1"],
+     ["2026-03-04", "CORNER MARKET", 250000, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|CORNER MARKET|250000|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "dates_written_other_ways",
+   "about": "A date with spaces between its numbers and one with Sept for the month are read. A month and a year with no day isn't a date.",
+   "today": "2026-03-11",
+   "files": ["contoso-dates.csv"],
+   "tables": {
+    "budget_categories": []
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 1 row couldn't be read, so it was left out.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2025-09-02", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2025-09-02|PIE SHOP|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "profile_lists_set_to_null",
+   "about": "A list in the bank profiles set to null is an empty one. With no checking column names, no file is taken for checking's.",
+   "today": "2026-03-11",
+   "files": ["contoso-with-balance.csv", "northwind-checking.csv"],
+   "profiles": "{ \"checking\": { \"name\": \"Northwind Bank checking\", \"csvHeaders\": null }, \"card\": { \"name\": \"Contoso Card\", \"paymentDescriptors\": null, \"creditDescriptors\": null, \"exportPaymentDescriptors\": null, \"csvDateHeaders\": null } }",
+   "tables": {
+    "budget_categories": []
+   },
+   "expected": {
+    "reply": "Added 2 purchases to Budget. 1 file couldn't be imported. That CSV doesn't have date, description, and amount columns.",
+    "purchases": [
+     ["2026-03-02", "CORNER MARKET", 1250, "Buffer", "Contoso Card", "Contoso Card|2026-03-02|CORNER MARKET|1250|1"],
+     ["2026-03-04", "PIE SHOP", 350, "Buffer", "Contoso Card", "Contoso Card|2026-03-04|PIE SHOP|350|1"]
+    ],
+    "matches": [],
+    "checking": [],
+    "card_payments": [
+     ["Contoso Card|2026-03-06|PAYMENT THANK YOU|10000|1", "Contoso Card", "2026-03-06", 10000]
+    ],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": []
    }
   }
  ]

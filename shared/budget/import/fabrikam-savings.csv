@@ -1,0 +1,4 @@
+Date,Description,Amount,Balance
+2026-03-02,Deposit,200.00,1200.00
+2026-03-05,Interest paid,1.25,1201.25
+2026-03-09,Transfer to checking,-50.00,1151.25

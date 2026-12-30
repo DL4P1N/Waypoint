@@ -200,7 +200,12 @@ public sealed partial class WaypointDatabase
     public ImportResult ImportChecking(IReadOnlyList<CheckingRow> rows)
     {
         var waiting = GetWaitList().ToList();
-        var deposits = PlanDeposits(rows);
+
+        // A row kept before under how it read then is this row, already counted. It stays as it was kept, and brings
+        // no payment, purchase or paycheck now.
+        var keptBefore = KeptBefore(rows);
+        var fresh = rows.Where((_, at) => !keptBefore.Contains(at)).ToList();
+        var deposits = PlanDeposits(fresh);
 
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
@@ -208,10 +213,15 @@ public sealed partial class WaypointDatabase
         var spending = new List<ImportedTransaction>();
         var repeatsKept = 0;
         var questions = 0;
-        foreach (var row in rows)
+        foreach (var (at, row) in rows.Index())
         {
             var key = string.Create(CultureInfo.InvariantCulture, $"{row.Date:O}|{row.Description}|{row.Cents}");
             repeats[key] = repeats.GetValueOrDefault(key) + 1;
+            if (keptBefore.Contains(at))
+            {
+                repeatsKept += row.Kind == CheckingKind.Spending ? 1 : 0;
+                continue;
+            }
 
             using var command = connection.CreateCommand();
             command.CommandText = "INSERT OR IGNORE INTO checking_activity (import_key, posted_on, description, cents) VALUES ($key, $date, $description, $cents)";
@@ -260,7 +270,7 @@ public sealed partial class WaypointDatabase
             }
         }
 
-        foreach (var payments in rows.Where(row => row.Kind == CheckingKind.CardPayment).GroupBy(row => row.Card!))
+        foreach (var payments in fresh.Where(row => row.Kind == CheckingKind.CardPayment).GroupBy(row => row.Card!))
         {
             AddCardPayments(connection, payments.Key, payments.Select(row => new ImportedTransaction(row.Date, row.Description, -row.Cents)).ToList());
         }
@@ -269,6 +279,46 @@ public sealed partial class WaypointDatabase
         ConfirmDeposits(connection, deposits, fromExport: true);
         transaction.Commit();
         return result with { Skipped = result.Skipped + repeatsKept, Questions = questions };
+    }
+
+    /// <summary>
+    /// Which of a checking file's rows, by where they are in it, are kept already under the key they had when the file
+    /// read differently (<see cref="OldRead"/>). That key is numbered as the file's rows were then, among the rows
+    /// that read alike.
+    /// </summary>
+    private HashSet<int> KeptBefore(IReadOnlyList<CheckingRow> rows)
+    {
+        var found = new HashSet<int>();
+        if (rows.All(row => row.Old is null))
+        {
+            return found;
+        }
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        using (Connect(out var connection))
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT import_key FROM checking_activity";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                keys.Add(reader.GetString(0));
+            }
+        }
+
+        var repeats = new Dictionary<string, int>();
+        foreach (var (at, row) in rows.Index())
+        {
+            var was = row.Old ?? new OldRead(row.Date, row.Description, row.Cents);
+            var key = string.Create(CultureInfo.InvariantCulture, $"{was.Date:O}|{was.Description}|{was.Cents}");
+            repeats[key] = repeats.GetValueOrDefault(key) + 1;
+            if (row.Old is not null && keys.Contains($"{key}|{repeats[key]}"))
+            {
+                found.Add(at);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Records card payments. The same payment seen twice, even from two exports a few days apart, adds nothing.</summary>
@@ -941,9 +991,10 @@ public sealed partial class WaypointDatabase
         // kept out of the budget by its match. Merchant matches go first, so a row with only the amount in common
         // can't take a match another row fits better.
         var left = new List<(ImportedTransaction Row, string Key, long Id)>();
-        foreach (var (row, importKey) in keyed)
+        foreach (var (row, (importKey, oldKey)) in keyed)
         {
-            if (ImportExists(connection, importKey))
+            // Kept before under the key it had then, it's the same purchase, already counted.
+            if (ImportExists(connection, importKey) || (oldKey is not null && ImportExists(connection, oldKey)))
             {
                 skipped++;
                 continue;
@@ -981,16 +1032,23 @@ public sealed partial class WaypointDatabase
         return new ImportResult(added, skipped, waitsResolved);
     }
 
-    /// <summary>The key of each row: its own, or one made from its card and fields, with like rows numbered.</summary>
-    private static List<string> ImportKeys(string account, IReadOnlyList<ImportedTransaction> transactions)
+    /// <summary>
+    /// The key of each row: its own, or one made from its card and fields, with like rows numbered. OldKey is the key
+    /// it had when its file's row read differently (<see cref="OldRead"/>), numbered among the rows that read alike then.
+    /// </summary>
+    private static List<(string Key, string? OldKey)> ImportKeys(string account, IReadOnlyList<ImportedTransaction> transactions)
     {
         var repeats = new Dictionary<string, int>();
-        var keys = new List<string>();
+        var oldRepeats = new Dictionary<string, int>();
+        var keys = new List<(string, string?)>();
         foreach (var row in transactions)
         {
             var key = string.Create(CultureInfo.InvariantCulture, $"{account}|{row.Date:O}|{row.Description}|{row.AmountCents}");
             repeats[key] = repeats.GetValueOrDefault(key) + 1;
-            keys.Add(row.Key ?? $"{key}|{repeats[key]}");
+            var was = row.Old ?? new OldRead(row.Date, row.Description, row.AmountCents);
+            var oldKey = string.Create(CultureInfo.InvariantCulture, $"{account}|{was.Date:O}|{was.Description}|{was.Cents}");
+            oldRepeats[oldKey] = oldRepeats.GetValueOrDefault(oldKey) + 1;
+            keys.Add(row.Key is not null ? (row.Key, null) : ($"{key}|{repeats[key]}", row.Old is null ? null : $"{oldKey}|{oldRepeats[oldKey]}"));
         }
 
         return keys;

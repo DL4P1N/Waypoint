@@ -55,19 +55,42 @@ class ImportVectorsTest {
     var uids = 0
     val monthFirst = case["month_first_region"]?.jsonPrimitive?.boolean ?: true
     val answers = case["answers"]?.jsonArray?.map { DateOrders.read(it.jsonPrimitive.contentOrNull) }
+    val said = case["minus"]?.jsonArray?.map {
+      when (it.jsonPrimitive.contentOrNull) {
+        "purchases" -> MinusIs.Purchases
+        "refunds" -> MinusIs.Refunds
+        else -> null
+      }
+    }
     val engine = StatementImport(data, today, today.atTime(12, 0), zone, { "new-${++uids}" }, monthFirst)
     val results = mutableListOf<ImportResult>()
     val problems = mutableListOf<String>()
     case.getValue("files").jsonArray.forEachIndexed { at, file ->
-      val csv = StatementText.decode(RepoFiles.text("shared/budget/import/${file.jsonPrimitive.content}").encodeToByteArray())
-      try {
-        results += try {
-          engine.importStatement(csv)
+      val csv = StatementText.read(RepoFiles.bytes("shared/budget/import/${file.jsonPrimitive.content}"))
+      // Asked about its dates, then about its amounts, each answered once when the case has an answer.
+      var order: DateOrder? = null
+      var minus: MinusIs? = null
+      while (true) {
+        try {
+          results += engine.importStatement(csv.text, order, minus, csv.before)
         } catch (unclear: DateOrderUnclear) {
-          engine.importStatement(csv, answers?.get(at) ?: throw unclear)
+          val answer = answers?.getOrNull(at)
+          if (answer != null && order == null) {
+            order = answer
+            continue
+          }
+          problems += unclear.message!!
+        } catch (unclear: MinusUnclear) {
+          val answer = said?.getOrNull(at)
+          if (answer != null && minus == null) {
+            minus = answer
+            continue
+          }
+          problems += unclear.message!!
+        } catch (problem: StatementProblem) {
+          problems += problem.message!!
         }
-      } catch (problem: StatementProblem) {
-        problems += problem.message!!
+        break
       }
     }
     return describe(apply(data, engine.writes), ImportReply.describe(results, problems))

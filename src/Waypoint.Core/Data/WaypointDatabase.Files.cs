@@ -25,20 +25,33 @@ public sealed partial class WaypointDatabase
     /// <param name="today">The day the file is read on, for tests. Today otherwise.</param>
     /// <param name="monthFirstRegion">Whether this PC's region writes the month first in a date, as the US does. Then nothing is asked about a file's dates.</param>
     /// <param name="order">Which comes first in the file's dates, once the person said. It's remembered for the file's account.</param>
+    /// <param name="minus">What a card file's minus amounts are, once the person said.</param>
+    /// <param name="before">The file's text as it read before files that aren't UTF-8 were told apart, when that differs (<see cref="BankFile.Before"/>).</param>
     /// <exception cref="CardFileUnclear">The file could be for more than one card, so nothing of it was kept.</exception>
     /// <exception cref="DateOrderUnclear">The file's dates read both ways and nothing settles it, so nothing of it was kept.</exception>
-    public ImportResult ImportStatement(string csv, string? card = null, DateOnly? today = null, bool monthFirstRegion = true, DateOrder? order = null)
+    /// <exception cref="MinusUnclear">A card file doesn't show whether its amounts are purchases or refunds, so nothing of it was kept.</exception>
+    public ImportResult ImportStatement(string csv, string? card = null, DateOnly? today = null, bool monthFirstRegion = true, DateOrder? order = null, MinusIs? minus = null, string? before = null)
     {
+        // A spreadsheet, or UTF-16 with no byte order mark. Its numbers could be cut short where a NUL falls.
+        if (csv.Contains('\0'))
+        {
+            throw new FormatException(StatementText.NotText);
+        }
+
         // A date with no year is read as of the day its file was first imported, so the same file imported again after
-        // New Year gives the same dates, and nothing in it is counted twice.
-        var yearless = CsvImport.HasYearlessDates(csv) ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(csv))) : null;
+        // New Year gives the same dates, and nothing in it is counted twice. The day is kept by the file's text, and
+        // found by how the text read before as well.
+        static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        var yearless = CsvImport.HasYearlessDates(csv) ? Hash(csv) : null;
         var readDays = (GetPreference(ReadDaysKey) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
-        var first = yearless is null ? null : readDays.FirstOrDefault(entry => entry.StartsWith($"{yearless}:", StringComparison.Ordinal));
+        var first = yearless is null ? null
+            : readDays.FirstOrDefault(entry => entry.StartsWith($"{yearless}:", StringComparison.Ordinal))
+                ?? (before is null ? null : readDays.FirstOrDefault(entry => entry.StartsWith($"{Hash(before)}:", StringComparison.Ordinal)));
         var readOn = first is null
             ? today ?? DateOnly.FromDateTime(DateTime.Now)
             : DateOnly.ParseExact(first[(yearless!.Length + 1)..], "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var result = ImportStatementOn(csv, card, readOn, monthFirstRegion, order);
-        if (yearless is not null && first is null)
+        var result = ImportStatementOn(csv, card, readOn, monthFirstRegion, order, minus, before);
+        if (yearless is not null && (first is null || !first.StartsWith($"{yearless}:", StringComparison.Ordinal)))
         {
             readDays.Add(string.Create(CultureInfo.InvariantCulture, $"{yearless}:{readOn:yyyy-MM-dd}"));
             SetPreference(ReadDaysKey, string.Join(',', readDays.TakeLast(ReadDaysKept)));
@@ -47,7 +60,7 @@ public sealed partial class WaypointDatabase
         return result;
     }
 
-    private ImportResult ImportStatementOn(string csv, string? card, DateOnly readOn, bool monthFirstRegion, DateOrder? order)
+    private ImportResult ImportStatementOn(string csv, string? card, DateOnly readOn, bool monthFirstRegion, DateOrder? order, MinusIs? minus, string? before)
     {
         // Reads the file with what's known about its account's dates, and remembers what it showed for the next one. The
         // account is the bank profile's for a file of this shape: which card it's filed under can hang on its dates.
@@ -88,13 +101,13 @@ public sealed partial class WaypointDatabase
 
         if (CheckingImport.IsChecking(csv))
         {
-            var (rows, unreadable) = Dated(DateOrders.CheckingKey, profiles.Checking.Name, known => CheckingImport.Read(csv, readOn, known));
+            var (rows, unreadable) = Dated(DateOrders.CheckingKey, profiles.Checking.Name, known => CheckingImport.Read(csv, readOn, known, before));
             return ImportChecking(rows) with { Unreadable = unreadable };
         }
 
         var rewards = CsvImport.IsTypeColumnExport(csv);
         var profileCard = rewards ? profiles.RewardsCard.Name : profiles.Card.Name;
-        var export = Dated(rewards ? DateOrders.RewardsCardKey : DateOrders.CardKey, profileCard, known => CsvImport.Read(csv, readOn, known));
+        var export = Dated(rewards ? DateOrders.RewardsCardKey : DateOrders.CardKey, profileCard, known => ReadCard(csv, readOn, known, minus, before, profileCard));
         var account = card ?? CardOf(profileCard, export.Purchases);
         var waiting = GetWaitList().ToList();
 
@@ -110,6 +123,40 @@ public sealed partial class WaypointDatabase
         return result with { Unreadable = export.Unreadable };
     }
 
+    /// <summary>
+    /// A card file's rows. When nothing in it shows whether its amounts are purchases or refunds, what's kept from
+    /// earlier card files can: purchases of this file already kept read one way, and none read the other. Only money
+    /// spent counts, since money back kept before could be a purchase that was read the wrong way round then.
+    /// Otherwise it asks by throwing.
+    /// </summary>
+    private CardExport ReadCard(string csv, DateOnly readOn, DateOrderKnown known, MinusIs? minus, string? before, string profileCard)
+    {
+        try
+        {
+            return CsvImport.Read(csv, readOn, known, minus, before);
+        }
+        catch (MinusUnclear) when (minus is null)
+        {
+            // A file the person filed under another card is kept under that card's name.
+            var kept = GetFiledPurchases();
+            var keys = kept.Select(row => row.Key).ToHashSet();
+            var accounts = kept.Select(row => row.Account).Append(profileCard).Distinct().ToList();
+            int Kept(CardExport export) => accounts.Max(account => export.Purchases.Zip(ImportKeys(account, export.Purchases))
+                .Count(found => found.First.AmountCents > 0
+                    && (keys.Contains(found.Second.Key)
+                        || (found.First.Old?.Cents == found.First.AmountCents && found.Second.OldKey is not null && keys.Contains(found.Second.OldKey)))));
+            var asPurchases = CsvImport.Read(csv, readOn, known, MinusIs.Purchases, before);
+            var asRefunds = CsvImport.Read(csv, readOn, known, MinusIs.Refunds, before);
+            var (purchases, refunds) = (Kept(asPurchases), Kept(asRefunds));
+            if (purchases > 0 == refunds > 0)
+            {
+                throw;
+            }
+
+            return purchases > 0 ? asPurchases : asRefunds;
+        }
+    }
+
     /// <summary>The card a card file is for, by what's already kept (<see cref="CardFile"/>), or asks by throwing.</summary>
     private string CardOf(string profileCard, IReadOnlyList<ImportedTransaction> purchases)
     {
@@ -117,7 +164,11 @@ public sealed partial class WaypointDatabase
         var accounts = GetBudgetAccounts();
         bool IsCard(string name) => name != CheckingImport.CheckingAccount && accounts.FirstOrDefault(account => account.Name == name) is null or { Kind: AccountKind.Card };
         var linked = kept.Where(row => row.Key.StartsWith(BankKeyPrefix, StringComparison.Ordinal)).Select(row => row.Account).Distinct().Where(IsCard).ToList();
-        if (CardFile.For(profileCard, purchases, ImportKeys(profileCard, purchases), kept, linked) is { } card)
+        // A row kept under the key it had before is known by that one.
+        var known = kept.Select(row => row.Key).ToHashSet();
+        var keys = ImportKeys(profileCard, purchases)
+            .Select(found => found.OldKey is not null && !known.Contains(found.Key) && known.Contains(found.OldKey) ? found.OldKey : found.Key).ToList();
+        if (CardFile.For(profileCard, purchases, keys, kept, linked) is { } card)
         {
             return card;
         }

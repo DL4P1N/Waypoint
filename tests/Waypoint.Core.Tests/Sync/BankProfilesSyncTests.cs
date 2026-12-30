@@ -29,7 +29,10 @@ public sealed class BankProfilesSyncTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    private string? Copy() => BankProfilesSync.Copy(_temp.Database, _temp.Folder, _used.Add);
+    private const string ThisPc = "a1a1a1a1000000000000000000000000";
+    private const string OtherPc = "b2b2b2b2000000000000000000000000";
+
+    private string? Copy(string device = ThisPc) => BankProfilesSync.Copy(_temp.Database, _temp.Folder, device, _used.Add);
 
     [Fact]
     public void With_no_file_nothing_is_copied()
@@ -91,7 +94,7 @@ public sealed class BankProfilesSyncTests : IDisposable
         Copy();
 
         // Broken, Waypoint started without it, and then it's put back exactly as it was.
-        Assert.NotNull(BankProfilesSync.Copy(_temp.Database, _temp.Folder, _used.Add, held: true));
+        Assert.NotNull(BankProfilesSync.Copy(_temp.Database, _temp.Folder, ThisPc, _used.Add, held: true));
         Assert.Equal(2, _used.Count);
         Assert.Equal("Contoso", _used[^1].Card.ShortName);
         Assert.Null(_used[^1].Problem);
@@ -109,6 +112,82 @@ public sealed class BankProfilesSyncTests : IDisposable
         Assert.Equal("Northwind Bank checking", _used[^1].Checking.Name);
         Assert.Equal("your brokerage", _used[^1].Brokerage.Said);
         Assert.Null(Copy());
+    }
+
+    // A backup holds the copy and its mark, and never the file. Turning sync on with it once deleted the copy here and
+    // then on the phone.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_pc_set_up_from_a_backup_keeps_the_copy_until_the_file_is_put_back(bool markNamesItsPc)
+    {
+        File.WriteAllText(FilePath, Northwind);
+        Copy(OtherPc);
+        var mark = _temp.Database.GetPreference(BankProfilesSync.CopiedKey)!;
+        Assert.StartsWith($"{OtherPc}:", mark, StringComparison.Ordinal);
+        if (!markNamesItsPc)
+        {
+            // As older copies kept it: the hash alone.
+            _temp.Database.SetPreference(BankProfilesSync.CopiedKey, mark[(OtherPc.Length + 1)..]);
+        }
+
+        // The backup on a new PC: the database without the file.
+        File.Delete(FilePath);
+        _used.Clear();
+
+        Assert.Null(Copy());
+        Assert.Equal(Northwind, _temp.Database.GetPreference(BankProfilesSync.PreferenceKey));
+        Assert.Empty(_used);
+        Assert.True(BankProfilesSync.Waits(_temp.Database, _temp.Folder));
+
+        Assert.Equal(BankProfilesSync.WroteBack, BankProfilesSync.WriteBack(_temp.Database, _temp.Folder, ThisPc, _used.Add));
+        Assert.Equal(Northwind, File.ReadAllText(FilePath));
+        Assert.Equal("Contoso", Assert.Single(_used).Card.ShortName);
+        Assert.False(BankProfilesSync.Waits(_temp.Database, _temp.Folder));
+
+        // It's this PC's file now: nothing is sent again, and taking it away takes the copy away.
+        Assert.Null(Copy());
+        File.Delete(FilePath);
+        Assert.NotNull(Copy());
+        Assert.Null(_temp.Database.GetPreference(BankProfilesSync.PreferenceKey));
+    }
+
+    [Fact]
+    public void Putting_the_file_back_never_writes_over_one_thats_there_and_says_nothing_of_whats_in_it()
+    {
+        _temp.Database.SetPreference(BankProfilesSync.PreferenceKey, Northwind);
+        File.WriteAllText(FilePath, "{ }");
+
+        Assert.Equal(BankProfilesSync.AlreadyThere, BankProfilesSync.WriteBack(_temp.Database, _temp.Folder, ThisPc, _used.Add));
+        Assert.Equal("{ }", File.ReadAllText(FilePath));
+        Assert.Empty(_used);
+
+        File.Delete(FilePath);
+        _temp.Database.DeletePreference(BankProfilesSync.PreferenceKey);
+        Assert.Equal(BankProfilesSync.NoCopy, BankProfilesSync.WriteBack(_temp.Database, _temp.Folder, ThisPc, _used.Add));
+        Assert.False(File.Exists(FilePath));
+
+        _temp.Database.SetPreference(BankProfilesSync.PreferenceKey, Northwind);
+        foreach (var said in new[] { BankProfilesSync.WaitsNote, BankProfilesSync.WroteBack, BankProfilesSync.WriteBack(_temp.Database, _temp.Folder, null, _used.Add) })
+        {
+            Assert.DoesNotContain("Northwind", said, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Contoso", said, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void A_mark_from_before_marks_named_their_pc_is_this_pcs_once_it_sees_the_same_file()
+    {
+        File.WriteAllText(FilePath, Northwind);
+        Copy();
+        var mark = _temp.Database.GetPreference(BankProfilesSync.CopiedKey)!;
+        _temp.Database.SetPreference(BankProfilesSync.CopiedKey, mark[(ThisPc.Length + 1)..]);
+        _used.Clear();
+
+        // Nothing changed, so nothing is said or used again, and the mark now names this PC.
+        Assert.Null(Copy());
+        Assert.Empty(_used);
+        Assert.Equal(mark, _temp.Database.GetPreference(BankProfilesSync.CopiedKey));
     }
 
     [Fact]

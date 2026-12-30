@@ -97,6 +97,11 @@ class BudgetViewModel(store: BudgetStore, found: Long? = null) : ViewModel() {
     model.answerDates(order)
   }
 
+  /** The answer about a card file's row, whether it's a purchase or a refund, or null to leave that file out. */
+  fun answerMinus(purchase: Boolean?) {
+    model.answerMinus(purchase)
+  }
+
   /** Look for patterns, on Spending review. */
   fun lookForPatterns() {
     model.lookForPatterns()

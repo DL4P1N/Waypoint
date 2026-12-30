@@ -89,6 +89,9 @@ public partial class SettingsView
         SyncDiscord.Visibility = phones.Count > 0 && _settings is { } settings && settings.GetDiscord().HasToken ? Visibility.Visible : Visibility.Collapsed;
         SyncDiscord.IsChecked = _database?.GetPreference(WaypointWorker.PhoneOnlyPreference) != "1";
         SyncStartOverRow.Visibility = sync.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        SyncBankProfilesNote.Text = Waypoint.Core.Budget.BankProfilesSync.WaitsNote;
+        SyncBankProfilesBack.Content = Waypoint.Core.Budget.BankProfilesSync.WriteBackLabel;
+        SyncBankProfilesRow.Visibility = sync.BankProfilesWait ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowSyncNote(string? text) => ShowNote(SyncNote, text ?? "");
@@ -193,6 +196,18 @@ public partial class SettingsView
 
         await sync.StartOverAsync();
         ShowSyncNote("Started over. Pair each phone again to sync with it.");
+        ShowSync();
+    }
+
+    /// <summary>Makes bank-profiles.json from the copy kept for the phones, on a PC that has none (docs/design/sync-design.md 1.9).</summary>
+    private void OnBankProfilesBackClicked(object sender, RoutedEventArgs e)
+    {
+        if (_sync is not { } sync)
+        {
+            return;
+        }
+
+        ShowSyncNote(sync.WriteBankProfilesBack());
         ShowSync();
     }
 

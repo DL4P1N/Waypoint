@@ -10,7 +10,7 @@ namespace Waypoint.Core.Background;
 public sealed partial class WaypointWorker
 {
     /// <summary>A bank export as text, or null if the file isn't one. Small files only, the same limit as any file.</summary>
-    public static string? ReadStatement(string path)
+    public static BankFile? ReadStatement(string path)
     {
         if (!path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || new FileInfo(path).Length > FileReader.MaxBytes)
         {
@@ -19,8 +19,8 @@ public sealed partial class WaypointWorker
 
         try
         {
-            var csv = File.ReadAllText(path);
-            return CsvImport.IsStatement(csv) ? csv : null;
+            var file = StatementText.Read(path);
+            return CsvImport.IsStatement(file.Text) ? file : null;
         }
         catch (IOException)
         {
@@ -31,7 +31,14 @@ public sealed partial class WaypointWorker
     /// <summary>Imports bank exports and says what came of it.</summary>
     /// <param name="whichCard">Asks which card a file is for when that isn't certain, or null when nobody can be asked. It answers null to leave the file out.</param>
     /// <param name="whichOrder">Asks whether a file's dates put the day or the month first when nothing settles it, the same way.</param>
-    public string ImportStatementsReply(IEnumerable<string> statements, Func<CardFileUnclear, string?>? whichCard = null, Func<DateOrderUnclear, DateOrder?>? whichOrder = null)
+    /// <param name="whichMinus">Asks whether a card file's amounts are purchases or refunds when nothing shows it, the same way.</param>
+    public string ImportStatementsReply(
+        IEnumerable<string> statements, Func<CardFileUnclear, string?>? whichCard = null, Func<DateOrderUnclear, DateOrder?>? whichOrder = null, Func<MinusUnclear, MinusIs?>? whichMinus = null) =>
+        ImportStatementsReply(statements.Select(text => new BankFile(text)), whichCard, whichOrder, whichMinus);
+
+    /// <summary>The same, for files read from their bytes (<see cref="StatementText"/>).</summary>
+    public string ImportStatementsReply(
+        IEnumerable<BankFile> statements, Func<CardFileUnclear, string?>? whichCard = null, Func<DateOrderUnclear, DateOrder?>? whichOrder = null, Func<MinusUnclear, MinusIs?>? whichMinus = null)
     {
         if (BankProfiles.Current.Problem is not null)
         {
@@ -52,14 +59,15 @@ public sealed partial class WaypointWorker
                     break;
                 }
 
-                // The dates come first, as what's in the file is matched to a card by them.
+                // The dates come first, then which way the amounts go, as what's in the file is matched to a card by them.
                 DateOrder? order = null;
+                MinusIs? minus = null;
                 string? card = null;
                 while (true)
                 {
                     try
                     {
-                        results.Add(_database.ImportStatement(files.Current, card, monthFirstRegion: _monthFirstRegion(), order: order));
+                        results.Add(_database.ImportStatement(files.Current.Text, card, monthFirstRegion: _monthFirstRegion(), order: order, minus: minus, before: files.Current.Before));
                         break;
                     }
                     catch (DateOrderUnclear unclear) when (whichOrder is not null && order is null)
@@ -67,6 +75,14 @@ public sealed partial class WaypointWorker
                         if ((order = whichOrder(unclear)) is null)
                         {
                             problems.Add(DateOrderUnclear.NotPicked);
+                            break;
+                        }
+                    }
+                    catch (MinusUnclear unclear) when (whichMinus is not null && minus is null)
+                    {
+                        if ((minus = whichMinus(unclear)) is null)
+                        {
+                            problems.Add(MinusUnclear.NotPicked);
                             break;
                         }
                     }

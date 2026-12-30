@@ -114,6 +114,24 @@ public sealed class BudgetViewTests
         form.Close();
     });
 
+    [Fact]
+    public void A_card_file_that_doesnt_show_its_direction_asks_about_one_row() => Ui.Run(ui =>
+    {
+        var file = Assert.Throws<MinusUnclear>(() => CsvImport.Read("Transaction Date,Description,Amount\n03/02/2026,CORNER SHOP,-10.00\n"));
+        var form = MinusForm.Make(null, file, Today);
+        var choices = UiTest.Descendants<ListBox>((DependencyObject)form.Content).Single();
+
+        Assert.Equal("Is this a purchase or a refund?", form.Title);
+        Assert.Contains(UiTest.Descendants<TextBlock>((DependencyObject)form.Content), block => block.Text == "CORNER SHOP, -10.00 on Mar 2. The rest of the file is read the same way.");
+        Assert.Equal(["A purchase", "A refund"], choices.Items.Cast<FormChoice>().Select(choice => choice.Label));
+
+        choices.SelectedIndex = 0;
+        Assert.Equal(MinusIs.Purchases, MinusForm.Picked(form, file));
+        choices.SelectedIndex = 1;
+        Assert.Equal(MinusIs.Refunds, MinusForm.Picked(form, file));
+        form.Close();
+    });
+
     // Set only while a test wants the forms it opens answered, so other tests' forms are left alone.
     private static Action<BudgetFormWindow>? _formShown;
 

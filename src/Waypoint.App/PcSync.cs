@@ -75,6 +75,9 @@ internal sealed class PcSync : IAsyncDisposable
     /// <summary>A port to ask for instead of the usual 5281. Tests ask for any free one with 0.</summary>
     internal int? ListenPort { get; set; }
 
+    /// <summary>Takes bank profiles to use from now on. Tests give their own, so the profiles every other test reads stay put.</summary>
+    internal Action<Waypoint.Core.Budget.BankProfiles>? UseBankProfiles { get; set; }
+
     /// <summary>This PC's addresses now. Tests give their own.</summary>
     internal Func<IReadOnlyList<string>> Addresses { get; set; } = SyncAddresses.Current;
 
@@ -143,7 +146,7 @@ internal sealed class PcSync : IAsyncDisposable
         }
 
         StartedOverOnOpen = _keys().Load() is null;
-        CopyBankProfiles();
+        CopyBankProfiles(identity.Device);
         Open(identity.Device, identity.Name);
         if (StartedOverOnOpen)
         {
@@ -173,8 +176,9 @@ internal sealed class PcSync : IAsyncDisposable
             SyncSettingsCopy.Copy(_database, fileBedtime);
         }
 
-        CopyBankProfiles();
-        Open(SyncCrypto.NewDeviceId(), CleanName(name) ?? DefaultName);
+        var device = SyncCrypto.NewDeviceId();
+        CopyBankProfiles(device);
+        Open(device, CleanName(name) ?? DefaultName);
     }
 
     /// <summary>
@@ -343,23 +347,62 @@ internal sealed class PcSync : IAsyncDisposable
     /// Copies bank-profiles.json into the synced preference the phone reads, when it changed (docs/design/sync-design.md 1.9).
     /// The file here is the source, and is never written from sync.
     /// </summary>
-    internal void CopyBankProfiles()
+    /// <param name="device">This PC's sync device while sync is being opened, before the service has it.</param>
+    internal void CopyBankProfiles(string? device = null)
     {
-        if (_held)
+        device ??= _service?.Identity.Device;
+        if (_held || device is null)
         {
             return;
         }
 
         try
         {
-            if (BankProfilesSync.Copy(_database, _folder) is { } said)
+            var waited = BankProfilesWait;
+            if (BankProfilesSync.Copy(_database, _folder, device, UseBankProfiles) is { } said)
             {
                 _log(said);
+            }
+
+            if (waited != BankProfilesWait)
+            {
+                Changed?.Invoke();
             }
         }
         catch (Microsoft.Data.Sqlite.SqliteException exception)
         {
             _log($"The bank profiles couldn't be copied for the phone: {exception.Message}");
+        }
+    }
+
+    /// <summary>The copy of the bank profiles for the phones is kept and this PC has no file, as after a backup set it up.</summary>
+    public bool BankProfilesWait
+    {
+        get
+        {
+            try
+            {
+                return BankProfilesSync.Waits(_database, _folder);
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Makes bank-profiles.json from that copy, never over a file that's there, and says what happened.</summary>
+    public string WriteBankProfilesBack()
+    {
+        try
+        {
+            var said = BankProfilesSync.WriteBack(_database, _folder, _service?.Identity.Device, UseBankProfiles);
+            Changed?.Invoke();
+            return said;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException exception)
+        {
+            return $"{Waypoint.Core.Budget.BankProfiles.FileName} couldn't be made: {exception.Message}";
         }
     }
 
@@ -375,11 +418,11 @@ internal sealed class PcSync : IAsyncDisposable
         {
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
         };
-        FileSystemEventHandler changed = (_, _) => _post(CopyBankProfiles);
+        FileSystemEventHandler changed = (_, _) => _post(() => CopyBankProfiles());
         watcher.Changed += changed;
         watcher.Created += changed;
         watcher.Deleted += changed;
-        watcher.Renamed += (_, _) => _post(CopyBankProfiles);
+        watcher.Renamed += (_, _) => _post(() => CopyBankProfiles());
         watcher.EnableRaisingEvents = true;
         _profilesWatcher = watcher;
     }

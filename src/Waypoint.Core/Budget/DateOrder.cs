@@ -20,6 +20,9 @@ public sealed record DateOrderKnown(DateOrder? Remembered = null, bool MonthFirs
 {
     /// <summary>What to remember for the account, once the file was read: what it showed itself, or the answer given for it.</summary>
     public DateOrder? Settled { get; internal set; }
+
+    /// <summary>The same, with nothing settled, for a second look at the file that mustn't change what's remembered.</summary>
+    internal DateOrderKnown Copy() => new(Remembered, MonthFirstRegion, Answer);
 }
 
 /// <summary>

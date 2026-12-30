@@ -12,6 +12,7 @@ import io.github.dl4p1n.waypoint.budget.BudgetText
 import io.github.dl4p1n.waypoint.budget.CardDay
 import io.github.dl4p1n.waypoint.budget.DateOrder
 import io.github.dl4p1n.waypoint.budget.DateOrderUnclear
+import io.github.dl4p1n.waypoint.budget.MinusUnclear
 import io.github.dl4p1n.waypoint.budget.MerchantName
 import io.github.dl4p1n.waypoint.budget.OpReply
 import io.github.dl4p1n.waypoint.budget.PaymentAppAnswers
@@ -110,6 +111,19 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetModel) {
     ),
   ) { values ->
     vm.answerDates(values.choice("first") as? DateOrder)
+    null
+  }
+
+  /** Asks whether a card file's amounts are purchases or refunds, about one of its rows, when nothing settles it. */
+  fun minus(file: MinusUnclear): FormSpec = FormSpec(
+    MinusUnclear.QUESTION,
+    "Import",
+    listOf(
+      NoteLine(file.describe()),
+      ChoiceBox("kind", MinusUnclear.ASKED, listOf(FormChoice(MinusUnclear.PURCHASE, true), FormChoice(MinusUnclear.REFUND, false))),
+    ),
+  ) { values ->
+    vm.answerMinus(values.choice("kind") as? Boolean)
     null
   }
 

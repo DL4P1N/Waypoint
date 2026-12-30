@@ -174,8 +174,39 @@ public sealed class SyncViewTests : IDisposable
         Assert.Equal(PcSync.DefaultName, UiTest.Named<TextBox>(view, "SyncName").Text);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "SyncStartOverRow").Visibility);
         Assert.Equal(Visibility.Collapsed, UiTest.Named<CheckBox>(view, "SyncDiscord").Visibility);
+        Assert.Equal(Visibility.Collapsed, UiTest.Named<StackPanel>(view, "SyncBankProfilesRow").Visibility);
         Assert.False(File.Exists(Path.Combine(_folder, SyncIdentity.FileName)));
         Assert.False(ui.Database.SyncIsOn);
+    });
+
+    // A PC set up from a backup has the copy of the bank profiles its phones use, and no bank-profiles.json.
+    [Fact]
+    public void A_pc_with_the_phones_bank_profiles_and_no_file_says_so_and_puts_the_file_back() => Ui.Run(ui =>
+    {
+        const string Profiles = """{ "card": { "name": "Contoso Card", "shortName": "Contoso" } }""";
+        var file = Path.Combine(_folder, Waypoint.Core.Budget.BankProfiles.FileName);
+        ui.Database.SetPreference(Waypoint.Core.Budget.BankProfilesSync.PreferenceKey, Profiles);
+        var sync = Sync(ui, listens: true);
+        var used = new List<Waypoint.Core.Budget.BankProfiles>();
+        sync.UseBankProfiles = used.Add;
+        var view = Open(ui, sync);
+
+        var row = UiTest.Named<StackPanel>(view, "SyncBankProfilesRow");
+        Assert.Equal(Visibility.Visible, row.Visibility);
+        Assert.Equal(Waypoint.Core.Budget.BankProfilesSync.WaitsNote, UiTest.Named<TextBlock>(view, "SyncBankProfilesNote").Text);
+        var button = UiTest.Named<Button>(view, "SyncBankProfilesBack");
+        Assert.Equal("Put the file back", button.Content);
+
+        // Turning sync on leaves the copy alone: this PC never had the file, so it wasn't taken away.
+        sync.TurnOn("Made up desk", new BedtimeSettings());
+        Assert.Equal(Profiles, ui.Database.GetPreference(Waypoint.Core.Budget.BankProfilesSync.PreferenceKey));
+        Assert.False(File.Exists(file));
+
+        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.Equal(Profiles, File.ReadAllText(file));
+        Assert.Equal("Contoso", Assert.Single(used).Card.ShortName);
+        Assert.Equal(Visibility.Collapsed, row.Visibility);
+        Assert.Equal(Waypoint.Core.Budget.BankProfilesSync.WroteBack, UiTest.Named<TextBlock>(view, "SyncNote").Text);
     });
 
     [Fact]

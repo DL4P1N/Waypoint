@@ -149,6 +149,19 @@ public sealed class BankProfiles
             throw new InvalidDataException($"The payment app's csvColumns in {FileName} need id, date, from and amount.");
         }
 
+        // A list set to null is an empty one, as on the phones. One holding null can't be used.
+        IEnumerable<string?>[] lists =
+        [
+            profiles.Checking.CsvHeaders, profiles.Checking.SavingsDescriptors, profiles.Brokerage.CheckingDescriptors, profiles.PaymentApp.CheckingDescriptors,
+            profiles.PaymentApp.CsvDoneStatuses,
+            .. new CardProfile[] { profiles.Card, profiles.RewardsCard }.SelectMany(card =>
+                new[] { card.PaymentDescriptors, card.CreditDescriptors, card.ExportPaymentDescriptors, card.CsvDateHeaders }),
+        ];
+        if (lists.Any(list => list.Contains(null)))
+        {
+            throw new InvalidDataException($"A list in {FileName} holds null. Take it out, or put text in its place.");
+        }
+
         profiles.Checking.Validate();
         return profiles;
     }
@@ -220,7 +233,7 @@ public sealed class CheckingProfile
     public string? ShortName { get; init; } = "Checking";
 
     /// <summary>Column names that are all in the first line of a checking export.</summary>
-    public IReadOnlyList<string> CsvHeaders { get; init; } = ["Details", "Balance"];
+    public IReadOnlyList<string> CsvHeaders { get; init => field = value ?? []; } = ["Details", "Balance"];
 
     /// <summary>
     /// A regular expression for the wording a card purchase starts with in a checking export, ignoring case. A row it
@@ -238,7 +251,7 @@ public sealed class CheckingProfile
     /// How a transfer between checking and the savings account reads in a checking export, ignoring case. Money moved
     /// to savings raises the first savings account by the same amount, and money moved back lowers it.
     /// </summary>
-    public IReadOnlyList<string> SavingsDescriptors { get; init; } = ["NORTHWIND SAVINGS"];
+    public IReadOnlyList<string> SavingsDescriptors { get; init => field = value ?? []; } = ["NORTHWIND SAVINGS"];
 
     public Regex PurchasePrefixPattern() => _purchasePrefix ??= Compile(PurchasePrefix, nameof(PurchasePrefix), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -264,19 +277,19 @@ public abstract class CardProfile
     public string? ShortName { get; init; }
 
     /// <summary>How a payment to this card starts in a checking export, and appears in a checking summary email.</summary>
-    public IReadOnlyList<string> PaymentDescriptors { get; init; } = [];
+    public IReadOnlyList<string> PaymentDescriptors { get; init => field = value ?? []; } = [];
 
     /// <summary>How the card's rewards credits read in its export. Like payments, they lower the balance but aren't refunds.</summary>
-    public IReadOnlyList<string> CreditDescriptors { get; init; } = [];
+    public IReadOnlyList<string> CreditDescriptors { get; init => field = value ?? []; } = [];
 
     /// <summary>
     /// How paying the card reads in its own export, besides PAYMENT, AUTOPAY, and STATEMENT CREDIT, which always count.
     /// A row with any of these lowers the balance and isn't spending.
     /// </summary>
-    public IReadOnlyList<string> ExportPaymentDescriptors { get; init; } = [];
+    public IReadOnlyList<string> ExportPaymentDescriptors { get; init => field = value ?? []; } = [];
 
     /// <summary>The name of the purchase date column in the card's export, besides "Transaction Date" and "Date".</summary>
-    public IReadOnlyList<string> CsvDateHeaders { get; init; } = [];
+    public IReadOnlyList<string> CsvDateHeaders { get; init => field = value ?? []; } = [];
 }
 
 /// <summary>The card whose exports have no type column. Older copies also read its alert emails, so it keeps that name in code.</summary>
@@ -322,7 +335,7 @@ public sealed class BrokerageProfile
     public string Said => Name == NotNamed ? $"your {NotNamed}" : Name;
 
     /// <summary>How money moved to it appears in a checking export.</summary>
-    public IReadOnlyList<string> CheckingDescriptors { get; init; } = ["FABRIKAM INV"];
+    public IReadOnlyList<string> CheckingDescriptors { get; init => field = value ?? []; } = ["FABRIKAM INV"];
 }
 
 /// <summary>
@@ -334,7 +347,7 @@ public sealed class PaymentAppProfile
     public string Name { get; init; } = "Tailspin Pay";
 
     /// <summary>How the app's rows start in a checking export.</summary>
-    public IReadOnlyList<string> CheckingDescriptors { get; init; } = ["TAILSPIN PAY"];
+    public IReadOnlyList<string> CheckingDescriptors { get; init => field = value ?? []; } = ["TAILSPIN PAY"];
 
     /// <summary>The columns of the app's own export, by what they hold. A file with all of them is the app's.</summary>
     public PaymentAppColumns CsvColumns { get; init; } = new();

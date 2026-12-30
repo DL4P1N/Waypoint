@@ -157,7 +157,11 @@ public sealed record SpendingRow(DateOnly Date, string Title, long AmountCents, 
 /// Only one that exists is used, since categories can be renamed.
 /// </summary>
 /// Restaurant is set when the bank files it as eating out (<see cref="RestaurantPurchases"/>).
-public sealed record ImportedTransaction(DateOnly Date, string Description, long AmountCents, string? Key = null, IReadOnlyList<string>? SuggestedCategories = null, bool Restaurant = false);
+/// Old is how its file's row read before, when that differs: a purchase kept under the key it had then is this one,
+/// already counted.
+public sealed record ImportedTransaction(
+    DateOnly Date, string Description, long AmountCents, string? Key = null, IReadOnlyList<string>? SuggestedCategories = null, bool Restaurant = false,
+    OldRead? Old = null);
 
 /// <summary>A non-essential purchase waiting out its cooling-off time.</summary>
 public sealed record WaitItem(string Description, long PriceCents, DateTime AddedAt, int Hours = BudgetMath.WaitHours, string? Reason = null, long Id = 0)

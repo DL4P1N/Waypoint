@@ -878,6 +878,10 @@
                             <TextBlock Style="{StaticResource Note}"
                                        Margin="0,12,0,0"
                                        Text="Your phone and this PC talk only to each other, over your Wi-Fi, encrypted. Nothing goes to an account or anyone else's server. When a reminder comes due and you're at this PC, it shows here and your phone stays quiet." />
+                            <StackPanel x:Name="SyncBankProfilesRow" Visibility="Collapsed">
+                                <TextBlock x:Name="SyncBankProfilesNote" Style="{StaticResource Note}" Margin="0,16,0,0" />
+                                <Button x:Name="SyncBankProfilesBack" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="14,6" Click="OnBankProfilesBackClicked" />
+                            </StackPanel>
                             <StackPanel x:Name="SyncStartOverRow">
                                 <Button x:Name="SyncStartOver" Margin="0,16,0,0" HorizontalAlignment="Left" Padding="14,6" Content="Start over" Click="OnSyncStartOverClicked" />
                                 <TextBlock Style="{StaticResource Note}" Text="For when someone else may have paired. Every phone has to pair again, and nothing is deleted." />
