@@ -53,7 +53,11 @@ public sealed class IcsLimitsTests
     public void Up_to_the_most_events_are_read_and_one_more_is_refused()
     {
         var most = string.Concat(Enumerable.Repeat("BEGIN:VEVENT\r\nEND:VEVENT\r\n", IcsLimits.Events));
+
+        // None has an id, a start or a title, so each is numbered after the last. Counting up from 2 for every one took minutes.
+        var took = StartTiming();
         Assert.Empty(IcsParser.Read(Calendar(most), Options).Events);
+        Assert.True(took() < TimeSpan.FromSeconds(20), $"Reading took {took()}.");
         Assert.Throws<CalendarTooBigException>(() => IcsParser.Read(Calendar(most + "BEGIN:VEVENT\r\nEND:VEVENT\r\n"), Options));
     }
 

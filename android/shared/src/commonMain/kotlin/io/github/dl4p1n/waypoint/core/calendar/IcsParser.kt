@@ -113,8 +113,9 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     }
 
     val byUid = LinkedHashMap<String, MutableList<RawEvent>>()
+    val numbered = HashMap<String, Int>()
     for (event in file.events) {
-      val uid = event.first("UID")?.value?.trim()?.takeIf { it.isNotEmpty() } ?: nameFor(event, byUid.keys)
+      val uid = event.first("UID")?.value?.trim()?.takeIf { it.isNotEmpty() } ?: nameFor(event, byUid.keys, numbered)
       byUid.getOrPut(uid) { mutableListOf() } += event
     }
 
@@ -494,11 +495,16 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
     /**
      * The id for an event the calendar gave none: its start and title, so it stays the same wherever the event is in
-     * the file, with a number when another has both.
+     * the file, with a number when another has both. [numbered] holds the last number each name got, so a file of
+     * thousands of them doesn't count up from 2 for every one.
      */
-    private fun nameFor(event: RawEvent, taken: Set<String>): String {
+    private fun nameFor(event: RawEvent, taken: Set<String>, numbered: MutableMap<String, Int>): String {
       val name = "no-uid-${event.first("DTSTART")?.value?.trim().orEmpty()}-${shortTitle(event)}"
-      return if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name-$it" }.first { it !in taken }
+      var unique = name
+      var number = numbered[name] ?: 1
+      while (unique in taken) unique = "$name-${++number}"
+      numbered[name] = number
+      return unique
     }
 
     /** The start of an event's title, for an id. */

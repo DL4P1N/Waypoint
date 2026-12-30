@@ -133,9 +133,10 @@ public static partial class IcsParser
 
             var byUid = new Dictionary<string, List<IcsComponent>>(StringComparer.Ordinal);
             var order = new List<string>();
+            var numbered = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var component in document.Events)
             {
-                var uid = component.Value("UID")?.Trim() is { Length: > 0 } written ? written : NameFor(component, byUid);
+                var uid = component.Value("UID")?.Trim() is { Length: > 0 } written ? written : NameFor(component, byUid, numbered);
                 if (!byUid.TryGetValue(uid, out var list))
                 {
                     byUid[uid] = list = [];
@@ -170,16 +171,20 @@ public static partial class IcsParser
 
         /// <summary>
         /// The id for an event the calendar gave none: its start and title, so it stays the same wherever the event is
-        /// in the file, with a number when another has both.
+        /// in the file, with a number when another has both. <paramref name="numbered"/> holds the last number each name
+        /// got, so a file of thousands of them doesn't count up from 2 for every one.
         /// </summary>
-        private static string NameFor(IcsComponent component, Dictionary<string, List<IcsComponent>> taken)
+        private static string NameFor(IcsComponent component, Dictionary<string, List<IcsComponent>> taken, Dictionary<string, int> numbered)
         {
             var name = $"no-uid-{component.Value("DTSTART")?.Trim()}-{ShortTitle(component)}";
             var unique = name;
-            for (var number = 2; taken.ContainsKey(unique); number++)
+            var number = numbered.GetValueOrDefault(name, 1);
+            while (taken.ContainsKey(unique))
             {
-                unique = $"{name}-{number}";
+                unique = $"{name}-{++number}";
             }
+
+            numbered[name] = number;
 
             return unique;
         }

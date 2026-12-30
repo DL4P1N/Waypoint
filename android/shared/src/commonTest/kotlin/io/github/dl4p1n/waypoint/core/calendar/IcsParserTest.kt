@@ -57,7 +57,10 @@ class IcsParserTest {
     assertFailsWith<CalendarTooBigException> { parser.read("BEGIN:VCALENDAR\r\n" + "BEGIN:X\r\n".repeat(IcsLimits.DEPTH), zone, now) }
 
     val most = "BEGIN:VCALENDAR\r\n" + "BEGIN:VEVENT\r\nEND:VEVENT\r\n".repeat(IcsLimits.EVENTS)
-    assertEquals(emptyList(), parser.read(most + "END:VCALENDAR\r\n", zone, now).occurrences)
+    val (read, took) = measureTimedValue { parser.read(most + "END:VCALENDAR\r\n", zone, now) }
+    assertEquals(emptyList(), read.occurrences)
+    // None has an id, a start or a title, so each is numbered after the last. Counting up from 2 for every one took minutes.
+    assertTrue(took < 20.seconds, "Reading took $took")
     assertFailsWith<CalendarTooBigException> { parser.read(most + "BEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", zone, now) }
   }
 
