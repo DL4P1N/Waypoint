@@ -1189,7 +1189,8 @@ a dose may be on another day (taken early on the PC, moved on at midnight, or a 
 - An answer lands on the day the card is for, or changes nothing. Took it on a late card marks last night and leaves
   tonight's dose and reminder alone; Skip on a day that's already over changes nothing. Done on another repeating
   reminder's card, for a day the phone already moved it on from, turns that day's Past into Done and doesn't move
-  the item again.
+  the item again. The phone rings before its next sync, so that Past is mostly still to come: the PC then writes a
+  Done for the day, and rule 4 makes the two one Done when the Past arrives.
 - The Android phone drops a dose's card once its own day is settled: after each sync, before a ring, and at each
   check, by the day kept with the notification and with the hand-off's entry. It never drops one whose day isn't
   settled: tomorrow's, the one Not now is bringing back for a night nobody answered, or one for a day that only went
