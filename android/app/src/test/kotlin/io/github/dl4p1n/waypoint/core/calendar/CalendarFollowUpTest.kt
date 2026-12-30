@@ -133,6 +133,11 @@ class CalendarFollowUpTest {
       TypeRule(TypeRuleScope.Series, "s3", EventType.Event),
     )
     assertEquals(15, CalendarReminders.remindBefore("s1", "Book club", rules, stem))
+    // A part split off a series goes by its rule, until it has one of its own.
+    val series = listOf(TypeRule(TypeRuleScope.Series, "s4@google.com", null, remindBefore = 30))
+    val split = "s4_R20270105T150000@google.com"
+    assertEquals(30, CalendarReminders.remindBefore(split, "Chess", series, stem))
+    assertNull(CalendarReminders.remindBefore(split, "Chess", series + TypeRule(TypeRuleScope.Series, split, EventType.Class), stem))
     assertEquals(60, CalendarReminders.remindBefore("s2", "Book club", rules, stem))
     assertEquals(60, CalendarReminders.remindBefore("s3", "Book club", rules, stem))
     assertNull(CalendarReminders.remindBefore("s4", "Chess", rules, stem))

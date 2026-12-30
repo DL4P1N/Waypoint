@@ -336,14 +336,23 @@ public class IcsReadTests
     }
 
     [Fact]
+    public void A_series_on_the_last_workday_of_each_month_has_every_date()
+    {
+        var report = Series(Read("unsupported.ics"), "last-workday@example.test");
+
+        Assert.Equal(
+            ["20261130T170000", "20261231T170000", "20270129T170000", "20270226T170000", "20270331T170000", "20270430T170000", "20270531T170000"],
+            report.Select(occurrence => occurrence.Occurrence));
+    }
+
+    [Fact]
     public void Rules_with_parts_waypoint_doesnt_follow_keep_only_their_first_time()
     {
         var read = Read("unsupported.ics");
 
-        var report = Series(read, "last-workday@example.test").Single();
-        Assert.Equal("20261130T170000", report.Occurrence);
-        Assert.True(report.Repeats);
-        Assert.Equal(Utc(2026, 12, 10, 15), Series(read, "hourly@example.test").Single().Start);
+        var hourly = Series(read, "hourly@example.test").Single();
+        Assert.True(hourly.Repeats);
+        Assert.Equal(Utc(2026, 12, 10, 15), hourly.Start);
         Assert.Single(Series(read, "fine@example.test"));
         Assert.True(read.RepeatsNotFullyRead);
         Assert.Equal([CalendarRead.RepeatsNote], read.Notes);

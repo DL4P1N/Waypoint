@@ -133,14 +133,16 @@ object CalendarCorrections {
    * Title). One no typed rule matches keeps its type. Hidden is worked out again from the live hidden rules.
    */
   fun apply(rows: List<OccurrenceTyping>, rules: List<TypeRule>, stem: (String) -> String, confidence: UserRuleConfidence): List<OccurrenceTyping> {
+    val ruled = SeriesRules.ruled(rules)
     val series = rules.filter { it.scope == TypeRuleScope.Series && it.type != null }.associateBy { it.key }
     val titles = rules.filter { it.scope == TypeRuleScope.Title && it.type != null }.associateBy { it.key }
     val hiddenSeries = rules.filter { it.hidden && it.scope == TypeRuleScope.Series }.map { it.key }.toSet()
     val hiddenTitles = rules.filter { it.hidden && it.scope == TypeRuleScope.Title }.map { it.key }.toSet()
     return rows.map { row ->
       val s = stem(row.title)
-      val hidden = row.eventUid in hiddenSeries || s in hiddenTitles
-      val bySeries = series[row.eventUid]
+      val key = SeriesRules.keyFor(row.eventUid) { it in ruled }
+      val hidden = key in hiddenSeries || s in hiddenTitles
+      val bySeries = series[key]
       val byTitle = titles[s]
       when {
         bySeries != null -> row.copy(type = bySeries.type!!, guess = bySeries.type, confidence = confidence.series, source = TypeSource.User, hidden = hidden)
@@ -150,10 +152,14 @@ object CalendarCorrections {
     }
   }
 
-  /** How many other series (distinct event UIDs) in the calendar share [eventUid]'s title stem. */
-  fun likeIt(rows: List<OccurrenceTyping>, eventUid: String, stem: (String) -> String): Int {
+  /**
+   * How many other series (distinct event UIDs) in the calendar share [eventUid]'s title stem. Parts split off it that
+   * have no rule of their own ([ruled] are those that do) follow its rule already, so they don't count.
+   */
+  fun likeIt(rows: List<OccurrenceTyping>, eventUid: String, stem: (String) -> String, ruled: Set<String> = emptySet()): Int {
     val mine = rows.firstOrNull { it.eventUid == eventUid }?.let { stem(it.title) } ?: return 0
-    return rows.filter { it.eventUid != eventUid && stem(it.title) == mine }.map { it.eventUid }.distinct().size
+    fun follows(uid: String) = uid == eventUid || (uid !in ruled && SeriesRules.baseOf(uid) == eventUid)
+    return rows.filter { !follows(it.eventUid) && stem(it.title) == mine }.map { it.eventUid }.distinct().size
   }
 
   /**

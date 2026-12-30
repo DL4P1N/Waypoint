@@ -116,6 +116,35 @@ class IcsParserTest {
     assertEquals(Instant.parse("2026-12-10T15:00:00Z"), read.occurrences.single().start)
   }
 
+  /** A daily whole-day series from January 4 whose last day is January 6, by how its UNTIL is written, as on the PC. */
+  @Test
+  fun a_whole_day_series_ends_on_its_last_day_in_every_zone() {
+    val untils =
+      listOf(
+        "America/Los_Angeles" to "20270106T000000Z", "America/Los_Angeles" to "20270106T080000Z", "America/Los_Angeles" to "20270107T075959Z",
+        "America/Los_Angeles" to "20270106T000000", "Pacific/Honolulu" to "20270106T000000Z", "Pacific/Honolulu" to "20270106T235959Z",
+        "UTC" to "20270106T000000Z", "UTC" to "20270106T235959Z", "Europe/Berlin" to "20270106T000000Z", "Europe/Berlin" to "20270105T230000Z",
+        "Europe/Berlin" to "20270106T225959Z", "Asia/Kolkata" to "20270106T000000Z", "Asia/Kolkata" to "20270105T183000Z",
+        "Pacific/Auckland" to "20270106T000000Z", "Pacific/Auckland" to "20270105T110000Z", "Pacific/Auckland" to "20270106T105959Z", "Pacific/Auckland" to "20270106",
+      )
+    for ((where, until) in untils) {
+      val read = parser.read(calendar("UID:a\r\nDTSTART;VALUE=DATE:20270104\r\nRRULE:FREQ=DAILY;UNTIL=$until\r\nSUMMARY:Fair"), TimeZone.of(where), now)
+      assertEquals(listOf("20270104", "20270105", "20270106"), read.occurrences.map { it.occurrence }, "$until in $where")
+    }
+  }
+
+  @Test
+  fun the_newest_version_of_an_event_listed_twice_counts_even_when_it_was_cancelled() {
+    val event = "DTSTART;VALUE=DATE:20261218\r\nSUMMARY:Shift"
+    assertEquals(emptyList(), parser.read(calendar("UID:a\r\nSEQUENCE:1\r\n$event", "UID:a\r\nSEQUENCE:2\r\n$event\r\nSTATUS:CANCELLED"), zone, now).occurrences)
+  }
+
+  @Test
+  fun an_event_with_no_title_is_read_as_no_title() {
+    val read = parser.read(calendar("UID:a\r\nDTSTART;VALUE=DATE:20261218"), zone, now).occurrences.single()
+    assertEquals("(No title)" to "(No title)", read.title to read.summary)
+  }
+
   @Test
   fun an_event_with_no_start_is_left_out() {
     val read = parser.read(calendar("UID:a\r\nSUMMARY:No time", "UID:b\r\nDTSTART:20261210\r\nSUMMARY:Has a day"), zone, now)

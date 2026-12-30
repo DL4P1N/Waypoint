@@ -154,9 +154,14 @@
     },
     {
       "file": "ics/unsupported.ics", "calendarName": "Unsupported", "unknownZones": [], "partialRepeats": true,
-      "note": "BYSETPOS, FREQ=HOURLY and BYWEEKNO aren't supported, so each keeps only its first occurrence and the calendar reports that some repeats couldn't be read fully.",
+      "note": "FREQ=HOURLY and BYWEEKNO aren't supported, so each keeps only its first occurrence and the calendar reports that some repeats couldn't be read fully. BYSETPOS is: the check-in is on each month's last weekday.",
       "occurrences": [
         {"uid":"setpos@example.com","occurrence":"20261231T170000","title":"Last weekday check-in","group":null,"allDay":false,"start":"2026-12-31T23:00:00Z","end":"2026-12-31T23:30:00Z","date":"2026-12-31","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"setpos@example.com","occurrence":"20270129T170000","title":"Last weekday check-in","group":null,"allDay":false,"start":"2027-01-29T23:00:00Z","end":"2027-01-29T23:30:00Z","date":"2027-01-29","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"setpos@example.com","occurrence":"20270226T170000","title":"Last weekday check-in","group":null,"allDay":false,"start":"2027-02-26T23:00:00Z","end":"2027-02-26T23:30:00Z","date":"2027-02-26","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"setpos@example.com","occurrence":"20270331T170000","title":"Last weekday check-in","group":null,"allDay":false,"start":"2027-03-31T22:00:00Z","end":"2027-03-31T22:30:00Z","date":"2027-03-31","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"setpos@example.com","occurrence":"20270430T170000","title":"Last weekday check-in","group":null,"allDay":false,"start":"2027-04-30T22:00:00Z","end":"2027-04-30T22:30:00Z","date":"2027-04-30","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"setpos@example.com","occurrence":"20270531T170000","title":"Last weekday check-in","group":null,"allDay":false,"start":"2027-05-31T22:00:00Z","end":"2027-05-31T22:30:00Z","date":"2027-05-31","endDate":null,"location":null,"description":null,"repeats":true},
         {"uid":"hourly@example.com","occurrence":"20261210T090000","title":"Stretch","group":null,"allDay":false,"start":"2026-12-10T15:00:00Z","end":"2026-12-10T15:05:00Z","date":"2026-12-10","endDate":null,"location":null,"description":null,"repeats":true},
         {"uid":"weekno@example.com","occurrence":"20270104","title":"Half-year review","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true},
         {"uid":"fine@example.com","occurrence":"20261211T120000","title":"Lunch with Sam","group":null,"allDay":false,"start":"2026-12-11T18:00:00Z","end":"2026-12-11T19:00:00Z","date":"2026-12-11","endDate":null,"location":null,"description":null,"repeats":true},
@@ -198,6 +203,119 @@
         {"uid":"choir@example.com","occurrence":"20270201T180000","title":"Choir (last one)","group":null,"allDay":false,"start":"2027-02-03T00:00:00Z","end":"2027-02-03T01:00:00Z","date":"2027-02-02","endDate":null,"location":null,"description":null,"repeats":true,"note":"After the cancel, but a change to this one occurrence says more about it, wherever it is in the file."},
         {"uid":"bins@example.com","occurrence":"20270105","title":"Bins out","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
         {"uid":"bins@example.com","occurrence":"20270112","title":"Bins out","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-12","endDate":"2027-01-13","location":null,"description":null,"repeats":true}
+      ]
+    },
+    {
+      "file": "ics/setpos.ics", "calendarName": "Set positions", "unknownZones": [], "partialRepeats": false,
+      "note": "BYSETPOS picks from each month's, year's or week's dates in order. BYHOUR, BYMINUTE and BYSECOND that only repeat DTSTART's time change nothing. The last two can't be read but ended years ago, so nothing is reported.",
+      "occurrences": [
+        {"uid":"first-last@example.com","occurrence":"20261201T080000","title":"Stock count","group":null,"allDay":false,"start":"2026-12-01T14:00:00Z","end":"2026-12-01T14:30:00Z","date":"2026-12-01","endDate":null,"location":null,"description":null,"repeats":true,"note":"The first of December's Tuesdays and Thursdays."},
+        {"uid":"first-last@example.com","occurrence":"20261231T080000","title":"Stock count","group":null,"allDay":false,"start":"2026-12-31T14:00:00Z","end":"2026-12-31T14:30:00Z","date":"2026-12-31","endDate":null,"location":null,"description":null,"repeats":true,"note":"And the last."},
+        {"uid":"first-last@example.com","occurrence":"20270105T080000","title":"Stock count","group":null,"allDay":false,"start":"2027-01-05T14:00:00Z","end":"2027-01-05T14:30:00Z","date":"2027-01-05","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"first-last@example.com","occurrence":"20270128T080000","title":"Stock count","group":null,"allDay":false,"start":"2027-01-28T14:00:00Z","end":"2027-01-28T14:30:00Z","date":"2027-01-28","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"first-last@example.com","occurrence":"20270202T080000","title":"Stock count","group":null,"allDay":false,"start":"2027-02-02T14:00:00Z","end":"2027-02-02T14:30:00Z","date":"2027-02-02","endDate":null,"location":null,"description":null,"repeats":true,"note":"The fifth, so COUNT stops here."},
+        {"uid":"quarter@example.com","occurrence":"20270326","title":"Quarter ends","group":null,"allDay":true,"start":null,"end":null,"date":"2027-03-26","endDate":"2027-03-27","location":null,"description":null,"repeats":true,"note":"The last of the Fridays in January to March together, not of each month."},
+        {"uid":"second-day@example.com","occurrence":"20261209T120000","title":"Walk","group":null,"allDay":false,"start":"2026-12-09T18:00:00Z","end":"2026-12-09T18:30:00Z","date":"2026-12-09","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"second-day@example.com","occurrence":"20261216T120000","title":"Walk","group":null,"allDay":false,"start":"2026-12-16T18:00:00Z","end":"2026-12-16T18:30:00Z","date":"2026-12-16","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"second-day@example.com","occurrence":"20261223T120000","title":"Walk","group":null,"allDay":false,"start":"2026-12-23T18:00:00Z","end":"2026-12-23T18:30:00Z","date":"2026-12-23","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"same-time@example.com","occurrence":"20261207T093000","title":"Planning","group":null,"allDay":false,"start":"2026-12-07T15:30:00Z","end":"2026-12-07T16:00:00Z","date":"2026-12-07","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"same-time@example.com","occurrence":"20270104T093000","title":"Planning","group":null,"allDay":false,"start":"2027-01-04T15:30:00Z","end":"2027-01-04T16:00:00Z","date":"2027-01-04","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"same-time@example.com","occurrence":"20270201T093000","title":"Planning","group":null,"allDay":false,"start":"2027-02-01T15:30:00Z","end":"2027-02-01T16:00:00Z","date":"2027-02-01","endDate":null,"location":null,"description":null,"repeats":true}
+      ]
+    },
+    {
+      "file": "ics/until.ics", "calendarName": "Last days", "unknownZones": [], "partialRepeats": false,
+      "note": "The last day of a whole-day series counts however its UNTIL writes it: midnight or the end of that day, in UTC or in the device's zone (Chicago, 6 hours behind UTC). April 31 is read as April 30, and 24:00 as midnight at the end of the day.",
+      "occurrences": [
+        {"uid":"utc-midnight@example.com","occurrence":"20270104","title":"Fair","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true,"note":"UNTIL=20270106T000000Z is 6 PM on Jan 5 in Chicago, but it means Jan 6."},
+        {"uid":"utc-midnight@example.com","occurrence":"20270105","title":"Fair","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"utc-midnight@example.com","occurrence":"20270106","title":"Fair","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true},
+        {"uid":"utc-end@example.com","occurrence":"20270104","title":"Market","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true},
+        {"uid":"utc-end@example.com","occurrence":"20270105","title":"Market","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"utc-end@example.com","occurrence":"20270106","title":"Market","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true},
+        {"uid":"local-midnight@example.com","occurrence":"20270104","title":"Exhibit","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true,"note":"UNTIL=20270106T060000Z is the start of Jan 6 in Chicago."},
+        {"uid":"local-midnight@example.com","occurrence":"20270105","title":"Exhibit","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"local-midnight@example.com","occurrence":"20270106","title":"Exhibit","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true},
+        {"uid":"local-end@example.com","occurrence":"20270104","title":"Festival","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true,"note":"UNTIL=20270107T055959Z is the end of Jan 6 in Chicago, so there is no Jan 7."},
+        {"uid":"local-end@example.com","occurrence":"20270105","title":"Festival","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"local-end@example.com","occurrence":"20270106","title":"Festival","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true},
+        {"uid":"april@example.com","occurrence":"20270413","title":"Garden day","group":null,"allDay":true,"start":null,"end":null,"date":"2027-04-13","endDate":"2027-04-14","location":null,"description":null,"repeats":true},
+        {"uid":"april@example.com","occurrence":"20270420","title":"Garden day","group":null,"allDay":true,"start":null,"end":null,"date":"2027-04-20","endDate":"2027-04-21","location":null,"description":null,"repeats":true},
+        {"uid":"april@example.com","occurrence":"20270427","title":"Garden day","group":null,"allDay":true,"start":null,"end":null,"date":"2027-04-27","endDate":"2027-04-28","location":null,"description":null,"repeats":true},
+        {"uid":"late@example.com","occurrence":"","title":"Midnight launch","group":null,"allDay":false,"start":"2026-12-15T06:00:00Z","end":"2026-12-15T07:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"evening@example.com","occurrence":"","title":"Late show","group":null,"allDay":false,"start":"2026-12-17T04:00:00Z","end":"2026-12-17T06:00:00Z","date":"2026-12-16","endDate":null,"location":null,"description":null,"repeats":false}
+      ]
+    },
+    {
+      "file": "ics/until-east.ics", "calendarName": "Last days in Sydney", "unknownZones": [], "partialRepeats": false,
+      "note": "The same for a calendar in Sydney, 11 hours ahead of UTC, read in Chicago.",
+      "occurrences": [
+        {"uid":"utc-midnight@example.com","occurrence":"20270104","title":"Fair","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true},
+        {"uid":"utc-midnight@example.com","occurrence":"20270105","title":"Fair","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"utc-midnight@example.com","occurrence":"20270106","title":"Fair","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true},
+        {"uid":"local-midnight@example.com","occurrence":"20270104","title":"Exhibit","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true,"note":"UNTIL=20270105T130000Z is the start of Jan 6 in Sydney."},
+        {"uid":"local-midnight@example.com","occurrence":"20270105","title":"Exhibit","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"local-midnight@example.com","occurrence":"20270106","title":"Exhibit","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true},
+        {"uid":"local-end@example.com","occurrence":"20270104","title":"Festival","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true},
+        {"uid":"local-end@example.com","occurrence":"20270105","title":"Festival","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-05","endDate":"2027-01-06","location":null,"description":null,"repeats":true},
+        {"uid":"local-end@example.com","occurrence":"20270106","title":"Festival","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-06","endDate":"2027-01-07","location":null,"description":null,"repeats":true}
+      ]
+    },
+    {
+      "file": "ics/same-uid.ics", "calendarName": "Loose ends", "unknownZones": [], "partialRepeats": false,
+      "note": "Events with no title, no UID, or a UID another event has.",
+      "occurrences": [
+        {"uid":"untitled@example.com","occurrence":"","title":"(No title)","group":null,"allDay":false,"start":"2026-12-14T15:00:00Z","end":"2026-12-14T16:00:00Z","date":"2026-12-14","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"only-group@example.com","occurrence":"","title":"(No title)","group":"CLUB 101","allDay":false,"start":"2026-12-14T17:00:00Z","end":"2026-12-14T18:00:00Z","date":"2026-12-14","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"no-uid-20261218-Potluck","occurrence":"","title":"Potluck","group":null,"allDay":true,"start":null,"end":null,"date":"2026-12-18","endDate":"2026-12-19","location":null,"description":null,"repeats":false,"note":"No UID, so its start and title name it."},
+        {"uid":"no-uid-20261218-Potluck-2","occurrence":"","title":"Potluck","group":null,"allDay":true,"start":null,"end":null,"date":"2026-12-18","endDate":"2026-12-19","location":null,"description":null,"repeats":false,"note":"The same start and title again gets a number."},
+        {"uid":"no-uid-20261218-Gift swap","occurrence":"","title":"Gift swap","group":null,"allDay":true,"start":null,"end":null,"date":"2026-12-18","endDate":"2026-12-19","location":null,"description":null,"repeats":false},
+        {"uid":"moved@example.com","occurrence":"","title":"Shift","group":null,"allDay":false,"start":"2026-12-15T18:00:00Z","end":"2026-12-15T22:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"SEQUENCE 2 is the newest version. SEQUENCE 0 is gone."},
+        {"uid":"rota@example.com","occurrence":"","title":"Shift","group":null,"allDay":false,"start":"2026-12-16T15:00:00Z","end":"2026-12-16T19:00:00Z","date":"2026-12-16","endDate":null,"location":null,"description":null,"repeats":false,"note":"Listed twice, counted once."},
+        {"uid":"rota@example.com#20261217T090000","occurrence":"","title":"Shift","group":null,"allDay":false,"start":"2026-12-17T15:00:00Z","end":"2026-12-17T19:00:00Z","date":"2026-12-17","endDate":null,"location":null,"description":null,"repeats":false,"note":"Another shift with the same UID."},
+        {"uid":"talk@example.com","occurrence":"","title":"Art talk","group":null,"allDay":false,"start":"2026-12-19T21:00:00Z","end":"2026-12-19T22:00:00Z","date":"2026-12-19","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"talk@example.com#20261219T150000","occurrence":"","title":"Music talk","group":null,"allDay":false,"start":"2026-12-19T21:00:00Z","end":"2026-12-19T22:00:00Z","date":"2026-12-19","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"talk@example.com#20261219T150000-Film talk","occurrence":"","title":"Film talk","group":null,"allDay":false,"start":"2026-12-19T21:00:00Z","end":"2026-12-19T22:00:00Z","date":"2026-12-19","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"desk@example.com","occurrence":"20270104T080000","title":"Front desk","group":null,"allDay":false,"start":"2027-01-04T14:00:00Z","end":"2027-01-04T18:00:00Z","date":"2027-01-04","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"desk@example.com","occurrence":"20270111T080000","title":"Front desk","group":null,"allDay":false,"start":"2027-01-11T14:00:00Z","end":"2027-01-11T18:00:00Z","date":"2027-01-11","endDate":null,"location":null,"description":null,"repeats":true,"note":"Also listed on its own with the same UID, and counted once."}
+      ]
+    },
+    {
+      "file": "ics/zone-names.ics", "calendarName": "Zone names", "unknownZones": ["IST", "Odd Time"], "partialRepeats": false,
+      "note": "Every event is at 15:00 on its own zone's clock. Zones go by the names Windows shows, short names, offsets, and last the file's own rules when they're plain.",
+      "occurrences": [
+        {"uid":"ms-quoted@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T15:00:00Z","end":"2026-12-15T16:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"ms-plain@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T15:00:00Z","end":"2026-12-15T16:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"shown@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T20:00:00Z","end":"2026-12-15T21:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"shown-bare@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T20:00:00Z","end":"2026-12-15T21:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"est@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T20:00:00Z","end":"2026-12-15T21:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"gmt-minus@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T20:00:00Z","end":"2026-12-15T21:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"utc-plus@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T13:00:00Z","end":"2026-12-15T14:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"ist@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T21:00:00Z","end":"2026-12-15T22:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"India, Israel and Ireland all use IST, so it's reported and read in the device's zone."},
+        {"uid":"office@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T20:00:00Z","end":"2026-12-15T21:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"The file says 5 hours behind UTC until March."},
+        {"uid":"office-spring@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2027-03-15T19:00:00Z","end":"2027-03-15T20:00:00Z","date":"2027-03-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"The day after its clocks change on March 14."},
+        {"uid":"hut@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T09:15:00Z","end":"2026-12-15T10:15:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"Always 5:45 ahead."},
+        {"uid":"odd@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T21:00:00Z","end":"2026-12-15T22:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"Its rules change the clocks every month, which isn't followed."},
+        {"uid":"mst@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2027-03-15T22:00:00Z","end":"2027-03-15T23:00:00Z","date":"2027-03-15","endDate":null,"location":null,"description":null,"repeats":false,"note":"A short name with rules of its own: this one never changes its clocks, as in Phoenix."},
+        {"uid":"history@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2026-12-15T14:00:00Z","end":"2026-12-15T15:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":false},
+        {"uid":"history-spring@example.com","occurrence":"","title":"Call","group":null,"allDay":false,"start":"2027-03-29T13:00:00Z","end":"2027-03-29T14:00:00Z","date":"2027-03-29","endDate":null,"location":null,"description":null,"repeats":false,"note":"The rule that ended in 1999 no longer counts."}
+      ]
+    },
+    {
+      "file": "ics/moves.ics", "calendarName": "Moves", "unknownZones": [], "partialRepeats": false,
+      "note": "A change is matched with where the series put each occurrence, not where another change moved one to. RANGE=THISANDFUTURE moves an occurrence and every later one by as many days, to the new time.",
+      "occurrences": [
+        {"uid":"class@example.com","occurrence":"20261214T100000","title":"Class (moved a day)","group":null,"allDay":false,"start":"2026-12-15T16:00:00Z","end":"2026-12-15T17:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":true,"note":"Now at the time Dec 15's class had."},
+        {"uid":"class@example.com","occurrence":"20261215T100000","title":"Class (afternoon)","group":null,"allDay":false,"start":"2026-12-15T20:00:00Z","end":"2026-12-15T21:00:00Z","date":"2026-12-15","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"class@example.com","occurrence":"20261216T100000","title":"Class","group":null,"allDay":false,"start":"2026-12-16T16:00:00Z","end":"2026-12-16T17:00:00Z","date":"2026-12-16","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"yoga@example.com","occurrence":"20270105T180000","title":"Yoga","group":null,"allDay":false,"start":"2027-01-06T00:00:00Z","end":"2027-01-06T01:00:00Z","date":"2027-01-05","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"yoga@example.com","occurrence":"20270112T180000","title":"Yoga","group":null,"allDay":false,"start":"2027-01-13T00:00:00Z","end":"2027-01-13T01:00:00Z","date":"2027-01-12","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"yoga@example.com","occurrence":"20270119T180000","title":"Yoga (new time)","group":null,"allDay":false,"start":"2027-01-21T01:00:00Z","end":"2027-01-21T02:00:00Z","date":"2027-01-20","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"yoga@example.com","occurrence":"20270126T180000","title":"Yoga (Thursday)","group":null,"allDay":false,"start":"2027-01-28T23:00:00Z","end":"2027-01-29T00:00:00Z","date":"2027-01-28","endDate":null,"location":null,"description":null,"repeats":true,"note":"A change to this one occurrence says more about it, wherever it is in the file."},
+        {"uid":"yoga@example.com","occurrence":"20270202T180000","title":"Yoga (new time)","group":null,"allDay":false,"start":"2027-02-04T01:00:00Z","end":"2027-02-04T02:00:00Z","date":"2027-02-03","endDate":null,"location":null,"description":null,"repeats":true},
+        {"uid":"plants@example.com","occurrence":"20270104","title":"Water the plants","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-04","endDate":"2027-01-05","location":null,"description":null,"repeats":true},
+        {"uid":"plants@example.com","occurrence":"20270111","title":"Water the plants","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-12","endDate":"2027-01-13","location":null,"description":null,"repeats":true},
+        {"uid":"plants@example.com","occurrence":"20270118","title":"Water the plants","group":null,"allDay":true,"start":null,"end":null,"date":"2027-01-19","endDate":"2027-01-20","location":null,"description":null,"repeats":true}
       ]
     }
   ]

@@ -5,7 +5,7 @@ files here, and both must pass the same vectors. The plan is `docs/design/genera
 
 ```text
 runtime/rules.json          the guesser's words, phrases, weights and threshold (packed into both apps)
-runtime/windows-zones.json  Windows zone names (Outlook's TZID) to IANA names, from CLDR
+runtime/windows-zones.json  zone names calendars write in TZID (Windows, display and short names) to IANA names
 tests/guess-vectors.json    made-up events with the type, guess, confidence and source each must get
 tests/todo-vectors.json     which events To do lists, by type and day (plan 2.6)
 tests/ics/*.ics             made-up calendar files (CRLF, kept byte for byte by .gitattributes)
@@ -53,10 +53,12 @@ Text is the title with the group suffix removed, lowercased, every character tha
 into a space, then split on spaces. Calendar names are read the same way.
 
 0. **User rules.** Only rules with a type count. A series rule whose key is the event's UID gives its type at
-   `userRules.series` and stops. Otherwise a title rule whose key equals the title stem gives its type at
-   `userRules.title` and stops. The stem is the title with the suffix removed, lowercased, `[0-9]+` runs turned to
-   `#`, and runs of spaces, tabs and line breaks turned to one space, trimmed. Punctuation stays: "Quiz  12: Ch. 3"
-   is "quiz #: ch. #".
+   `userRules.series` and stops. When the UID is `abc_R20270105T150000@google.com`, the later part of a series Google
+   split with "this and following events", and no series rule has that key (with a type or not), the rule for
+   `abc@google.com` counts. Hidden and "Remind me before" are looked up the same way (`SeriesRules`). Otherwise a
+   title rule whose key equals the title stem gives its type at `userRules.title` and stops. The stem is the title
+   with the suffix removed, lowercased, `[0-9]+` runs turned to `#`, and runs of spaces, tabs and line breaks turned
+   to one space, trimmed. Punctuation stays: "Quiz  12: Ch. 3" is "quiz #: ch. #".
 1. **Phrases.** Every phrase is looked for at every position, overlaps allowed. Each type gets its highest matched
    weight. The words at the positions a match covers sit out step 2. Words elsewhere still count.
 2. **Words.** From the words left, each type gets its highest matched weight. A list with `unlessTitleHas` is skipped
@@ -156,14 +158,28 @@ The vectors pin most of these down. Where they don't, the C# and Kotlin parsers 
 - A changed occurrence (RECURRENCE-ID) replaces the series occurrence at the same instant. When there is none, its
   key is the RECURRENCE-ID written in the series' own form. It is read from its own lines only: with no DTEND or
   DURATION it has no length, and it borrows no title or place from the series.
+  Changes are matched to where the series first had each occurrence, so one moved onto another's time doesn't get
+  that one's change.
 - A canceled one with RANGE=THISANDFUTURE takes away every occurrence from that one on, except those with a change of
-  their own. RANGE on a moved one isn't read: only the occurrence it names moves.
+  their own. A moved one moves them all by as many days, to its own time of day, and they take its title, length and
+  place.
+- BYSETPOS picks from each period's dates in order (a week, month or year, by FREQ). BYHOUR, BYMINUTE and BYSECOND are
+  left out when they only repeat DTSTART's own time. A series with a rule part that isn't read is only reported when it
+  could have had something in the window.
+- UNTIL for an all-day series is its date part, whatever the device's zone. A UTC time that isn't 00:00:00 or 23:59:59
+  itself, but is on the clock of X-WR-TIMEZONE or else of the device, is that day there.
+- 24:00:00 is the next midnight, and a day past the end of its month is that month's last day (UNTIL=20270431 is
+  April 30).
+- An event with no title is "(No title)".
 - COUNT counts the rule's occurrences before EXDATE takes any away.
 - An X-WR-TIMEZONE that isn't known is listed in `unknownZones`, before any unknown TZID.
 - DURATION days follow the wall clock in the event's zone (P1D across a clock change is 23 or 25 hours). DTEND gives
   the real elapsed time between DTSTART and DTEND.
-- With the same UID twice and no RECURRENCE-ID, the first one is the event. An event with no UID gets
-  `no-uid-{its place in the file}-{its DTSTART}`.
+- With the same UID twice and no RECURRENCE-ID, the one with the highest SEQUENCE is the event. When they have the same
+  one and differ in title or start, both are kept: the first keeps the UID and the later ones get `{UID}#{start}`, or
+  `{UID}#{start}-{title}` when that's taken too. A plain repeat of an event, or of one date of a series, counts once.
+- An event with no UID gets `no-uid-{its DTSTART}-{its title}`, with `-2`, `-3` and so on when several are the same, so
+  it stays the same wherever the event is in the file.
 - END:VEVENT ends the event even when a block inside it, such as a VALARM, was never closed.
 - A calendar past a limit is a failed read, which keeps the events already stored: a line of 1,000,000 characters,
   500,000 lines, 50,000 events, blocks 100 deep, 10,000,000 steps of work on repeats, or 40,000,000 characters of text
@@ -175,7 +191,24 @@ The vectors pin most of these down. Where they don't, the C# and Kotlin parsers 
 ## windows-zones.json
 
 `zones` maps each Windows zone name to the CLDR `windowsZones.xml` default (territory 001). It was read through the
-ICU data in .NET, which comes from CLDR. CLDR data is under the Unicode License v3, noted in the file.
+ICU data in .NET, which comes from CLDR. CLDR data is under the Unicode License v3, noted in the file. After those come
+the names Windows shows ("Eastern Time (US & Canada)") and short names. A US short name is the zone that changes its
+clocks, so EST is New York all year. One that means several places, such as IST, isn't there and gets the warning.
+
+Neither app takes a name of one to three letters from its own system, which would make the PC and phones differ. Offsets
+(`GMT-0500`, `UTC+05:30`) and `tzone://Microsoft/Utc` are read by the apps themselves. For any other name, the file's own
+VTIMEZONE is used when it's plain offsets or yearly rules that match a zone in this list (`IcsZoneRules`), and a short
+name's VTIMEZONE comes before this list. What's left is listed in `unknownZones`.
+
+## Reads that would lose something
+
+The PC and both phones do the same:
+
+- The first read with no events, when the one before had some, changes nothing. The calendar's status says so, and a
+  second empty read in a row clears them.
+- When a calendar gives its events new UIDs, a stored event that's gone and a new one with the same title and start are
+  the same event, if there's one of each. It keeps its row, done mark and matched item, and what was said about its
+  series moves to the new UID.
 
 ## On the phone
 
@@ -183,7 +216,8 @@ The phone reads its own calendar links (`android/.../data/calendar/ScheduleRepos
 (`CalendarLinkFetcher.cs`, ported as `core/calendar/CalendarFetch.kt`): https only with webcal mapped, at most 5
 redirects and never down to http, 30 seconds, 10 MB, ETag and Last-Modified sent back, a SHA-256 of the body, and
 waits of 1, 2, 4, 8, then 24 hours after failures, longer when a 429 or 503 says Retry-After. The link never goes in
-an error, a log or the database: it lives in `calendar_links.xml`, which Android's backups leave out.
+an error, a log or the database: it lives in `calendar_links.xml`, which Android's backups leave out. Beside it is
+the note a read leaves for the calendar's status, such as times that may be off.
 
 One rule sits on top of the shared guesser in both apps (`core/calendar/CalendarTyping.kt` on the phone,
 `Calendar/CalendarTyping.cs` on the PC): a work shift is never guessed. A guessed Shift takes the calendar's Usually

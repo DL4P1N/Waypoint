@@ -288,7 +288,9 @@ public sealed class CalendarLinkSyncTests : IDisposable
         Run($"INSERT INTO calendar_events (calendar_id, event_uid, title, due_date, type) VALUES ({id}, 'ancient', 'Made up old quiz', '{DateTime.Today.AddDays(-90):yyyy-MM-dd}', 'Exam')");
         Assert.Equal("Class", _database.GetCalendarWeek(DateOnly.FromDateTime(DateTime.Today.AddDays(-2)), DateOnly.FromDateTime(DateTime.Today)).Single().EventType.ToString());
 
+        // The first empty read could be a mistake, so it takes two.
         feed = Ics();
+        await sync.RefreshAsync(id);
         await sync.RefreshAsync(id);
 
         Assert.Equal(1, Scalar("SELECT COUNT(*) FROM calendar_events WHERE event_uid = 'ancient'"));

@@ -79,16 +79,16 @@ public class IcsEdgeTests
             "BEGIN:VEVENT", "DTSTART;VALUE=DATE:20261218", "SUMMARY:No uid", "END:VEVENT",
             "BEGIN:VEVENT", "UID:b", "SUMMARY:No start", "END:VEVENT");
 
-        // The made-up UID is the event's place in the file and its start, as on the phone.
-        Assert.Equal("no-uid-0-20261218", events.Single().Uid);
+        // The made-up UID is the event's start and title, as on the phone, so it's the same wherever the event is.
+        Assert.Equal("no-uid-20261218-No uid", events.Single().Uid);
     }
 
     [Fact]
-    public void An_untitled_event_is_read_with_an_empty_title_but_left_out_of_the_single_feed()
+    public void An_untitled_event_is_read_as_no_title_but_left_out_of_the_single_feed()
     {
         var text = Calendar("BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20261218", "END:VEVENT");
 
-        Assert.Equal("", IcsParser.Read(text, Options).Events.Single().Title);
+        Assert.Equal("(No title)", IcsParser.Read(text, Options).Events.Single().Title);
         Assert.Empty(IcsParser.Parse(text, Options));
     }
 
@@ -101,13 +101,48 @@ public class IcsEdgeTests
     }
 
     [Fact]
-    public void The_same_uid_twice_keeps_the_first_one()
+    public void Two_events_with_one_uid_are_both_kept_and_a_repeat_of_one_isnt()
     {
-        var occurrence = Read(
-            "BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20261218", "SUMMARY:First", "END:VEVENT",
-            "BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20261219", "SUMMARY:Second", "END:VEVENT").Single();
+        string[] first = ["BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20261218", "SUMMARY:First", "END:VEVENT"];
+        string[] second = ["BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20261219", "SUMMARY:Second", "END:VEVENT"];
 
-        Assert.Equal("First", occurrence.Title);
+        Assert.Equal([("a", "First"), ("a#20261219", "Second")], Read([.. first, .. second, .. first, .. second]).Select(occurrence => (occurrence.Uid, occurrence.Title)));
+    }
+
+    [Fact]
+    public void The_newest_version_of_an_event_listed_twice_counts_even_when_it_was_cancelled()
+    {
+        Assert.Empty(Read(
+            "BEGIN:VEVENT", "UID:a", "SEQUENCE:1", "DTSTART;VALUE=DATE:20261218", "SUMMARY:Shift", "END:VEVENT",
+            "BEGIN:VEVENT", "UID:a", "SEQUENCE:2", "DTSTART;VALUE=DATE:20261218", "SUMMARY:Shift", "STATUS:CANCELLED", "END:VEVENT"));
+    }
+
+    /// <summary>A daily whole-day series from January 4 whose last day is January 6, by how its UNTIL is written.</summary>
+    [Theory]
+    [InlineData("America/Los_Angeles", "20270106T000000Z")]
+    [InlineData("America/Los_Angeles", "20270106T080000Z")]
+    [InlineData("America/Los_Angeles", "20270107T075959Z")]
+    [InlineData("America/Los_Angeles", "20270106T000000")]
+    [InlineData("Pacific/Honolulu", "20270106T000000Z")]
+    [InlineData("Pacific/Honolulu", "20270106T235959Z")]
+    [InlineData("UTC", "20270106T000000Z")]
+    [InlineData("UTC", "20270106T235959Z")]
+    [InlineData("Europe/Berlin", "20270106T000000Z")]
+    [InlineData("Europe/Berlin", "20270105T230000Z")]
+    [InlineData("Europe/Berlin", "20270106T225959Z")]
+    [InlineData("Asia/Kolkata", "20270106T000000Z")]
+    [InlineData("Asia/Kolkata", "20270105T183000Z")]
+    [InlineData("Pacific/Auckland", "20270106T000000Z")]
+    [InlineData("Pacific/Auckland", "20270105T110000Z")]
+    [InlineData("Pacific/Auckland", "20270106T105959Z")]
+    [InlineData("Pacific/Auckland", "20270106")]
+    public void A_whole_day_series_ends_on_its_last_day_in_every_zone(string zone, string until)
+    {
+        var text = Calendar("BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20270104", "RRULE:FREQ=DAILY;UNTIL=" + until, "SUMMARY:Fair", "END:VEVENT");
+
+        var read = IcsParser.Read(text, IcsReadTests.Now, TimeZones.Find(zone)!);
+
+        Assert.Equal(["20270104", "20270105", "20270106"], read.Events.Select(occurrence => occurrence.Occurrence));
     }
 
     [Fact]
@@ -133,7 +168,7 @@ public class IcsEdgeTests
 
         Assert.Equal("20261211T090000", moved.Occurrence);
         Assert.Equal(moved.Start, moved.End);
-        Assert.Equal("", moved.Title);
+        Assert.Equal("(No title)", moved.Title);
         Assert.Null(moved.Location);
         Assert.Equal("FREQ=DAILY;COUNT=2", moved.Rule);
     }
@@ -264,6 +299,9 @@ public class IcsEdgeTests
     {
         Assert.Null(IcsZones.Find("Made Up Standard Time"));
         Assert.Null(IcsZones.Find(""));
+        Assert.Null(IcsZones.Find("IST"));
+        Assert.Null(IcsZones.Find("GMT+1500"));
+        Assert.Null(IcsZones.Find("tzone://Microsoft/Custom"));
     }
 
     [Fact]

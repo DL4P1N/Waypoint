@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Waypoint.Core.Calendar;
@@ -15,8 +16,9 @@ public sealed record CalendarEvent(string Uid, string Title, string? Course, Dat
 /// second. A whole day starts at midnight in the device's zone.</item>
 /// <item>Repeats are expanded in the event's own zone, so 9:00 stays 9:00 across a clock change. A time in a gap moves
 /// forward by the gap and a time that happens twice takes the earlier one.</item>
-/// <item>A TZID is an IANA name, a Windows name from windows-zones.json, or unknown: then X-WR-TIMEZONE, else the
-/// device's zone. A floating time uses X-WR-TIMEZONE, else the device's zone. VTIMEZONE blocks aren't read.</item>
+/// <item>A TZID is an IANA name, a name from windows-zones.json, an offset such as GMT-0500, one whose VTIMEZONE has
+/// plain yearly rules (<see cref="IcsZoneRules"/>), or unknown: then X-WR-TIMEZONE, else the device's zone. A floating
+/// time uses X-WR-TIMEZONE, else the device's zone.</item>
 /// </list>
 /// </summary>
 public static partial class IcsParser
@@ -30,6 +32,9 @@ public static partial class IcsParser
 
     /// <summary>The most occurrences one calendar gives in the window. The soonest are kept.</summary>
     public const int MostOccurrences = 5000;
+
+    /// <summary>What an event without a title is called.</summary>
+    public const string NoTitle = "(No title)";
 
     private static readonly Lazy<Regex> GroupSuffix = new(() => new Regex(GuessRules.Packed.GroupSuffix, RegexOptions.CultureInvariant));
 
@@ -49,7 +54,7 @@ public static partial class IcsParser
     /// <summary>The same, for a given now and zone.</summary>
     public static IReadOnlyList<CalendarEvent> Parse(string ics, IcsReadOptions options) =>
         Read(ics, options with { WindowOneOffs = false, MostEvents = int.MaxValue }).Events
-            .Where(occurrence => !occurrence.Repeats && occurrence.Summary.Length > 0)
+            .Where(occurrence => !occurrence.Repeats && occurrence.Title != NoTitle)
             .Select(occurrence => new CalendarEvent(
                 occurrence.Uid,
                 occurrence.Title,
@@ -128,12 +133,9 @@ public static partial class IcsParser
 
             var byUid = new Dictionary<string, List<IcsComponent>>(StringComparer.Ordinal);
             var order = new List<string>();
-            for (var index = 0; index < document.Events.Count; index++)
+            foreach (var component in document.Events)
             {
-                var component = document.Events[index];
-                var uid = component.Value("UID")?.Trim() is { Length: > 0 } written
-                    ? written
-                    : $"no-uid-{index}-{component.Value("DTSTART") ?? ""}";
+                var uid = component.Value("UID")?.Trim() is { Length: > 0 } written ? written : NameFor(component, byUid);
                 if (!byUid.TryGetValue(uid, out var list))
                 {
                     byUid[uid] = list = [];
@@ -166,6 +168,26 @@ public static partial class IcsParser
                 tooMany);
         }
 
+        /// <summary>
+        /// The id for an event the calendar gave none: its start and title, so it stays the same wherever the event is
+        /// in the file, with a number when another has both.
+        /// </summary>
+        private static string NameFor(IcsComponent component, Dictionary<string, List<IcsComponent>> taken)
+        {
+            var name = $"no-uid-{component.Value("DTSTART")?.Trim()}-{ShortTitle(component)}";
+            var unique = name;
+            for (var number = 2; taken.ContainsKey(unique); number++)
+            {
+                unique = $"{name}-{number}";
+            }
+
+            return unique;
+        }
+
+        /// <summary>The start of an event's title, for an id.</summary>
+        private static string ShortTitle(IcsComponent component) =>
+            IcsLimits.Cut(Collapse(IcsLimits.Cut(IcsDocument.Unescape(component.Value("SUMMARY") ?? "", " "), IcsLimits.TitleLength)), 100);
+
         private void AddUnknown(string name)
         {
             var shown = IcsLimits.Cut(name, IcsLimits.ShownZoneName);
@@ -180,11 +202,28 @@ public static partial class IcsParser
             if (!_zones.TryGetValue(name, out var zone))
             {
                 Spend(IcsLimits.ZoneCost);
-                zone = name.Length > IcsLimits.ZoneName ? null : IcsZones.Find(name);
+                if (name.Length <= IcsLimits.ZoneName)
+                {
+                    zone = (IcsZones.IsShort(name) ? FileZone(name) : null) ?? IcsZones.Find(name) ?? FileZone(name);
+                }
+
                 _zones[name] = zone;
             }
 
             return zone;
+        }
+
+        /// <summary>The zone the file's own VTIMEZONE of this name describes, when that's plain enough to tell.</summary>
+        private TimeZoneInfo? FileZone(string name)
+        {
+            var written = name.Trim('"');
+            if (document.Zones.FirstOrDefault(zone => zone.Name == written) is not { } rules)
+            {
+                return null;
+            }
+
+            Spend(IcsLimits.ZoneRulesCost);
+            return rules.Find(_windowStart, _windowEnd, IcsZones.WindowsNames.Values, Spend);
         }
 
         private TimeZoneInfo ZoneFor(string tzid)
@@ -253,11 +292,62 @@ public static partial class IcsParser
 
         private DateTimeOffset DayStart(DateOnly date) => IcsZones.ToInstant(date.ToDateTime(TimeOnly.MinValue), _device);
 
-        /// <summary>Every occurrence of one UID: the main event, its repeats, and the changes that replace some of them.</summary>
+        /// <summary>
+        /// Every occurrence of one UID. A calendar that gives several events one UID has only its newest version kept,
+        /// by SEQUENCE. Different events of the same version are all kept, the later ones under an id of their own
+        /// with their start in it, and the same one listed again counts once.
+        /// </summary>
         private List<CalendarOccurrence> Series(string uid, List<IcsComponent> events)
         {
-            var master = events.FirstOrDefault(component => component.First("RECURRENCE-ID") is null);
+            var masters = events.Where(component => component.First("RECURRENCE-ID") is null).ToList();
             var changes = events.Where(component => component.First("RECURRENCE-ID") is not null).ToList();
+            if (masters.Count > 1)
+            {
+                var newest = masters.Max(Sequence);
+                masters.RemoveAll(component => Sequence(component) < newest);
+            }
+
+            if (masters.Count <= 1)
+            {
+                return One(uid, masters.FirstOrDefault(), changes);
+            }
+
+            // Changes belong to the one that repeats.
+            var changed = masters.Find(component => component.First("RRULE") is not null || component.First("RDATE") is not null) ?? masters[0];
+            var ids = new HashSet<string>(StringComparer.Ordinal) { uid };
+            var listed = new HashSet<(string, DateTimeOffset)>();
+            var seen = new HashSet<(string, DateTimeOffset)>();
+            var found = new List<CalendarOccurrence>();
+            foreach (var master in masters)
+            {
+                Spend(1);
+                if (Time(master.First("DTSTART")) is not { } start || !listed.Add((ShortTitle(master), start.StartInstant(_device))))
+                {
+                    continue;
+                }
+
+                var id = uid;
+                if (listed.Count > 1)
+                {
+                    id = $"{uid}#{start.Key}";
+                    id = ids.Add(id) ? id : $"{id}-{ShortTitle(master)}";
+                }
+
+                // One listed for each date of a series that has them already isn't another event.
+                found.AddRange(One(id, master, ReferenceEquals(master, changed) ? changes : [])
+                    .Where(occurrence => seen.Add((occurrence.Summary, occurrence.Start ?? DayStart(occurrence.Date)))));
+            }
+
+            return found;
+        }
+
+        /// <summary>SEQUENCE: how many times the event was changed. 0 when it doesn't say.</summary>
+        private static int Sequence(IcsComponent component) =>
+            int.TryParse(component.Value("SEQUENCE")?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var sequence) ? sequence : 0;
+
+        /// <summary>One event, its repeats, and the changes that replace some of them.</summary>
+        private List<CalendarOccurrence> One(string uid, IcsComponent? master, List<IcsComponent> changes)
+        {
             if (master is { Cancelled: true })
             {
                 return [];
@@ -286,10 +376,13 @@ public static partial class IcsParser
                 }
             }
 
+            // Where the series put each occurrence, before any change moves one.
+            var originals = new Dictionary<string, IcsTime>(StringComparer.Ordinal);
+            var keyAt = new Dictionary<DateTimeOffset, string>();
+            var ruleText = master?.Value("RRULE")?.Trim() is { Length: > 0 } text ? text : null;
             var masterStart = master is null ? null : Time(master.First("DTSTART"));
             if (master is not null && masterStart is { } start)
             {
-                var ruleText = master.Value("RRULE")?.Trim() is { Length: > 0 } text ? text : null;
                 var isSeries = ruleText is not null || master.First("RDATE") is not null || changes.Count > 0;
                 if (!isSeries)
                 {
@@ -305,59 +398,71 @@ public static partial class IcsParser
                         if (Build(uid, key, master, time, repeats: true, ruleText) is { } occurrence)
                         {
                             Keep(key, occurrence);
+                            originals[key] = time;
+                            keyAt.TryAdd(time.StartInstant(_device), key);
                         }
                     }
                 }
             }
 
-            // "This and all future" cancels first, so a change to one later occurrence still counts.
-            static bool CancelsTheRest(IcsComponent change) =>
-                change.Cancelled && string.Equals(change.First("RECURRENCE-ID")!.Parameter("RANGE"), "THISANDFUTURE", StringComparison.OrdinalIgnoreCase);
-            foreach (var change in changes.OrderByDescending(CancelsTheRest))
+            // "This and all future" comes first, a cancel before a move, so a change to one later occurrence still
+            // counts. Of two changes to the same one, the newer version does.
+            static bool ChangesTheRest(IcsComponent change) =>
+                string.Equals(change.First("RECURRENCE-ID")!.Parameter("RANGE"), "THISANDFUTURE", StringComparison.OrdinalIgnoreCase);
+            var ordered = changes
+                .Select(change => (Change: change, Id: Time(change.First("RECURRENCE-ID")), Onward: ChangesTheRest(change)))
+                .OrderBy(entry => !entry.Onward ? 2 : entry.Change.Cancelled ? 0 : 1)
+                .ThenBy(entry => entry.Onward && entry.Id is { } id ? id.StartInstant(_device) : DateTimeOffset.MinValue)
+                .ThenBy(entry => Sequence(entry.Change));
+            foreach (var (change, written, onward) in ordered)
             {
                 // Finding what it replaces looks through the occurrences kept so far.
                 Spend(1 + keys.Count);
-                if (Time(change.First("RECURRENCE-ID")) is not { } id)
+                if (written is not { } id)
                 {
                     continue;
                 }
 
-                if (masterStart is { } first && CancelsTheRest(change))
+                var from = masterStart is { IsDay: false } timed ? ReplacedInstant(id, timed) : (DateTimeOffset?)null;
+                bool FromThere(string k) => originals.TryGetValue(k, out var original)
+                    && (from is { } moment ? original.Instant >= moment : original.Date >= id.Date);
+                if (masterStart is not null && onward && change.Cancelled)
                 {
-                    keys.Where(k => first.IsDay ? kept[k].Date >= id.Date : kept[k].Start >= ReplacedInstant(id, first)).ToList().ForEach(Drop);
+                    keys.Where(FromThere).ToList().ForEach(Drop);
                     continue;
                 }
 
-                var key = masterStart is { } seriesStart ? ChangeKey(id, seriesStart, keys.Select(k => kept[k])) : id.Key;
+                var changedStart = change.Cancelled ? null : Time(change.First("DTSTART"));
+                if (masterStart is { } series && onward && changedStart is { } moved)
+                {
+                    // The later ones move by as many days, to the same time of day as this one.
+                    var first = from is { } named ? DateOnly.FromDateTime(IcsZones.WallClock(named, series.Zone!)) : id.Date;
+                    moved = moved.IsDay || series.IsDay ? moved : series.SameForm(moved.Instant);
+                    var days = moved.Date.DayNumber - first.DayNumber;
+                    foreach (var later in keys.Where(FromThere).ToList())
+                    {
+                        Drop(later);
+                        if (Build(uid, later, change, moved.OnDate(originals[later].Date.AddDays(days)), repeats: true, ruleText) is { } shifted)
+                        {
+                            Keep(later, shifted);
+                        }
+                    }
+                }
+
+                var key = masterStart switch
+                {
+                    null => id.Key,
+                    { IsDay: true } => IcsTime.OnDay(id.Date).Key,
+                    { } seriesStart => keyAt.GetValueOrDefault(from!.Value) ?? seriesStart.SameForm(from.Value).Key,
+                };
                 Drop(key);
-                if (change.Cancelled || Time(change.First("DTSTART")) is not { } changedStart)
+                if (changedStart is { } at && Build(uid, key, change, at, repeats: true, ruleText) is { } replaced)
                 {
-                    continue;
-                }
-
-                if (Build(uid, key, change, changedStart, repeats: true, master?.Value("RRULE")?.Trim()) is { } occurrence)
-                {
-                    Keep(key, occurrence);
+                    Keep(key, replaced);
                 }
             }
 
             return keys.Select(key => kept[key]).ToList();
-        }
-
-        /// <summary>
-        /// The key a change replaces: the series occurrence at the same moment (or day), else that moment written as
-        /// the series' DTSTART writes it.
-        /// </summary>
-        private static string ChangeKey(IcsTime id, IcsTime seriesStart, IEnumerable<CalendarOccurrence> kept)
-        {
-            if (seriesStart.IsDay)
-            {
-                return IcsTime.OnDay(id.Date).Key;
-            }
-
-            var instant = ReplacedInstant(id, seriesStart);
-            return kept.FirstOrDefault(occurrence => occurrence.Start == instant && occurrence.Occurrence.Length > 0)?.Occurrence
-                ?? seriesStart.SameForm(instant).Key;
         }
 
         /// <summary>The moment a RECURRENCE-ID names in a timed series: a whole day means the series' own time that day.</summary>
@@ -390,15 +495,18 @@ public static partial class IcsParser
             }
             else
             {
-                var rule = RecurrenceRule.Parse(ruleText);
-                if (!rule.Supported)
+                var rule = RecurrenceRule.Parse(ruleText, start.IsDay ? null : TimeOnly.FromDateTime(start.Local));
+                var until = rule.Until is { } untilText ? UntilCheck(untilText, start) : null;
+                var lastDate = DateOnly.FromDateTime(_windowEnd.UtcDateTime).AddDays(2);
+                var skipTo = DateOnly.FromDateTime(_windowStart.UtcDateTime).AddDays(-2);
+
+                // One that ended before the window, or starts after it, has nothing missing from it.
+                var ended = (until is not null && !until(start.OnDate(skipTo))) || rule.CountedOutBefore(start.Date, skipTo);
+                if (!rule.Supported && !ended && start.StartInstant(_device) < _windowEnd)
                 {
                     _partial = true;
                 }
 
-                var until = rule.Until is { } untilText ? UntilCheck(untilText, start) : null;
-                var lastDate = DateOnly.FromDateTime(_windowEnd.UtcDateTime).AddDays(2);
-                var skipTo = DateOnly.FromDateTime(_windowStart.UtcDateTime).AddDays(-2);
                 var made = 0;
                 var inWindow = 0;
                 rule.Dates(start.Date, lastDate, date =>
@@ -468,9 +576,36 @@ public static partial class IcsParser
                 return null;
             }
 
-            var zone = dateTime.Utc ? TimeZoneInfo.Utc : start.IsDay ? _device : start.Zone!;
-            var last = IcsZones.ToInstant(dateTime.Local, zone);
-            return time => time.StartInstant(_device) <= last;
+            if (start.IsDay)
+            {
+                var lastDay = LastDay(dateTime.Local, dateTime.Utc);
+                return time => time.Date <= lastDay;
+            }
+
+            var last = IcsZones.ToInstant(dateTime.Local, dateTime.Utc ? TimeZoneInfo.Utc : start.Zone!);
+            return time => time.Instant <= last;
+        }
+
+        /// <summary>
+        /// The last day of a whole-day series whose UNTIL has a time. That's its date as written, unless it's a UTC time
+        /// that is the very start or end of a day in the calendar's zone or this device's: then it's that day there.
+        /// </summary>
+        private DateOnly LastDay(DateTime until, bool utc)
+        {
+            static bool IsEdge(DateTime time) => time.TimeOfDay == TimeSpan.Zero || time.TimeOfDay == new TimeSpan(23, 59, 59);
+            if (utc && !IsEdge(until))
+            {
+                var instant = new DateTimeOffset(until, TimeSpan.Zero);
+                foreach (var zone in new[] { FloatingZone, _device })
+                {
+                    if (IcsZones.WallClock(instant, zone) is var local && IsEdge(local))
+                    {
+                        return DateOnly.FromDateTime(local);
+                    }
+                }
+            }
+
+            return DateOnly.FromDateTime(until);
         }
 
         /// <summary>One occurrence from an event's own lines and a start. Null when it starts outside the window.</summary>
@@ -513,7 +648,7 @@ public static partial class IcsParser
             var (title, group) = SplitGroup(summary);
             var location = component.Value("LOCATION") is { } where ? IcsDocument.Unescape(where, " ").Trim() : "";
             var description = component.Value("DESCRIPTION") is { } about ? IcsDocument.Unescape(about, "\n").Trim() : "";
-            return new EventText(Collapse(summary), title, group, location.Length > 0 ? location : null, description.Length > 0 ? description : null);
+            return new EventText(Collapse(summary) is { Length: > 0 } whole ? whole : NoTitle, title.Length > 0 ? title : NoTitle, group, location.Length > 0 ? location : null, description.Length > 0 ? description : null);
         }
 
         /// <summary>How many days a whole-day event covers: from DTEND or DURATION, at least one.</summary>

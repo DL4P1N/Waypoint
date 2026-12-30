@@ -293,12 +293,14 @@ The parser expands repeats itself. There are no libraries, so the C# and Kotlin 
   - `INTERVAL`, `COUNT`, `UNTIL` (date or UTC), `WKST`.
   - `BYDAY`, including `2TU` and `-1FR` with MONTHLY or YEARLY.
   - `BYMONTHDAY`, including negative values, and `BYMONTH`.
-- **Unsupported parts** (`BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, `BYHOUR` and below, SECONDLY to HOURLY): only the first occurrence is kept, and the calendar's status says "Some repeating events couldn't be read fully."
+  - `BYSETPOS`, picked from each period's sorted dates. `BYHOUR`, `BYMINUTE` and `BYSECOND` only when they repeat `DTSTART`'s time.
+- **Unsupported parts** (`BYWEEKNO`, `BYYEARDAY`, any other `BYHOUR` and below, SECONDLY to HOURLY): only the first occurrence is kept, and the calendar's status says "Some repeating events couldn't be read fully." A series that ended before the window doesn't.
 - **RDATE** adds occurrences. **EXDATE** removes them. EXDATE can be several lines or a comma list, a date or a date-time, with or without `TZID`.
-- **RECURRENCE-ID** overrides replace the matching occurrence, matched by instant. An override with `STATUS:CANCELLED` removes it, and with `RANGE=THISANDFUTURE` every later one too. An override moved outside the window is dropped.
+- **RECURRENCE-ID** overrides replace the matching occurrence, matched by instant. An override with `STATUS:CANCELLED` removes it. With `RANGE=THISANDFUTURE` every later one is removed, or moved, too. An override moved outside the window is dropped.
 - **Caps.** At most 500 occurrences per series in the window. A series with no end stops at the window edge.
 - **After a read.**
-  - Rows in the window that are no longer there are deleted.
+  - Rows in the window that are no longer there are deleted. One that came back under a new UID, with the same title and start, keeps its row.
+  - The first empty read after one with events deletes nothing. A second in a row does.
   - Rows before the window are left alone, so done history isn't rewritten.
   - A past, not-done **Deadline or Exam** that vanished gets a `Past` history line, as today.
   - Classes, shifts and events that pass are not logged, since a weekly class would fill History.
@@ -311,7 +313,9 @@ The parser expands repeats itself. There are no libraries, so the C# and Kotlin 
   1. Strip quotes and a leading `/` path such as `/mozilla.org/20050126_1/`.
   2. If `X` is an IANA name, use it.
   3. If it is a Windows name ("Eastern Standard Time", from Outlook), map it with the shared `windows-zones.json`, taken from CLDR. C# already has `Platform/TimeZones.Find`, which handles both on Windows and Linux. Kotlin uses the JSON with `java.time.ZoneId`.
-  4. If it is still unknown, use `X-WR-TIMEZONE`, then the device zone, and say so in the status: "Some times may be off: the calendar uses a time zone Waypoint doesn't know (X)." `VTIMEZONE` blocks are not parsed.
+  4. The same file has the names Windows shows ("Eastern Time (US & Canada)") and short names. `GMT-0500` and `tzone://Microsoft/Utc` are read too.
+  5. If the file's `VTIMEZONE` for it is plain offsets or yearly rules, use the known zone whose clocks do the same.
+  6. If it is still unknown, use `X-WR-TIMEZONE`, then the device zone, and say so in the status: "Some times may be off: the calendar uses a time zone Waypoint doesn't know (X)."
 - A **floating** time (no `Z`, no `TZID`) uses `X-WR-TIMEZONE`, else the device zone.
 - **Expansion happens in the event's own zone**, so "every Monday 9:00 Chicago" stays 9:00 across DST. Each occurrence is then stored as an instant (`due_at`, ISO with offset, as today) plus its local `due_date` in the device zone. A time that falls in a DST gap moves forward an hour, as `java.time` and .NET both do. A time that falls twice takes the earlier one.
 - `DTEND` or `DURATION` gives the end. Without either, a timed event is zero length (a strong deadline signal) and an all-day event is one day.

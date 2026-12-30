@@ -143,6 +143,39 @@ class ScheduleRepositoryTest {
   }
 
   @Test
+  fun one_empty_read_keeps_the_events_and_a_second_in_a_row_clears_them() = runBlocking {
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    repo.setDone(occurrences().single(), true)
+    body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"
+    repo.refresh(force = true)
+    assertTrue(occurrences().single().done)
+    assertEquals("Read at 10:00 AM. 0 events. It was empty this time, so Waypoint keeps what it had until it's read again.", repo.observeCalendars().first().single().status)
+    repo.refresh(force = true)
+    assertTrue(occurrences().isEmpty())
+  }
+
+  @Test
+  fun new_ids_for_the_same_events_keep_their_check_offs_and_what_was_said_about_them() = runBlocking {
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val before = occurrences().single()
+    repo.setDone(before, true)
+    repo.correct(before.id, EventType.Exam)
+    body = body.replace("UID:dentist-1", "UID:dentist-2")
+    repo.refresh(force = true)
+    val after = occurrences().single()
+    assertEquals(listOf<Any?>(before.id, "dentist-2", true, EventType.Exam), listOf(after.id, after.eventUid, after.done, after.type))
+    assertEquals(listOf("dentist-2"), db.typeRules().liveFor(db.calendars().active().single().id).map { it.key })
+  }
+
+  @Test
+  fun an_unknown_time_zone_is_said_in_the_calendars_status() = runBlocking {
+    body = calendar("Dentist").replace("DTSTART:20261210T210000Z", "DTSTART;TZID=Made-up Time:20261210T150000")
+    repo.addLink("https://calendar.example.com/made-up.ics")
+    val status = repo.observeCalendars().first().single().status
+    assertEquals("Read at 10:00 AM. 1 event. Some times may be off: the calendar uses a time zone Waypoint doesn't know (Made-up Time).", status)
+  }
+
+  @Test
   fun a_calendar_that_never_changes_is_still_worked_out_again_each_day() = runBlocking {
     val weekly = listOf("BEGIN:VEVENT", "UID:practice-1", "DTSTART:20261211T210000Z", "DTEND:20261211T220000Z", "RRULE:FREQ=WEEKLY", "SUMMARY:Made-up practice", "END:VEVENT").joinToString("\r\n")
     body = calendar("Dentist", weekly)

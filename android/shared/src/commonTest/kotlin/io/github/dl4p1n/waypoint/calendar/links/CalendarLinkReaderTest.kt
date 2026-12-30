@@ -145,6 +145,88 @@ class CalendarLinkReaderTest {
   }
 
   @Test
+  fun one_empty_read_keeps_the_events_and_a_second_in_a_row_clears_them() = withReader(calendar(event("a", "Book club", "20261210"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    val club = db.calendars().occurrencesOf(id).single()
+    db.calendars().setDone(club.id, true, "2026-12-08T10:06:00")
+    val full = web.body
+
+    web.body = calendar()
+    reader.refresh(force = true)
+    assertEquals(listOf<Any?>(club.id, true), db.calendars().occurrencesOf(id).single().let { listOf(it.id, it.done) })
+    assertEquals("Read at 10:05 AM. 0 events. It was empty this time, so Waypoint keeps what it had until it's read again.", reader.observeCalendars().first().single().status)
+
+    // Back again: nothing was lost, and the next empty read is a first one.
+    web.body = full
+    reader.refresh(force = true)
+    assertEquals(true, db.calendars().occurrencesOf(id).single().done)
+    assertEquals("Read at 10:05 AM. 1 event.", reader.observeCalendars().first().single().status)
+    web.body = calendar()
+    reader.refresh(force = true)
+    assertEquals(1, db.calendars().occurrencesOf(id).size)
+
+    // The same empty body the second time, so it mustn't count as unchanged.
+    reader.refresh(force = true)
+    assertTrue(db.calendars().occurrencesOf(id).isEmpty())
+    assertEquals("Read at 10:05 AM. 0 events.", reader.observeCalendars().first().single().status)
+  }
+
+  @Test
+  fun new_ids_for_the_same_events_keep_their_check_offs_and_what_was_said_about_them() = withReader(calendar(event("a", "Book club", "20261210"), event("b", "Quiz", "20261211"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    val before = db.calendars().occurrencesOf(id).associateBy { it.title }
+    db.calendars().setDone(before.getValue("Quiz").id, true, "2026-12-08T10:06:00")
+    corrections.correct(before.getValue("Book club").id, EventType.Appointment)
+
+    web.body = calendar(event("a2", "Book club", "20261210"), event("b2", "Quiz", "20261211"))
+    reader.refresh(force = true)
+    val after = db.calendars().occurrencesOf(id).associateBy { it.title }
+    assertEquals(before.mapValues { it.value.id }, after.mapValues { it.value.id })
+    assertEquals("b2" to true, after.getValue("Quiz").let { it.eventUid to it.done })
+    assertEquals("Appointment" to "user", after.getValue("Book club").let { it.type to it.typeSource })
+    assertEquals(listOf("a2"), db.typeRules().liveFor(id).map { it.key }, "The rule moved, so they don't pile up")
+  }
+
+  @Test
+  fun check_offs_are_not_carried_when_it_is_not_clear_which_event_is_which() = withReader(calendar(event("a", "Shift", "20261210"), event("b", "Shift", "20261210"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    db.calendars().setDone(db.calendars().occurrencesOf(id).first { it.eventUid == "a" }.id, true, "2026-12-08T10:06:00")
+    web.body = calendar(event("c", "Shift", "20261210"), event("d", "Shift", "20261210"))
+    reader.refresh(force = true)
+    assertEquals(listOf("c" to false, "d" to false), db.calendars().occurrencesOf(id).map { it.eventUid to it.done }.sortedBy { it.first })
+  }
+
+  @Test
+  fun a_series_split_by_google_stays_hidden() = withReader(calendar(event("club@google.com", "Book club", "20261210"))) {
+    reader.addLink(link)
+    val id = db.calendars().active().single().id
+    corrections.correct(db.calendars().occurrencesOf(id).single().id, null)
+    web.body = calendar(event("club@google.com", "Book club", "20261210"), event("club_R20261217T210000@google.com", "Book club, new room", "20261217"))
+    reader.refresh(force = true)
+    assertEquals(listOf(true, true), db.calendars().occurrencesOf(id).map { it.hidden })
+  }
+
+  @Test
+  fun untitled_events_are_kept_and_an_unknown_time_zone_is_said() =
+    withReader(calendar("BEGIN:VEVENT\r\nUID:u\r\nDTSTART;TZID=Made-up Time:20261210T150000\r\nEND:VEVENT\r\n")) {
+      reader.addLink(link)
+      assertEquals(listOf("(No title)"), titles(db.calendars().active().single().id))
+      val note = "Some times may be off: the calendar uses a time zone Waypoint doesn't know (Made-up Time)."
+      assertEquals("Read at 10:05 AM. 1 event. $note", reader.observeCalendars().first().single().status)
+
+      // An unchanged calendar keeps saying it, and one that's put right stops.
+      clock.now = start + 1.hours
+      reader.refresh()
+      assertEquals("Read at 11:05 AM. 1 event. $note", reader.observeCalendars().first().single().status)
+      web.body = calendar(event("u", "Book club", "20261210"))
+      reader.refresh(force = true)
+      assertEquals("Read at 11:05 AM. 1 event.", reader.observeCalendars().first().single().status)
+    }
+
+  @Test
   fun a_calendar_that_never_changes_is_still_worked_out_again_each_day() =
     withReader(calendar("BEGIN:VEVENT\r\nUID:w\r\nSUMMARY:Made-up practice\r\nDTSTART;TZID=America/Chicago:20261210T150000\r\nDTEND;TZID=America/Chicago:20261210T160000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n")) {
       reader.addLink(link)
@@ -313,12 +395,17 @@ class CalendarLinkReaderTest {
     first.readLinks = true
     first.save("uid-1", link)
     first.save("uid-2", "https://calendar.example.org/other.ics")
+    first.keepNote("uid-1", "Some times may be off.")
+    first.keepNote("uid-2", "Some times may be off.")
     first.forget("uid-2")
 
     val again = FileLinkStore(file)
     assertTrue(again.readLinks)
     assertEquals(link, again.link("uid-1"))
     assertEquals(setOf("uid-1"), again.uids())
+    assertEquals("Some times may be off." to null, again.note("uid-1") to again.note("uid-2"))
+    again.keepNote("uid-1", null)
+    assertNull(FileLinkStore(file).note("uid-1"))
 
     val broken = FileLinkStore(MemoryTextStorage("not json"))
     assertFalse(broken.readLinks)

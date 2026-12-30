@@ -11,7 +11,7 @@ internal sealed record IcsProperty(string Name, IReadOnlyDictionary<string, stri
     public string? Parameter(string name) => Parameters.TryGetValue(name, out var value) ? value : null;
 }
 
-/// <summary>One VEVENT's own lines. Lines inside its VALARM blocks are left out, so an alarm's DESCRIPTION can't replace the event's.</summary>
+/// <summary>One VEVENT's own lines, or those of one part of a VTIMEZONE. Lines inside its VALARM blocks are left out, so an alarm's DESCRIPTION can't replace the event's.</summary>
 internal sealed class IcsComponent
 {
     public List<IcsProperty> Properties { get; } = [];
@@ -38,10 +38,13 @@ internal sealed class IcsComponent
 }
 
 /// <summary>
-/// The calendar's own lines and its events. VTIMEZONE blocks are skipped: zones are read from their names. Lines are
-/// read the same way the phone's reader reads them, so both see the same events in the same file.
+/// The calendar's own lines, its events and its VTIMEZONE blocks, which are used only for a zone whose name isn't
+/// known. Lines are read the same way the phone's reader reads them, so both see the same events in the same file.
 /// </summary>
-internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> CalendarProperties, IReadOnlyList<IcsComponent> Events)
+internal sealed record IcsDocument(
+    IReadOnlyDictionary<string, IcsProperty> CalendarProperties,
+    IReadOnlyList<IcsComponent> Events,
+    IReadOnlyList<IcsZoneRules> Zones)
 {
     /// <summary>Reads the lines of an iCalendar document, or throws when it isn't one, such as a sign-in page, or stops partway.</summary>
     public static IcsDocument Read(string text, CancellationToken stop = default)
@@ -60,6 +63,7 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
         var events = new List<IcsComponent>();
         var open = new List<string>();
         IcsComponent? current = null;
+        var zones = new List<IcsZoneRules>();
 
         foreach (var line in Unfold(text, stop))
         {
@@ -82,6 +86,14 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
                     if (name == "VEVENT")
                     {
                         current = new IcsComponent();
+                    }
+                    else if (name == "VTIMEZONE")
+                    {
+                        zones.Add(new IcsZoneRules());
+                    }
+                    else if (name is "STANDARD" or "DAYLIGHT" && open.Contains("VTIMEZONE"))
+                    {
+                        zones[^1].Parts.Add(new IcsComponent());
                     }
 
                     break;
@@ -124,12 +136,20 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
                     {
                         calendarProperties.TryAdd(property.Name, property);
                     }
+                    else if (open.Count > 0 && open[^1] == "VTIMEZONE" && property.Name == "TZID")
+                    {
+                        zones[^1].Name = property.Value.Trim().Trim('"');
+                    }
+                    else if (open.Count > 1 && open[^1] is "STANDARD" or "DAYLIGHT" && open[^2] == "VTIMEZONE")
+                    {
+                        zones[^1].Parts[^1].Properties.Add(property);
+                    }
 
                     break;
             }
         }
 
-        return new IcsDocument(calendarProperties, events);
+        return new IcsDocument(calendarProperties, events, zones);
     }
 
     /// <summary>
@@ -219,8 +239,8 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
     private static readonly Dictionary<string, string> NoParameters = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Splits a line into name, parameters and value at the first colon outside quotes. A parameter without a name or
-    /// an equals sign is skipped.
+    /// Splits a line into name, parameters and value at the first colon outside quotes, past the one in an unquoted
+    /// <c>TZID=tzone://Microsoft/Utc</c>. A parameter without a name or an equals sign is skipped.
     /// </summary>
     internal static IcsProperty? Parse(string line)
     {
@@ -232,7 +252,7 @@ internal sealed record IcsDocument(IReadOnlyDictionary<string, IcsProperty> Cale
             {
                 quoted = !quoted;
             }
-            else if (line[i] == ':' && !quoted)
+            else if (line[i] == ':' && !quoted && !line.AsSpan(0, i).EndsWith("=tzone", StringComparison.OrdinalIgnoreCase))
             {
                 colon = i;
                 break;

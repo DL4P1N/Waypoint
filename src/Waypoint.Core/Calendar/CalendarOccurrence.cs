@@ -69,6 +69,9 @@ public sealed record CalendarRead(
     bool RepeatsNotFullyRead,
     bool TooManyEvents)
 {
+    /// <summary>Shown after a read with nothing in it, when there was something before (see <see cref="CalendarLinkSync"/>).</summary>
+    public const string EmptyNote = "It was empty this time, so Waypoint keeps what it had until it's read again.";
+
     public const string RepeatsNote = "Some repeating events couldn't be read fully.";
 
     /// <summary>Plain lines for the calendar's status, empty when the read went cleanly.</summary>

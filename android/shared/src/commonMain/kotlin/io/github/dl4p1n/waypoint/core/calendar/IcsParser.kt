@@ -12,6 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -70,6 +71,15 @@ data class IcsRead(
    * What's stored from then on stays, done marks and all, rather than counting as gone. Null for a whole read.
    */
   fun cutAt(deviceZone: TimeZone): Instant? = if (tooMany) occurrences.lastOrNull()?.let { it.start ?: it.date.startIn(deviceZone) } else null
+
+  /** The status line for times read in a zone Waypoint doesn't know, in the PC's words. Null when it knew them all. */
+  fun zoneNote(): String? =
+    if (unknownZones.isEmpty()) null else "Some times may be off: the calendar uses a time zone Waypoint doesn't know (${unknownZones.joinToString(", ")})."
+
+  companion object {
+    /** Shown after a read with nothing in it, when there was something before: what was there stays until a second one. */
+    const val EMPTY_NOTE = "It was empty this time, so Waypoint keeps what it had until it's read again."
+  }
 }
 
 /**
@@ -81,8 +91,9 @@ data class IcsRead(
  *   the second. An all-day occurrence starts at midnight in the device zone.
  * - Repeats are expanded in the event's own zone, so 9:00 stays 9:00 across a clock change. A time in a gap moves
  *   forward by the gap and a time that happens twice takes the earlier one, as java.time does.
- * - A TZID is an IANA name, a Windows name from [windowsZones], or unknown: then X-WR-TIMEZONE, else the device zone.
- *   A floating time uses X-WR-TIMEZONE, else the device zone. VTIMEZONE blocks aren't read.
+ * - A TZID is an IANA name, a name from [windowsZones], an offset such as GMT-0500, one whose VTIMEZONE has plain
+ *   yearly rules ([IcsZoneRules]), or unknown: then X-WR-TIMEZONE, else the device zone. A floating time uses
+ *   X-WR-TIMEZONE, else the device zone.
  */
 class IcsParser(groupSuffix: String, private val windowsZones: Map<String, String>) {
   constructor(rules: GuessRules, zones: WindowsZones) : this(rules.groupSuffix, zones.zones)
@@ -96,15 +107,14 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     val windowStart = now - WINDOW_DAYS_BEFORE.days
     val windowEnd = now + WINDOW_DAYS_AFTER.days
     val file = collect(text)
-    val read = Reading(deviceZone, windowStart, windowEnd, mostWork)
+    val read = Reading(deviceZone, windowStart, windowEnd, mostWork, file.zones)
     read.calendarZone = file.calendarProps["X-WR-TIMEZONE"]?.value?.trim()?.takeIf { it.isNotEmpty() }?.let {
       read.knownZone(it) ?: run { read.addUnknown(it); null }
     }
 
     val byUid = LinkedHashMap<String, MutableList<RawEvent>>()
-    file.events.forEachIndexed { index, event ->
-      val uid = event.first("UID")?.value?.trim()?.takeIf { it.isNotEmpty() }
-        ?: "no-uid-$index-${event.first("DTSTART")?.value.orEmpty()}"
+    for (event in file.events) {
+      val uid = event.first("UID")?.value?.trim()?.takeIf { it.isNotEmpty() } ?: nameFor(event, byUid.keys)
       byUid.getOrPut(uid) { mutableListOf() } += event
     }
 
@@ -124,7 +134,13 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
   }
 
   /** One read's settings and findings. */
-  private inner class Reading(val deviceZone: TimeZone, val windowStart: Instant, val windowEnd: Instant, private val mostWork: Long) {
+  private inner class Reading(
+    val deviceZone: TimeZone,
+    val windowStart: Instant,
+    val windowEnd: Instant,
+    private val mostWork: Long,
+    private val fileZones: List<IcsZoneRules>,
+  ) {
     var calendarZone: TimeZone? = null
     val unknown = LinkedHashSet<String>()
     var partial = false
@@ -147,21 +163,21 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     fun knownZone(name: String): TimeZone? {
       if (name in zones) return zones[name]
       spend(IcsLimits.ZONE_COST)
-      return (if (name.length > IcsLimits.ZONE_NAME) null else findZone(name)).also { zones[name] = it }
+      val zone = if (name.length > IcsLimits.ZONE_NAME) {
+        null
+      } else {
+        (if (IcsZones.isShort(name)) fileZone(name) else null) ?: IcsZones.find(name, windowsZones) ?: fileZone(name)
+      }
+      zones[name] = zone
+      return zone
     }
 
-    private fun findZone(name: String): TimeZone? {
-      val candidates = mutableListOf(name)
-      // "/mozilla.org/20050126_1/America/New_York": try what's left after each leading path part.
-      if (name.startsWith("/")) {
-        val parts = name.split('/').filter { it.isNotEmpty() }
-        for (skip in parts.indices) candidates += parts.drop(skip).joinToString("/")
-      }
-      for (candidate in candidates) {
-        iana(candidate)?.let { return it }
-        windowsZones[candidate]?.let { mapped -> iana(mapped)?.let { return it } }
-      }
-      return null
+    /** The zone the file's own VTIMEZONE of this name describes, when that's plain enough to tell. */
+    private fun fileZone(name: String): TimeZone? {
+      val written = name.trim('"')
+      val rules = fileZones.firstOrNull { it.name == written } ?: return null
+      spend(IcsLimits.ZONE_RULES_COST)
+      return rules.find(windowStart, windowEnd, windowsZones.values, ::spend)
     }
 
     fun zoneFor(tzid: String): TimeZone = knownZone(tzid) ?: run {
@@ -173,9 +189,8 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     fun time(value: String, params: Map<String, String>): IcsTime? {
       val text = value.trim().substringBefore('/')
       DATE.matchEntire(text)?.let { return parseDate(text)?.let { IcsTime.Day(it) } }
-      val match = DATE_TIME.matchEntire(text) ?: return null
-      val local = IcsDates.parseDateTime(match.groupValues[1]) ?: return null
-      if (match.groupValues[2].isNotEmpty()) return IcsTime.At(local, TimeZone.UTC, IcsTime.Form.Utc)
+      val (local, utc) = dateTime(text) ?: return null
+      if (utc) return IcsTime.At(local, TimeZone.UTC, IcsTime.Form.Utc)
       val tzid = params["TZID"]?.trim()?.takeIf { it.isNotEmpty() }
       return if (tzid != null) {
         IcsTime.At(local, zoneFor(tzid), IcsTime.Form.Zoned)
@@ -191,57 +206,111 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
 
     fun dayStart(date: LocalDate): Instant = date.startIn(deviceZone)
 
-    /** Every occurrence of one UID: the main event, its repeats, and the overrides that replace some of them. */
+    /**
+     * Every occurrence of one UID. A calendar that gives several events one UID has only its newest version kept, by
+     * SEQUENCE. Different events of the same version are all kept, the later ones under an id of their own with their
+     * start in it, and the same one listed again counts once.
+     */
     fun series(uid: String, events: List<RawEvent>): List<CalendarOccurrence> {
-      val master = events.firstOrNull { it.first("RECURRENCE-ID") == null }
-      val overrides = events.filter { it.first("RECURRENCE-ID") != null }
+      val (all, changes) = events.partition { it.first("RECURRENCE-ID") == null }
+      val newest = all.maxOfOrNull { it.sequence }
+      val masters = all.filter { it.sequence == newest }
+      if (masters.size <= 1) return one(uid, masters.firstOrNull(), changes)
+
+      // Changes belong to the one that repeats.
+      val changed = masters.firstOrNull { it.first("RRULE") != null || it.first("RDATE") != null } ?: masters[0]
+      val ids = hashSetOf(uid)
+      val listed = HashSet<Pair<String, Instant>>()
+      val seen = HashSet<Pair<String, Instant>>()
+      val found = mutableListOf<CalendarOccurrence>()
+      for (master in masters) {
+        spend(1)
+        val start = master.first("DTSTART")?.let { time(it.value, it.params) } ?: continue
+        if (!listed.add(shortTitle(master) to start.startInstant(deviceZone))) continue
+        var id = uid
+        if (listed.size > 1) {
+          id = "$uid#${start.key()}"
+          if (!ids.add(id)) id = "$id-${shortTitle(master)}"
+        }
+        // One listed for each date of a series that has them already isn't another event.
+        found += one(id, master, if (master === changed) changes else emptyList()).filter { seen.add(it.summary to (it.start ?: dayStart(it.date))) }
+      }
+      return found
+    }
+
+    /** One event, its repeats, and the overrides that replace some of them. */
+    private fun one(uid: String, master: RawEvent?, overrides: List<RawEvent>): List<CalendarOccurrence> {
       if (master != null && master.cancelled) return emptyList()
 
       val kept = LinkedHashMap<String, CalendarOccurrence>()
+      // Where the series put each occurrence, before any override moves one.
+      val originals = HashMap<String, IcsTime>()
+      val keyAt = HashMap<Instant, String>()
+      val rruleText = master?.first("RRULE")?.value?.trim()?.takeIf { it.isNotEmpty() }
       val masterStart = master?.first("DTSTART")?.let { time(it.value, it.params) }
       if (master != null && masterStart != null) {
-        val rruleText = master.first("RRULE")?.value?.trim()?.takeIf { it.isNotEmpty() }
         val isSeries = rruleText != null || master.first("RDATE") != null || overrides.isNotEmpty()
         if (!isSeries) {
           build(uid, "", master, masterStart, repeats = false, rrule = null)?.let { kept[""] = it }
         } else {
           for ((key, start) in expand(master, masterStart, rruleText)) {
-            build(uid, key, master, start, repeats = true, rrule = rruleText)?.let { kept[key] = it }
+            build(uid, key, master, start, repeats = true, rrule = rruleText)?.let {
+              kept[key] = it
+              originals[key] = start
+              val at = start.startInstant(deviceZone)
+              if (at !in keyAt) keyAt[at] = key
+            }
           }
         }
       }
 
-      // "This and all future" cancels first, so a change to one later occurrence still counts.
-      fun cancelsTheRest(o: RawEvent) = o.cancelled && o.first("RECURRENCE-ID")!!.params["RANGE"].equals("THISANDFUTURE", ignoreCase = true)
-      for (override in overrides.sortedByDescending(::cancelsTheRest)) {
+      // "This and all future" comes first, a cancel before a move, so a change to one later occurrence still counts. Of
+      // two changes to the same one, the newer version does.
+      val ordered = overrides
+        .map { Override(it, it.first("RECURRENCE-ID")!!) }
+        .sortedWith(compareBy({ if (!it.onward) 2 else if (it.event.cancelled) 0 else 1 }, { if (it.onward) it.id?.startInstant(deviceZone) else null }, { it.event.sequence }))
+      for (override in ordered) {
         // Finding what it replaces looks through the occurrences kept so far.
         spend(1L + kept.size)
-        val idProp = override.first("RECURRENCE-ID")!!
-        val id = time(idProp.value, idProp.params) ?: continue
-        if (masterStart != null && cancelsTheRest(override)) {
-          kept.values.removeAll { o -> if (masterStart is IcsTime.At) o.start!! >= replacedInstant(id, masterStart) else o.date >= id.localDate() }
+        val id = override.id ?: continue
+        val event = override.event
+        val from = (masterStart as? IcsTime.At)?.let { replacedInstant(id, it) }
+        fun fromThere(key: String): Boolean {
+          val original = originals[key] ?: return false
+          return if (from != null) original.startInstant(deviceZone) >= from else original.localDate() >= id.localDate()
+        }
+        if (masterStart != null && override.onward && event.cancelled) {
+          kept.keys.removeAll(::fromThere)
           continue
         }
-        val key = when {
-          masterStart == null -> id.key()
-          else -> overrideKey(id, masterStart, kept)
+
+        val changedStart = if (event.cancelled) null else event.first("DTSTART")?.let { time(it.value, it.params) }
+        if (masterStart != null && override.onward && changedStart != null) {
+          // The later ones move by as many days, to the same time of day as this one.
+          val first = if (from != null) from.toLocalDateTime(masterStart.zone).date else id.localDate()
+          val moved = if (changedStart is IcsTime.At && masterStart is IcsTime.At) masterStart.sameForm(changedStart.instant) else changedStart
+          val days = first.daysTo(moved.localDate())
+          for (later in kept.keys.filter(::fromThere)) {
+            kept.remove(later)
+            build(uid, later, event, moved.onDate(originals.getValue(later).localDate().plusDays(days)), repeats = true, rrule = rruleText)?.let { kept[later] = it }
+          }
+        }
+
+        val key = when (masterStart) {
+          null -> id.key()
+          is IcsTime.Day -> IcsTime.Day(id.localDate()).key()
+          is IcsTime.At -> keyAt[from!!] ?: masterStart.sameForm(from).key()
         }
         kept.remove(key)
-        if (override.cancelled) continue
-        val start = override.first("DTSTART")?.let { time(it.value, it.params) } ?: continue
-        build(uid, key, override, start, repeats = true, rrule = master?.first("RRULE")?.value?.trim())?.let { kept[key] = it }
+        if (changedStart != null) build(uid, key, event, changedStart, repeats = true, rrule = rruleText)?.let { kept[key] = it }
       }
       return kept.values.toList()
     }
 
-    /** The key an override replaces: the series occurrence at the same instant (or day), written as DTSTART writes it. */
-    private fun overrideKey(id: IcsTime, masterStart: IcsTime, kept: Map<String, CalendarOccurrence>): String = when (masterStart) {
-      is IcsTime.Day -> IcsTime.Day(id.localDate()).key()
-      is IcsTime.At -> {
-        val instant = replacedInstant(id, masterStart)
-        kept.values.firstOrNull { it.start == instant && it.occurrence.isNotEmpty() }?.occurrence
-          ?: masterStart.sameForm(instant).key()
-      }
+    /** A changed occurrence, and the one it names. [onward] is true when it says so for every later one too. */
+    private inner class Override(val event: RawEvent, idProp: Prop) {
+      val id: IcsTime? = time(idProp.value, idProp.params)
+      val onward: Boolean = idProp.params["RANGE"].equals("THISANDFUTURE", ignoreCase = true)
     }
 
     /** The moment a RECURRENCE-ID names in a timed series: a whole day means the series' own time that day. */
@@ -258,11 +327,15 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       if (rruleText == null) {
         if (inWindowOf(start)) found[start.key()] = start
       } else {
-        val rule = RecurrenceRule.parse(rruleText)
-        if (!rule.supported) partial = true
+        val rule = RecurrenceRule.parse(rruleText, (start as? IcsTime.At)?.local?.time)
         val until = rule.until?.let { untilCheck(it, start) }
         val lastDate = windowEnd.toLocalDateTime(TimeZone.UTC).date.plusDays(2)
         val skipTo = windowStart.toLocalDateTime(TimeZone.UTC).date.plusDays(-2)
+
+        // One that ended before the window, or starts after it, has nothing missing from it.
+        val ended = (until != null && !until(start.onDate(skipTo))) || rule.countedOutBefore(start.localDate(), skipTo)
+        if (!rule.supported && !ended && start.startInstant(deviceZone) < windowEnd) partial = true
+
         var made = 0
         var inWindowCount = 0
         rule.dates(start.localDate(), lastDate, skipTo, ::spend) { date ->
@@ -310,15 +383,29 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         val last = parseDate(text) ?: return null
         return { time -> !time.localDate().isAfter(last) }
       }
-      val match = DATE_TIME.matchEntire(text) ?: return null
-      val local = IcsDates.parseDateTime(match.groupValues[1]) ?: return null
-      val zone = when {
-        match.groupValues[2].isNotEmpty() -> TimeZone.UTC
-        start is IcsTime.At -> start.zone
-        else -> deviceZone
+      val (local, utc) = dateTime(text) ?: return null
+      if (start is IcsTime.At) {
+        val last = local.toInstant(if (utc) TimeZone.UTC else start.zone)
+        return { time -> !time.startInstant(deviceZone).isAfter(last) }
       }
-      val last = local.toInstant(zone)
-      return { time -> !time.startInstant(deviceZone).isAfter(last) }
+      val lastDay = lastDay(local, utc)
+      return { time -> !time.localDate().isAfter(lastDay) }
+    }
+
+    /**
+     * The last day of a whole-day series whose UNTIL has a time. That's its date as written, unless it's a UTC time that
+     * is the very start or end of a day in the calendar's zone or this device's: then it's that day there.
+     */
+    private fun lastDay(until: LocalDateTime, utc: Boolean): LocalDate {
+      fun isEdge(time: LocalTime) = time == LocalTime(0, 0) || time == LocalTime(23, 59, 59)
+      if (utc && !isEdge(until.time)) {
+        val instant = until.toInstant(TimeZone.UTC)
+        for (zone in listOf(floatingZone, deviceZone)) {
+          val local = instant.toLocalDateTime(zone)
+          if (isEdge(local.time)) return local.date
+        }
+      }
+      return until.date
     }
 
     /** One occurrence from an event's text and a start, with the event's own length. Null outside the window. */
@@ -348,8 +435,8 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       val summary = IcsLimits.cut(unescape(event.first("SUMMARY")?.value.orEmpty(), " "), IcsLimits.TITLE_LENGTH)
       val match = groupPattern.find(summary)
       return EventText(
-        summary = collapse(summary),
-        title = collapse(match?.groups?.get("title")?.value ?: summary),
+        summary = collapse(summary).ifEmpty { NO_TITLE },
+        title = collapse(match?.groups?.get("title")?.value ?: summary).ifEmpty { NO_TITLE },
         group = match?.groups?.get("group")?.value?.let(::collapse)?.takeIf { it.isNotEmpty() },
         location = event.first("LOCATION")?.let { unescape(it.value, " ").trim() }?.takeIf { it.isNotEmpty() },
         // Trimmed, so Outlook's empty "\n" is no description.
@@ -389,6 +476,9 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     const val WINDOW_DAYS_AFTER = 180L
     const val MAX_PER_SERIES = 500
     const val MAX_OCCURRENCES = 5000
+
+    /** What an event without a title is called. */
+    const val NO_TITLE = "(No title)"
     private const val SECONDS_PER_DAY = 86_400L
 
     private val DATE = Regex("^[0-9]{8}$")
@@ -396,8 +486,24 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
     private val SPACES = Regex("\\s+")
     private val DURATION = Regex("^([+-])?P(?:([0-9]+)W)?(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?$")
 
-    private fun iana(name: String): TimeZone? =
-      if (name.isBlank() || name.contains(' ')) null else runCatching { TimeZone.of(name) }.getOrNull()
+    /** A date and time, and true when it ends in a Z for UTC. Null when it isn't one. */
+    internal fun dateTime(text: String): Pair<LocalDateTime, Boolean>? {
+      val match = DATE_TIME.matchEntire(text) ?: return null
+      return (IcsDates.parseDateTime(match.groupValues[1]) ?: return null) to match.groupValues[2].isNotEmpty()
+    }
+
+    /**
+     * The id for an event the calendar gave none: its start and title, so it stays the same wherever the event is in
+     * the file, with a number when another has both.
+     */
+    private fun nameFor(event: RawEvent, taken: Set<String>): String {
+      val name = "no-uid-${event.first("DTSTART")?.value?.trim().orEmpty()}-${shortTitle(event)}"
+      return if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name-$it" }.first { it !in taken }
+    }
+
+    /** The start of an event's title, for an id. */
+    private fun shortTitle(event: RawEvent): String =
+      IcsLimits.cut(collapse(IcsLimits.cut(unescape(event.first("SUMMARY")?.value.orEmpty(), " "), IcsLimits.TITLE_LENGTH)), 100)
 
     private fun parseDate(text: String): LocalDate? = IcsDates.parseDate(text)
 
@@ -467,11 +573,12 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
       return lines
     }
 
-    /** Gathers the calendar's own properties and each VEVENT's. */
+    /** Gathers the calendar's own properties, each VEVENT's, and the VTIMEZONE blocks. */
     private fun collect(text: String): RawFile {
       val lines = unfold(text)
       val calendarProps = mutableMapOf<String, Prop>()
       val events = mutableListOf<RawEvent>()
+      val zones = mutableListOf<IcsZoneRules>()
       val stack = ArrayDeque<String>()
       var current: MutableList<Prop>? = null
       for (line in lines) {
@@ -481,7 +588,11 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
             val name = prop.value.trim().uppercase()
             stack.addLast(name)
             if (stack.size > IcsLimits.DEPTH) throw CalendarTooBigException()
-            if (name == "VEVENT" && stack.size >= 1) current = mutableListOf()
+            when (name) {
+              "VEVENT" -> current = mutableListOf()
+              "VTIMEZONE" -> zones += IcsZoneRules()
+              "STANDARD", "DAYLIGHT" -> if ("VTIMEZONE" in stack) zones.last().parts += RawEvent(mutableListOf())
+            }
           }
           "END" -> {
             val name = prop.value.trim().uppercase()
@@ -497,32 +608,41 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
           else -> when (stack.lastOrNull()) {
             "VEVENT" -> current?.add(prop)
             "VCALENDAR" -> if (prop.name !in calendarProps) calendarProps[prop.name] = prop
+            "VTIMEZONE" -> if (prop.name == "TZID") zones.last().name = prop.value.trim().trim('"')
+            "STANDARD", "DAYLIGHT" -> if (stack.getOrNull(stack.size - 2) == "VTIMEZONE") zones.last().parts.last().props += prop
           }
         }
       }
-      return RawFile(calendarProps, events)
+      return RawFile(calendarProps, events, zones)
     }
   }
 
-  private class RawFile(val calendarProps: Map<String, Prop>, val events: List<RawEvent>)
+  private class RawFile(val calendarProps: Map<String, Prop>, val events: List<RawEvent>, val zones: List<IcsZoneRules>)
 
   /** One event's own words, worked out once and shared by all its repeats. */
-  private class EventText(val summary: String, val title: String, val group: String?, val location: String?, val description: String?) {
+  internal class EventText(val summary: String, val title: String, val group: String?, val location: String?, val description: String?) {
     val length: Long = summary.length.toLong() + title.length + (group?.length ?: 0) + (location?.length ?: 0) + (description?.length ?: 0)
   }
 
-  private class RawEvent(val props: List<Prop>) {
-    var text: EventText? = null
+  /** One event's own lines, or those of one part of a VTIMEZONE. */
+  internal class RawEvent(val props: MutableList<Prop>) {
+    internal var text: EventText? = null
 
     fun first(name: String): Prop? = props.firstOrNull { it.name == name }
 
     fun all(name: String): List<Prop> = props.filter { it.name == name }
 
+    /** SEQUENCE: how many times the event was changed. 0 when it doesn't say. */
+    val sequence: Int get() = first("SEQUENCE")?.value?.trim()?.takeIf { text -> text.all { it in '0'..'9' } }?.toIntOrNull() ?: 0
+
     val cancelled: Boolean get() = first("STATUS")?.value?.trim().equals("CANCELLED", ignoreCase = true)
   }
 
-  /** One content line: NAME;PARAM=value;PARAM="quoted:value":VALUE. A colon inside quotes isn't the separator. */
-  private class Prop(val name: String, val params: Map<String, String>, val value: String) {
+  /**
+   * One content line: NAME;PARAM=value;PARAM="quoted:value":VALUE. A colon inside quotes isn't the separator, and nor is
+   * the one in an unquoted TZID=tzone://Microsoft/Utc.
+   */
+  internal class Prop(val name: String, val params: Map<String, String>, val value: String) {
     companion object {
       fun parse(line: String): Prop? {
         var quoted = false
@@ -530,7 +650,7 @@ class IcsParser(groupSuffix: String, private val windowsZones: Map<String, Strin
         for (index in line.indices) {
           when (line[index]) {
             '"' -> quoted = !quoted
-            ':' -> if (!quoted) { colon = index; break }
+            ':' -> if (!quoted && !line.substring(maxOf(0, index - 6), index).equals("=tzone", ignoreCase = true)) { colon = index; break }
           }
         }
         if (colon <= 0) return null

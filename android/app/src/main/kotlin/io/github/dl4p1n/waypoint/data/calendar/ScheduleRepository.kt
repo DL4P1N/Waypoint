@@ -43,6 +43,7 @@ import io.github.dl4p1n.waypoint.calendar.CorrectionReply
 import io.github.dl4p1n.waypoint.calendar.EventMatches
 import io.github.dl4p1n.waypoint.calendar.ScheduleEntry
 import io.github.dl4p1n.waypoint.calendar.StoredOccurrence
+import io.github.dl4p1n.waypoint.calendar.links.NewEventIds
 import io.github.dl4p1n.waypoint.calendar.TimeToLeave
 import io.github.dl4p1n.waypoint.calendar.toEntry
 import io.github.dl4p1n.waypoint.calendar.toInfo
@@ -154,7 +155,7 @@ class ScheduleRepository(
   fun observeCalendars(): Flow<List<CalendarRow>> =
     combine(db.calendars().observeActive(), db.calendars().observeReads()) { calendars, reads ->
       val byId = reads.associateBy { it.calendarId }
-      calendars.map { CalendarRow(it.toInfo(), status(byId[it.id])) }
+      calendars.map { CalendarRow(it.toInfo(), status(byId[it.id], links.note(it.uid))) }
     }
 
   /**
@@ -194,6 +195,7 @@ class ScheduleRepository(
         )
       )
     links.save(uid, link)
+    links.keepNote(uid, read.zoneNote())
     val found = store(db.calendars().find(id)!!.toInfo(), read)
     readIn[id] = zone().id
     db.calendars().saveRead(CalendarReadEntity.of(id, fetched.state, found, read.partialRepeats, now))
@@ -264,11 +266,21 @@ class ScheduleRepository(
           when (val parsed = parse(fetched.body, now)) {
             // Nothing was stored, so the next read mustn't take the same body as already handled.
             is Parsed.Failed -> outcome = state.failed(now, parsed.reason)
-            is Parsed.Read -> {
-              found = store(calendar.toInfo(), parsed.read, changes)
-              partial = parsed.read.partialRepeats
-              readIn[calendar.id] = zoneNow.id
-            }
+            is Parsed.Read ->
+              if (parsed.read.occurrences.isEmpty() && found > 0) {
+                // A calendar can come back empty by mistake, and clearing it would lose every check-off. found is 0 from
+                // here on, so a second empty read in a row clears it, and nothing is kept that would let that read
+                // count as unchanged. As on the PC.
+                found = 0
+                partial = false
+                outcome = outcome.copy(etag = null, lastModified = null, bodyHash = null)
+                links.keepNote(calendar.uid, IcsRead.EMPTY_NOTE)
+              } else {
+                found = store(calendar.toInfo(), parsed.read, changes)
+                partial = parsed.read.partialRepeats
+                readIn[calendar.id] = zoneNow.id
+                links.keepNote(calendar.uid, parsed.read.zoneNote())
+              }
           }
         }
         db.calendars().saveRead(CalendarReadEntity.of(calendar.id, outcome, found, partial, now))
@@ -289,36 +301,44 @@ class ScheduleRepository(
     // By the moment, as the reader does: on the day an event turns 30 days old the file may still have it.
     val windowStart = clock().minus(Duration.ofDays(IcsParser.WINDOW_DAYS_BEFORE))
     fun startOf(row: OccurrenceEntity) = row.startAt?.let(Instant::parse) ?: LocalDate.parse(row.date).atStartOfDay(zone()).toInstant()
-    db.withTransaction {
+    val rows =
+      typed.map { t ->
+        val o = t.occurrence
+        OccurrenceEntity(
+          calendarId = calendar.id,
+          eventUid = o.uid,
+          occurrence = o.occurrence,
+          title = o.title,
+          group = o.group,
+          allDay = o.allDay,
+          // Written by java.time, as before the reader moved to shared code, so stored and synced text stays the same.
+          startAt = o.start?.toJavaInstant()?.toString(),
+          endAt = o.end?.toJavaInstant()?.toString(),
+          date = o.date.toJavaLocalDate().toString(),
+          endDate = o.endDate?.toJavaLocalDate()?.toString(),
+          location = o.location,
+          repeats = o.repeats,
+          type = t.type.name,
+          guess = t.guess.name,
+          confidence = t.confidence,
+          typeSource = t.source.name.lowercase(),
+          hidden = t.hidden,
+        )
+      }
+    val renamed = db.withTransaction {
       val dao = db.calendars()
       val existing = dao.occurrencesOf(calendar.id).associateBy { it.eventUid to it.occurrence }
+      // A read cut off at its limit says nothing from the last event it kept on: what's stored from there stays.
+      val cut = read.cutAt(zone().toKotlinTimeZone())?.toJavaInstant()
+      val inRead = rows.map { it.eventUid to it.occurrence }.toSet()
+      val missing = existing.values.filter { (it.eventUid to it.occurrence) !in inRead && !startOf(it).isBefore(windowStart) && (cut == null || startOf(it).isBefore(cut)) }
+      val carried = NewEventIds.of(rows, existing.keys, missing)
       val keep = mutableSetOf<Long>()
       val inserts = mutableListOf<OccurrenceEntity>()
       val updates = mutableListOf<OccurrenceEntity>()
-      for (t in typed) {
-        val o = t.occurrence
-        val row =
-          OccurrenceEntity(
-            calendarId = calendar.id,
-            eventUid = o.uid,
-            occurrence = o.occurrence,
-            title = o.title,
-            group = o.group,
-            allDay = o.allDay,
-            // Written by java.time, as before the reader moved to shared code, so stored and synced text stays the same.
-            startAt = o.start?.toJavaInstant()?.toString(),
-            endAt = o.end?.toJavaInstant()?.toString(),
-            date = o.date.toJavaLocalDate().toString(),
-            endDate = o.endDate?.toJavaLocalDate()?.toString(),
-            location = o.location,
-            repeats = o.repeats,
-            type = t.type.name,
-            guess = t.guess.name,
-            confidence = t.confidence,
-            typeSource = t.source.name.lowercase(),
-            hidden = t.hidden,
-          )
-        val old = existing[o.uid to o.occurrence]
+      for (row in rows) {
+        val key = row.eventUid to row.occurrence
+        val old = existing[key] ?: carried.rows[key]
         if (old == null) inserts += row
         else {
           keep += old.id
@@ -331,13 +351,13 @@ class ScheduleRepository(
           }
         }
       }
-      // A read cut off at its limit says nothing from the last event it kept on: what's stored from there stays.
-      val cut = read.cutAt(zone().toKotlinTimeZone())?.toJavaInstant()
-      val gone = existing.values.filter { it.id !in keep && !startOf(it).isBefore(windowStart) && (cut == null || startOf(it).isBefore(cut)) }.map { it.id }
+      val gone = missing.map { it.id }.filter { it !in keep }
       if (gone.isNotEmpty()) gone.chunked(500).forEach { dao.deleteOccurrences(it) }
       if (updates.isNotEmpty()) dao.updateOccurrences(updates)
       if (inserts.isNotEmpty()) dao.insertOccurrences(inserts)
+      carried.renamed
     }
+    if (renamed.isNotEmpty()) corrections.moveRules(calendar.id, renamed)
     return typed.size
   }
 
@@ -387,8 +407,8 @@ class ScheduleRepository(
       CalendarFollow.quietWeek(readable, occurrences.map { LocalDate.parse(it.date) to it.endDate?.let(LocalDate::parse) }, today)
     }
 
-  /** "Read at 10:42 AM", or why the last try didn't work and when it tries again. Never the link. */
-  fun status(read: CalendarReadEntity?): String {
+  /** "Read at 10:42 AM" with what [note] adds, or why the last try didn't work and when it tries again. Never the link. */
+  fun status(read: CalendarReadEntity?, note: String? = null): String {
     if (read == null) return "Not read yet."
     val zone = zone()
     fun at(text: String?) = text?.let { Formats.time(LocalDateTime.ofInstant(Instant.parse(it), zone).toLocalTime()) }
@@ -397,7 +417,7 @@ class ScheduleRepository(
     return if (read.lastError != null) {
       "Couldn't read it at ${at(read.triedAt) ?: at(read.checkedAt)}: " +
         "${read.lastError}. Waypoint keeps what it had and tries again at ${at(read.nextTryAt) ?: "the next hour"}."
-    } else "Read at ${at(read.checkedAt)}. $events.$partial"
+    } else "Read at ${at(read.checkedAt)}. $events.${note?.let { " $it" }.orEmpty()}$partial"
   }
 
   // Occurrences and commitments.
@@ -535,12 +555,9 @@ class ScheduleRepository(
 
   /** Show again: the series shows once more, and its calendar is read again. A rule left with nothing to do goes. */
   suspend fun showAgain(ruleId: Long): ScheduleReply {
-    val dao = db.typeRules()
-    val rule = dao.find(ruleId) ?: return ScheduleReply("", ok = false)
+    val rule = db.typeRules().find(ruleId) ?: return ScheduleReply("", ok = false)
     val title = ruleTitle(rule)
-    if (rule.type == null && rule.remindBefore == null) dao.update(rule.copy(hidden = false, removedAt = moment(), changedAt = ""))
-    else dao.update(rule.copy(hidden = false, changedAt = ""))
-    applyNow(rule.calendarId)
+    corrections.show(rule)
     afterChange()
     readAgain(rule.calendarId)
     return ScheduleReply(CalendarCorrections.showsAgain(title))
@@ -584,7 +601,7 @@ class ScheduleRepository(
     val today = LocalDateTime.ofInstant(clock(), zone).toLocalDate()
     val occurrences = db.calendars().occurrencesBetween(today.minusDays(1).toString(), today.plusDays(REMINDER_DAYS_AHEAD).toString()).map { it.toStored() }
     val calendars = db.calendars().active().associate { it.id to it.toInfo() }
-    val rules = calendars.keys.associateWith { id -> db.typeRules().liveFor(id).filter { it.remindBefore != null }.mapNotNull { it.toRule() } }
+    val rules = calendars.keys.associateWith { id -> db.typeRules().liveFor(id).mapNotNull { it.toRule() } }
     val withChoice = occurrences.map { o ->
       val chosen = rules[o.calendarId]?.takeIf { it.isNotEmpty() }?.let { CalendarReminders.remindBefore(o.eventUid, o.title, it, ::stem) }
       if (chosen != null) o.copy(remindBefore = chosen) else o

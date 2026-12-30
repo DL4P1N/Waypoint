@@ -37,7 +37,7 @@ class CalendarPhoneReminders(
     val occurrences =
       db.calendars().occurrencesBetween(today.minus(1, DateTimeUnit.DAY).toString(), today.plus(DAYS_AHEAD, DateTimeUnit.DAY).toString()).map { it.toStored() }
     val calendars = db.calendars().active().associate { it.id to it.toInfo() }
-    val chosen = calendars.keys.associateWith { id -> db.typeRules().liveFor(id).filter { it.remindBefore != null }.mapNotNull { it.toRule() } }
+    val chosen = calendars.keys.associateWith { id -> db.typeRules().liveFor(id).mapNotNull { it.toRule() } }
     val withChoice = occurrences.map { o ->
       val minutes = chosen[o.calendarId]?.takeIf { it.isNotEmpty() }?.let { CalendarReminders.remindBefore(o.eventUid, o.title, it, guesser::titleStem) }
       if (minutes != null) o.copy(remindBefore = minutes) else o

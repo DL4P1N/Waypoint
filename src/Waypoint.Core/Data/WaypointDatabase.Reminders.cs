@@ -51,8 +51,7 @@ public sealed partial class WaypointDatabase
         {
             command.CommandText = $"""
                 SELECT e.id, e.title, e.course, {EventDueDate}, {EventDueAt}, e.done, r.id, r.message, r.remind_at, r.follow_up, e.type,
-                       EXISTS (SELECT 1 FROM calendar_type_rules t WHERE t.calendar_id = e.calendar_id AND t.scope = 'series' AND t.key = e.event_uid
-                               AND t.removed_at IS NULL AND t.remind_before IS NOT NULL)
+                       e.calendar_id, e.event_uid
                 FROM calendar_reminders r JOIN calendar_events e ON e.id = r.event_id
                 WHERE e.done = 0 AND r.remind_at <= $now AND {EventLastDayOfE} >= $today AND {EventShows("e")}
                   AND NOT EXISTS (SELECT 1 FROM calendars c WHERE c.id = e.calendar_id AND c.reminders = 0)
@@ -73,7 +72,7 @@ public sealed partial class WaypointDatabase
                         null,
                         reader.GetInt64(9) != 0,
                         reader.GetString(8),
-                        Asked: reader.GetInt64(11) != 0)));
+                        Asked: !reader.IsDBNull(11) && RuleInUse(connection, reader.GetInt64(11), reader.GetString(12))?.Rule.RemindBefore is not null)));
                 }
             }
         }
