@@ -125,6 +125,28 @@ public sealed class ImportMatchTests : IDisposable
     }
 
     [Fact]
+    public void A_bank_sync_purchase_on_the_day_a_balance_was_typed_isnt_added_to_it()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var startOfToday = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue));
+        _database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 20000, today, 250000, 9, 3, SetAt: startOfToday));
+        _database.SaveBudgetAccount(new BudgetAccount("Lucerne Card", AccountKind.Card, 20000, today, 80000, 22, 17, SetAt: startOfToday));
+
+        // Bank sync writes the row when it runs, which says nothing of when the card was charged: the balance has it.
+        _database.ImportTransactions("Contoso Card", [new(today, "MEGAMART", 4000, "teller|txn-made-up-7")]);
+        // An alert email's time is real, so one that came after the balance still counts.
+        _database.ImportTransactions("Lucerne Card", [new(today, "MEGAMART", 4000, "AAMkAGI-late")]);
+
+        var accounts = _database.GetCurrentAccounts(today);
+        Assert.Equal(20000, accounts.Single(account => account.Name == "Contoso Card").BalanceCents);
+        Assert.Equal(24000, accounts.Single(account => account.Name == "Lucerne Card").BalanceCents);
+        // The purchase is still spending, and a day later's still moves the card.
+        Assert.Equal(8000, _database.GetSpending(today, today).Sum(row => row.AmountCents));
+        _database.ImportTransactions("Contoso Card", [new(today.AddDays(1), "OAKHAVEN COFFEE", 550, "teller|txn-made-up-8")]);
+        Assert.Equal(20550, _database.GetCurrentAccounts(today.AddDays(1)).Single(account => account.Name == "Contoso Card").BalanceCents);
+    }
+
+    [Fact]
     public void Typing_a_balance_keeps_when_it_was_typed()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);

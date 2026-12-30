@@ -15,11 +15,15 @@ public sealed partial class WaypointDatabase
     public const string BillBiweekly = "biweekly";
     public const string BillOnce = "once";
 
+    /// <summary>The account that says a bill comes out of checking. Leaving the account out keeps a changed bill on its card.</summary>
+    public const string BillFromChecking = "checking";
+
     public IReadOnlyList<ScheduledItem> GetBills() => GetSchedule().Where(item => item.IsBill).ToList();
 
     /// <summary>
     /// Adds a bill, or changes the one with this name. How often is monthly, weekly, biweekly, or once, and monthly
-    /// is assumed when days of the month are given. Account is a card, or null, "checking", or "debit" for checking.
+    /// is assumed when days of the month are given. Account is a card, or "checking" or "debit" for checking. With
+    /// none given a new bill comes out of checking, and one being changed stays on the card it has.
     /// Anything missing is asked for, and nothing is saved until it's all there.
     /// </summary>
     public OpReply SetBill(string? name, long? cents, string? howOften, IReadOnlyList<string> days, DateTime? at, string? account, DateOnly today)
@@ -67,8 +71,9 @@ public sealed partial class WaypointDatabase
                 return new OpReply($"How often is {label} due: monthly, weekly, every other week, or once?", true);
         }
 
-        string? card = null;
-        if (account?.Trim() is { Length: > 0 } named && !named.Equals("checking", StringComparison.OrdinalIgnoreCase) && !named.Equals("debit", StringComparison.OrdinalIgnoreCase))
+        var existing = GetBills().FirstOrDefault(bill => Same(bill.Label, label));
+        var card = string.IsNullOrWhiteSpace(account) ? existing?.Account : null;
+        if (account?.Trim() is { Length: > 0 } named && !named.Equals(BillFromChecking, StringComparison.OrdinalIgnoreCase) && !named.Equals("debit", StringComparison.OrdinalIgnoreCase))
         {
             var found = FindAccount(named);
             if (found is null)
@@ -82,7 +87,6 @@ public sealed partial class WaypointDatabase
             card = found.Kind == AccountKind.Card ? found.Name : null;
         }
 
-        var existing = GetBills().FirstOrDefault(bill => Same(bill.Label, label));
         var item = new ScheduledItem(existing?.Label ?? label, -cents.Value, dayNumbers, false, pattern, anchor, existing?.Id ?? 0, Account: card);
         if (existing is null)
         {

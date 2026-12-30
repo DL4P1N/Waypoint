@@ -79,7 +79,8 @@ public enum PayPattern
 /// <summary>
 /// Money that moves on a schedule. Days are for MonthDays, and Anchor is any one date for Weekly and
 /// Biweekly, or the date for Once. Paydays land earlier when the day is on a weekend or bank holiday.
-/// Dates are exact ones from a pay calendar, which win over the pattern for the span they cover.
+/// Dates are exact ones from a pay calendar, or the days a repeating to-do comes on, which win over the pattern for
+/// the span they cover.
 /// A bill has a negative amount. Account is the card it's charged to, or null when it comes out of checking, which a
 /// bill whose card was taken off the budget does.
 /// Amounts are estimates for particular dates, such as a paycheck worked out from the shifts in its period,
@@ -239,6 +240,15 @@ public static class BudgetMath
     public const int PayMatchDays = 3;
 
     public const int TypedPayRatio = 2;
+
+    /// <summary>A real deposit as small as this share of a typed paycheck, a quarter, is still that paycheck.</summary>
+    public const int TypedPayFloor = 4;
+
+    /// <summary>
+    /// A deposit near a payday that isn't close to the amount expected still counts as that paycheck from half of
+    /// it to double it. Less than half could be a refund, and more than double isn't a paycheck that came in short or long.
+    /// </summary>
+    public const int PlausiblePayRatio = 2;
     public const int ForecastDays = 35;
     public const decimal PayMatchShare = 0.2m;
     public const decimal FreelanceTaxShare = 0.25m;
@@ -510,6 +520,46 @@ public static class BudgetMath
             .FirstOrDefault();
 
     private static bool Near(long amount, long expected) => Math.Abs(amount - expected) <= expected * PayMatchShare;
+
+    /// <summary>Whether an amount is close to what a payday was expected to bring: its estimate, or the flat amount.</summary>
+    public static bool NearPay(ScheduledItem item, DateOnly day, long cents) => Near(cents, item.AmountCents) || Near(cents, item.AmountOn(day));
+
+    /// <summary>
+    /// The expected date a real deposit is plausibly the pay of, when its amount isn't close (<see cref="ExpectedNear"/>):
+    /// the nearest payday in the same days that it's at least half of and no more than double
+    /// (<see cref="PlausiblePayRatio"/>). A paycheck that lands early and short is still that paycheck, and counting
+    /// it as one keeps the forecast from adding the expected one on top. Erring this way can leave a paycheck out
+    /// for a few days, when some other deposit of that size came first. It never adds money that isn't there.
+    /// </summary>
+    public static DateOnly? ExpectedAbout(ScheduledItem item, DateOnly date, long cents) =>
+        Enumerable.Range(-PayMatchDays, (PayMatchDays * 2) + 1)
+            .OrderBy(Math.Abs)
+            .Select(offset => date.AddDays(offset))
+            .Where(day => Falls(item, day))
+            .Where(day => About(cents, item.AmountCents) || About(cents, item.AmountOn(day)))
+            .Cast<DateOnly?>()
+            .FirstOrDefault();
+
+    private static bool About(long amount, long expected) => amount * PlausiblePayRatio >= expected && amount <= expected * PlausiblePayRatio;
+
+    /// <summary>
+    /// The days a repeating to-do with an amount comes on, for the forecast: the day it's due now, then each repeat by
+    /// its own rule, through the days the forecast looks ahead. The repeats count on from the usual date when the
+    /// to-do was moved, as checking it off does. One that's overdue has its due day and then the repeats from today
+    /// on: the ones missed in between don't pile up, as they don't on To do.
+    /// </summary>
+    public static IReadOnlyList<DateOnly> RepeatDates(Recurrence recurs, DateOnly due, DateOnly? usual, DateOnly today)
+    {
+        var dates = new List<DateOnly> { due };
+        var last = today.AddDays(LookAheadDays);
+        var yesterday = today.AddDays(-1);
+        for (var next = recurs.Next(usual ?? due, due > yesterday ? due : yesterday); next <= last; next = recurs.Next(next, next))
+        {
+            dates.Add(next);
+        }
+
+        return dates;
+    }
 
     public static bool Falls(ScheduledItem item, DateOnly day)
     {

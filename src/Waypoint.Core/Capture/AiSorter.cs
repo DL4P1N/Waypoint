@@ -145,8 +145,9 @@ public sealed partial class AiSorter(AiGate gate) : ICaptureSorter, INudgePlanne
         - bill_set: a bill that comes around with an amount, such as "my internet bill is $55 on the 8th" or "Streamco is
           $9 on the 6th on my Lucerne card". name is the bill, amount_cents the amount, entries the days of the month as
           digits, text is monthly, weekly, biweekly, or once (null for monthly), at the next due date for weekly,
-          biweekly, or once, and account the card it's charged to if they said one, or null for checking. The same name
-          again changes that bill. bill_remove: "I canceled Streamco", name is the bill. bill_show: "what bills do I have?".
+          biweekly, or once, and account the card it's charged to if they said one, "checking" if they said it comes
+          out of checking or their debit card, or null if they didn't say. The same name again changes that bill, and
+          null keeps it on the card it has. bill_remove: "I canceled Streamco", name is the bill. bill_show: "what bills do I have?".
           Use these instead of an expense or a recurring item, and don't set answer, because the app replies.
           A savings transfer or investing purchase they make on a schedule, such as "I move $100 to Fabrikam on the 3rd",
           is a bill_set too, with a name that says what it is, such as "Fabrikam transfer" or "Invest in index fund".

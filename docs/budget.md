@@ -37,7 +37,7 @@ Shifts from a calendar count toward estimated pay too, once you say it's your wo
 - Time that two shifts share, in one calendar or two, counts once.
 - A night shift counts on the day it starts. Canceled and hidden shifts, all-day events, and ones with no end time don't count. One you checked off does.
 
-A paycheck that has come in keeps its real amount.
+A paycheck that has come in keeps its real amount. A deposit in a checking CSV or bank sync is that paycheck when it lands within 3 days of payday and within 20% of what was expected. One further off in amount, from half of what was expected to double it, is still taken as the paycheck when no closer one came, so a paycheck that lands a day early and $200 short isn't counted and then expected again. This can pick the wrong deposit: a refund of about that size just before payday stands in for the paycheck, and the forecast leaves the paycheck out until the real one arrives and takes its place. That's a few days of looking lower than it is, and never higher. Smaller deposits, money moved between your own accounts and payment app money are never pay. A paycheck you typed gives way to a real deposit from a quarter of its amount to double it.
 
 Ask **"can I spend $65?"** to see what a purchase does to checking, and whether checking stays above the **checking minimum**. That's $150 until you change it in Settings, under **Checking minimum and cushion**, and it can be $0. Worth a look says when checking is under it, or will be.
 
@@ -52,7 +52,11 @@ The answer looks at the whole forecast, the next 35 days, and not only the days 
 
 A bill is seen as paid when a row of about its amount (within $1, or 1%) left checking from 3 days before its date to today, in a checking CSV or bank sync, including one bank sync shows as still pending. Each row shows one bill paid, so two bills of the same amount need two rows. An autopay is seen as paid by a payment to that card from its day on, or by payments in the 3 days before that come to at least half of what the card owes, so a small payment of your own doesn't hide it. A bill charged to a card is seen by its purchase on the card. Until then it's added to the autopay that will take it, once. An open repeating to-do with an amount that's due or overdue always counts until you check it off, unless a row shows it paid. A bill paid more than 3 days early, or for a different amount, isn't recognized and is counted for those few days.
 
+A repeating to-do with an amount is a bill each time it repeats: "pay the sitter $60 every Friday" is counted every Friday in the forecast, and one moved to another day goes back to its usual day after that. One that's overdue counts for the day it was due and for each repeat from today on. The ones missed in between don't pile up, as they don't on To do. Only to-dos count: a shopping item or a note with an amount isn't a bill.
+
 **+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast (nothing leaves, and nothing comes in, for a card the bank owes you money on). Bills charged after that statement closes leave with the autopay after it. "Can I afford this?" on that card works out checking through the autopay that will really take the purchase, even when that's more than 35 days off, and judges checking from that day on. Until a card has an autopay day, a bill charged to it counts against checking on the day it's due, and a purchase on it is counted as coming out of checking now, which the answer says. Leave a field empty to keep what's there; 0 clears a day.
+
+A bill stays on the card it's charged to when you change it without naming one: after "phone plan is $45 on the 12th on Contoso Card", "phone plan is $50 on the 12th" keeps it on Contoso Card. Say "from checking" or "debit" to move it off, or pick **Checking** in the form.
 
 ## Wait list
 
@@ -97,6 +101,7 @@ Each linked bank shows its accounts and what each counts as (**Change** picks an
 - Other money leaving checking confirms [scheduled transfers](#transfers-the-cushion-and-savings) and moves savings and the cushion.
 - A deposit confirms the paycheck it matches, the way a checking export does.
 - A card's balance and checking's available balance are set from the bank.
+- A card balance you type holds that day's purchases, so one bank sync brings for the same day isn't added on top.
 - A purchase that also came by CSV or typing counts once.
 - Problems are said in plain words on the same page and under Connections: a bank that wants a new login, a certificate Teller turned down, being offline, or running out of the 100 free logins.
 

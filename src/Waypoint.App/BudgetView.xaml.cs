@@ -865,9 +865,10 @@ public partial class BudgetView : UserControl
                 return new OpReply("What day of the month is it due?", true);
             }
 
-            var account = cards.Count > 0 ? values.Choice("account") as string : null;
+            // The field always shows where the bill is paid from, so Checking is said outright: none would keep a changed bill's card.
+            var account = cards.Count > 0 ? values.Choice("account") as string is { Length: > 0 } picked ? picked : WaypointDatabase.BillFromChecking : null;
             DateTime? next = monthly ? null : values.Date("next").ToDateTime(TimeOnly.MinValue);
-            return _database.SetBill(values.Text("name"), values.Cents("amount"), Often(), days, next, string.IsNullOrEmpty(account) ? null : account, Today);
+            return _database.SetBill(values.Text("name"), values.Cents("amount"), Often(), days, next, account, Today);
         };
         Open(form);
     }

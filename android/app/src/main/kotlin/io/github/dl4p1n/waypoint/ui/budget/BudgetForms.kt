@@ -218,7 +218,8 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
         if (monthly && days.isEmpty()) {
           OpReply("What day of the month is it due?", true)
         } else {
-          val account = if (cards.isNotEmpty()) (values.choice("account") as? String)?.ifEmpty { null } else null
+          // The field always shows where the bill is paid from, so Checking is said outright: none would keep a changed bill's card.
+          val account = if (cards.isNotEmpty()) (values.choice("account") as? String)?.ifEmpty { null } ?: BudgetOps.BILL_FROM_CHECKING else null
           vm.submit { setBill(values.text("name"), values.cents("amount"), often(values), days, if (monthly) null else values.date("next"), account) }
         }
       }

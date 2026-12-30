@@ -437,15 +437,25 @@ class StatementImport(
 
   // ---- Paychecks ----
 
-  /** The deposits in an export, oldest first, each with the expected pay it's nearest to. */
-  private fun planDeposits(rows: List<CheckingRow>): List<Pair<CheckingRow, Pair<String, LocalDate>?>> {
+  /** The expected pay a deposit fits. [near] is set when its amount is close, and not only plausible. */
+  private class PayMatch(val item: ScheduledItem, val due: LocalDate, val near: Boolean)
+
+  /**
+   * The deposits in an export, oldest first, each with the expected pay it fits best: one whose amount it's close to
+   * before one it's only plausibly the pay of ([BudgetMath.expectedAbout]), then the nearest in days.
+   */
+  private fun planDeposits(rows: List<CheckingRow>): List<Pair<CheckingRow, PayMatch?>> {
     val found = rows.filter { it.kind == CheckingKind.Other && it.cents > 0 && !isNotPay(it.description) }.sortedBy { it.date }
     if (found.isEmpty()) return emptyList()
     val schedule = book.schedule()
     return found.map { row ->
       row to incomeNear(schedule, row.date)
-        .mapNotNull { item -> BudgetMath.expectedNear(item, row.date, row.cents)?.let { item.label to it } }
-        .minByOrNull { abs(it.second.toEpochDay() - row.date.toEpochDay()) }
+        .mapNotNull { item ->
+          BudgetMath.expectedNear(item, row.date, row.cents)?.let { PayMatch(item, it, true) }
+            ?: BudgetMath.expectedAbout(item, row.date, row.cents)?.let { PayMatch(item, it, false) }
+        }
+        .sortedWith(compareBy<PayMatch> { if (it.near) 0 else 1 }.thenBy { abs(it.due.toEpochDay() - row.date.toEpochDay()) })
+        .firstOrNull()
     }
   }
 
@@ -464,9 +474,12 @@ class StatementImport(
 
   /**
    * Ties real deposits to what was expected, so the forecast doesn't count them again. A typed paycheck goes to the
-   * deposit nearest its amount, whatever the dates' order, so another deposit a day earlier can't take its place.
+   * deposit nearest its amount, whatever the dates' order, so another deposit a day earlier can't take its place. A
+   * payday goes to the deposit that fits it best: one close to its amount first, then the plausible one nearest it.
+   * One that was only plausible gives the payday up to a close one that comes later, so a refund that came first
+   * doesn't stay on record as the paycheck.
    */
-  private fun confirmDeposits(planned: List<Pair<CheckingRow, Pair<String, LocalDate>?>>) {
+  private fun confirmDeposits(planned: List<Pair<CheckingRow, PayMatch?>>) {
     val typedFor = planned.map { findTyped(it.first) }
     val nearest = mutableMapOf<String, Int>()
     for (index in planned.indices) {
@@ -475,7 +488,13 @@ class StatementImport(
       if (best == null || abs(planned[index].first.cents - found.cents) < abs(planned[best].first.cents - found.cents)) nearest[found.typedKey] = index
     }
     // The typed ones first, so a deposit that lost one to a nearer amount can't be written over it as the same payday.
-    for (index in planned.indices.sortedBy { if (it in nearest.values) 0 else 1 }) {
+    // Then the ones close to what was expected, and last the ones that are only plausible, nearest the amount first.
+    fun plausible(index: Int): PayMatch? = planned[index].second?.takeIf { index !in nearest.values && !it.near }
+    val order = planned.indices.sortedWith(
+      compareBy<Int> { if (it in nearest.values) 0 else if (plausible(it) == null) 1 else 2 }
+        .thenBy { index -> plausible(index)?.let { abs(planned[index].first.cents - it.item.amountOn(it.due)) } ?: 0L }
+    )
+    for (index in order) {
       val (row, expected) = planned[index]
       val typed = typedFor[index]?.takeIf { nearest[it.typedKey] == index }
       val label: String
@@ -487,9 +506,11 @@ class StatementImport(
         key = typed.typedKey
       } else {
         if (expected == null) continue
-        label = expected.first
-        due = expected.second.toString()
-        if (deposits.any { it.label == label && it.dueOn == due && it.typedKey == null }) continue
+        label = expected.item.label
+        due = expected.due.toString()
+        // A payday that has its real deposit keeps it, unless that one was only plausible and this one is close.
+        val known = deposits.firstOrNull { it.label == label && it.dueOn == due && it.typedKey == null }
+        if (known != null && !(expected.near && !BudgetMath.nearPay(expected.item, expected.due, known.cents))) continue
         // The payday may hold a typed paycheck this deposit did not find by its own date: typed just before the payday
         // and deposited just after, each is near the payday and too far from the other. It is that payday's paycheck
         // all the same, so its typed stand-in leaves checking as the real one is kept (the PC's ConfirmDeposits).
@@ -523,11 +544,16 @@ class StatementImport(
     return BudgetMath.typedPayAt(row.description)?.let { it > setAt } == true
   }
 
-  /** A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one rules it out. */
+  /**
+   * A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one rules
+   * it out: a deposit from a quarter of what was typed to double it is that paycheck, as the person said one came. A
+   * smaller one could be a refund.
+   */
   private fun findTyped(row: CheckingRow): PayDepositRow? {
     val (from, through) = window(row.date, BudgetMath.PAY_MATCH_DAYS)
     val ratio = BudgetMath.TYPED_PAY_RATIO.toLong()
-    return deposits.filter { it.typedKey != null && it.receivedOn in from..through && it.cents >= row.cents / ratio && it.cents <= row.cents * ratio }
+    val floor = BudgetMath.TYPED_PAY_FLOOR.toLong()
+    return deposits.filter { it.typedKey != null && it.receivedOn in from..through && it.cents >= row.cents / ratio && it.cents <= row.cents * floor }
       .sortedWith(compareBy<PayDepositRow> { abs(it.cents - row.cents) }.thenBy { it.receivedOn }).firstOrNull()
   }
 

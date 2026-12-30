@@ -150,6 +150,48 @@ public sealed class BudgetViewTests
         Assert.DoesNotContain(said, text => text.Contains(line));
     });
 
+    [Theory]
+    [InlineData("Checking", null)]
+    [InlineData("Contoso Card", "Contoso Card")]
+    public void The_bill_form_saves_a_changed_bill_to_what_paid_from_shows(string paidFrom, string? account) => Ui.Run(ui =>
+    {
+        _ = FormsWatched.Value;
+        ui.Database.SaveBudgetAccount(new BudgetAccount("Contoso Card", AccountKind.Card, 30000, Today, 250000, 22, 17));
+        ui.Database.SetBill("Phone plan", 4500, "monthly", ["12"], null, "Contoso Card", Today);
+        var shown = "";
+        _formShown = form =>
+        {
+            TextBox Box(string name) => UiTest.Descendants<TextBox>(form).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == name);
+            Box("Name").Text = "Phone plan";
+            Box("Amount").Text = "50";
+            Box("Day of the month").Text = "12";
+            var list = UiTest.Descendants<ListBox>(form).Single(choices => System.Windows.Automation.AutomationProperties.GetName(choices) == "Paid from");
+            // The field starts on Checking whatever the bill is on, so saving it as shown has to mean checking.
+            shown = ((FormChoice)list.SelectedItem).Label;
+            list.SelectedItem = list.Items.Cast<FormChoice>().Single(choice => choice.Label == paidFrom);
+            UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
+            ui.Pump();
+            if (form.IsVisible)
+            {
+                form.Close();
+            }
+        };
+
+        try
+        {
+            var (view, _, _, _) = Make(ui);
+            UiTest.Call(view, "OnAddChosen", "bill");
+        }
+        finally
+        {
+            _formShown = null;
+        }
+
+        Assert.Equal("Checking", shown);
+        var bill = Assert.Single(ui.Database.GetBills());
+        Assert.Equal((-5000L, account), (bill.AmountCents, bill.Account));
+    });
+
     [Fact]
     public void The_pay_form_with_no_schedule_yet_doesnt_say_to_add_one_with_plus() => Ui.Run(ui =>
     {

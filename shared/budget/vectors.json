@@ -15,7 +15,8 @@
   "All names, places and amounts are made up.",
   "profiles, when a case has it, is the text of a bank-profiles.json (comments and trailing commas allowed), as the PC sends it to the phone: both apps read that case with it.",
   "steps, when a case has them, are changes made from the Budget page before it's read, in order: balance (Set a balance), limit (Set a card limit), bill (a monthly bill) and afford (Can I afford this?). expected.replies then has what the app says to each.",
-  "More steps: categorize moves the purchase with that id to a category, categorize_every moves every one of its merchant's and teaches it, undo takes back the last change that offered Undo, expense adds one typed in the form with no category picked, and remove_account is Set a balance's Remove an account. paid is I got paid, typed at its at (HH:mm) on today."
+  "More steps: categorize moves the purchase with that id to a category, categorize_every moves every one of its merchant's and teaches it, undo takes back the last change that offered Undo, expense adds one typed in the form with no category picked, and remove_account is Set a balance's Remove an account. paid is I got paid, typed at its at (HH:mm) on today.",
+  "An items row for a to-do may carry usual_date, the day it usually comes on when it was moved off it. A bill step with no account says none, as changing a bill without naming its card does."
  ],
  "cases": [
   {
@@ -19926,7 +19927,7 @@
   },
   {
    "name": "an_overdue_to_do_with_an_amount_always_counts",
-   "about": "An open repeating to-do with an amount is unpaid until it's checked off. Pay rent was due Dec 20 and still counts. Pay the sitter is due today. Storage unit was due Dec 26, and a row of its amount left checking that day, so it's left out.",
+   "about": "An open repeating to-do with an amount is unpaid until it's checked off. Pay rent was due Dec 20 and still counts. Pay the sitter is due today. Storage unit was due Dec 26, and a row of its amount left checking that day, so it's left out. Each also counts when it next repeats: rent on Jan 20, the sitter every week, and the storage unit on Jan 26.",
    "today": "2037-12-28",
    "month": "2037-12-01",
    "tables": {
@@ -20054,14 +20055,14 @@
         "Checking drops to $740.00 after what's due by today, under your $150.00 checking minimum."
        ],
        [
-        "Lowest ahead, Jan 8",
-        "$1,590.00",
+        "Lowest ahead, Jan 20",
+        "$210.00",
         false,
-        "Checking dips to $1,590.00 on Jan 8, under your $150.00 checking minimum."
+        "Checking dips to $210.00 on Jan 20, under your $150.00 checking minimum."
        ],
        [
         "Projected Feb 1",
-        "$2,440.00",
+        "$850.00",
         false,
         null
        ]
@@ -20077,8 +20078,8 @@
         null
        ],
        [
-        "Lowest before then, Dec 28",
-        "$740.00",
+        "Lowest before then, Jan 4",
+        "$680.00",
         false,
         null
        ],
@@ -20090,6 +20091,12 @@
        ],
        [
         "Pay the sitter, due today",
+        "-$60.00",
+        false,
+        null
+       ],
+       [
+        "Pay the sitter, Jan 4",
         "-$60.00",
         false,
         null
@@ -20137,6 +20144,12 @@
        [
         "Paycheck, expected Jan 8",
         "$850.00",
+        false,
+        null
+       ],
+       [
+        "Storage unit, Jan 26",
+        "-$90.00",
         false,
         null
        ]
@@ -20250,7 +20263,7 @@
     "default_wait_hours": 48,
     "searches": [],
     "replies": [
-     "Yes. Checking stays above your $150.00 checking minimum.\n• If you buy it, checking would be about $640.00 before payday on Jan 8.\n• Due and counted as still to come out: Pay rent $1,200.00 (Dec 20), Pay the sitter $60.00 (today).\n\nThat assumes these happen: Paycheck $850.00 expected Jan 8. I only know the bills and purchases that reached me."
+     "No, not comfortably. It fits before payday, but checking would go $40.00 under your $150.00 checking minimum on Jan 20.\n• If you buy it, checking would be about $580.00 before payday on Jan 8, then about $110.00 on Jan 20 after Pay rent.\n• Due and counted as still to come out: Pay rent $1,200.00 (Dec 20), Pay the sitter $60.00 (today).\n\nThat assumes these happen: Pay the sitter $60.00 on Jan 4, Paycheck $850.00 expected Jan 8, Pay the sitter $60.00 on Jan 11, Pay the sitter $60.00 on Jan 18, and 1 more. I only know the bills and purchases that reached me."
     ]
    },
    "steps": [
@@ -24172,6 +24185,1819 @@
      "card": "Contoso Card"
     }
    ]
+  },
+  {
+   "name": "a_repeating_to_do_with_an_amount_counts_each_time_it_repeats",
+   "about": "Pay the sitter is $60.00 every week from Jan 1, so the forecast counts it on Jan 1, 8, 15, 22 and 29, and not only once. Piano lessons is $80.00 on the 5th of each month. Dog walker is $40.00 every other Wednesday and was moved from Dec 30 to Jan 2, so it comes on Jan 2 and then on its usual Wednesdays, Jan 13 and 27. Water the plants repeats with no amount and isn't a bill.",
+   "today": "2037-12-28",
+   "month": "2037-12-01",
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 100000,
+      "updated_on": "2037-12-28",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "",
+      "earlier_on_weekend": 1,
+      "pattern": "Biweekly",
+      "anchor": "2038-01-08",
+      "account": null,
+      "added_on": "2037-06-01"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Task",
+      "title": "Pay the sitter",
+      "due_date": "2038-01-01",
+      "amount_cents": 6000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Week/1/",
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Reminder",
+      "title": "Piano lessons",
+      "due_date": "2038-01-05",
+      "amount_cents": 8000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/5",
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Task",
+      "title": "Dog walker",
+      "due_date": "2038-01-02",
+      "amount_cents": 4000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Week/2/",
+      "due_time": null,
+      "usual_date": "2037-12-30"
+     },
+     {
+      "id": 4,
+      "kind": "Task",
+      "title": "Water the plants",
+      "due_date": "2037-12-30",
+      "amount_cents": null,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Week/1/",
+      "due_time": null
+     }
+    ]
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 28)",
+        "$1,000.00",
+        false,
+        "Northwind Bank checking is at $1,000.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 5",
+        "$820.00",
+        false,
+        "Checking dips to $820.00 on Jan 5, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Feb 1",
+        "$2,200.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Jan 5",
+        "$820.00",
+        false,
+        null
+       ],
+       [
+        "Pay the sitter, Jan 1",
+        "-$60.00",
+        false,
+        null
+       ],
+       [
+        "Dog walker, Jan 2",
+        "-$40.00",
+        false,
+        null
+       ],
+       [
+        "Piano lessons, Jan 5",
+        "-$80.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Pay the sitter, Jan 1",
+        "-$60.00",
+        false,
+        null
+       ],
+       [
+        "Dog walker, Jan 2",
+        "-$40.00",
+        false,
+        null
+       ],
+       [
+        "Piano lessons, Jan 5",
+        "-$80.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Fri, Jan 8.\n\nPaid every other week.",
+    "pay_form": {
+     "pattern": "biweekly",
+     "days": [],
+     "next": "2038-01-08",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      100000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Yes. Checking stays above your $150.00 checking minimum.\n• If you buy it, checking would be about $520.00 before payday on Jan 8.\n\nThat assumes these happen: Pay the sitter $60.00 on Jan 1, Dog walker $40.00 on Jan 2, Piano lessons $80.00 on Jan 5, Paycheck $850.00 expected Jan 8, and 1 more. I only know the bills and purchases that reached me."
+    ]
+   },
+   "steps": [
+    {
+     "do": "afford",
+     "cents": 30000
+    }
+   ]
+  },
+  {
+   "name": "an_overdue_weekly_to_do_counts_its_due_day_and_from_today_on",
+   "about": "Pay the sitter is $60.00 every week and has been open since Dec 14. It counts for Dec 14, for today, which is one of its days, and each week after. The week missed in between, Dec 21, doesn't pile up, as it doesn't on To do. Trash pickup is $25.00 every week, was due Dec 26 and isn't one of today's, so it counts once now and next on Jan 2.",
+   "today": "2037-12-28",
+   "month": "2037-12-01",
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 100000,
+      "updated_on": "2037-12-28",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "",
+      "earlier_on_weekend": 1,
+      "pattern": "Biweekly",
+      "anchor": "2038-01-08",
+      "account": null,
+      "added_on": "2037-06-01"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Task",
+      "title": "Pay the sitter",
+      "due_date": "2037-12-14",
+      "amount_cents": 6000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Week/1/",
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Task",
+      "title": "Trash pickup",
+      "due_date": "2037-12-26",
+      "amount_cents": 2500,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Week/1/",
+      "due_time": null
+     }
+    ]
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 28)",
+        "$1,000.00",
+        false,
+        "Northwind Bank checking is at $1,000.00, under your $150.00 checking minimum."
+       ],
+       [
+        "After what's due by today",
+        "$855.00",
+        false,
+        "Checking drops to $855.00 after what's due by today, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 4",
+        "$770.00",
+        false,
+        "Checking dips to $770.00 on Jan 4, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Feb 1",
+        "$2,130.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Jan 4",
+        "$770.00",
+        false,
+        null
+       ],
+       [
+        "Pay the sitter, due Dec 14",
+        "-$60.00",
+        false,
+        null
+       ],
+       [
+        "Pay the sitter, due today",
+        "-$60.00",
+        false,
+        null
+       ],
+       [
+        "Trash pickup, due Dec 26",
+        "-$25.00",
+        false,
+        null
+       ],
+       [
+        "Trash pickup, Jan 2",
+        "-$25.00",
+        false,
+        null
+       ],
+       [
+        "Pay the sitter, Jan 4",
+        "-$60.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Pay the sitter, due Dec 14",
+        "-$60.00",
+        false,
+        null
+       ],
+       [
+        "Trash pickup, due Dec 26",
+        "-$25.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Fri, Jan 8.\n\nPaid every other week.",
+    "pay_form": {
+     "pattern": "biweekly",
+     "days": [],
+     "next": "2038-01-08",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      100000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Yes. Checking stays above your $150.00 checking minimum.\n• If you buy it, checking would be about $670.00 before payday on Jan 8.\n• Due and counted as still to come out: Pay the sitter $60.00 (Dec 14), Pay the sitter $60.00 (today), Trash pickup $25.00 (Dec 26).\n\nThat assumes these happen: Trash pickup $25.00 on Jan 2, Pay the sitter $60.00 on Jan 4, Paycheck $850.00 expected Jan 8. I only know the bills and purchases that reached me."
+    ]
+   },
+   "steps": [
+    {
+     "do": "afford",
+     "cents": 10000
+    }
+   ]
+  },
+  {
+   "name": "a_shopping_item_or_a_note_with_an_amount_is_no_bill",
+   "about": "Only a to-do is a bill. Printer ink is a shopping item that repeats with a price, Rent went up is a note, and Old gym was deleted while still open: none of them is in the forecast. Pay rent, a to-do for $900.00 on the 1st, is.",
+   "today": "2037-12-28",
+   "month": "2037-12-01",
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 100000,
+      "updated_on": "2037-12-28",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "",
+      "earlier_on_weekend": 1,
+      "pattern": "Biweekly",
+      "anchor": "2038-01-08",
+      "account": null,
+      "added_on": "2037-06-01"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Shopping",
+      "title": "Printer ink",
+      "due_date": "2038-01-03",
+      "amount_cents": 3000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/3",
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Note",
+      "title": "Rent went up",
+      "due_date": "2038-01-01",
+      "amount_cents": 95000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/1",
+      "due_time": null
+     },
+     {
+      "id": 3,
+      "kind": "Task",
+      "title": "Old gym",
+      "due_date": "2038-01-05",
+      "amount_cents": 4000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 1,
+      "done": 0,
+      "recurrence": "Month/1/5",
+      "due_time": null
+     },
+     {
+      "id": 4,
+      "kind": "Task",
+      "title": "Pay rent",
+      "due_date": "2038-01-01",
+      "amount_cents": 90000,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": null,
+      "account": null,
+      "created_at": "2037-12-20T12:00:00",
+      "canceled": 0,
+      "done": 0,
+      "recurrence": "Month/1/1",
+      "due_time": null
+     }
+    ]
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 28)",
+        "$1,000.00",
+        false,
+        "Northwind Bank checking is at $1,000.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 1",
+        "$100.00",
+        true,
+        "Checking dips to $100.00 on Jan 1, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Feb 1",
+        "$900.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Jan 1",
+        "$100.00",
+        false,
+        null
+       ],
+       [
+        "Pay rent, Jan 1",
+        "-$900.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$0.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$1,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Pay rent, Jan 1",
+        "-$900.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [
+     "Checking dips to $100.00 on Jan 1, under your $150.00 checking minimum."
+    ],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Fri, Jan 8.\n\nPaid every other week.",
+    "pay_form": {
+     "pattern": "biweekly",
+     "days": [],
+     "next": "2038-01-08",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      100000
+     ]
+    ],
+    "cards_at_month_end": [],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "No. Checking already dips to $100.00 on Jan 1, under your $150.00 checking minimum, without it.\n• If you buy it, checking would be about $50.00 before payday on Jan 8.\n\nThat assumes these happen: Pay rent $900.00 on Jan 1, Paycheck $850.00 expected Jan 8. I only know the bills and purchases that reached me."
+    ]
+   },
+   "steps": [
+    {
+     "do": "afford",
+     "cents": 5000
+    }
+   ]
+  },
+  {
+   "name": "changing_a_bill_without_naming_its_card_keeps_the_card",
+   "about": "Phone plan is charged to Contoso Card. Changing its amount without saying an account keeps it there. Streaming is moved to checking by saying checking, and Gym by saying debit. A new bill with no account comes out of checking.",
+   "today": "2037-12-28",
+   "month": "2037-12-01",
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 100000,
+      "updated_on": "2037-12-28",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 24000,
+      "updated_on": "2037-12-28",
+      "limit_cents": 300000,
+      "close_day": 18,
+      "autopay_day": 12,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 2
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "",
+      "earlier_on_weekend": 1,
+      "pattern": "Biweekly",
+      "anchor": "2038-01-08",
+      "account": null,
+      "added_on": "2037-06-01"
+     },
+     {
+      "id": 2,
+      "label": "Phone plan",
+      "amount_cents": -4500,
+      "days": "12",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": "Contoso Card",
+      "added_on": "2037-06-01"
+     },
+     {
+      "id": 3,
+      "label": "Streaming",
+      "amount_cents": -1500,
+      "days": "6",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": "Contoso Card",
+      "added_on": "2037-06-01"
+     },
+     {
+      "id": 4,
+      "label": "Gym",
+      "amount_cents": -3000,
+      "days": "3",
+      "earlier_on_weekend": 0,
+      "pattern": "MonthDays",
+      "anchor": null,
+      "account": "Contoso Card",
+      "added_on": "2037-06-01"
+     }
+    ],
+    "items": []
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [],
+    "this_month": [],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 28)",
+        "$240.00 of $3,000.00, 8%",
+        false,
+        "Contoso Card is at 8%."
+       ],
+       [
+        "  Closes Jan 18, in 21 days",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 28)",
+        "$1,000.00",
+        false,
+        "Northwind Bank checking is at $1,000.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 6",
+        "$955.00",
+        false,
+        "Checking dips to $955.00 on Jan 6, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Feb 1",
+        "$2,375.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Jan 6",
+        "$955.00",
+        false,
+        null
+       ],
+       [
+        "Gym, Jan 3",
+        "-$30.00",
+        false,
+        null
+       ],
+       [
+        "Streaming, Jan 6",
+        "-$15.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$240.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$760.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Gym, Jan 3",
+        "-$30.00",
+        false,
+        null
+       ],
+       [
+        "Streaming, Jan 6",
+        "-$15.00",
+        false,
+        null
+       ],
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Water, Jan 9",
+        "-$40.00",
+        false,
+        null
+       ],
+       [
+        "Phone plan on Contoso Card, Jan 12",
+        "-$50.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": []
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Fri, Jan 8.\n\nPaid every other week.",
+    "pay_form": {
+     "pattern": "biweekly",
+     "days": [],
+     "next": "2038-01-08",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      100000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      24000
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$240.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Total",
+        "$0.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [
+     "Phone plan",
+     "Streaming",
+     "Gym",
+     "Water"
+    ],
+    "bills_line": "Phone plan: $50.00 on the 12th of each month on Contoso Card, next Jan 12\nStreaming: $15.00 on the 6th of each month, next Jan 6\nGym: $30.00 on the 3rd of each month, next Jan 3\nWater: $40.00 on the 9th of each month, next Jan 9",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": [],
+    "replies": [
+     "Phone plan is $50.00 on the 12th of each month on Contoso Card, next due Jan 12",
+     "Streaming is $15.00 on the 6th of each month, next due Jan 6",
+     "Gym is $30.00 on the 3rd of each month, next due Jan 3",
+     "Water is $40.00 on the 9th of each month, next due Jan 9"
+    ]
+   },
+   "steps": [
+    {
+     "do": "bill",
+     "name": "Phone plan",
+     "cents": 5000,
+     "day": "12"
+    },
+    {
+     "do": "bill",
+     "name": "Streaming",
+     "cents": 1500,
+     "day": "6",
+     "account": "checking"
+    },
+    {
+     "do": "bill",
+     "name": "Gym",
+     "cents": 3000,
+     "day": "3",
+     "account": "debit"
+    },
+    {
+     "do": "bill",
+     "name": "Water",
+     "cents": 4000,
+     "day": "9"
+    }
+   ]
+  },
+  {
+   "name": "a_card_balance_typed_the_day_bank_sync_brings_a_purchase",
+   "about": "Contoso Card's balance was typed at 9:00 today. Bank sync ran at 3:00 and brought a $25.00 purchase dated today. The time it has is when the sync ran, not when the card was charged, so the typed balance is taken to hold it and the card stays at $200.00. Fabrikam Card's balance was typed at 9:00 too, and an alert purchase that came in at 3:00 still counts on top.",
+   "today": "2037-12-28",
+   "month": "2037-12-01",
+   "tables": {
+    "budget_accounts": [
+     {
+      "name": "Northwind Bank checking",
+      "kind": "Checking",
+      "balance_cents": 100000,
+      "updated_on": "2037-12-28",
+      "limit_cents": null,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": null,
+      "position": 1
+     },
+     {
+      "name": "Contoso Card",
+      "kind": "Card",
+      "balance_cents": 20000,
+      "updated_on": "2037-12-28",
+      "limit_cents": 100000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2037-12-28T09:00:00",
+      "position": 2
+     },
+     {
+      "name": "Fabrikam Card",
+      "kind": "Card",
+      "balance_cents": 10000,
+      "updated_on": "2037-12-28",
+      "limit_cents": 100000,
+      "close_day": null,
+      "autopay_day": null,
+      "alert_cents": null,
+      "set_at": "2037-12-28T09:00:00",
+      "position": 3
+     }
+    ],
+    "budget_schedule": [
+     {
+      "id": 1,
+      "label": "Paycheck",
+      "amount_cents": 85000,
+      "days": "",
+      "earlier_on_weekend": 1,
+      "pattern": "Biweekly",
+      "anchor": "2038-01-08",
+      "account": null,
+      "added_on": "2037-06-01"
+     }
+    ],
+    "items": [
+     {
+      "id": 1,
+      "kind": "Expense",
+      "title": "CORNER MARKET",
+      "due_date": "2037-12-28",
+      "amount_cents": 2500,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "teller|txn-made-up-41",
+      "account": "Contoso Card",
+      "created_at": "2037-12-28T15:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     },
+     {
+      "id": 2,
+      "kind": "Expense",
+      "title": "LANTERN BOOKS",
+      "due_date": "2037-12-28",
+      "amount_cents": 1200,
+      "category": null,
+      "one_off": 0,
+      "reimbursed_cents": 0,
+      "import_key": "msg-made-up-7",
+      "account": "Fabrikam Card",
+      "created_at": "2037-12-28T15:00:00",
+      "canceled": 0,
+      "done": 1,
+      "recurrence": null,
+      "due_time": null
+     }
+    ]
+   },
+   "searches": [],
+   "expected": {
+    "safe_to_spend": null,
+    "safe_to_spend_reason": null,
+    "hero_note": "$0.00 left this week  ·  $0.00 left this month",
+    "left_this_week": 0,
+    "left_this_month": 0,
+    "categories": [],
+    "month": [
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 3700,
+      "week_cap": null,
+      "week_cents": 3700,
+      "period": "Month",
+      "rows": [
+       [
+        "2037-12-28",
+        "CORNER MARKET",
+        2500,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2037-12-28",
+        "LANTERN BOOKS",
+        1200,
+        "Buffer",
+        false,
+        0,
+        "Fabrikam Card",
+        null
+       ]
+      ]
+     }
+    ],
+    "this_month": [
+     {
+      "name": "Buffer",
+      "cap": null,
+      "month_cents": 3700,
+      "week_cap": null,
+      "week_cents": 3700,
+      "period": "Month",
+      "rows": [
+       [
+        "2037-12-28",
+        "CORNER MARKET",
+        2500,
+        "Buffer",
+        false,
+        0,
+        "Contoso Card",
+        null
+       ],
+       [
+        "2037-12-28",
+        "LANTERN BOOKS",
+        1200,
+        "Buffer",
+        false,
+        0,
+        "Fabrikam Card",
+        null
+       ]
+      ]
+     }
+    ],
+    "report": [
+     {
+      "title": "THIS WEEK",
+      "rows": []
+     },
+     {
+      "title": "THIS MONTH",
+      "rows": []
+     },
+     {
+      "title": "CARDS",
+      "rows": [
+       [
+        "Contoso Card (confirmed Dec 28)",
+        "$200.00 of $1,000.00, 20%",
+        false,
+        "Contoso Card is at 20%."
+       ],
+       [
+        "Fabrikam Card (confirmed Dec 28)",
+        "$112.00 of $1,000.00, 11%",
+        false,
+        "Fabrikam Card is at 11%."
+       ],
+       [
+        "All cards",
+        "$312.00 of $2,000.00, 16%",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "CHECKING",
+      "rows": [
+       [
+        "Northwind Bank checking (as of Dec 28)",
+        "$1,000.00",
+        false,
+        "Northwind Bank checking is at $1,000.00, under your $150.00 checking minimum."
+       ],
+       [
+        "Lowest ahead, Jan 8",
+        "$1,850.00",
+        false,
+        "Checking dips to $1,850.00 on Jan 8, under your $150.00 checking minimum."
+       ],
+       [
+        "Projected Feb 1",
+        "$2,700.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "UNTIL PAYDAY",
+      "rows": [
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ],
+       [
+        "Lowest before then, Dec 28",
+        "$1,000.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Assets",
+        "$1,000.00",
+        false,
+        null
+       ],
+       [
+        "Owed",
+        "$312.00",
+        false,
+        null
+       ],
+       [
+        "Net worth",
+        "$688.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "COMING UP",
+      "rows": [
+       [
+        "Paycheck, expected Jan 8",
+        "$850.00",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "TRANSFERS",
+      "rows": []
+     }
+    ],
+    "attention": [],
+    "review": {
+     "title": "SPENDING REVIEW",
+     "rows": []
+    },
+    "top_merchants": {
+     "title": "TOP MERCHANTS",
+     "rows": [
+      [
+       "Corner Market",
+       "$25.00",
+       false,
+       null
+      ],
+      [
+       "Lantern Books",
+       "$12.00",
+       false,
+       null
+      ]
+     ]
+    },
+    "outcomes": {
+     "title": "WHAT'S HELPING",
+     "rows": [
+      [
+       "Wait list: nothing decided yet, so there's no way to tell if waiting helps.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Spending review: not enough yet. It takes 3 months over budget, each followed by a full month, and there are 0 so far.",
+       "",
+       false,
+       null
+      ],
+      [
+       "Can I afford this? checks and purchase alerts aren't kept, so there's nothing to measure for them.",
+       "",
+       false,
+       null
+      ]
+     ]
+    },
+    "tip": null,
+    "pay_line": "Next pay: about $850.00 on Fri, Jan 8.\n\nPaid every other week.",
+    "pay_form": {
+     "pattern": "biweekly",
+     "days": [],
+     "next": "2038-01-08",
+     "cents": 85000,
+     "hourly_rate": null,
+     "calendar_through": null
+    },
+    "current_accounts": [
+     [
+      "Northwind Bank checking",
+      "Checking",
+      100000
+     ],
+     [
+      "Contoso Card",
+      "Card",
+      20000
+     ],
+     [
+      "Fabrikam Card",
+      "Card",
+      11200
+     ]
+    ],
+    "cards_at_month_end": [
+     [
+      "Contoso Card",
+      "$200.00"
+     ],
+     [
+      "Fabrikam Card",
+      "$112.00"
+     ]
+    ],
+    "stale_balances": null,
+    "goal": null,
+    "goal_line": "There's no savings goal yet. Tell me one, such as \"I want to save $500 by March\".",
+    "summary": [
+     {
+      "title": "SPENT IN DECEMBER SO FAR",
+      "rows": [
+       [
+        "Buffer",
+        "$37.00  (November $0.00)",
+        false,
+        null
+       ],
+       [
+        "Total",
+        "$37.00  (November $0.00)",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "INCOME",
+      "rows": [
+       [
+        "No paychecks or other income recorded",
+        "",
+        false,
+        null
+       ]
+      ]
+     },
+     {
+      "title": "NET WORTH",
+      "rows": [
+       [
+        "Not tracked for this month",
+        "",
+        false,
+        null
+       ]
+      ]
+     }
+    ],
+    "trend": [],
+    "trend_months": {
+     "title": "NET WORTH BY MONTH",
+     "rows": []
+    },
+    "credit_scores": {
+     "title": "CREDIT SCORE NOTES",
+     "rows": []
+    },
+    "bills": [],
+    "bills_line": "There are no bills yet. Tell me one, such as \"my internet bill is $55 on the 8th\".",
+    "wait_list": [],
+    "default_wait_hours": 48,
+    "searches": []
+   }
   }
  ]
 }

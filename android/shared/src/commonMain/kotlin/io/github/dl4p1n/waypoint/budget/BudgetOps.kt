@@ -662,7 +662,8 @@ class BudgetOps(
 
   /**
    * Adds a bill, or changes the one with this name. [howOften] is monthly, weekly, biweekly or once. [account] is a
-   * card, or null for checking. Anything missing is asked for, and nothing is saved until it's all there.
+   * card, or "checking" or "debit" for checking. With none given a new bill comes out of checking, and one being
+   * changed stays on the card it has. Anything missing is asked for, and nothing is saved until it's all there.
    */
   fun setBill(name: String?, cents: Long?, howOften: String?, days: List<String>, at: LocalDate?, account: String?): OpResult {
     if (name.isNullOrBlank()) return OpResult("What's the bill called?", true)
@@ -687,9 +688,10 @@ class BudgetOps(
       else -> return OpResult("How often is $label due: monthly, weekly, every other week, or once?", true)
     }
 
-    var card: String? = null
+    val existing = book.bills().firstOrNull { same(it.label, label) }
     val named = account?.trim()
-    if (!named.isNullOrEmpty() && !named.equals("checking", ignoreCase = true) && !named.equals("debit", ignoreCase = true)) {
+    var card: String? = if (named.isNullOrEmpty()) existing?.account else null
+    if (!named.isNullOrEmpty() && !named.equals(BILL_FROM_CHECKING, ignoreCase = true) && !named.equals("debit", ignoreCase = true)) {
       val found = findAccount(named)
       if (found == null) {
         val cards = data.accounts.sortedWith(accountOrder).filter { it.kind == AccountKind.Card.name }.map { it.name }
@@ -701,7 +703,6 @@ class BudgetOps(
       card = if (found.kind == AccountKind.Card.name) found.name else null
     }
 
-    val existing = book.bills().firstOrNull { same(it.label, label) }
     val item = ScheduledItem(existing?.label ?: label, -cents, dayNumbers, false, pattern, anchor, existing?.id ?: 0, account = card)
     val write =
       if (existing == null) BudgetWrite.AddSchedule(ScheduleRow(0, item.label, item.amountCents, dayNumbers.joinToString(","), false, pattern.name, anchor?.toString(), card, today.toString()))
@@ -835,6 +836,9 @@ class BudgetOps(
     const val BILL_WEEKLY = "weekly"
     const val BILL_BIWEEKLY = "biweekly"
     const val BILL_ONCE = "once"
+
+    /** The account that says a bill comes out of checking. Leaving the account out keeps a changed bill on its card. */
+    const val BILL_FROM_CHECKING = "checking"
     const val LOWEST_SCORE = 300
     const val HIGHEST_SCORE = 850
     const val MAX_GOAL_CENTS = 100_000_000L

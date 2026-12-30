@@ -58,7 +58,7 @@ enum class PayPattern { MonthDays, Weekly, Biweekly, Once }
 /**
  * Money that moves on a schedule. Days are for MonthDays, and Anchor is any one date for Weekly and Biweekly, or the
  * date for Once. Paydays land earlier when the day is on a weekend or bank holiday. Dates are exact ones from a pay
- * calendar, which win over the pattern for the span they cover. A bill has a negative amount. Account is the card
+ * calendar, or the days a repeating to-do comes on, which win over the pattern for the span they cover. A bill has a negative amount. Account is the card
  * it's charged to, or null when it comes out of checking. Amounts are estimates for particular dates.
  */
 data class ScheduledItem(

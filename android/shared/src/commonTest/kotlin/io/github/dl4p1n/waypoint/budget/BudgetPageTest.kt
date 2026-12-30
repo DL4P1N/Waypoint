@@ -158,6 +158,27 @@ class BudgetPageTest {
   }
 
   @Test
+  fun a_bank_sync_purchase_on_the_day_a_balance_was_typed_isnt_added_to_it() {
+    val accounts = listOf(
+      AccountRow("Maple Card", "Card", 20000, today.toString(), 250000, 9, 3, setAt = "${today}T00:00:00-07:00"),
+      AccountRow("Birch Card", "Card", 20000, today.toString(), 80000, 22, 17, setAt = "${today}T00:00:00-07:00"),
+    )
+    // Bank sync writes the row when it runs, which says nothing of when the card was charged: the balance has it.
+    // An alert email's time is real, so one that came after the balance still counts.
+    val data = BudgetData(
+      accounts = accounts,
+      expenses = listOf(
+        imported(1, "MEGAMART", 4000, today, "Maple Card", "teller|txn-made-up-7", "${today}T10:00:00"),
+        imported(2, "MEGAMART", 4000, today, "Birch Card", "msg-late", "${today}T10:00:00"),
+      ),
+    )
+
+    val current = read(data).currentAccounts
+    assertEquals(20000L, current.single { it.name == "Maple Card" }.balanceCents)
+    assertEquals(24000L, current.single { it.name == "Birch Card" }.balanceCents)
+  }
+
+  @Test
   fun a_purchase_typed_and_imported_counts_once_and_still_moves_its_card() {
     val data = BudgetData(
       accounts = listOf(AccountRow("Maple Card", "Card", 0, today.minusDays(5).toString(), 100000)),

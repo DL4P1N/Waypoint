@@ -291,7 +291,7 @@ class BudgetStore(
       preferences = dao.preferences().filter { it.uid.startsWith(PREF) }.associate { it.uid.removePrefix(PREF) to it.value },
       // A to-do's amount lives on the PC, and sync holds it here to send back. The forecast reads it from there, so
       // a repeating to-do with an amount is a bill on the phone as it is on the PC (GetForecastSchedule).
-      openItems = heldAmounts().let { amounts -> evening.openItems(OPEN_KINDS).map { OpenItemRow(it.id, it.title, it.kind, it.dueDate, amounts[it.uid], it.recurrence, it.dueTime) } },
+      openItems = heldAmounts().let { amounts -> evening.openItems(BudgetBook.OPEN_KINDS).map { OpenItemRow(it.id, it.title, it.kind, it.dueDate, amounts[it.uid], it.recurrence, it.dueTime, it.usualDate) } },
       // The phone keeps no capture times, so "What's helping" starts from the first purchase written down.
       firstUsedOn = null,
     )
@@ -464,9 +464,6 @@ class BudgetStore(
 
     /** Said for a file that couldn't be opened, when nothing better is known. */
     const val OPEN_PROBLEM = "That file couldn't be opened."
-
-    /** The PC's items To do lists as open, for the forecast. Purchases and shopping aren't to-dos. */
-    val OPEN_KINDS = listOf("Task", "Reminder", "Deadline", "Exam", "Event")
   }
 }
 

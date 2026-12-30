@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.budget
 
+import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.monthValue
@@ -164,7 +165,11 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
     else card.balanceCents - (cardActivity(card.name, on, anchor) - late)
   }
 
-  /** Alert purchases from the day a card's balance was set, written down after the moment it was set. */
+  /**
+   * Alert purchases from the day a card's balance was set, written down after the moment it was set. A bank sync row
+   * isn't one: it's written down when the sync ran, which says nothing of when the card was charged, and a balance
+   * typed that day may well hold it.
+   */
   private fun lateAlerts(card: BudgetAccount): Long {
     val setAt = card.setAt?.wallTimeIn(zone) ?: return 0
     if (setAt.date != card.updatedOn) return 0
@@ -173,7 +178,7 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
       val key = row.importKey
       val written = BudgetText.wallTime(row.createdAt, zone)
       if (row.account == card.name && !row.canceled && BudgetText.date(row.dueDate) == day && onCard(row) &&
-        key != null && !CardFile.isFileKey(key) && written != null && written > setAt
+        key != null && !CardFile.isFileKey(key) && !key.startsWith(StatementImport.BANK_KEY_PREFIX, ignoreCase = true) && written != null && written > setAt
       ) row.amountCents ?: 0L else 0L
     }
   }
@@ -355,8 +360,8 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
   }
 
   /**
-   * The schedule plus any open repeating to-do that carries an amount, at its next date. A to-do named like a bill
-   * on the schedule is that bill. Once an hourly rate is set, the main paycheck is estimated from the shifts in each
+   * The schedule plus any open repeating to-do that carries an amount, on the day it's due and each time it repeats
+   * after that ([BudgetMath.repeatDates]). A to-do named like a bill on the schedule is that bill. Once an hourly rate is set, the main paycheck is estimated from the shifts in each
    * pay period; without one it keeps its flat amount. A transfer already seen leaving checking ahead of its date is
    * left out for that date, since the balance is already down by it. A bill that fell due today, or since its balance
    * was set, and that no bank has shown paid is marked as still owed ([DueNow.bills]), and so is an open to-do that's
@@ -380,14 +385,22 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
         .thenBy { item -> BudgetText.date(item.dueDate)?.let { day -> item.dueTime?.let { day.atTime(BudgetText.time(it)) } } ?: LATEST_MOMENT },
     )
     val bills = open
-      .filter { it.recurrence != null && BudgetText.date(it.dueDate) != null && (it.amountCents ?: 0) > 0 && it.kind != "Expense" }
+      .filter { it.recurrence != null && BudgetText.date(it.dueDate) != null && (it.amountCents ?: 0) > 0 && it.kind in OPEN_KINDS }
       .filter { item -> billNames.none { it.equals(item.title, ignoreCase = true) } }
-      .map { item ->
+      .mapNotNull { item ->
         val due = BudgetText.date(item.dueDate)!!
-        ScheduledItem(item.title, -item.amountCents!!, emptyList(), pattern = PayPattern.Once, anchor = due, owed = if (due <= today) setOf(due) else null)
+        // A way of repeating this version doesn't know is no bill here, as the PC leaves such an item out altogether.
+        val recurs = repeatOf(item.recurrence!!) ?: return@mapNotNull null
+        ScheduledItem(
+          item.title, -item.amountCents!!, emptyList(), pattern = PayPattern.Once, anchor = due,
+          dates = BudgetMath.repeatDates(recurs, due, BudgetText.date(item.usualDate), today), owed = if (due <= today) setOf(due) else null,
+        )
       }
     return DueNow.bills(today, schedule + bills, accounts(), paidRows(today))
   }
+
+  /** How a to-do repeats, as the PC's Recurrence.TryParse reads it, or null when it can't be read. */
+  private fun repeatOf(text: String): Recurrence? = if (text.split('/').size == 3) runCatching { Recurrence.parse(text) }.getOrNull() else null
 
   /**
    * What the banks have shown in the last few weeks, through a day, for [DueNow] (the PC's GetPaidRows): rows going out
@@ -734,5 +747,8 @@ internal class BudgetBook(private val data: BudgetData, private val zone: TimeZo
 
     /** What Until payday says before there's a schedule. It points at +, which works with AI off too. */
     const val NO_PAY_SCHEDULE = "No pay schedule yet. Add one with + and Pay schedule on Budget."
+
+    /** The kinds To do lists as open, for the forecast. Purchases, shopping and notes aren't to-dos, on the PC either. */
+    val OPEN_KINDS = listOf("Task", "Reminder", "Deadline", "Exam", "Event")
   }
 }
