@@ -46,7 +46,7 @@ class PhoneReminders(
   /** The notifications for those reminders, and the doses' (their next days too), after now. */
   suspend fun planned(now: LocalDateTime = clock()): List<PhoneNotification> {
     val (rows, items) = open()
-    return TodoNotifications.plan(rows, items, now) + DoseNotifications.plan(doses.open(), rows, now)
+    return TodoNotifications.plan(rows, items, now) + DoseNotifications.plan(doses.open(), rows, now, doses.stillToAsk())
   }
 
   /**
@@ -57,7 +57,7 @@ class PhoneReminders(
   suspend fun missed(since: LocalDateTime, now: LocalDateTime, shown: Collection<String>): List<PhoneNotification> {
     val (rows, items) = open()
     val came =
-      (TodoNotifications.plan(rows, items.filterValues { it.repeatMinutes == null }, since) + DoseNotifications.plan(doses.open(), rows, since))
+      (TodoNotifications.plan(rows, items.filterValues { it.repeatMinutes == null }, since) + DoseNotifications.plan(doses.open(), rows, since, doses.stillToAsk()))
         .filter { it.at <= now && it.id !in shown }
         .sortedBy { it.at }
         .associateBy { it.extras[PhoneActions.ITEM] }

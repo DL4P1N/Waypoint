@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.data.inMemoryWaypointDatabaseBuilder
 import io.github.dl4p1n.waypoint.notify.DoseCard
 import io.github.dl4p1n.waypoint.notify.DoseNotifications
 import io.github.dl4p1n.waypoint.notify.PhoneActions
+import io.github.dl4p1n.waypoint.notify.PhoneReminders
 import io.github.dl4p1n.waypoint.todo.TodoStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -331,6 +332,108 @@ class DoseStoreTest {
     doses.answer(id, LocalDate(2026, 12, 18), DoseAnswer.NotNow, followUp = false)
     doses.answer(id, LocalDate(2026, 12, 18), DoseAnswer.Skip, followUp = false)
     assertEquals(listOf("2026-12-19T23:50:00"), db.reminders().forItem(id).map { it.remindAt })
+  }
+
+  /** The made-up 10 PM pill on the 16th went by, and midnight moved it on to the 17th. Its card is still up. */
+  private suspend fun lastNightsCard(todo: TodoStore, doses: DoseStore): Long {
+    val id = todo.add(night).id
+    at(17, 0, 0)
+    doses.catchUp()
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+    return id
+  }
+
+  @Test
+  fun not_now_just_after_midnight_on_last_nights_card_comes_back_once() = withDoses { db, todo, doses ->
+    val id = lastNightsCard(todo, doses)
+    at(17, 0, 5)
+    assertEquals("Back once in 10 minutes: Made up vitamin", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    assertEquals(listOf("2026-12-17T00:15:00" to true, "2026-12-17T22:00:00" to false), db.reminders().forItem(id).map { it.remindAt to it.followUp })
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+
+    // The one that comes back is for the 16th and has no Not now, even after a sync took the day off its reminder.
+    db.reminders().forItem(id).filter { it.followUp }.forEach { db.reminders().delete(it.id); db.reminders().insert(it.copy(id = 0, dueOn = null)) }
+    val card = DoseNotifications.plan(doses.open(), db.reminders().open(), now).first()
+    assertEquals(DoseNotifications.id(DoseCard(id, LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 17, 0, 15))), card.id)
+    assertEquals(PhoneActions.DOSE_ONCE, card.category)
+    // Pressed again while it's on its way, it's still the one.
+    assertEquals("Back once in 10 minutes: Made up vitamin", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    assertEquals(2, db.reminders().forItem(id).size)
+
+    // Its answer counts for that night and leaves tonight's alone.
+    at(17, 0, 16)
+    assertEquals("Made up vitamin: marked taken at 12:16 AM, for yesterday's dose.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.Took, followUp = true))
+    assertEquals(listOf(LocalDate(2026, 12, 16)), doses.taken(id).map { it.dueOn })
+    assertEquals("2026-12-17", todo.find(id)!!.dueDate)
+    assertEquals(listOf("2026-12-17T22:00:00"), db.reminders().forItem(id).map { it.remindAt })
+    assertEquals(listOf("2026-12-16" to HistoryAction.DONE), db.history().forItem(id).map { it.dueDate to it.action })
+  }
+
+  @Test
+  fun the_card_not_now_brought_back_after_midnight_doesnt_come_back_again() = withDoses { db, todo, doses ->
+    val id = lastNightsCard(todo, doses)
+    at(17, 0, 5)
+    doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false)
+    // It went off, as Android drops it then. It has no Not now; if one reached here anyway, nothing would come back.
+    at(17, 0, 16)
+    db.reminders().forItem(id).filter { it.followUp }.forEach { db.reminders().delete(it.id) }
+    assertEquals("Made up vitamin has already moved on to its next time.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = true))
+    assertEquals(listOf("2026-12-17T22:00:00"), db.reminders().forItem(id).map { it.remindAt })
+  }
+
+  @Test
+  fun not_now_on_a_card_from_longer_ago_than_a_late_took_it_reaches_says_it_moved_on() = withDoses { db, todo, doses ->
+    val id = lastNightsCard(todo, doses)
+    // Six hours after 10 PM, a Took it from To do would be tonight's, so the card no longer comes back.
+    at(17, 4, 0)
+    assertEquals("Made up vitamin has already moved on to its next time.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    at(17, 15, 0)
+    assertEquals("Made up vitamin has already moved on to its next time.", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    assertEquals(listOf("2026-12-17T22:00:00"), db.reminders().forItem(id).map { it.remindAt })
+    // A minute sooner it still did.
+    at(17, 3, 59)
+    assertEquals("Back once in 10 minutes: Made up vitamin", doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+  }
+
+  @Test
+  fun not_now_after_midnight_on_a_night_already_answered_brings_nothing_back() = withDoses { db, todo, doses ->
+    val skipped = todo.add(night).id
+    val taken = todo.add(night.copy(title = "Made up drops")).id
+    at(16, 22, 30)
+    doses.answer(skipped, LocalDate(2026, 12, 16), DoseAnswer.Skip, followUp = false)
+    doses.answer(taken, LocalDate(2026, 12, 16), DoseAnswer.Took, followUp = false)
+    at(17, 0, 5)
+    doses.catchUp()
+    assertEquals("Made up vitamin has already moved on to its next time.", doses.answer(skipped, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    assertEquals("Already marked taken yesterday at 10:30 PM.", doses.answer(taken, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    assertEquals(listOf("2026-12-17T22:00:00"), db.reminders().forItem(skipped).map { it.remindAt })
+    assertEquals(listOf("2026-12-17T22:00:00"), db.reminders().forItem(taken).map { it.remindAt })
+  }
+
+  @Test
+  fun not_now_after_midnight_with_several_doses_only_brings_back_its_own() = withDoses { db, todo, doses ->
+    val id = lastNightsCard(todo, doses)
+    val other = todo.add(night.copy(title = "Made up drops", dueDate = "2026-12-17", dueTime = "21:00")).id
+    at(17, 0, 5)
+    doses.answer(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false)
+    assertEquals(listOf("2026-12-17T21:00:00"), db.reminders().forItem(other).map { it.remindAt })
+    // The next midnight lets it go with its night, unanswered.
+    at(18, 0, 0)
+    doses.catchUp()
+    assertEquals(listOf("2026-12-18T22:00:00"), db.reminders().forItem(id).map { it.remindAt })
+  }
+
+  @Test
+  fun the_iphone_that_slept_through_midnight_brings_last_nights_card_back_too() = withDoses { db, todo, doses ->
+    val id = todo.add(night).id
+    val phone = PhoneReminders(db, { now }, todo, doses)
+    // Nothing woke it at midnight: the button's own look moves the dose on first.
+    at(17, 0, 5)
+    assertEquals("Back once in 10 minutes: Made up vitamin", phone.answerDose(id, LocalDate(2026, 12, 16), DoseAnswer.NotNow, followUp = false))
+    val card = phone.planned(now).first { DoseNotifications.cardOf(it.id) != null }
+    assertEquals(DoseNotifications.id(DoseCard(id, LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 17, 0, 15))), card.id)
+    assertEquals(PhoneActions.DOSE_ONCE, card.category)
+    assertEquals(listOf("2026-12-16" to HistoryAction.PAST), db.history().forItem(id).map { it.dueDate to it.action })
   }
 
   @Test

@@ -109,6 +109,64 @@ public sealed partial class WaypointWorker
         }
     }
 
+    /// <summary>The days still to ask about that this PC saw coming, by dose, day and time. Never kept or synced.</summary>
+    private readonly HashSet<string> _doseAsksAhead = [];
+
+    /// <summary>Those that were shown, until they're answered or their day is over, so a clock that goes back an hour doesn't show one twice.</summary>
+    private readonly HashSet<string> _doseAsksShown = [];
+
+    /// <summary>
+    /// A dose's day that another device's midnight ended while it isn't over here (<see cref="Data.WaypointDatabase.GetDoseAsks"/>)
+    /// has no reminder left to come due, so its card is shown from here at the dose's time, for that day. Only one seen
+    /// before its time is shown, and once: a day that ended elsewhere after this PC had already asked isn't asked about
+    /// again, and one answered meanwhile is no longer among them.
+    /// </summary>
+    private void CheckDoseAsks()
+    {
+        var now = _clock();
+        var asks = _database.GetDoseAsks(now);
+        var due = new List<DueReminder>();
+        lock (_doseAsksAhead)
+        {
+            foreach (var ask in asks)
+            {
+                var key = DoseAskKey(ask);
+                if (_doseAsksShown.Contains(key))
+                {
+                    continue;
+                }
+
+                if (string.CompareOrdinal(ask.RemindAt, now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)) > 0)
+                {
+                    _doseAsksAhead.Add(key);
+                }
+                else if (_doseAsksAhead.Remove(key))
+                {
+                    _doseAsksShown.Add(key);
+                    due.Add(ask);
+                }
+            }
+
+            var open = asks.Select(DoseAskKey).ToHashSet(StringComparer.Ordinal);
+            _doseAsksAhead.IntersectWith(open);
+            _doseAsksShown.IntersectWith(open);
+        }
+
+        foreach (var ask in due)
+        {
+            if (Discord is { } discord && !(_database.GetPreference(PhoneOnlyPreference) == "1" && PhonePaired()))
+            {
+                _ = Tracked(() => SendReminderAsync(discord, ask));
+            }
+            else
+            {
+                _host.ShowReminder(ask, () => { });
+            }
+        }
+    }
+
+    private static string DoseAskKey(DueReminder ask) => $"{ask.Item.Id}@{ask.DueOn:O}/{ask.RemindAt}";
+
     /// <summary>
     /// This PC's own choice, never synced: with a phone paired, "Phone only" keeps reminders off Discord, so they show on
     /// this PC's cards and ring on the phone. Unset or anything else keeps sending them to Discord.

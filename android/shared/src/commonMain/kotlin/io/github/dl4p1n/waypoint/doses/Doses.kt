@@ -306,15 +306,27 @@ object Doses {
    * The day a dose's reminder is for when it carries none of its own, the PC's Doses.CardDay: the dose's day, except
    * for the one Not now brings back ([followUp]) when it goes off before the dose's time. Less than [EARLY_HOURS]
    * before, it's still for that dose: it came from a reminder set ahead of it, such as an hour before, and a Took it
-   * then would count for it anyway. Any earlier, the dose has moved on since Not now was pressed, so it's for the night
-   * before: Not now at 11:53 PM comes back at 12:03 AM for the night it was set. Null with no day.
+   * then would count for it anyway. Any earlier, the dose has moved on since Not now was pressed, so it's for the dose
+   * whose time had last come by then: Not now at 11:53 PM comes back at 12:03 AM for the night it was set, and one
+   * pressed at 10 PM on a phone whose day another device's midnight had already ended comes back at 10:10 PM for that
+   * same day. Null with no day.
    */
   fun cardDay(dueOn: LocalDate?, dueAt: LocalTime?, followUp: Boolean, at: LocalDateTime): LocalDate? {
     val day = dueOn ?: return null
     val time = dueAt ?: return day
     val due = LocalDateTime(day, time)
-    return if (followUp && at.isBefore(due) && !at.plusHours(EARLY_HOURS).isAfter(due)) at.date.minusDays(1) else day
+    if (!followUp || !at.isBefore(due) || at.plusHours(EARLY_HOURS).isAfter(due)) return day
+    return if (at.time < time) at.date.minusDays(1) else at.date
   }
+
+  /**
+   * Whether Not now on a card for [day] still brings it back once the dose has moved on from that day: the day isn't
+   * over here, or its time went by less than [LATE_HOURS] ago, as long as a Took it with no day of its own would still
+   * count for it. Not now on last night's 10 PM card at 12:05 AM comes back at 12:15 AM; the next afternoon it
+   * doesn't. The PC's Doses.ComesBack.
+   */
+  fun comesBack(day: LocalDate, dueAt: LocalTime?, now: LocalDateTime): Boolean =
+    !day.isBefore(now.date) || (dueAt != null && LocalDateTime(day, dueAt).plusHours(LATE_HOURS).isAfter(now))
 
   /**
    * [cardDay] for one of the dose's reminder rows: the day this phone kept on it when it has one (a sync, which doesn't

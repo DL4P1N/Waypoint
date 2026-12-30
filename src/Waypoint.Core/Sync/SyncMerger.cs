@@ -870,8 +870,9 @@ public sealed class SyncMerger
     }
 
     /// <summary>
-    /// Rule 4: two current closes of one occurrence are one close made twice. Done beats Past, otherwise the newer
-    /// entry stays. The others are deleted with the merge's own stamp.
+    /// Rule 4: two current closes of one occurrence are one close made twice. Done beats Past, a Past written on the
+    /// day itself (Skip) beats one written after it, otherwise the newer entry stays. The others are deleted with the
+    /// merge's own stamp.
     /// </summary>
     private void JoinCloses()
     {
@@ -886,7 +887,7 @@ public sealed class SyncMerger
             foreach (var occurrence in CurrentCloses(source, item!).GroupBy(close => close.Text("due_date") ?? "").Where(group => group.Count() > 1))
             {
                 var closes = occurrence.OrderBy(close => close.Uid, StringComparer.Ordinal).ToList();
-                var stays = closes.Aggregate(Better);
+                var stays = Answered(closes).Aggregate(Better);
                 var stamp = HlcStamp.DerivedFrom(closes.SelectMany(close => close.Stamps()));
                 foreach (var close in closes.Where(close => close != stays))
                 {
@@ -895,6 +896,24 @@ public sealed class SyncMerger
             }
         }
     }
+
+    /// <summary>
+    /// Of closes that are all Past, the ones written on their own day when only some were: that's Skip, the user's word
+    /// on the day, and Past written after it only means the day went by with no answer. Otherwise all of them.
+    /// </summary>
+    private static List<MergeRecord> Answered(List<MergeRecord> closes)
+    {
+        if (closes.Any(close => close.Text("action") != "Past"))
+        {
+            return closes;
+        }
+
+        var said = closes.Where(OnItsDay).ToList();
+        return said.Count > 0 && said.Count < closes.Count ? said : closes;
+    }
+
+    private static bool OnItsDay(MergeRecord close) =>
+        close.Text("happened_at") is { Length: >= 10 } at && close.Text("due_date") is { } due && string.CompareOrdinal(at[..10], due) <= 0;
 
     private static MergeRecord Better(MergeRecord a, MergeRecord b)
     {

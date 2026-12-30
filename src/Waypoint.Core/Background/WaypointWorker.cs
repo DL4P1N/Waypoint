@@ -266,6 +266,7 @@ public sealed partial class WaypointWorker
         Guarded(CheckClassAlert);
         Guarded(() => _database.MoveOnPastDoses(_clock()));
         Guarded(CheckReminders);
+        Guarded(CheckDoseAsks);
         Guarded(CheckBedtime);
         Guarded(CheckLateNight);
         Guarded(CheckWaitList);

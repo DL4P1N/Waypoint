@@ -188,7 +188,10 @@ class NotificationRefill(
       val eveningList = evening.notifications(nights).map(EveningPhoneNotifications::of)
       val calendarList = calendar?.planned(now).orEmpty()
       val leaveList = leave?.planned(now).orEmpty()
-      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty(), session = checkIns)
+      // While doses are set ahead, the note to open Waypoint is set a day before they'd run out, and moves on with them.
+      val list = NotificationSchedule.merge(todo, eveningList, calendarList, leaveList, money = moneyLook?.ahead.orEmpty(), session = checkIns, now = now)
+      // Waypoint is running, so one that was said has done its work.
+      if (access == NotificationAccess.Allowed && NotificationSchedule.MORE_ID in delivered) center.removeDelivered(listOf(NotificationSchedule.MORE_ID))
       var set = 0
       if (access == NotificationAccess.Allowed) {
         val keep = list.map { it.id }.toSet() + immediate.map { it.id } + moneyShown + going.map { it.first }
@@ -224,7 +227,7 @@ class NotificationRefill(
           leave = list.count { it.kind == PhoneKind.Leave },
           money = list.count { it.kind == PhoneKind.Money },
           session = list.count { it.kind == PhoneKind.Session },
-          cut = list.any { it.id == NotificationSchedule.MORE_ID },
+          cut = list.map { it.id }.toSet().let { set -> (todo + checkIns + eveningList + calendarList + leaveList).any { it.id !in set } },
           set = set,
           pending = if (access == NotificationAccess.Allowed) center.pending().size else pending.size,
           shownNow = shownNow,
