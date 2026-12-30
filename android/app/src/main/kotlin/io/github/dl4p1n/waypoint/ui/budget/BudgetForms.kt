@@ -220,7 +220,9 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
       add(TextBox("day", "Day of the month, such as 12", number = true, visibleWhen = { !removing(it) && often(it) == BudgetOps.BILL_MONTHLY }))
       add(DateBox("next", "Next due", today, visibleWhen = { !removing(it) && often(it) != BudgetOps.BILL_MONTHLY }))
       if (cards.isNotEmpty()) {
-        add(ChoiceBox("account", "Paid from", listOf(FormChoice("Checking", "")) + cards.map { FormChoice(it.name, it.name) }, visibleWhen = { !removing(it) }))
+        // The form doesn't know a bill until it's saved, so with some already kept it starts on leaving a bill's card alone.
+        val same = if (bills.isNotEmpty()) listOf(FormChoice("No change (a new bill: Checking)", true)) else emptyList()
+        add(ChoiceBox("account", "Paid from", same + FormChoice("Checking", "") + cards.map { FormChoice(it.name, it.name) }, visibleWhen = { !removing(it) }))
       }
     }
     return FormSpec("Bill", "Save", fields) { values ->
@@ -232,8 +234,8 @@ class BudgetForms(private val state: BudgetState, private val vm: BudgetViewMode
         if (monthly && days.isEmpty()) {
           OpReply("What day of the month is it due?", true)
         } else {
-          // The field always shows where the bill is paid from, so Checking is said outright: none would keep a changed bill's card.
-          val account = if (cards.isNotEmpty()) (values.choice("account") as? String)?.ifEmpty { null } ?: BudgetOps.BILL_FROM_CHECKING else null
+          // None keeps a changed bill's card, so Checking is said outright when it was picked.
+          val account = (values.choice("account") as? String)?.ifEmpty { BudgetOps.BILL_FROM_CHECKING }
           vm.submit { setBill(values.text("name"), values.cents("amount"), often(values), days, if (monthly) null else values.date("next"), account) }
         }
       }

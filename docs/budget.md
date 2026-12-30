@@ -56,7 +56,7 @@ A repeating to-do with an amount is a bill each time it repeats: "pay the sitter
 
 **+** then **Set a card limit** also takes a card's closing day and autopay day. With an autopay day, the card's balance and the bills charged to it leave checking that day in the forecast (nothing leaves, and nothing comes in, for a card the bank owes you money on). Bills charged after that statement closes leave with the autopay after it. "Can I afford this?" on that card works out checking through the autopay that will really take the purchase, even when that's more than 35 days off, and judges checking from that day on. Until a card has an autopay day, a bill charged to it counts against checking on the day it's due, and a purchase on it is counted as coming out of checking now, which the answer says. Leave a field empty to keep what's there; 0 clears a day.
 
-A bill stays on the card it's charged to when you change it without naming one: after "phone plan is $45 on the 12th on Contoso Card", "phone plan is $50 on the 12th" keeps it on Contoso Card. Say "from checking" or "debit" to move it off, or pick **Checking** in the form.
+A bill stays on the card it's charged to when you change it without naming one: after "phone plan is $45 on the 12th on Contoso Card", "phone plan is $50 on the 12th" keeps it on Contoso Card. Say "from checking" or "debit" to move it off, or pick **Checking** under **Paid from** in the form, which starts on **No change** once you have a bill.
 
 ## Wait list
 

@@ -169,6 +169,7 @@ public sealed class BudgetViewTests
     });
 
     [Theory]
+    [InlineData(BudgetView.SameAccount, "Contoso Card")]
     [InlineData("Checking", null)]
     [InlineData("Contoso Card", "Contoso Card")]
     public void The_bill_form_saves_a_changed_bill_to_what_paid_from_shows(string paidFrom, string? account) => Ui.Run(ui =>
@@ -184,7 +185,7 @@ public sealed class BudgetViewTests
             Box("Amount").Text = "50";
             Box("Day of the month").Text = "12";
             var list = UiTest.Descendants<ListBox>(form).Single(choices => System.Windows.Automation.AutomationProperties.GetName(choices) == "Paid from");
-            // The field starts on Checking whatever the bill is on, so saving it as shown has to mean checking.
+            // The form can't show which card a bill is on, so it starts on leaving it there.
             shown = ((FormChoice)list.SelectedItem).Label;
             list.SelectedItem = list.Items.Cast<FormChoice>().Single(choice => choice.Label == paidFrom);
             UiTest.Call(form, "OnDoneClicked", form, new RoutedEventArgs());
@@ -205,7 +206,7 @@ public sealed class BudgetViewTests
             _formShown = null;
         }
 
-        Assert.Equal("Checking", shown);
+        Assert.Equal(BudgetView.SameAccount, shown);
         var bill = Assert.Single(ui.Database.GetBills());
         Assert.Equal((-5000L, account), (bill.AmountCents, bill.Account));
     });

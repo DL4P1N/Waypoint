@@ -814,6 +814,9 @@ public partial class BudgetView : UserControl
         Open(form);
     }
 
+    /// <summary>The first Paid from choice once there are bills: a changed bill stays on its card, and a new one is paid from checking.</summary>
+    internal const string SameAccount = "No change (a new bill: Checking)";
+
     /// <summary>A bill with an amount, so the forecast and "Can I afford this?" count it. The same name changes that bill.</summary>
     private void SetBill()
     {
@@ -848,7 +851,9 @@ public partial class BudgetView : UserControl
         var cards = Cards;
         if (cards.Count > 0)
         {
-            form.AddChoice("account", "Paid from", cards.Select(card => new FormChoice(card.Name, card.Name)).Prepend(new FormChoice("Checking", "")).ToList(), visibleWhen: () => !Removing());
+            // The form doesn't know a bill until it's saved, so with some already kept it starts on leaving a bill's card alone.
+            List<FormChoice> from = [.. bills.Count > 0 ? [new FormChoice(SameAccount, true)] : Array.Empty<FormChoice>(), new FormChoice("Checking", ""), .. cards.Select(card => new FormChoice(card.Name, card.Name))];
+            form.AddChoice("account", "Paid from", from, visibleWhen: () => !Removing());
         }
 
         form.Submit = values =>
@@ -865,8 +870,8 @@ public partial class BudgetView : UserControl
                 return new OpReply("What day of the month is it due?", true);
             }
 
-            // The field always shows where the bill is paid from, so Checking is said outright: none would keep a changed bill's card.
-            var account = cards.Count > 0 ? values.Choice("account") as string is { Length: > 0 } picked ? picked : WaypointDatabase.BillFromChecking : null;
+            // None keeps a changed bill's card, so Checking is said outright when it was picked.
+            var account = values.Choice("account") is string picked ? picked.Length > 0 ? picked : WaypointDatabase.BillFromChecking : null;
             DateTime? next = monthly ? null : values.Date("next").ToDateTime(TimeOnly.MinValue);
             return _database.SetBill(values.Text("name"), values.Cents("amount"), Often(), days, next, account, Today);
         };
