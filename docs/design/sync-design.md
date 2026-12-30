@@ -382,7 +382,8 @@ again later merges cleanly.
   later version either: it's refused before the merge looks at what it doesn't know (1.2), so it is in neither
   `sync_held` nor the change log, and is never passed on.
 - **Device preferences** (never sync): the reminder card sound, the notes folder roots, every `discord_*`
-  key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`.
+  key, `late_checkin_*`, the one-time repair and backfill flags, `bedtime_snooze`, and how far the PC read email
+  (`outlook_*`, `waiting_heard`).
 - **Secrets** (never sync, never in the database): the Discord token, the alert email
   sign-in, Teller tokens and certificate, the sync device key and TLS key, and pairing codes.
 

@@ -218,9 +218,13 @@ public sealed partial class WaypointWorker
 
         if (TakeId(action, WaitingFollowUp) is { } followUp)
         {
-            return _database.GetWaiting().FirstOrDefault(waiting => waiting.ItemId == followUp) is { } waiting
-                ? new ButtonResult(DiscordText.Reply(WaitingOn.DraftReply(waiting)) with { Actions = WaitingActions(waiting.ItemId)[1..] })
-                : new ButtonResult(Outcome: "That one isn't waiting anymore");
+            if (_database.GetWaiting().FirstOrDefault(waiting => waiting.ItemId == followUp) is not { } waiting)
+            {
+                return new ButtonResult(Outcome: "That one isn't waiting anymore");
+            }
+
+            _database.FollowedUp(waiting.ItemId);
+            return new ButtonResult(DiscordText.Reply(WaitingOn.DraftReply(waiting)) with { Actions = WaitingActions(waiting.ItemId)[1..] });
         }
 
         if (TakeId(action, WaitingStill) is { } still)

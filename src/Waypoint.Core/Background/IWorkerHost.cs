@@ -40,8 +40,11 @@ public interface IWorkerHost
 /// </summary>
 public sealed record LateNightPrompt(DateOnly Morning, bool StopTime, string Headline, string Text, IReadOnlyList<string> Unmarked);
 
-/// <summary>One line of the Connections section. Status only: what's in settings.json is never shown or changed here.</summary>
-public sealed record ConnectionStatus(string Name, string State)
+/// <summary>
+/// One line of the Connections section. Status only: what's in settings.json is never shown or changed here. One with a
+/// sign-in to take away has a Disconnect button beside it.
+/// </summary>
+public sealed record ConnectionStatus(string Name, string State, bool CanDisconnect = false)
 {
     /// <summary>What a screen reader says for the line in Settings, rather than the record's fields.</summary>
     public override string ToString() => $"{Name}: {State}";

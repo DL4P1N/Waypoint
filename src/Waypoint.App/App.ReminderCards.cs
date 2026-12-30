@@ -72,12 +72,19 @@ public partial class App
 
         // A waiting-on nudge gets Follow up, Still waiting, and Done, all answered here without the sorter.
         var waitingOn = _database.WaitingFor(reminder);
+        if (waitingOn is not null)
+        {
+            // Their reply, a better one, or the follow-up day: the newer card takes the place of one still up.
+            _openCards?.MakeWayFor(reminder, DateTime.Now);
+        }
+
         var waiting = waitingOn is null
             ? null
             : new ReminderWaiting(
                 () =>
                 {
                     _database.DismissReminder(reminder);
+                    _database.FollowedUp(waitingOn.ItemId);
                     _itemsWindow.ShowReply(WaitingOn.DraftReply(waitingOn));
                     _itemsWindow.ShowList();
                 },

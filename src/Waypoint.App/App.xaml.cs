@@ -545,37 +545,28 @@ public partial class App : System.Windows.Application
 
     private async System.Threading.Tasks.Task ConnectEmailAsync()
     {
-        if (_worker.Outlook is not { } outlook)
+        var codeShown = false;
+        var reply = await _worker.ConnectEmailAsync(code =>
         {
-            _itemsWindow.ShowReply(EmailNotSetUp);
-            _itemsWindow.ShowList();
-            return;
-        }
-
-        try
-        {
-            var code = await outlook.BeginSignInAsync();
             _itemsWindow.ShowReply($"Enter code {code.UserCode} on the Microsoft page that just opened, then sign in to the mailbox.");
             _itemsWindow.ShowList();
+            codeShown = true;
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(code.VerificationUri) { UseShellExecute = true });
+        });
 
-            var connected = await outlook.FinishSignInAsync(code);
-            _itemsWindow.ShowReply(connected ? "Email connected." : "That sign-in didn't finish. Try Connect email again.");
-            _ = _worker.PollEmailAsync();
-        }
-        catch (Waypoint.Core.Email.EmailSignInException refused)
+        _itemsWindow.ShowReply(reply);
+        if (!codeShown)
         {
-            // Microsoft turned the app down, so trying again changes nothing: say what it said.
-            _itemsWindow.ShowReply($"Couldn't connect email. {refused.Message}");
             _itemsWindow.ShowList();
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException or KeyNotFoundException or System.ComponentModel.Win32Exception)
-        {
-            _itemsWindow.ShowReply($"Couldn't connect email. {PlainProblem.Report(exception)} Try Connect email again in a moment.");
-        }
-    }
 
-    private const string EmailNotSetUp = "Email isn't set up yet. Add its app ID on the Settings page first.";
+        if (reply == WaypointWorker.EmailConnected)
+        {
+            _ = _worker.PollEmailAsync();
+        }
+
+        RefreshStatus();
+    }
 
     /// <summary>Follows a typed theme change, and leaves the brushes alone otherwise.</summary>
     private void ApplyTheme()

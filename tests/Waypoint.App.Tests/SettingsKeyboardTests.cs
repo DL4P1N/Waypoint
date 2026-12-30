@@ -72,6 +72,33 @@ public sealed class SettingsKeyboardTests
     });
 
     [Fact]
+    public void Disconnect_shows_beside_email_only_while_it_is_signed_in_and_says_what_it_did() => Ui.Run(ui =>
+    {
+        var settings = new MemorySettings { EmailConnected = true };
+        var view = new SettingsView();
+        view.Connect(settings, ui.Database, null, new BedtimeSettings(), () =>
+        [
+            new ConnectionStatus("Calendars", "Not set up."),
+            new ConnectionStatus("Email", settings.EmailConnected ? "Connected." : "Not signed in yet.", settings.EmailConnected),
+        ], () => { });
+        ui.Host(view);
+        view.Load();
+        view.ShowSection("connections");
+        ui.Pump();
+
+        var disconnect = UiTest.Descendants<Button>(view).Single(button => button.IsVisible && Equals(button.Content, "Disconnect"));
+        Assert.Equal("Disconnect Email", AutomationProperties.GetName(disconnect));
+        ui.Focus(disconnect);
+        Click(disconnect);
+        ui.Pump();
+
+        Assert.False(settings.EmailConnected);
+        Assert.Equal("Email disconnected.", UiTest.Named<TextBlock>(view, "EmailNote").Text);
+        Assert.DoesNotContain(UiTest.Descendants<Button>(view), button => button.IsVisible && Equals(button.Content, "Disconnect"));
+        Assert.Equal("Email app ID", Focused());
+    });
+
+    [Fact]
     public void Removing_a_row_moves_the_keyboard_to_the_next_one_and_after_the_last_to_Undo() => Ui.Run(ui =>
     {
         var view = Open(ui, WithHours(), "work", refreshes: true);

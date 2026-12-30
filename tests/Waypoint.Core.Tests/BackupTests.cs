@@ -517,6 +517,20 @@ public sealed class BackupTests : IDisposable
         public void Post(Action action) => action();
     }
 
+    [Theory]
+    [InlineData("1", "")]
+    [InlineData("", "1")]
+    public void Whether_Microsoft_ended_the_email_sign_in_is_as_it_was_before_the_restore(string inBackup, string before)
+    {
+        _database.SetPreference("outlook_signed_out", inBackup);
+        var path = _database.BackUpNow(Now);
+        _database.SetPreference("outlook_signed_out", before);
+
+        Assert.True(_database.RestoreBackup(path, Now.AddMinutes(1)).Restored);
+
+        Assert.Equal(before, _database.GetPreference("outlook_signed_out"));
+    }
+
     private sealed class NoTokens : ITokenStore
     {
         public string? Load() => null;

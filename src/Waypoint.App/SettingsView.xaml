@@ -683,10 +683,27 @@
                         <ItemsControl x:Name="Connections">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Margin="0,0,0,10">
-                                        <TextBlock FontSize="14" Text="{Binding Name}" Foreground="{DynamicResource PrimaryText}" />
-                                        <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding State}" Foreground="{DynamicResource SecondaryText}" />
-                                    </StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Button DockPanel.Dock="Right"
+                                                Margin="8,0,0,0"
+                                                Content="Disconnect"
+                                                AutomationProperties.Name="{Binding Name, StringFormat=Disconnect {0}}"
+                                                Click="OnEmailDisconnected">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CanDisconnect}" Value="False">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <StackPanel>
+                                            <TextBlock FontSize="14" Text="{Binding Name}" Foreground="{DynamicResource PrimaryText}" />
+                                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding State}" Foreground="{DynamicResource SecondaryText}" />
+                                        </StackPanel>
+                                    </DockPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -701,7 +718,7 @@
                         </StackPanel>
                         <TextBlock x:Name="EmailNote" Style="{StaticResource Note}" Visibility="Collapsed" />
                         <TextBlock Style="{StaticResource Note}"
-                                   Text="Email is only read to notice a reply from someone you're waiting on. Money comes from bank sync and bank files, never email. The app ID is the Application (client) ID of the app made for Waypoint in Azure, set to take personal accounts and to allow public client flows. Only a personal Outlook mailbox can be connected. Once it's saved, choose Connect email in the tray menu to sign in." />
+                                   Text="Email is only read to notice a reply from someone you're waiting on. Money comes from bank sync and bank files, never email. The app ID is the Application (client) ID of the app made for Waypoint in Azure, set to take personal accounts and to allow public client flows. Only a personal Outlook mailbox can be connected. Once it's saved, choose Connect email in the tray menu to sign in. Once it's connected, Disconnect above takes the sign-in off this PC again." />
 
                         <TextBlock x:Name="SetUpElsewhere"
                                    Style="{StaticResource Note}"

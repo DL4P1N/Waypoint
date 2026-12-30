@@ -81,6 +81,8 @@ internal sealed class EmptySettings : ISettingsData
 
     public string SaveAlertEmail(AlertEmailForm form) => NotSaved;
 
+    public Task<string> DisconnectEmailAsync() => Task.FromResult(NotSaved);
+
     public IReadOnlyList<ClassMeeting> GetRegularSchedule() => [];
 
     public ScheduleReply SaveRegularEntry(ClassMeeting entry) => new(NotSaved, false);

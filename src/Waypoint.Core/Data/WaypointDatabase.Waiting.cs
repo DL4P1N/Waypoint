@@ -74,7 +74,7 @@ public sealed partial class WaypointDatabase
             command.Parameters.AddWithValue("$id", item.Id);
             command.Parameters.AddWithValue("$who", name);
             command.Parameters.AddWithValue("$topic", (object?)topic ?? DBNull.Value);
-            command.Parameters.AddWithValue("$since", FormatReminder(now));
+            command.Parameters.AddWithValue("$since", FormatReminder(WhenTyped(connection, captureId, now)));
             command.Parameters.AddWithValue("$day", Day(day));
             command.Parameters.AddWithValue("$email", (object?)address ?? DBNull.Value);
             command.ExecuteNonQuery();
@@ -84,6 +84,25 @@ public sealed partial class WaypointDatabase
         PlanNudge(connection, old, waiting, new PlannedReminder(day.ToDateTime(WaitingOn.NudgeTime), WaitingOn.NudgeMessage(waiting)));
         transaction.Commit();
         return new OpReply($"Waiting on {name}: {item.Title}. I'll check in {WaitingOn.When(day, today)}.");
+    }
+
+    /// <summary>
+    /// When a wait starts: when its message was typed, which is earlier than now when the sorter only got to it later.
+    /// A reply can have come in between.
+    /// </summary>
+    private static DateTime WhenTyped(SqliteConnection connection, long? captureId, DateTime now)
+    {
+        if (captureId is not { } id)
+        {
+            return now;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT created_at FROM captures WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        return command.ExecuteScalar() is string text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var typed) && typed.LocalDateTime < now
+            ? typed.LocalDateTime
+            : now;
     }
 
     /// <summary>The To do form's way in, for a new wait. It's stored the same way the sorter's op is.</summary>
@@ -191,13 +210,25 @@ public sealed partial class WaypointDatabase
     public string DescribeWaiting(DateOnly today) => WaitingOn.Describe(GetWaiting(), today);
 
     /// <summary>
-    /// An email came in. Each wait it answers is marked replied, and its planned nudge becomes one saying so,
-    /// due now. Nothing is finished for the user, since only they know if the reply settles it.
+    /// An email came in. Each wait it answers is marked replied and gets a reminder saying so, due now. Nothing is
+    /// finished for the user, since only they know if the reply settles it.
     /// </summary>
-    public IReadOnlyList<WaitingItem> NoticeReply(string address, string? name, string subject, DateTime received)
+    /// <remarks>
+    /// From the address the user gave, it's surely theirs, so that reminder takes the place of the planned one. Matched
+    /// by name it could be someone else, so a follow-up planned for a later day stays until the user answers, and a
+    /// later email that looks more like the reply takes this one's place. One planned for today or already due gives
+    /// way, so there's only one thing to answer. Mail that was already matched to a wait never counts for it again,
+    /// even when it's read a second time after Still waiting.
+    /// </remarks>
+    public IReadOnlyList<WaitingItem> NoticeReply(string address, string? name, string subject, DateTime received, DateTime? now = null)
     {
-        var answered = GetWaiting().Where(waiting => waiting.RepliedAt is null && waiting.Since < received && WaitingOn.IsReplyFrom(waiting, address, name)).ToList();
-        if (answered.Count == 0)
+        if (WaitingOn.IsAutomatic(subject))
+        {
+            return [];
+        }
+
+        var theirs = GetWaiting().Where(waiting => waiting.Since < received && WaitingOn.IsReplyFrom(waiting, address, name)).ToList();
+        if (theirs.Count == 0)
         {
             return [];
         }
@@ -205,8 +236,24 @@ public sealed partial class WaypointDatabase
         using var lease = Connect(out var connection);
         using var transaction = Begin(connection);
         var who = string.IsNullOrWhiteSpace(name) ? address : name.Trim();
-        foreach (var waiting in answered)
+        var today = DateOnly.FromDateTime(now ?? received);
+        var heard = ReadHeard(connection);
+        var answered = new List<WaitingItem>();
+        foreach (var waiting in theirs)
         {
+            var key = WaitKey(waiting.ItemId, waiting.Since);
+            var last = heard.TryGetValue(key, out var before) ? before : DateTime.MinValue;
+            if (received <= last || received <= waiting.RepliedAt)
+            {
+                continue;
+            }
+
+            heard[key] = received;
+            if (!WaitingOn.IsBetterReply(waiting, subject))
+            {
+                continue;
+            }
+
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = "UPDATE waiting_on SET replied_at = $at, reply_from = $from, reply_subject = $subject WHERE item_id = $id";
@@ -217,12 +264,144 @@ public sealed partial class WaypointDatabase
                 command.ExecuteNonQuery();
             }
 
-            PlanNudge(connection, waiting, waiting, new PlannedReminder(received, WaitingOn.ReplyMessage(waiting.Who, subject)));
+            var keepsFollowUp = waiting.Email is not { Length: > 0 } && waiting.FollowUpOn > today;
+            PlanNudge(connection, waiting, waiting, new PlannedReminder(received, WaitingOn.ReplyMessage(waiting.Who, subject)), keepsFollowUp);
+            answered.Add(waiting with { RepliedAt = received, ReplyFrom = who, ReplySubject = subject });
+        }
+
+        WriteHeard(connection, heard);
+        transaction.Commit();
+        return answered;
+    }
+
+    /// <summary>
+    /// The user took a follow-up to send from the card saying someone wrote back, so the one planned for later would ask
+    /// the same again, and goes. Any other wait keeps its reminder.
+    /// </summary>
+    public void FollowedUp(long itemId)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        if (ReadWaiting(connection, itemId) is { RepliedAt: not null } waiting)
+        {
+            DeleteReminders(connection, itemId, WaitingOn.NudgeMessage(waiting));
         }
 
         transaction.Commit();
+    }
 
-        return answered.Select(waiting => waiting with { RepliedAt = received, ReplyFrom = who, ReplySubject = subject }).ToList();
+    /// <summary>
+    /// On the follow-up day, a card saying someone wrote back that's still unanswered gives way to the follow-up, so the
+    /// two are never up together.
+    /// </summary>
+    public void LetFollowUpsTakeOver(DateTime now)
+    {
+        using var lease = Connect(out var connection);
+        var twice = new List<long>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT w.item_id FROM waiting_on w JOIN reminders r ON r.item_id = w.item_id
+                WHERE w.replied_at IS NOT NULL AND r.remind_at <= $now GROUP BY w.item_id HAVING COUNT(*) > 1
+                """;
+            command.Parameters.AddWithValue("$now", FormatReminder(now));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                twice.Add(reader.GetInt64(0));
+            }
+        }
+
+        foreach (var itemId in twice)
+        {
+            using var transaction = Begin(connection);
+            if (ReadWaiting(connection, itemId) is { } waiting && IsDueWith(connection, itemId, WaitingOn.NudgeMessage(waiting), now))
+            {
+                DeleteReminders(connection, itemId, WaitingOn.ReplyMessage(waiting.Who, waiting.ReplySubject ?? ""));
+            }
+
+            transaction.Commit();
+        }
+    }
+
+    private static bool IsDueWith(SqliteConnection connection, long itemId, string message, DateTime now)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM reminders WHERE item_id = $item AND message = $message AND remind_at <= $now)";
+        command.Parameters.AddWithValue("$item", itemId);
+        command.Parameters.AddWithValue("$message", message);
+        command.Parameters.AddWithValue("$now", FormatReminder(now));
+        return command.ExecuteScalar() is 1L;
+    }
+
+    /// <summary>
+    /// Every wait here, finished ones too, with a key that stays the same through Still waiting and sync, for keeping
+    /// track of which ones the mailbox has been read for.
+    /// </summary>
+    public IReadOnlyList<WaitStart> GetWaitStarts()
+    {
+        using var lease = Connect(out var connection);
+        return ReadWaitStarts(connection);
+    }
+
+    /// <summary>Takes every wait here as having had its mail up to <paramref name="readTo"/> looked at.</summary>
+    public void TakeWaitsAsHeard(DateTime readTo)
+    {
+        using var lease = Connect(out var connection);
+        using var transaction = Begin(connection);
+        var heard = ReadHeard(connection);
+        foreach (var wait in ReadWaitStarts(connection))
+        {
+            heard[wait.Key] = heard.TryGetValue(wait.Key, out var before) && before > readTo ? before : readTo;
+        }
+
+        WriteHeard(connection, heard);
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// When the last email matched to each wait came in, a line for each: the wait's key, a space, and the time. Kept on
+    /// this PC only, since only it reads email, and apart from how far the mailbox was read, so disconnecting email and
+    /// connecting it again doesn't bring back a reply the user already said Still waiting to.
+    /// </summary>
+    private const string HeardKey = "waiting_heard";
+
+    private static string WaitKey(long itemId, DateTime since) => $"{itemId.ToString(CultureInfo.InvariantCulture)}|{FormatReminder(since)}";
+
+    private static List<WaitStart> ReadWaitStarts(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT w.item_id, w.since, i.done = 0 AND w.replied_at IS NULL FROM waiting_on w JOIN items i ON i.id = w.item_id ORDER BY w.item_id";
+        var waits = new List<WaitStart>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var since = DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture);
+            waits.Add(new WaitStart(WaitKey(reader.GetInt64(0), since), since, reader.GetInt64(2) != 0));
+        }
+
+        return waits;
+    }
+
+    private static Dictionary<string, DateTime> ReadHeard(SqliteConnection connection)
+    {
+        var heard = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        foreach (var line in (ReadPreference(connection, HeardKey) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Split(' ') is [var key, var at] && DateTime.TryParse(at, CultureInfo.InvariantCulture, out var time))
+            {
+                heard[key] = time;
+            }
+        }
+
+        return heard;
+    }
+
+    /// <summary>Lines for waits that are gone are left out, so the list never outgrows them.</summary>
+    private static void WriteHeard(SqliteConnection connection, Dictionary<string, DateTime> heard)
+    {
+        var here = ReadWaitStarts(connection).Select(wait => wait.Key).ToHashSet(StringComparer.Ordinal);
+        WritePreference(connection, HeardKey, string.Join('\n', heard.Where(entry => here.Contains(entry.Key)).Select(entry => $"{entry.Key} {FormatReminder(entry.Value)}")));
     }
 
     /// <summary>
@@ -244,9 +423,13 @@ public sealed partial class WaypointDatabase
             return null;
         }
 
-        return word == WaitingWord.StillWaiting
-            ? StillWaiting(waiting.ItemId, null, now)
-            : new OpReply(WaitingOn.DraftReply(waiting), true);
+        if (word == WaitingWord.StillWaiting)
+        {
+            return StillWaiting(waiting.ItemId, null, now);
+        }
+
+        FollowedUp(waiting.ItemId);
+        return new OpReply(WaitingOn.DraftReply(waiting), true);
     }
 
     /// <summary>The wait a reminder is the nudge for, so its card offers Follow up, Still waiting, and Done. Null for any other reminder.</summary>
@@ -259,39 +442,68 @@ public sealed partial class WaypointDatabase
             .OrderByDescending(waiting => waiting.RepliedAt ?? waiting.FollowUpOn.ToDateTime(WaitingOn.NudgeTime))
             .FirstOrDefault();
 
-    /// <summary>Only ever one nudge per wait, so a new one replaces the last.</summary>
-    private static void PlanNudge(SqliteConnection connection, WaitingItem? old, WaitingItem waiting, PlannedReminder nudge)
+    /// <summary>
+    /// A new nudge replaces the last. With <paramref name="keepsFollowUp"/>, only the one about an earlier reply goes, and
+    /// the follow-up planned for later stays beside the new one. The new one is added before the old one goes, so it
+    /// can't be given the id of one whose card is still up.
+    /// </summary>
+    private static void PlanNudge(SqliteConnection connection, WaitingItem? old, WaitingItem waiting, PlannedReminder nudge, bool keepsFollowUp = false)
     {
-        DropNudge(connection, old, waiting.ItemId);
+        var last = NudgeRows(connection, old, waiting.ItemId, onlyReply: keepsFollowUp);
         AddReminder(connection, waiting.ItemId, nudge);
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE waiting_on SET reminder_id = last_insert_rowid() WHERE item_id = $id";
-        command.Parameters.AddWithValue("$id", waiting.ItemId);
-        command.ExecuteNonQuery();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE waiting_on SET reminder_id = last_insert_rowid() WHERE item_id = $id";
+            command.Parameters.AddWithValue("$id", waiting.ItemId);
+            command.ExecuteNonQuery();
+        }
+
+        foreach (var id in last)
+        {
+            DeleteReminder(connection, waiting.ItemId, id);
+        }
+    }
+
+    private static void DropNudge(SqliteConnection connection, WaitingItem? waiting, long itemId)
+    {
+        foreach (var id in NudgeRows(connection, waiting, itemId))
+        {
+            DeleteReminder(connection, itemId, id);
+        }
     }
 
     /// <summary>
-    /// Takes out the wait's nudge, whichever device made it. The phone's nudge comes in through sync as a plain
-    /// reminder, and a sync rewrites an item's reminders with new ids, so reminder_id only finds one the PC made
-    /// and still holds. The rest are found as the phone finds them: the reminder that says the nudge's words.
+    /// The wait's nudges, whichever device made them. The phone's nudge comes in through sync as a plain reminder, and a
+    /// sync rewrites an item's reminders with new ids, so reminder_id only finds one the PC made and still holds. The
+    /// rest are found as the phone finds them: the reminders that say the nudge's words. With
+    /// <paramref name="onlyReply"/>, just those saying they wrote back.
     /// </summary>
-    private static void DropNudge(SqliteConnection connection, WaitingItem? waiting, long itemId)
+    private static List<long> NudgeRows(SqliteConnection connection, WaitingItem? waiting, long itemId, bool onlyReply = false)
     {
-        if (ReadReminderId(connection, itemId) is { } old)
-        {
-            DeleteReminder(connection, itemId, old);
-        }
-
-        if (waiting is null)
-        {
-            return;
-        }
-
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM reminders WHERE item_id = $item AND message IN ($nudge, $reply)";
+        command.CommandText = onlyReply
+            ? "SELECT id FROM reminders WHERE item_id = $item AND message = $reply"
+            : "SELECT id FROM reminders WHERE item_id = $item AND (id = $held OR message IN ($nudge, $reply))";
         command.Parameters.AddWithValue("$item", itemId);
-        command.Parameters.AddWithValue("$nudge", WaitingOn.NudgeMessage(waiting));
-        command.Parameters.AddWithValue("$reply", WaitingOn.ReplyMessage(waiting.Who, waiting.ReplySubject ?? ""));
+        command.Parameters.AddWithValue("$held", (object?)ReadReminderId(connection, itemId) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$nudge", waiting is null ? DBNull.Value : WaitingOn.NudgeMessage(waiting));
+        command.Parameters.AddWithValue("$reply", waiting is null ? DBNull.Value : WaitingOn.ReplyMessage(waiting.Who, waiting.ReplySubject ?? ""));
+        var rows = new List<long>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            rows.Add(reader.GetInt64(0));
+        }
+
+        return rows;
+    }
+
+    private static void DeleteReminders(SqliteConnection connection, long itemId, string message)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM reminders WHERE item_id = $item AND message = $message";
+        command.Parameters.AddWithValue("$item", itemId);
+        command.Parameters.AddWithValue("$message", message);
         command.ExecuteNonQuery();
     }
 
@@ -334,3 +546,6 @@ public sealed partial class WaypointDatabase
         reader.IsDBNull(8) ? null : reader.GetString(8),
         reader.IsDBNull(9) ? null : reader.GetString(9));
 }
+
+/// <summary>When a wait started, and whether it's still open with no reply. The key names it from one check to the next.</summary>
+public sealed record WaitStart(string Key, DateTime Since, bool Unanswered);

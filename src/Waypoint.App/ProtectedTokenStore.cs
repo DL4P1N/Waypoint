@@ -32,6 +32,13 @@ internal sealed class ProtectedTokenStore(string path) : ITokenStore
     /// </summary>
     public void Save(string token) =>
         Core.Platform.DurableFile.WriteAllBytes(path, UserProtection.Instance.Protect(Encoding.UTF8.GetBytes(token)));
+
+    /// <summary>Takes the file away, and one a crash left half written beside it.</summary>
+    public void Clear()
+    {
+        File.Delete(path);
+        File.Delete(path + ".tmp");
+    }
 }
 
 /// <summary>

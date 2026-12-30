@@ -127,6 +127,15 @@ internal sealed class MemorySettings : ISettingsData
     /// <summary>The email form last saved from the page.</summary>
     public AlertEmailForm? SavedEmail { get; private set; }
 
+    /// <summary>Whether a mailbox is signed in to, until Disconnect takes it off.</summary>
+    public bool EmailConnected { get; set; }
+
+    public Task<string> DisconnectEmailAsync()
+    {
+        EmailConnected = false;
+        return Task.FromResult("Email disconnected.");
+    }
+
     public string SaveAlertEmail(AlertEmailForm form)
     {
         SavedEmail = form;

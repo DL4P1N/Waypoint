@@ -41,6 +41,17 @@ public static partial class WaitingOn
     private static readonly HashSet<string> Titles = new(StringComparer.OrdinalIgnoreCase)
     {
         "prof", "professor", "dr", "mr", "mrs", "ms", "mx", "the", "my", "a", "an", "from", "to", "on", "at", "of", "and",
+        "jr", "sr", "ii", "iii", "phd", "md",
+    };
+
+    /// <summary>Words any office's or company's mail carries, so one of them alone says nothing about who wrote.</summary>
+    private static readonly HashSet<string> Generic = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "support", "help", "helpdesk", "desk", "service", "services", "customer", "care", "office", "team", "aid", "billing", "sales", "info",
+        "admin", "contact", "department", "dept", "center", "centre", "group", "company", "bank", "card", "store", "shop", "school", "university",
+        "college", "student", "students", "financial", "finance", "account", "accounts", "payment", "payments", "order", "orders", "returns",
+        "noreply", "reply", "mail", "email", "news", "newsletter", "notification", "notifications", "alerts", "update", "updates",
+        "someone", "somebody", "person", "people", "boss", "manager", "advisor", "adviser",
     };
 
     private static readonly string[] StillWords = ["still waiting", "still waiting on it", "still waiting on them", "no reply yet", "nothing yet"];
@@ -112,8 +123,10 @@ public static partial class WaitingOn
     }
 
     /// <summary>
-    /// Whether an email is their reply. The address they gave matches outright. Otherwise a word of their name,
-    /// leaving out titles like "Prof.", has to be a whole word of the sender's name or the front of their address.
+    /// Whether an email could be their reply. The address they gave matches outright, and only that one. Otherwise it
+    /// goes by name, leaving out titles like "Prof.": one name has to be a whole word of the sender's name or the front
+    /// of their address, and a first and last name both have to be there. "Dana from HR" is Dana, and "Dana or Sam" is
+    /// either of them. A word any office uses, like "support", isn't enough on its own.
     /// </summary>
     public static bool IsReplyFrom(WaitingItem waiting, string address, string? name)
     {
@@ -122,15 +135,62 @@ public static partial class WaitingOn
             return string.Equals(email.Trim(), address.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
-        var words = NameWords(waiting.Who).ToList();
-        if (words.Count == 0)
+        var at = address.IndexOf('@');
+        var front = at < 0 ? address : address[..at];
+        var sender = Words(name ?? "").Concat(Words(front)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var domain = at < 0 ? [] : Words(address[(at + 1)..]).SkipLast(1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return EitherPattern().Split(waiting.Who).Any(who => Carries(who, sender, domain, front));
+    }
+
+    private static bool Carries(string who, HashSet<string> sender, HashSet<string> domain, string front)
+    {
+        // Where someone is, as in "Dana from HR", isn't part of their name, unless that's all there is to go by.
+        var names = Telling(PlacePattern().Split(who)[0]);
+        if (names.Count == 0)
         {
-            return false;
+            names = Telling(who);
         }
 
-        var local = address.Split('@')[0];
-        var sender = Words(name ?? "").Concat(Words(local)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return words.Any(sender.Contains);
+        if (names.Count == 0)
+        {
+            var generic = NameWords(who).ToList();
+            return generic.Count > 1 && generic.All(sender.Contains);
+        }
+
+        if (names.Count == 1)
+        {
+            return sender.Contains(names[0]);
+        }
+
+        // The first and last names. The address can carry them run together, or one of them as the domain.
+        var (first, last) = (names[0], names[^1]);
+        var letters = string.Concat(front.Where(char.IsLetter));
+        return sender.Contains(first) && (sender.Contains(last) || domain.Contains(last))
+            || sender.Contains(last) && domain.Contains(first)
+            || letters.Equals(first + last, StringComparison.OrdinalIgnoreCase)
+            || letters.Equals(last + first, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static List<string> Telling(string who) => NameWords(who).Where(word => !Generic.Contains(word)).ToList();
+
+    /// <summary>An out-of-office note or another reply sent by a machine, going by how its subject starts.</summary>
+    public static bool IsAutomatic(string subject) => AutomaticPattern().IsMatch(subject);
+
+    /// <summary>
+    /// Whether an email is worth telling the user about: the first one matched to a wait, or one that looks more like
+    /// the reply than the one already found by name. One from the address they gave needs nothing better.
+    /// </summary>
+    public static bool IsBetterReply(WaitingItem waiting, string subject) =>
+        waiting.RepliedAt is null
+        || waiting.Email is not { Length: > 0 } && Likeness(waiting, subject) > Likeness(waiting, waiting.ReplySubject ?? "");
+
+    /// <summary>How much a subject looks like the reply: naming what the wait is about says the most, then answering something at all.</summary>
+    private static int Likeness(WaitingItem waiting, string subject)
+    {
+        var who = NameWords(waiting.Who).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var topic = Words(waiting.Topic ?? TopicOf(waiting.Title) ?? "").Where(word => word.Length > 3 && !who.Contains(word) && !Generic.Contains(word));
+        var said = Words(subject).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (topic.Any(said.Contains) ? 2 : 0) + (subject.TrimStart().StartsWith("re:", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
     }
 
     public static WaitingWord? ParseWord(string text)
@@ -175,4 +235,15 @@ public static partial class WaitingOn
 
     [GeneratedRegex(@"[\p{L}\p{N}']+")]
     private static partial Regex WordPattern();
+
+    [GeneratedRegex(@"\s+(?:and|or)\s+|\s*[&/]\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EitherPattern();
+
+    [GeneratedRegex(@"\s+(?:from|at|in|with)\s+|\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PlacePattern();
+
+    [GeneratedRegex(
+        @"^\W*(?:auto(?:matic|mated)?[\s-]?(?:reply|response)\b|auto:|out of (?:the )?office\b|ooo\b|automatische antwort\b|r[eé]ponse automatique\b|respuesta autom[aá]tica\b|risposta automatica\b|resposta autom[aá]tica\b|automatisch antwoord\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AutomaticPattern();
 }

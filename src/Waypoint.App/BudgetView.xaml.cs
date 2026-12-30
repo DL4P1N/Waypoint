@@ -21,7 +21,7 @@ using Waypoint.Core.Theme;
 namespace Waypoint.App;
 
 /// <summary>
-/// The budget, one page per column entry. Figures change by typing, email, a CSV import, or the forms and
+/// The budget, one page per column entry. Figures change by typing, bank sync, a CSV import, or the forms and
 /// right-click menus here, which call the same Core methods typing does and never the sorter.
 /// </summary>
 public partial class BudgetView : UserControl

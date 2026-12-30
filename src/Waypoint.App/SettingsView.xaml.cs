@@ -311,6 +311,24 @@ public partial class SettingsView : UserControl
         ShowAfterChanges();
     }
 
+    /// <summary>Email is the only connection with this button. What it did is said under Email's own Save.</summary>
+    private async void OnEmailDisconnected(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        var hadKeyboard = button.IsKeyboardFocused;
+        using (new BusyButton(button))
+        {
+            ShowNote(EmailNote, await _settings.DisconnectEmailAsync());
+        }
+
+        ShowAfterChanges();
+        if (hadKeyboard && !button.IsVisible)
+        {
+            // The button went away with the sign-in.
+            EmailClientId.Focus();
+        }
+    }
+
     /// <summary>
     /// One section's note at a time: saving or testing in one section replaces what another section last said,
     /// so an old "saved" or problem isn't left on screen next to the new one. An example under a field stays until that

@@ -747,6 +747,31 @@ public sealed class SyncViewTests : IDisposable
     });
 
     [Fact]
+    public void A_better_reply_closes_the_card_about_the_first_and_an_unanswered_reminder_keeps_its_own() => Ui.Run(ui =>
+    {
+        var now = DateTime.Now;
+        ui.Database.AddWaitingByHand("Sam", "the extension", DateOnly.FromDateTime(now).AddDays(5), null, now.AddDays(-1));
+        ui.Database.NoticeReply("sam.reed@shop.example", "Sam Reed", "Our sale", now.AddHours(-2));
+        var first = Assert.Single(ui.Database.GetDueReminders(now));
+        var cards = new OpenReminderCards(ui.Database, null, () => false, () => false);
+        var window = new ReminderWindow(first, "Done", 10, () => { }, () => { });
+        cards.Track(window, first);
+        window.Show();
+
+        // Still due itself, so nothing takes its place.
+        Assert.Equal(0, cards.MakeWayFor(first, now));
+        Assert.True(window.IsVisible);
+
+        ui.Database.NoticeReply("sam.lee@school.example", "Sam Lee", "Re: Extension", now.AddHours(-1));
+        var better = Assert.Single(ui.Database.GetDueReminders(now));
+        Assert.NotEqual(first.Id, better.Id);
+        Assert.Equal(1, cards.MakeWayFor(better, now));
+        ui.Pump();
+        Assert.False(window.IsVisible);
+        Assert.True(window.Answered);
+    });
+
+    [Fact]
     public void Not_now_on_the_phone_closes_the_card_too() => Ui.Run(ui =>
     {
         var sync = Paired(ui);

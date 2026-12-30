@@ -61,7 +61,7 @@ public enum AssistantOpKind
     CreditScoreAdd,
     CreditScoreShow,
 
-    /// <summary>Reads new bank and card emails now, then says the balances. The app does the reading.</summary>
+    /// <summary>Reads new email for replies now, then says the balances. The app does the reading.</summary>
     EmailCheck,
     WaitHoursSet,
     SpendingPatterns,

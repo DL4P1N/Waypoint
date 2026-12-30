@@ -148,7 +148,19 @@ Type "I emailed Prof. Quill about the extension" or "waiting on HR to reply". Wa
 - **"draft follow up"** writes a short, polite email to copy. Nothing is sent for you.
 - **"What am I waiting on?"** lists them all. Mark one done when it's settled.
 
-On To do, **Waiting on** in the column shows every wait, **+** has a Waiting on form, and right-clicking a task offers **Waiting on someone...**. If [email is connected](settings.md#connections) and a message arrives from them, the wait comes back with one reminder saying they wrote back. Only the sender and subject are looked at.
+On To do, **Waiting on** in the column shows every wait, **+** has a Waiting on form, and right-clicking a task offers **Waiting on someone...**. If [email is connected](settings.md#connections) and a message arrives from them, the wait comes back with one reminder saying they wrote back. Only the sender, the subject and the time are looked at.
+
+Whose message it is:
+
+- **With their email address on the wait**, only mail from that address counts, and the reminder takes the place of the planned one.
+- **With only a name**, a first and last name both have to be there, in the sender's name or address. One name, such as "Quill" or "HR", is enough, but a word any office uses, such as "support" or "billing", isn't on its own.
+- **Automatic replies**, such as "Automatic reply:" or "Out of office", never count.
+
+A name can match the wrong person, so the follow-up planned for a later day stays until you answer: **Follow up**, **Still waiting** or **Done**. If a later message looks more like the reply, such as one naming what the wait is about, its reminder replaces the first one. On the follow-up day there's only ever one of them to answer. **Follow up** pressed on a phone copies the draft and leaves the planned reminder.
+
+A reply that arrived before the wait reached this PC is found too, up to two weeks back. **Still waiting** lets a reply go for good, so it isn't brought up again.
+
+Type "check my email" to look right away. It says so if email isn't signed in, or if Microsoft ended the sign-in.
 
 ### Dropping files
 

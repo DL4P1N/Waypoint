@@ -23,4 +23,19 @@ public sealed class ProtectedTokenStoreTests : IDisposable
         Assert.Equal("second-made-up-token", store.Load());
         Assert.Equal([path], Directory.GetFiles(_folder));
     }
+
+    [Fact]
+    public void Clearing_takes_the_file_away_with_one_a_crash_left_half_written()
+    {
+        var path = Path.Combine(_folder, "token.bin");
+        var store = new ProtectedTokenStore(path);
+        store.Save("made-up-token");
+        File.WriteAllText(path + ".tmp", "half");
+
+        store.Clear();
+        store.Clear();
+
+        Assert.Null(store.Load());
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
 }

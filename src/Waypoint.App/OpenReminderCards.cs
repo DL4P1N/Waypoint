@@ -123,6 +123,22 @@ internal sealed class OpenReminderCards(WaypointDatabase database, PcPresence? p
         return closed;
     }
 
+    /// <summary>
+    /// Closes a wait's card that's still up once its reminder is gone, before the one that replaced it shows, so there's
+    /// only ever one asking about it. A card whose own reminder is still due stays. Returns how many closed.
+    /// </summary>
+    public int MakeWayFor(DueReminder next, DateTime now)
+    {
+        var old = _cards.Where(card => card.Reminder.Item.Source == next.Item.Source && card.Reminder.Item.Id == next.Item.Id
+            && UnansweredCard.StillDue(database, card.Reminder, now) is null).ToList();
+        foreach (var card in old)
+        {
+            card.Window.CloseAnswered();
+        }
+
+        return old.Count;
+    }
+
     private IReadOnlyList<string>? Snapshot(DueReminder reminder) =>
         reminder.Item.Source == ItemSource.Capture ? database.OpenItemReminders(reminder.Item.Id) : null;
 }

@@ -1062,9 +1062,9 @@ public sealed partial class CaptureService(
     /// <summary>What reading email found, then every balance as it stands after it.</summary>
     private async Task<OpReply> CheckEmailAsync(Func<CancellationToken, Task<string>> check, CancellationToken cancellationToken)
     {
-        var heard = database.GetWaiting().Where(waiting => waiting.RepliedAt is not null).Select(waiting => waiting.ItemId).ToHashSet();
+        var heard = database.GetWaiting().Where(waiting => waiting.RepliedAt is not null).Select(waiting => (waiting.ItemId, waiting.RepliedAt)).ToHashSet();
         var found = await check(cancellationToken);
-        var replies = database.GetWaiting().Where(waiting => waiting.RepliedAt is not null && !heard.Contains(waiting.ItemId)).Select(waiting => $"{waiting.Who} wrote back about {waiting.Title}.");
+        var replies = database.GetWaiting().Where(waiting => waiting.RepliedAt is not null && !heard.Contains((waiting.ItemId, waiting.RepliedAt))).Select(waiting => $"{waiting.Who} wrote back about {waiting.Title}.");
         var balances = BudgetReport.BalanceLines(database.GetCurrentAccounts(DateOnly.FromDateTime(Now)));
         return new OpReply(string.Join("\n", replies.Prepend(found).Concat(balances)), true);
     }

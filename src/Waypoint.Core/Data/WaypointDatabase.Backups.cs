@@ -138,7 +138,9 @@ public sealed partial class WaypointDatabase
         var working = DatabasePath + WorkingCopySuffix;
         // Read from the data about to be replaced, which may be damaged: that never stops a restore.
         string? repaired = null;
+        string? signedOut = null;
         ReadDespiteDamage(() => repaired = GetPreference(TypedMarksRepairedKey));
+        ReadDespiteDamage(() => signedOut = GetPreference(Email.OutlookMail.SignedOutKey));
         var syncBefore = ReadSyncBeforeRestore();
         string safetyCopy;
         var marked = false;
@@ -158,6 +160,10 @@ public sealed partial class WaypointDatabase
                             database.SetPreference(TypedMarksRepairedKey, repaired);
                         }
                     });
+
+                    // The email sign-in is in a file of its own, which a restore leaves alone. Whether Microsoft still
+                    // takes it is as it was a moment ago, not as it was when the backup was made.
+                    Tried(() => database.SetPreference(Email.OutlookMail.SignedOutKey, signedOut ?? ""));
 
                     // With sync on, the restored data wins on every device, and what the backup doesn't have stays
                     // on them and comes back here.

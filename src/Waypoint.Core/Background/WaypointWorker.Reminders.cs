@@ -85,6 +85,7 @@ public sealed partial class WaypointWorker
         DueReminder? reminder;
         lock (_activeReminders)
         {
+            _database.LetFollowUpsTakeOver(now);
             var dueNow = _database.GetDueReminders(now);
             DropStaleReminderSends(dueNow);
             reminder = dueNow.FirstOrDefault(due => !(quiet && due.WaitsOutTheNight) && !_activeReminders.Contains(ActiveKey(due))

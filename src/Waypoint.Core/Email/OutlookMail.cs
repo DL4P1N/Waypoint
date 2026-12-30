@@ -22,7 +22,31 @@ public interface ITokenStore
     string? Load();
 
     void Save(string token);
+
+    /// <summary>Forgets the sign-in. A blank one is read as none, and a store with a file takes the file away.</summary>
+    void Clear() => Save("");
 }
+
+public enum MailCheckOutcome
+{
+    /// <summary>The mailbox was read, though <see cref="OutlookMail.LastError"/> may name an email that was skipped.</summary>
+    Read,
+
+    /// <summary>Nobody has signed in, or email was disconnected.</summary>
+    NotSignedIn,
+
+    /// <summary>Microsoft no longer takes the kept sign-in.</summary>
+    SignInEnded,
+
+    /// <summary>Another check was already going, so this one did nothing and knows nothing of how that one goes.</summary>
+    AlreadyChecking,
+
+    /// <summary>The mailbox couldn't be read. <see cref="OutlookMail.LastError"/> says why.</summary>
+    Failed,
+}
+
+/// <summary>What one check did. More means there was too much new mail for one check, and the next one carries on.</summary>
+public sealed record MailCheck(MailCheckOutcome Outcome, int Read = 0, bool More = false);
 
 /// <summary>
 /// Reads the inbox with read-only access, only to notice a reply from someone a task is waiting on. No password is
@@ -32,26 +56,50 @@ public interface ITokenStore
 public sealed class OutlookMail(HttpClient http, WaypointDatabase database, OutlookSettings settings, ITokenStore tokens)
 {
     private const string LoginBase = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
-    private const string MessagesUrl = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages";
+    private const string MailHost = "graph.microsoft.com";
+    private const string MailPath = "/v1.0/me/";
+    private const string MessagesUrl = $"https://{MailHost}{MailPath}mailFolders/inbox/messages";
     private const string Scope = "Mail.Read offline_access";
     private const string LastMailKey = "outlook_last_received";
     private const string SeenMailKey = "outlook_seen_at_last";
-    private const string SignedOutKey = "outlook_signed_out";
+
+    /// <summary>The waits this has started reading for, so mail from before one that's new here is looked at once.</summary>
+    private const string KnownWaitsKey = "outlook_waits_known";
+
+    /// <summary>
+    /// Whether Microsoft turned the kept sign-in down. The sign-in itself is in a file of its own, so a restored
+    /// backup keeps the value from before the restore.
+    /// </summary>
+    internal const string SignedOutKey = "outlook_signed_out";
+
     private const int FirstLookBackDays = 7;
-    private const int MaxFetched = 25;
+
+    /// <summary>The furthest back mail is read for a wait that started before it got here.</summary>
+    private const int LongestLookBackDays = 14;
+
+    private const int PageSize = 50;
+
+    /// <summary>The most pages read in one check, so a huge backlog is spread over a few of them.</summary>
+    private const int MaxPages = 20;
 
     private readonly SemaphoreSlim _polling = new(1, 1);
+    private CancellationTokenSource _disconnecting = new();
 
     public string? LastError { get; private set; }
 
     /// <summary>Signed in, with a sign-in Microsoft still takes.</summary>
-    public bool IsConnected => tokens.Load() is not null && !NeedsSignIn;
+    public bool IsConnected => HasSignIn && !NeedsSignIn;
+
+    /// <summary>A sign-in is kept on this PC, whether or not Microsoft still takes it.</summary>
+    public bool HasSignIn => SignIn is not null;
+
+    private string? SignIn => tokens.Load() is { Length: > 0 } token ? token : null;
 
     /// <summary>
     /// Microsoft turned the kept sign-in down, as when it expires or the password changes, so it has to be done
     /// again. Kept in the database, so it still shows after a restart, and cleared by signing in.
     /// </summary>
-    public bool NeedsSignIn => tokens.Load() is not null && database.GetPreference(SignedOutKey) == "1";
+    public bool NeedsSignIn => HasSignIn && database.GetPreference(SignedOutKey) == "1";
 
     /// <summary>
     /// Asks Microsoft for a code to sign in with. Throws <see cref="EmailSignInException"/> when Microsoft turns the
@@ -75,7 +123,8 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
     }
 
     /// <summary>
-    /// Waits for the user to approve on Microsoft's page. Returns false if they said no or it ran out of time. Throws
+    /// Waits for the user to approve on Microsoft's page. Returns false if they said no or it ran out of time. A try
+    /// that doesn't get through, as when the Wi-Fi drops for a moment, is made again until the code runs out. Throws
     /// <see cref="EmailSignInException"/> when Microsoft turns it down for another reason, such as public client
     /// flows left off in the app's registration, which only shows once the code has been entered.
     /// </summary>
@@ -85,13 +134,22 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
         while (DateTime.UtcNow < deadline)
         {
             await Task.Delay(TimeSpan.FromSeconds(code.IntervalSeconds), cancellationToken);
-            using var document = await PostFormAsync($"{LoginBase}/token", new()
+            JsonDocument answer;
+            try
             {
-                ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
-                ["client_id"] = settings.ClientId,
-                ["device_code"] = code.Code,
-            }, cancellationToken, allowErrors: true);
+                answer = await PostFormAsync($"{LoginBase}/token", new()
+                {
+                    ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
+                    ["client_id"] = settings.ClientId,
+                    ["device_code"] = code.Code,
+                }, cancellationToken, allowErrors: true);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException && !cancellationToken.IsCancellationRequested)
+            {
+                continue;
+            }
 
+            using var document = answer;
             if (document.RootElement.TryGetProperty("refresh_token", out var refresh))
             {
                 // Cleared first, so a new sign-in can never be kept with the old one's signed-out mark still on it.
@@ -133,24 +191,43 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
     }
 
     /// <summary>Reads what came in since last time and notices replies. Returns how many messages were read.</summary>
-    public async Task<int> PollAsync(CancellationToken cancellationToken = default)
+    public async Task<int> PollAsync(CancellationToken cancellationToken = default) => (await CheckAsync(cancellationToken)).Read;
+
+    /// <summary>The same as <see cref="PollAsync"/>, saying what came of it.</summary>
+    public async Task<MailCheck> CheckAsync(CancellationToken cancellationToken = default)
     {
         // A sign-in Microsoft turned down isn't tried again until it's done afresh.
-        if (tokens.Load() is not { } refreshToken || NeedsSignIn || !await _polling.WaitAsync(0, cancellationToken))
+        if (!HasSignIn)
         {
-            return 0;
+            return new MailCheck(MailCheckOutcome.NotSignedIn);
+        }
+
+        if (NeedsSignIn)
+        {
+            return new MailCheck(MailCheckOutcome.SignInEnded);
+        }
+
+        if (!await _polling.WaitAsync(0, cancellationToken))
+        {
+            return new MailCheck(MailCheckOutcome.AlreadyChecking);
         }
 
         var read = 0;
         try
         {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disconnecting.Token);
+            if (SignIn is not { } refreshToken)
+            {
+                return new MailCheck(MailCheckOutcome.NotSignedIn);
+            }
+
             using var tokenDocument = await PostFormAsync($"{LoginBase}/token", new()
             {
                 ["grant_type"] = "refresh_token",
                 ["client_id"] = settings.ClientId,
                 ["refresh_token"] = refreshToken,
                 ["scope"] = Scope,
-            }, cancellationToken, allowErrors: true);
+            }, stop.Token, allowErrors: true);
             var tokenRoot = tokenDocument.RootElement;
             if (Text(tokenRoot, "error") is { } error)
             {
@@ -160,7 +237,7 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
                 {
                     database.SetPreference(SignedOutKey, "1");
                     LastError = SignInEnded;
-                    return 0;
+                    return new MailCheck(MailCheckOutcome.SignInEnded);
                 }
 
                 throw new HttpRequestException(Text(tokenRoot, "error_description") ?? $"Microsoft sign-in said {error}.");
@@ -169,73 +246,196 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
             tokens.Save(Text(tokenRoot, "refresh_token") ?? throw new HttpRequestException("Microsoft sign-in sent no token."));
             var accessToken = Text(tokenRoot, "access_token") ?? throw new HttpRequestException("Microsoft sign-in sent no token.");
 
-            var since = database.GetPreference(LastMailKey)
-                ?? DateTimeOffset.UtcNow.AddDays(-FirstLookBackDays).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+            var since = StartReading(DateTimeOffset.UtcNow);
             var filter = Uri.EscapeDataString($"receivedDateTime gt {since}");
-            var url = $"{MessagesUrl}?$select=id,subject,from,receivedDateTime&$orderby=receivedDateTime&$top={MaxFetched}&$filter={filter}";
-
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            using var response = await http.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var url = $"{MessagesUrl}?$select=id,subject,from,receivedDateTime&$orderby=receivedDateTime&$top={PageSize}&$filter={filter}";
 
             // Graph gives whole seconds but filters on the full time, so the last message comes back
             // every poll until a newer one arrives. The ones already read at that second are skipped.
             var seen = (database.GetPreference(SeenMailKey) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             string? problem = null;
-            foreach (var message in document.RootElement.GetProperty("value").EnumerateArray())
+            var more = false;
+            for (var page = 1; ; page++)
             {
-                // One without an ID or time can't be marked as read, so it's passed over rather than stopping the rest.
-                if (Text(message, "id") is not { } id || Text(message, "receivedDateTime") is not { } received
-                    || !DateTimeOffset.TryParse(received, CultureInfo.InvariantCulture, DateTimeStyles.None, out var receivedAt))
+                using var document = await GetPageAsync(url, accessToken, stop.Token);
+                foreach (var message in document.RootElement.GetProperty("value").EnumerateArray())
                 {
-                    problem = UnreadableEmail;
-                    continue;
+                    // One without an ID or time can't be marked as read, so it's passed over rather than stopping the rest.
+                    if (Text(message, "id") is not { } id || Text(message, "receivedDateTime") is not { } received
+                        || !DateTimeOffset.TryParse(received, CultureInfo.InvariantCulture, DateTimeStyles.None, out var receivedAt))
+                    {
+                        problem = UnreadableEmail;
+                        continue;
+                    }
+
+                    if (seen.Contains(id))
+                    {
+                        continue;
+                    }
+
+                    // One email that can't be read doesn't stop the ones after it, and the read mark still moves past it,
+                    // so it isn't read again every few minutes. Trouble saving is different: the round stops there, and
+                    // the email is read again next time.
+                    try
+                    {
+                        Read(message, receivedAt.ToLocalTime());
+                        read++;
+                    }
+                    catch (Exception exception) when (exception is not (OperationCanceledException or Microsoft.Data.Sqlite.SqliteException))
+                    {
+                        problem = UnreadableEmail;
+                    }
+
+                    if (received != since)
+                    {
+                        seen.Clear();
+                        since = received;
+                    }
+
+                    seen.Add(id);
+
+                    // Both together, so the time read to and the messages already read at that time always agree.
+                    database.SetPreferences((LastMailKey, received), (SeenMailKey, string.Join('\n', seen)));
                 }
 
-                if (seen.Contains(id))
+                if (Text(document.RootElement, "@odata.nextLink") is not { } next)
                 {
-                    continue;
+                    break;
                 }
 
-                // One email that can't be read doesn't stop the ones after it, and the read mark still moves past it,
-                // so it isn't read again every few minutes. Trouble saving is different: the round stops there, and
-                // the email is read again next time.
-                try
+                if (!IsMailPage(next))
                 {
-                    Read(message, receivedAt.ToLocalTime());
-                    read++;
-                }
-                catch (Exception exception) when (exception is not (OperationCanceledException or Microsoft.Data.Sqlite.SqliteException))
-                {
-                    problem = UnreadableEmail;
+                    problem = OddNextPage;
+                    break;
                 }
 
-                if (received != since)
+                if (page == MaxPages)
                 {
-                    seen.Clear();
-                    since = received;
+                    more = true;
+                    break;
                 }
 
-                seen.Add(id);
-
-                // Both together, so the time read to and the messages already read at that time always agree.
-                database.SetPreferences((LastMailKey, received), (SeenMailKey, string.Join('\n', seen)));
+                url = next;
             }
 
             LastError = problem;
+            return new MailCheck(MailCheckOutcome.Read, read, more);
+        }
+        catch (OperationCanceledException) when (_disconnecting.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return new MailCheck(MailCheckOutcome.NotSignedIn, read);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LastError = exception.Message;
+            return new MailCheck(MailCheckOutcome.Failed, read);
         }
         finally
         {
             _polling.Release();
         }
+    }
 
-        return read;
+    /// <summary>
+    /// Takes the sign-in off this PC, with how far the mailbox was read, so another mailbox can be connected afresh. A
+    /// check that's going is stopped first, since it would save the sign-in again. Replies already noticed stay.
+    /// </summary>
+    public async Task DisconnectAsync()
+    {
+        _disconnecting.Cancel();
+        await _polling.WaitAsync();
+        try
+        {
+            tokens.Clear();
+            foreach (var key in new[] { SignedOutKey, LastMailKey, SeenMailKey, KnownWaitsKey })
+            {
+                database.DeletePreference(key);
+            }
+
+            LastError = null;
+        }
+        finally
+        {
+            _disconnecting = new CancellationTokenSource();
+            _polling.Release();
+        }
+    }
+
+    /// <summary>
+    /// The time to read from: where the last check got to. A wait can start before it gets here, as when it's marked on
+    /// the phone and synced later, or typed while the sorter was down. Then the mark goes back to when that wait
+    /// started, once, so a reply that was already read past is still found. No further back than two weeks.
+    /// </summary>
+    private string StartReading(DateTimeOffset now)
+    {
+        var waits = database.GetWaitStarts();
+        var known = (database.GetPreference(KnownWaitsKey) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        var allKnown = string.Join('\n', waits.Select(wait => wait.Key));
+        var mark = database.GetPreference(LastMailKey);
+        if (string.IsNullOrEmpty(mark))
+        {
+            database.SetPreference(KnownWaitsKey, allKnown);
+            return Stamp(EarliestStart(waits, now) is { } first && first < now.AddDays(-FirstLookBackDays) ? first : now.AddDays(-FirstLookBackDays));
+        }
+
+        // From a version that didn't keep this. The waits here have had their mail read, and one put off with Still
+        // waiting mustn't have its old reply found again, so they're taken as read up to now.
+        if (database.GetPreference(KnownWaitsKey) is null)
+        {
+            if (DateTimeOffset.TryParse(mark, CultureInfo.InvariantCulture, DateTimeStyles.None, out var readTo))
+            {
+                database.TakeWaitsAsHeard(readTo.LocalDateTime);
+            }
+
+            database.SetPreference(KnownWaitsKey, allKnown);
+            return mark;
+        }
+
+        if (EarliestStart(waits.Where(wait => !known.Contains(wait.Key)), now) is { } start
+            && DateTimeOffset.TryParse(mark, CultureInfo.InvariantCulture, DateTimeStyles.None, out var last) && start < last)
+        {
+            mark = Stamp(start);
+            database.SetPreferences((LastMailKey, mark), (SeenMailKey, ""), (KnownWaitsKey, allKnown));
+        }
+        else if (!known.SetEquals(waits.Select(wait => wait.Key)))
+        {
+            database.SetPreference(KnownWaitsKey, allKnown);
+        }
+
+        return mark;
+    }
+
+    /// <summary>When the earliest of the waits still to be answered started, or two weeks ago if that's later. Null with none.</summary>
+    private static DateTimeOffset? EarliestStart(IEnumerable<WaitStart> waits, DateTimeOffset now)
+    {
+        var starts = waits.Where(wait => wait.Unanswered).Select(wait => new DateTimeOffset(DateTime.SpecifyKind(wait.Since, DateTimeKind.Local))).ToList();
+        if (starts.Count == 0)
+        {
+            return null;
+        }
+
+        var furthest = now.AddDays(-LongestLookBackDays);
+        return starts.Min() is var first && first > furthest ? first : furthest;
+    }
+
+    private static string Stamp(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+
+    /// <summary>The access token only ever goes to Microsoft's mail address, so a next page anywhere else isn't followed.</summary>
+    private static bool IsMailPage(string next) =>
+        Uri.TryCreate(next, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && uri.Host == MailHost
+        && uri.IsDefaultPort
+        && uri.UserInfo.Length == 0
+        && uri.AbsolutePath.StartsWith(MailPath, StringComparison.OrdinalIgnoreCase);
+
+    private async Task<JsonDocument> GetPageAsync(string url, string accessToken, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await http.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
     }
 
     /// <summary>Said when Microsoft no longer takes the kept sign-in.</summary>
@@ -254,6 +454,9 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
     /// <summary>Said when an email came back in a shape that couldn't be read. It's passed over, and the rest are read.</summary>
     public const string UnreadableEmail = "An email couldn't be read, so it was skipped.";
 
+    /// <summary>Said when the next page of mail was at an address that isn't Microsoft's mail service.</summary>
+    public const string OddNextPage = "Microsoft gave an address for the rest of the mail that Waypoint doesn't know, so the rest wasn't read this time.";
+
     /// <summary>A string found by following property names, or null when one is missing or isn't text.</summary>
     private static string? Text(JsonElement element, params string[] path)
     {
@@ -268,14 +471,14 @@ public sealed class OutlookMail(HttpClient http, WaypointDatabase database, Outl
         return element.ValueKind == JsonValueKind.String ? element.GetString() : null;
     }
 
-    /// <summary>A reply from someone a task is waiting on brings that task back with one nudge. Only who sent it and the subject are used.</summary>
+    /// <summary>A reply from someone a task is waiting on brings that task back. Only who sent it and the subject are used.</summary>
     private void Read(JsonElement message, DateTimeOffset received)
     {
         // Mail with no sender or subject, such as a draft or a bounce, is read as blank rather than stopping here.
         var from = Text(message, "from", "emailAddress", "address") ?? "";
         var subject = Text(message, "subject") ?? "";
         var sender = Text(message, "from", "emailAddress", "name");
-        database.NoticeReply(from, sender, subject, received.DateTime);
+        database.NoticeReply(from, sender, subject, received.DateTime, DateTime.Now);
     }
 
     private async Task<JsonDocument> PostFormAsync(string url, Dictionary<string, string> form, CancellationToken cancellationToken, bool allowErrors = false)

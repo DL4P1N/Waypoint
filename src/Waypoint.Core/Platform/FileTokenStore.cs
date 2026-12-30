@@ -23,6 +23,8 @@ public sealed class FileTokenStore(string path) : ITokenStore
 
     public void Save(string token) => WriteOwnerOnly(path, token);
 
+    public void Clear() => File.Delete(path);
+
     /// <summary>Writes through a temporary file, so a crash never leaves half a secret, and never widens who can read it.</summary>
     public static void WriteOwnerOnly(string path, string text)
     {

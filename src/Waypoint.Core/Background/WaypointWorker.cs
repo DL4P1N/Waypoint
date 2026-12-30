@@ -363,7 +363,7 @@ public sealed partial class WaypointWorker
         [
             new ConnectionStatus("Discord", discord),
             new ConnectionStatus("Calendars", calendar),
-            new ConnectionStatus("Email", email),
+            new ConnectionStatus("Email", email, CanDisconnect: Outlook?.HasSignIn == true),
         ];
     }
 

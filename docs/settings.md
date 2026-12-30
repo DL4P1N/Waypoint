@@ -23,7 +23,7 @@ Settings on the PC has a search box and these entries down its side:
 | Notes and recording | Where note files live, and the offer to record at the start of each class |
 | AI | **AI** and **AI apps (MCP)**, both below |
 | Discord | Bot token, user ID, channels, and forums ([more](discord.md#setup)) |
-| Connections | Email, for noticing replies to waits |
+| Connections | Email, for noticing replies to waits, with **Disconnect** |
 | Sync | This PC's name, **Pair a phone**, paired phones, and **Start over** ([more](phones.md#sync-with-the-pc)) |
 | Budget | **Checking minimum and cushion**: the least you want in checking, and what the [cushion](budget.md#transfers-the-cushion-and-savings) should reach. **Bank sync with Teller**: [linking banks](budget.md#bank-sync-with-teller) |
 | Feedback | Every **This didn't help**, with **Clear all** |
@@ -77,7 +77,11 @@ The app ID is the Application (client) ID of an app you register for Waypoint yo
 4. Open **Authentication**, and under **Advanced settings** set **Allow public client flows** to **Yes**, then save. Waypoint signs in with a code you enter on Microsoft's page, and Microsoft only allows that with this on.
 5. Copy the **Application (client) ID** from **Overview** into **Email app ID** and choose **Save**.
 
-Then choose **Connect email** in the tray menu. A Microsoft page opens: enter the code Waypoint shows, sign in to the mailbox, and agree to Waypoint reading mail. If Microsoft turns the app down, Waypoint says which of these settings to change.
+Then choose **Connect email** in the tray menu. A Microsoft page opens: enter the code Waypoint shows, sign in to the mailbox, and agree to Waypoint reading mail. If Microsoft turns the app down, Waypoint says which of these settings to change. If the internet drops for a moment, it keeps trying until the code runs out.
+
+New mail is read every five minutes. A big backlog is read up to 1,000 messages at a time, so it can take a few checks.
+
+**Disconnect**, beside Email in the list, takes the saved sign-in off this PC, with how far the mailbox was read. Replies already noticed stay on your list. To take away Waypoint's permission as well, remove it from the apps in your Microsoft account. Restoring a backup leaves the sign-in as it is.
 
 ## settings.json
 

@@ -94,6 +94,9 @@ public interface ISettingsData
     /// <summary>Saves email's app ID and uses it straight away, or says why not.</summary>
     string SaveAlertEmail(AlertEmailForm form);
 
+    /// <summary>Takes email's sign-in off this PC, and says what that did.</summary>
+    Task<string> DisconnectEmailAsync();
+
     /// <summary>The regular schedule, in its order. Each entry's Id is its row.</summary>
     IReadOnlyList<ClassMeeting> GetRegularSchedule();
 
@@ -248,4 +251,6 @@ public sealed class LocalSettingsData(WaypointDatabase database, WaypointWorker 
     public AlertEmailForm GetAlertEmail() => new(worker.OutlookSettings?.ClientId);
 
     public string SaveAlertEmail(AlertEmailForm form) => worker.SaveAlertEmail(form.ClientId);
+
+    public Task<string> DisconnectEmailAsync() => worker.DisconnectEmailAsync();
 }
