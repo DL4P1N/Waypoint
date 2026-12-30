@@ -579,6 +579,46 @@ public sealed class DoseTests : IDisposable
         Assert.Empty(Assert.Single(_database.GetDoses()).Taken);
     }
 
+    /// <summary>
+    /// A phone that hadn't synced yet marked today's 8 AM dose taken at 8:05, then Not now was pressed here at 8:06. The
+    /// newer schedule is this PC's, so after the merge the dose is still on today with the taken time beside it.
+    /// </summary>
+    private StoredItem TakenOnAPhoneBeforeNotNowHere()
+    {
+        var dose = StoreDose("Made up morning pill", Today, new TimeOnly(8, 0));
+        var card = Assert.Single(_database.GetDueReminders(At(Today, 8, 0)), due => due.Item.Id == dose.Id);
+        _database.AnswerDose(dose.Id, Today, DoseAnswer.NotNow, At(Today, 8, 6), card);
+        Assert.Contains(_database.GetDueReminders(At(Today, 8, 16)), due => due.Item.Id == dose.Id);
+        Scalar($"INSERT INTO dose_taken (item_id, due_on, taken_at) VALUES ({dose.Id}, '{Today:yyyy-MM-dd}', '{Moment(At(Today, 8, 5))}')");
+        return dose;
+    }
+
+    [Fact]
+    public void Not_now_doesnt_ring_again_for_a_dose_a_phone_already_marked_taken()
+    {
+        var dose = TakenOnAPhoneBeforeNotNowHere();
+
+        _database.MoveOnPastDoses(At(Today, 8, 10));
+
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today, 23, 59)), due => due.Item.Id == dose.Id);
+        Assert.Equal(Today, Reload(dose).DueDate);
+    }
+
+    [Fact]
+    public void A_day_a_phone_marked_taken_is_never_written_as_past_and_the_next_dose_still_comes()
+    {
+        var dose = TakenOnAPhoneBeforeNotNowHere();
+        var tomorrow = Today.AddDays(1);
+
+        _database.MoveOnPastDoses(At(tomorrow, 0, 0));
+
+        Assert.Equal(tomorrow, Reload(dose).DueDate);
+        Assert.Empty(HistoryOf(dose));
+        Assert.DoesNotContain(_database.GetDueReminders(At(tomorrow, 7, 59)), due => due.Item.Id == dose.Id);
+        Assert.Single(_database.GetDueReminders(At(tomorrow, 8, 0)), due => due.Item.Id == dose.Id);
+        Assert.True(_database.TakeDose(Reload(dose), At(tomorrow, 8, 1)).Recorded);
+    }
+
     /// <summary>A 10 PM dose whose night went by, with its card still up after midnight moved the dose on.</summary>
     private (StoredItem Item, DueReminder Card) LastNightsCard(string title = "Made up night pill")
     {

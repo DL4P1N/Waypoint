@@ -103,8 +103,9 @@ public sealed partial class WaypointDatabase
     /// Past in History, so a late Took it, or a card still up for one of them, counts for that day and never uses up the
     /// next. Today's still comes if today has one. Days further back than taken times are kept
     /// (<see cref="Doses.KeepDays"/>) aren't written out one by one: after a long time away the dose goes from the day
-    /// it was left on straight to the first day inside that month. A Not now still coming back for a night that a phone
-    /// has since marked taken goes, as on the phones. Old taken times are pruned here too.
+    /// it was left on straight to the first day inside that month. A day that another device marked taken, though the dose
+    /// is still on it here, goes by with nothing new in History, and a Not now still coming back for one goes, as on the
+    /// phones. Old taken times are pruned here too.
     /// </summary>
     public void MoveOnPastDoses(DateTime now)
     {
@@ -135,7 +136,8 @@ public sealed partial class WaypointDatabase
                 // The midnight that ended this day, or the one that started the month still kept, whichever is later.
                 var asOf = (due.AddDays(1) < kept ? kept : due.AddDays(1)).ToDateTime(TimeOnly.MinValue);
                 var from = item;
-                SettleQuietly(connection, from, () => Finish(connection, from, now, HistoryAction.Past, keepToday: true, asOf: asOf));
+                var taken = TakenElsewhere(connection, item.Id);
+                SettleQuietly(connection, from, () => Finish(connection, from, now, HistoryAction.Past, keepToday: true, asOf: asOf, log: !taken));
                 if (FindItem(connection, ItemSource.Capture, item.Id) is not { Dose: true, Recurs: not null, DueDate: { } next } moved || next <= due)
                 {
                     break;
@@ -151,9 +153,10 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// The one Not now is still bringing back for a night that's over goes once that night is marked taken, wherever
-    /// that was: a sync brings a phone's Took it without touching the reminder, and its card would only say it's
-    /// already marked. One for a night nobody answered stays, and so do the next dose's. The phones' catchUp does the same.
+    /// The one Not now is still bringing back goes once its day is marked taken, wherever that was: a sync brings a
+    /// phone's Took it without touching the reminder, and its card would only say it's already marked. That's a night
+    /// that's over, or the day the dose is still on here, when Not now was pressed here after a phone that hadn't synced
+    /// yet marked it. One for a day nobody answered stays, and so do the next dose's. The phones' catchUp does the same.
     /// </summary>
     private static void DropTakenNotNow(SqliteConnection connection)
     {
@@ -176,7 +179,7 @@ public sealed partial class WaypointDatabase
 
                 var back = new DueReminder(reader.GetInt64(11), item, null, null, IsFollowUp: true, reader.GetString(12),
                     reader.IsDBNull(13) ? null : DateOnly.Parse(reader.GetString(13), CultureInfo.InvariantCulture));
-                if (back.DoseDay is { } night && night < current && TakenOn(connection, item.Id, night) is not null)
+                if (back.DoseDay is { } night && night <= current && TakenOn(connection, item.Id, night) is not null)
                 {
                     late.Add((back.Id, item));
                 }
@@ -582,6 +585,21 @@ public sealed partial class WaypointDatabase
         command.Parameters.AddWithValue("$item", itemId);
         command.Parameters.AddWithValue("$dueOn", dueOn.ToString("O", CultureInfo.InvariantCulture));
         return command.ExecuteScalar() is string at ? DateTime.Parse(at, CultureInfo.InvariantCulture) : null;
+    }
+
+    /// <summary>
+    /// Whether the day a dose is on was already marked taken, on another device, since a phone last edited it. The
+    /// phones' DoseStore.takenElsewhere.
+    /// </summary>
+    private static bool TakenElsewhere(SqliteConnection connection, long itemId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1 FROM items i JOIN dose_taken t ON t.item_id = i.id AND t.due_on = i.due_date
+            WHERE i.id = $item AND (i.edited_at IS NULL OR i.edited_at <= t.taken_at)
+            """;
+        command.Parameters.AddWithValue("$item", itemId);
+        return command.ExecuteScalar() is not null;
     }
 
     private static List<DoseTaken> ReadTaken(SqliteConnection connection, long itemId)

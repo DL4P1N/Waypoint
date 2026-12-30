@@ -271,7 +271,8 @@ public sealed partial class WaypointDatabase
     /// </summary>
     /// <param name="keepToday">Moves an earlier day's on to today's, if today has one, even once today's time has passed.</param>
     /// <param name="asOf">When the day was over, if that was before <paramref name="now"/>: the next date counts from then, so catching up afterwards stops on each day between.</param>
-    private static void Finish(SqliteConnection connection, StoredItem item, DateTime now, HistoryAction action = HistoryAction.Done, bool keepToday = false, DateTime? asOf = null)
+    /// <param name="log">False when the day already has its answer from another device, so nothing is added to History.</param>
+    private static void Finish(SqliteConnection connection, StoredItem item, DateTime now, HistoryAction action = HistoryAction.Done, bool keepToday = false, DateTime? asOf = null, bool log = true)
     {
         ForgetAfterThis(connection, item.Source, item.Id);
         if (item.Recurs is not { } recurs)
@@ -291,7 +292,10 @@ public sealed partial class WaypointDatabase
         var next = recurs.Next(usual ?? item.DueDate ?? today, todayIsAhead || (keepToday && isOverdue) ? today.AddDays(-1) : today);
 
         CloseSteps(connection, item.Id, null, now);
-        LogHistory(connection, action, item, now, next, ReadReminders(connection, item.Id), usualDate: usual);
+        if (log)
+        {
+            LogHistory(connection, action, item, now, next, ReadReminders(connection, item.Id), usualDate: usual);
+        }
 
         using (var command = connection.CreateCommand())
         {
@@ -300,7 +304,7 @@ public sealed partial class WaypointDatabase
                 UPDATE items SET due_date = $dueDate, usual_date = NULL WHERE id = $id;
                 DELETE FROM reminders WHERE item_id = $id AND NOT ($keepNotNow AND follow_up = 1 AND remind_at > $now);
                 """;
-            command.Parameters.AddWithValue("$keepNotNow", item.Dose && keepToday && action == HistoryAction.Past ? 1 : 0);
+            command.Parameters.AddWithValue("$keepNotNow", item.Dose && keepToday && log && action == HistoryAction.Past ? 1 : 0);
             command.Parameters.AddWithValue("$now", FormatReminder(now));
             command.Parameters.AddWithValue("$dueDate", next.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$id", item.Id);
