@@ -300,6 +300,9 @@ public sealed class PayScheduleTests : IDisposable
     [Theory]
     [InlineData("SAVINGS TRANSFER IN NORTHWIND 1234", 85000)]
     [InlineData("ACME PAYROLL DIR DEP", 20000)]
+    [InlineData("MADE UP INSURANCE REFUND", 42400)]
+    [InlineData("ONLINE TRANSFER FROM SAVINGS", 64000)]
+    [InlineData("ACME PAYROLL DIR DEP", 170100)]
     public void Transfers_and_odd_amounts_do_not_confirm_a_paycheck(string text, long cents)
     {
         SeedLive();
@@ -307,6 +310,134 @@ public sealed class PayScheduleTests : IDisposable
         _database.ImportChecking([Deposit(new DateOnly(2026, 11, 10), cents, text)]);
 
         Assert.Empty(_database.GetPayDeposits());
+    }
+
+    [Fact]
+    public void A_paycheck_that_lands_early_and_short_is_that_paycheck_and_not_counted_twice()
+    {
+        SeedLive();
+        var early = new DateOnly(2026, 11, 9);
+
+        // $640.00 the day before an $850.00 payday: over the 20% a close match allows, and still most of a paycheck.
+        _database.ImportChecking([Deposit(early, 64000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((new DateOnly(2026, 11, 10), early, 64000L, false), (deposit.DueOn, deposit.ReceivedOn, deposit.Cents, deposit.Typed));
+        Assert.DoesNotContain(BudgetMath.Flows(early, 10, _database.GetSchedule(), [], _database.GetPayDeposits()), flow => flow.Cents > 0);
+        Assert.Equal(114000, CheckingOn(early));
+        Assert.Equal(new DateOnly(2026, 11, 25), BudgetMath.UntilPayday(CheckingOn(early), early, _database.GetSchedule(), [], _database.GetPayDeposits()).Payday?.Date);
+    }
+
+    [Theory]
+    [InlineData(42500, true)]
+    [InlineData(170000, true)]
+    [InlineData(42499, false)]
+    [InlineData(170001, false)]
+    public void A_deposit_is_plausibly_the_paycheck_from_half_of_it_to_double(long cents, bool plausible)
+    {
+        var payday = new DateOnly(2026, 11, 10);
+
+        Assert.Equal(plausible ? payday : null, BudgetMath.ExpectedAbout(Paycheck, payday.AddDays(-3), cents));
+        Assert.Null(BudgetMath.ExpectedAbout(Paycheck, payday.AddDays(-4), 85000));
+        Assert.Null(BudgetMath.ExpectedAbout(Transfer, new DateOnly(2026, 11, 12), 9500));
+    }
+
+    [Fact]
+    public void A_close_deposit_takes_the_payday_back_from_one_that_only_might_have_been_pay()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+
+        // $500.00 two days early could be a short paycheck, so it's taken as one: the forecast is never too high.
+        _database.ImportChecking([Deposit(payday.AddDays(-2), 50000, "MADE UP REFUND")]);
+        Assert.Equal(50000, Assert.Single(_database.GetPayDeposits()).Cents);
+
+        // Then the real one comes. It's the paycheck, the first was other money, and both are in checking once.
+        var rows = new[] { Deposit(payday.AddDays(-2), 50000, "MADE UP REFUND"), Deposit(payday, 85000) };
+        _database.ImportChecking(rows);
+        _database.ImportChecking(rows);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((payday, payday, 85000L), (deposit.DueOn, deposit.ReceivedOn, deposit.Cents));
+        Assert.Equal(185000, CheckingOn(payday.AddDays(4)));
+
+        // Another one that's only plausible doesn't take it back.
+        _database.ImportChecking([Deposit(payday.AddDays(1), 60000, "MADE UP REFUND")]);
+        Assert.Equal(85000, Assert.Single(_database.GetPayDeposits()).Cents);
+    }
+
+    [Fact]
+    public void Bank_sync_reading_the_same_days_again_keeps_the_paycheck_it_settled_on()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        var refund = Deposit(payday.AddDays(-2), 50000, "MADE UP REFUND");
+
+        _database.ConfirmBankDeposits([refund]);
+        Assert.Equal(50000, Assert.Single(_database.GetPayDeposits()).Cents);
+
+        // Each sync reads the last days again. The refund, no longer the paycheck, doesn't take the payday back.
+        for (var sync = 0; sync < 3; sync++)
+        {
+            _database.ConfirmBankDeposits([refund, Deposit(payday, 85000)]);
+
+            var deposit = Assert.Single(_database.GetPayDeposits());
+            Assert.Equal((payday, payday, 85000L), (deposit.DueOn, deposit.ReceivedOn, deposit.Cents));
+        }
+    }
+
+    [Fact]
+    public void In_one_file_the_close_deposit_is_the_paycheck_whichever_comes_first()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+
+        _database.ImportChecking([Deposit(payday.AddDays(-1), 50000, "MADE UP REFUND"), Deposit(payday, 85000), Deposit(payday.AddDays(1), 60000, "MADE UP REFUND")]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((payday, 85000L), (deposit.ReceivedOn, deposit.Cents));
+    }
+
+    [Fact]
+    public void Of_two_deposits_that_might_be_pay_the_one_nearest_the_amount_is_the_paycheck()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+
+        _database.ImportChecking([Deposit(payday.AddDays(-1), 45000, "MADE UP REFUND"), Deposit(payday, 64000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((payday, 64000L), (deposit.ReceivedOn, deposit.Cents));
+    }
+
+    [Fact]
+    public void A_typed_paycheck_and_a_real_one_under_half_of_it_count_once()
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday);
+        Assert.Equal(135000, CheckingOn(payday.AddDays(2)));
+
+        _database.ImportChecking([Deposit(payday, 42000)]);
+
+        var deposit = Assert.Single(_database.GetPayDeposits());
+        Assert.Equal((false, 42000L), (deposit.Typed, deposit.Cents));
+        Assert.Equal(92000, CheckingOn(payday.AddDays(2)));
+    }
+
+    [Theory]
+    [InlineData(21250, false)]
+    [InlineData(21249, true)]
+    public void A_real_deposit_under_a_quarter_of_a_typed_paycheck_leaves_it(long cents, bool typed)
+    {
+        SeedLive();
+        var payday = new DateOnly(2026, 11, 10);
+        _database.ConfirmPayTyped(85000, payday);
+
+        _database.ImportChecking([Deposit(payday, cents)]);
+
+        Assert.Equal(typed, Assert.Single(_database.GetPayDeposits()).Typed);
+        Assert.Equal(50000 + cents + (typed ? 85000 : 0), CheckingOn(payday.AddDays(2)));
     }
 
     [Fact]

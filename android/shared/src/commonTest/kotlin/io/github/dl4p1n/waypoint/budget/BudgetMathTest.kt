@@ -1,5 +1,7 @@
 package io.github.dl4p1n.waypoint.budget
 
+import io.github.dl4p1n.waypoint.core.Recurrence
+import io.github.dl4p1n.waypoint.core.RecurrenceUnit
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
@@ -346,5 +348,40 @@ class BudgetMathTest {
   fun a_deposit_far_from_both_amounts_or_dates_matches_nothing() {
     assertNull(BudgetMath.expectedNear(paycheck, LocalDate(2026, 11, 10), 20000))
     assertNull(BudgetMath.expectedNear(paycheck, LocalDate(2026, 11, 18), 85000))
+  }
+
+  @Test
+  fun a_deposit_is_plausibly_the_paycheck_from_half_of_it_to_double() {
+    val payday = LocalDate(2026, 11, 10)
+
+    // $640.00 the day before an $850.00 payday: over the 20% a close match allows, and still most of a paycheck.
+    assertNull(BudgetMath.expectedNear(paycheck, payday.minusDays(1), 64000))
+    assertEquals(payday, BudgetMath.expectedAbout(paycheck, payday.minusDays(1), 64000))
+    assertEquals(payday, BudgetMath.expectedAbout(paycheck, payday.minusDays(3), 42500))
+    assertEquals(payday, BudgetMath.expectedAbout(paycheck, payday.plusDays(3), 170000))
+    assertNull(BudgetMath.expectedAbout(paycheck, payday, 42499))
+    assertNull(BudgetMath.expectedAbout(paycheck, payday, 170001))
+    assertNull(BudgetMath.expectedAbout(paycheck, payday.minusDays(4), 85000))
+    assertNull(BudgetMath.expectedAbout(transfer, LocalDate(2026, 11, 12), 9500))
+    assertTrue(BudgetMath.nearPay(paycheck, payday, 70000))
+    assertFalse(BudgetMath.nearPay(paycheck, payday, 64000))
+  }
+
+  @Test
+  fun a_repeating_to_do_comes_on_its_due_day_and_each_repeat_after() {
+    val monday = LocalDate(2026, 12, 28)
+    val wednesday = LocalDate(2026, 12, 30)
+    val every2Weeks = Recurrence(RecurrenceUnit.Week, 2)
+
+    assertEquals(listOf(LocalDate(2027, 1, 1), LocalDate(2027, 1, 8), LocalDate(2027, 1, 15)), BudgetMath.repeatDates(Recurrence(RecurrenceUnit.Week), LocalDate(2027, 1, 1), null, monday).take(3))
+    assertEquals(listOf(LocalDate(2027, 1, 5), LocalDate(2027, 2, 5)), BudgetMath.repeatDates(Recurrence(RecurrenceUnit.Month, 1, 5), LocalDate(2027, 1, 5), null, monday).take(2))
+    // Moved off its day, it repeats from its usual day, as checking it off does.
+    assertEquals(listOf(wednesday.plusDays(3), wednesday.plusDays(14), wednesday.plusDays(28)), BudgetMath.repeatDates(every2Weeks, wednesday.plusDays(3), wednesday, monday).take(3))
+    // It looks 400 days ahead, as far as the forecast can, and no further.
+    val all = BudgetMath.repeatDates(Recurrence(RecurrenceUnit.Day), monday, null, monday)
+    assertEquals(Triple(monday, monday.plusDays(400), 401), Triple(all.first(), all.last(), all.size))
+    // Overdue: the due day, then today's on, never the days missed between.
+    assertEquals(listOf(monday.minusDays(30), monday, monday.plusDays(1)), BudgetMath.repeatDates(Recurrence(RecurrenceUnit.Day), monday.minusDays(30), null, monday).take(3))
+    assertEquals(listOf(monday.minusDays(2), monday.plusDays(5)), BudgetMath.repeatDates(Recurrence(RecurrenceUnit.Week), monday.minusDays(2), null, monday).take(2))
   }
 }

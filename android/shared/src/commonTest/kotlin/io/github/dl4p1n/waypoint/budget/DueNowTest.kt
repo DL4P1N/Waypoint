@@ -431,6 +431,54 @@ class DueNowTest {
     assertTrue(answer.contains("checking would be about \$700.00 before payday on Jan 8"), answer)
   }
 
+  private fun counted(data: BudgetData, label: String, days: Int) =
+    BudgetMath.flows(today, days, book(data).forecastSchedule(today), emptyList()).filter { it.label == label }.map { it.dueOn ?: it.date }
+
+  @Test
+  fun a_repeating_to_do_with_an_amount_counts_each_time_it_repeats() {
+    val data = BudgetData(
+      accounts = listOf(checkingRow.copy(balanceCents = 100000, updatedOn = "2026-12-28")),
+      schedule = listOf(payRow),
+      openItems = listOf(OpenItemRow(1, "Pay the sitter", "Task", "2027-01-01", 6000, "Week/1/"), OpenItemRow(2, "Piano lessons", "Reminder", "2027-01-05", 8000, "Month/1/5")),
+    )
+
+    // $60.00 a week is $300.00 by the end of January, and not $60.00 once.
+    assertEquals(listOf(LocalDate(2027, 1, 1), LocalDate(2027, 1, 8), LocalDate(2027, 1, 15), LocalDate(2027, 1, 22), LocalDate(2027, 1, 29)), counted(data, "Pay the sitter", 34))
+    assertEquals(listOf(LocalDate(2027, 1, 5), LocalDate(2027, 2, 5)), counted(data, "Piano lessons", 40))
+    // $1,000.00, two paychecks, five weeks of the sitter and one piano lesson.
+    assertEquals("\$2,320.00", book(data).budgetReport(today).single { it.title == "CHECKING" }.rows.single { it.label == "Projected Feb 1" }.value)
+  }
+
+  @Test
+  fun an_overdue_repeating_to_do_counts_its_due_day_and_then_from_today_on() {
+    val data = BudgetData(
+      accounts = listOf(checkingRow.copy(balanceCents = 100000, updatedOn = "2026-12-28")),
+      schedule = listOf(payRow),
+      openItems = listOf(OpenItemRow(1, "Pay the sitter", "Task", "2026-12-14", 6000, "Week/1/"), OpenItemRow(2, "Trash pickup", "Task", "2026-12-26", 2500, "Week/1/")),
+    )
+
+    // The day it has been open since, today's, and each week after. The week missed in between doesn't pile up.
+    assertEquals(listOf(today.minusDays(14), today, today.plusDays(7), today.plusDays(14)), counted(data, "Pay the sitter", 15))
+    assertEquals(listOf(today.minusDays(2), today.plusDays(5), today.plusDays(12)), counted(data, "Trash pickup", 15))
+    assertEquals("\$855.00", book(data).budgetReport(today).single { it.title == "CHECKING" }.rows.single { it.label == "After what's due by today" }.value)
+  }
+
+  @Test
+  fun a_to_do_moved_off_its_day_repeats_from_its_usual_day_and_a_shopping_item_or_a_note_is_no_bill() {
+    val data = BudgetData(
+      accounts = listOf(checkingRow.copy(balanceCents = 100000, updatedOn = "2026-12-28")),
+      schedule = listOf(payRow),
+      openItems = listOf(
+        OpenItemRow(1, "Dog walker", "Task", "2027-01-02", 4000, "Week/2/", usualDate = "2026-12-30"),
+        OpenItemRow(2, "Dog food", "Shopping", "2026-12-30", 6000, "Week/1/"),
+        OpenItemRow(3, "Sitter rates", "Note", "2026-12-30", 6000, "Week/1/"),
+      ),
+    )
+
+    assertEquals(listOf("Dog walker"), book(data).forecastSchedule(today).filter { it.isBill }.map { it.label })
+    assertEquals(listOf(LocalDate(2027, 1, 2), LocalDate(2027, 1, 13), LocalDate(2027, 1, 27)), counted(data, "Dog walker", 34))
+  }
+
   @Test
   fun a_cards_autopay_due_today_counts_until_its_payment_shows() {
     val before = BudgetData(accounts = listOf(checkingRow, cardRow), schedule = listOf(payRow))

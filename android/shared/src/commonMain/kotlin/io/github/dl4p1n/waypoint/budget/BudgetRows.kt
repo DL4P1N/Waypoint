@@ -142,6 +142,8 @@ data class OpenItemRow(
   val amountCents: Long?,
   val recurrence: String?,
   val dueTime: String? = null,
+  /** The date it usually comes on, "yyyy-MM-dd", when it was moved off it: its repeats count on from there. */
+  val usualDate: String? = null,
 )
 
 /**

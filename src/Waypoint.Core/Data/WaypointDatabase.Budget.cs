@@ -429,7 +429,9 @@ public sealed partial class WaypointDatabase
 
     /// <summary>
     /// Alert emails that came in on the day a card's balance was set, after the moment it was set, so the balance
-    /// couldn't have held them. Only alerts carry a time. A CSV row has only its date, so it keeps the day rule.
+    /// couldn't have held them. Only alerts carry a time. A CSV row has only its date, so it keeps the day rule, and
+    /// so does a bank sync row: it's written down when the sync ran, which says nothing of when the card was charged,
+    /// and a balance typed that day may well hold it.
     /// </summary>
     private long LateAlerts(BudgetAccount card)
     {
@@ -443,12 +445,13 @@ public sealed partial class WaypointDatabase
         command.CommandText = $"""
             SELECT COALESCE(SUM(i.amount_cents), 0) FROM items i JOIN captures c ON c.id = i.capture_id
             WHERE c.text = $source AND i.kind = 'Expense' AND i.canceled = 0 AND i.due_date = $day AND {OnCardSql("i")}
-              AND i.import_key NOT GLOB $file
+              AND i.import_key NOT GLOB $file AND i.import_key NOT LIKE $synced
               AND julianday(c.created_at) > julianday($setAt)
             """;
         command.Parameters.AddWithValue("$source", $"{SpendingRow.ImportedPrefix}{card.Name}");
         command.Parameters.AddWithValue("$day", card.UpdatedOn.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$file", "*|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|*");
+        command.Parameters.AddWithValue("$synced", $"{BankKeyPrefix}%");
         command.Parameters.AddWithValue("$setAt", setAt.ToString("O", CultureInfo.InvariantCulture));
         return (long)command.ExecuteScalar()!;
     }
@@ -459,7 +462,8 @@ public sealed partial class WaypointDatabase
     /// alike. A balance read off the bank's site already holds that day's posted and pending charges, and CSV rows
     /// carry only a date, so a same-day row can't be told apart from one the balance has, and counting it would count
     /// it twice. The one exception is a card alert email that came in after the moment the balance was typed
-    /// (<see cref="BudgetAccount.SetAt"/>), which the balance can't have held, so it counts. "I got paid" typed after
+    /// (<see cref="BudgetAccount.SetAt"/>), which the balance can't have held, so it counts. A bank sync row isn't one:
+    /// the time it has is when the sync ran. "I got paid" typed after
     /// that moment counts for checking the same way. When either moment isn't known, nothing can say which came
     /// first, so the paycheck is left out: the balance may be low until it's set again, and never too high.
     /// A card whose autopay fell today, or since the balances were set, with no payment seen is marked as still owing

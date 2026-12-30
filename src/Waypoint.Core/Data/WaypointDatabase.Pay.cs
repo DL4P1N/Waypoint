@@ -41,7 +41,8 @@ public sealed partial class WaypointDatabase
     }
 
     /// <summary>
-    /// The schedule plus any open recurring item that already carries an amount, at its next date. A to-do with the
+    /// The schedule plus any open repeating to-do that carries an amount, on the day it's due and each time it repeats
+    /// after that (<see cref="BudgetMath.RepeatDates"/>). A to-do with the
     /// same name as a bill on the schedule is that bill, so it isn't counted twice. Once an hourly rate is set, the main
     /// paycheck is estimated from the shifts in each pay period (<see cref="GetPayShifts"/>), and keeps its flat amount for a period with none.
     /// Without one it keeps the flat amount, since a made-up rate would be a made-up paycheck. A transfer already seen
@@ -64,11 +65,35 @@ public sealed partial class WaypointDatabase
             .Select(item => sent.TryGetValue(item.Id, out var dates) ? item with { Sent = dates } : item)
             .ToList();
         var billNames = schedule.Where(item => item.IsBill).Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var toDos = GetBillToDos();
         var bills = GetOpenItems()
-            .Where(item => item is { Recurs: not null, DueDate: not null, AmountCents: > 0 } && item.Kind != ItemKind.Expense && !billNames.Contains(item.Title))
+            .Where(item => item is { Source: ItemSource.Capture, Recurs: not null, DueDate: not null, AmountCents: > 0 } && toDos.ContainsKey(item.Id) && !billNames.Contains(item.Title))
             .Select(item => new ScheduledItem(item.Title, -item.AmountCents!.Value, [], Pattern: PayPattern.Once, Anchor: item.DueDate,
+                Dates: BudgetMath.RepeatDates(item.Recurs!, item.DueDate!.Value, toDos[item.Id], day),
                 Owed: item.DueDate <= day ? new HashSet<DateOnly> { item.DueDate!.Value } : null));
         return DueNow.Bills(day, schedule.Concat(bills).ToList(), GetBudgetAccounts(), GetPaidRows(day));
+    }
+
+    /// <summary>
+    /// The open to-dos that can be bills, each with its usual date when it was moved off it: the kinds the phones
+    /// count (BudgetStore.OPEN_KINDS), and none that was deleted. A shopping item or a note with an amount is no bill.
+    /// </summary>
+    private Dictionary<long, DateOnly?> GetBillToDos()
+    {
+        using var lease = Connect(out var connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, usual_date FROM items
+            WHERE done = 0 AND canceled = 0 AND kind IN ('Task', 'Reminder', 'Deadline', 'Exam', 'Event') AND recurrence IS NOT NULL AND amount_cents > 0
+            """;
+        var toDos = new Dictionary<long, DateOnly?>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            toDos[reader.GetInt64(0)] = reader.IsDBNull(1) ? null : DateOnly.Parse(reader.GetString(1), CultureInfo.InvariantCulture);
+        }
+
+        return toDos;
     }
 
     /// <summary>
@@ -600,11 +625,15 @@ public sealed partial class WaypointDatabase
         command.ExecuteNonQuery();
     }
 
+    /// <summary>The expected pay a deposit fits. Near is set when its amount is close, and not only plausible.</summary>
+    private sealed record PayMatch(ScheduledItem Item, DateOnly Due, bool Near);
+
     /// <summary>
-    /// The deposits in an export, oldest first, each with the expected pay it's nearest to. That comes from the
-    /// schedule and work hours alone, so it's worked out before the import's write opens.
+    /// The deposits in an export, oldest first, each with the expected pay it fits best: one whose amount it's close
+    /// to before one it's only plausibly the pay of (<see cref="BudgetMath.ExpectedAbout"/>), then the nearest in
+    /// days. That comes from the schedule and work hours alone, so it's worked out before the import's write opens.
     /// </summary>
-    private List<(CheckingRow Row, (string Label, DateOnly Due)? Expected)> PlanDeposits(IReadOnlyList<CheckingRow> rows)
+    private List<(CheckingRow Row, PayMatch? Expected)> PlanDeposits(IReadOnlyList<CheckingRow> rows)
     {
         var deposits = rows
             .Where(row => row.Kind == CheckingKind.Other && row.Cents > 0)
@@ -619,10 +648,12 @@ public sealed partial class WaypointDatabase
         var schedule = GetSchedule();
         return deposits
             .Select(row => (row, IncomeNear(schedule, row.Date)
-                .Select(item => (item.Label, Due: BudgetMath.ExpectedNear(item, row.Date, row.Cents)))
-                .Where(entry => entry.Due is not null)
-                .OrderBy(entry => Math.Abs(entry.Due!.Value.DayNumber - row.Date.DayNumber))
-                .Select(entry => ((string Label, DateOnly Due)?)(entry.Label, entry.Due!.Value))
+                .Select(item => BudgetMath.ExpectedNear(item, row.Date, row.Cents) is { } near ? new PayMatch(item, near, true)
+                    : BudgetMath.ExpectedAbout(item, row.Date, row.Cents) is { } about ? new PayMatch(item, about, false)
+                    : null)
+                .Where(match => match is not null)
+                .OrderBy(match => match!.Near ? 0 : 1)
+                .ThenBy(match => Math.Abs(match!.Due.DayNumber - row.Date.DayNumber))
                 .FirstOrDefault()))
             .ToList();
     }
@@ -631,10 +662,13 @@ public sealed partial class WaypointDatabase
     /// Ties real deposits to what was expected, so the forecast doesn't count them again. Rows are matched
     /// by date and amount, and the key on each expected date makes a repeated export change nothing. A typed paycheck
     /// goes to the deposit nearest its amount, whatever the dates' order, so another deposit a day earlier can't take
-    /// its place and leave the real one unmatched. <paramref name="fromExport"/> is for a checking export's rows, which
+    /// its place and leave the real one unmatched. A payday goes to the deposit that fits it best: one close to its
+    /// amount first, then the plausible one nearest it. One that was only plausible gives the payday up to a close one
+    /// that comes later, so a refund that came first doesn't stay on record as the paycheck.
+    /// <paramref name="fromExport"/> is for a checking export's rows, which
     /// count only after the day the balance was set; bank sync's balance already holds what it saw come in.
     /// </summary>
-    private static void ConfirmDeposits(SqliteConnection connection, IReadOnlyList<(CheckingRow Row, (string Label, DateOnly Due)? Expected)> deposits, bool fromExport)
+    private static void ConfirmDeposits(SqliteConnection connection, IReadOnlyList<(CheckingRow Row, PayMatch? Expected)> deposits, bool fromExport)
     {
         // The moment checking's balance was typed, when it says one for the day it's of (LateTypedPay).
         var setAt = fromExport && ReadBudgetAccounts(connection).FirstOrDefault(account => account.Kind == AccountKind.Checking) is { SetAt: { } at } checking
@@ -654,13 +688,24 @@ public sealed partial class WaypointDatabase
         }
 
         // The typed ones first, so a deposit that lost one to a nearer amount can't be written over it as the same payday.
-        var order = Enumerable.Range(0, deposits.Count).OrderBy(index => nearest.ContainsValue(index) ? 0 : 1).ToList();
+        // Then the ones close to what was expected, and last the ones that are only plausible, nearest the amount first.
+        var order = Enumerable.Range(0, deposits.Count)
+            .OrderBy(index => nearest.ContainsValue(index) ? 0 : deposits[index].Expected is not { Near: false } ? 1 : 2)
+            .ThenBy(index => nearest.ContainsValue(index) || deposits[index].Expected is not { Near: false } about ? 0 : Math.Abs(deposits[index].Row.Cents - about.Item.AmountOn(about.Due)))
+            .ToList();
         foreach (var index in order)
         {
             var (row, expected) = deposits[index];
             (string Label, DateOnly Due, string? Key)? typed = typedFor[index] is { } mine && nearest[mine.Key] == index ? (mine.Label, mine.Due, mine.Key) : null;
-            var match = typed ?? (expected is { } near ? (near.Label, near.Due, null) : ((string Label, DateOnly Due, string? Key)?)null);
-            if (match is not { } found || (found.Key is null && DepositKnown(connection, found.Label, found.Due)))
+            var match = typed ?? (expected is { } near ? (near.Item.Label, near.Due, null) : ((string Label, DateOnly Due, string? Key)?)null);
+            if (match is not { } found)
+            {
+                continue;
+            }
+
+            // A payday that has its real deposit keeps it, unless that one was only plausible and this one is close.
+            if (found.Key is null && KnownDeposit(connection, found.Label, found.Due) is { } known
+                && !(expected is { Near: true } && !BudgetMath.NearPay(expected.Item, expected.Due, known)))
             {
                 continue;
             }
@@ -738,18 +783,23 @@ public sealed partial class WaypointDatabase
             .ToList();
     }
 
-    /// <summary>A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one rules it out.</summary>
+    /// <summary>
+    /// A typed paycheck this deposit is the real version of. Typed amounts are rough, so only a very different one
+    /// rules it out: a deposit from a quarter of what was typed to double it is that paycheck, as the person said one
+    /// came. A smaller one could be a refund.
+    /// </summary>
     private static (string Label, DateOnly Due, string Key, long Cents)? FindTyped(SqliteConnection connection, CheckingRow row)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT label, due_on, typed_key, cents FROM pay_deposits
             WHERE typed_key IS NOT NULL AND received_on BETWEEN $from AND $through
-              AND cents BETWEEN $cents / $ratio AND $cents * $ratio
+              AND cents BETWEEN $cents / $ratio AND $cents * $floor
             ORDER BY ABS(cents - $cents), received_on
             """;
         command.Parameters.AddWithValue("$cents", row.Cents);
         command.Parameters.AddWithValue("$ratio", BudgetMath.TypedPayRatio);
+        command.Parameters.AddWithValue("$floor", BudgetMath.TypedPayFloor);
         command.Parameters.AddWithValue("$from", row.Date.AddDays(-BudgetMath.PayMatchDays).ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$through", row.Date.AddDays(BudgetMath.PayMatchDays).ToString("O", CultureInfo.InvariantCulture));
 
@@ -769,13 +819,14 @@ public sealed partial class WaypointDatabase
         return command.ExecuteScalar() as string;
     }
 
-    private static bool DepositKnown(SqliteConnection connection, string label, DateOnly due)
+    /// <summary>The cents of the real deposit kept for this payday, or null when it has none or only a typed one.</summary>
+    private static long? KnownDeposit(SqliteConnection connection, string label, DateOnly due)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM pay_deposits WHERE label = $label AND due_on = $due AND typed_key IS NULL";
+        command.CommandText = "SELECT cents FROM pay_deposits WHERE label = $label AND due_on = $due AND typed_key IS NULL";
         command.Parameters.AddWithValue("$label", label);
         command.Parameters.AddWithValue("$due", due.ToString("O", CultureInfo.InvariantCulture));
-        return (long)command.ExecuteScalar()! > 0;
+        return command.ExecuteScalar() as long?;
     }
 
     private DateOnly LastCheckingSeen(BudgetAccount checking)

@@ -1,5 +1,6 @@
 package io.github.dl4p1n.waypoint.budget
 
+import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.money.Decimal
 import io.github.dl4p1n.waypoint.core.money.RoundingMode
 import io.github.dl4p1n.waypoint.core.time.lengthOfMonth
@@ -29,6 +30,15 @@ object BudgetMath {
   const val WAIT_MATCH_DAYS = 30
   const val PAY_MATCH_DAYS = 3
   const val TYPED_PAY_RATIO = 2
+
+  /** A real deposit as small as this share of a typed paycheck, a quarter, is still that paycheck. */
+  const val TYPED_PAY_FLOOR = 4
+
+  /**
+   * A deposit near a payday that isn't close to the amount expected still counts as that paycheck from half of it to
+   * double it. Less than half could be a refund, and more than double isn't a paycheck that came in short or long.
+   */
+  const val PLAUSIBLE_PAY_RATIO = 2
   const val FORECAST_DAYS = 35
   val PAY_MATCH_SHARE: Decimal = Decimal.parse("0.2")
   val FREELANCE_TAX_SHARE: Decimal = Decimal.parse("0.25")
@@ -230,6 +240,42 @@ object BudgetMath {
       .firstOrNull { day -> cents == null || near(cents, item.amountCents) || near(cents, item.amountOn(day)) }
 
   private fun near(amount: Long, expected: Long): Boolean = abs(amount - expected) * 5 <= expected
+
+  /** Whether an amount is close to what a payday was expected to bring: its estimate, or the flat amount. */
+  fun nearPay(item: ScheduledItem, day: LocalDate, cents: Long): Boolean = near(cents, item.amountCents) || near(cents, item.amountOn(day))
+
+  /**
+   * The expected date a real deposit is plausibly the pay of, when its amount isn't close ([expectedNear]): the
+   * nearest payday in the same days that it's at least half of and no more than double ([PLAUSIBLE_PAY_RATIO]). A
+   * paycheck that lands early and short is still that paycheck, and counting it as one keeps the forecast from adding
+   * the expected one on top. Erring this way can leave a paycheck out for a few days, when some other deposit of that
+   * size came first. It never adds money that isn't there.
+   */
+  fun expectedAbout(item: ScheduledItem, date: LocalDate, cents: Long): LocalDate? =
+    (-PAY_MATCH_DAYS..PAY_MATCH_DAYS).sortedBy { abs(it) }
+      .map { date.plusDays(it.toLong()) }
+      .filter { falls(item, it) }
+      .firstOrNull { day -> about(cents, item.amountCents) || about(cents, item.amountOn(day)) }
+
+  private fun about(amount: Long, expected: Long): Boolean = amount * PLAUSIBLE_PAY_RATIO >= expected && amount <= expected * PLAUSIBLE_PAY_RATIO
+
+  /**
+   * The days a repeating to-do with an amount comes on, for the forecast: the day it's due now, then each repeat by
+   * its own rule, through the days the forecast looks ahead. The repeats count on from the usual date when the to-do
+   * was moved, as checking it off does. One that's overdue has its due day and then the repeats from today on: the
+   * ones missed in between don't pile up, as they don't on To do.
+   */
+  fun repeatDates(recurs: Recurrence, due: LocalDate, usual: LocalDate?, today: LocalDate): List<LocalDate> {
+    val dates = mutableListOf(due)
+    val last = today.plusDays(LOOK_AHEAD_DAYS.toLong())
+    val yesterday = today.minusDays(1)
+    var next = recurs.next(usual ?: due, if (due > yesterday) due else yesterday)
+    while (next <= last) {
+      dates += next
+      next = recurs.next(next, next)
+    }
+    return dates
+  }
 
   fun falls(item: ScheduledItem, day: LocalDate): Boolean {
     val dates = item.dates

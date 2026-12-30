@@ -101,6 +101,11 @@ class BudgetVectorsTest {
       is BudgetWrite.DeleteAccount -> rows.copy(accounts = rows.accounts.filter { it.name != write.name })
       is BudgetWrite.SetPreference -> rows.copy(preferences = rows.preferences + (write.key to write.value))
       is BudgetWrite.AddSchedule -> rows.copy(schedule = rows.schedule + write.row.copy(id = (rows.schedule.maxOfOrNull { it.id } ?: 0) + 1))
+      is BudgetWrite.UpdateBill -> rows.copy(
+        schedule = rows.schedule.map {
+          if (it.id == write.id) it.copy(amountCents = write.amountCents, days = write.days, pattern = write.pattern.name, anchor = write.anchor?.toString(), account = write.account) else it
+        }
+      )
       is BudgetWrite.AddExpense -> rows.copy(
         expenses = rows.expenses + ExpenseRow(id = rows.expenses.maxOf { it.id } + 1, title = write.title, dueDate = write.dueDate.toString(), amountCents = write.amountCents, category = write.category, createdAt = write.createdAt, uid = "new")
       )
@@ -222,8 +227,9 @@ class BudgetVectorsTest {
           uid = "item-${it.long("id")}",
         )
       },
-      openItems = items.filter { it.string("kind") != "Expense" && !it.flag("done") }.map {
-        OpenItemRow(it.long("id")!!, it.string("title")!!, it.string("kind")!!, it.string("due_date"), it.long("amount_cents"), it.string("recurrence"), it.string("due_time"))
+      // As BudgetStore reads them: open, not deleted, and of the kinds that go on To do.
+      openItems = items.filter { it.string("kind") in BudgetBook.OPEN_KINDS && !it.flag("done") && !it.flag("canceled") }.map {
+        OpenItemRow(it.long("id")!!, it.string("title")!!, it.string("kind")!!, it.string("due_date"), it.long("amount_cents"), it.string("recurrence"), it.string("due_time"), it.string("usual_date"))
       },
       firstUsedOn = items.mapNotNull { it.string("created_at")?.take(10) }.minOrNull(),
       merchantRules = rows("merchant_rules").map { MerchantRuleRow(it.string("match")!!, it.string("category")!!) },

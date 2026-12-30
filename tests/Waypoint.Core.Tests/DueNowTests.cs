@@ -413,6 +413,81 @@ public sealed class DueNowTests : IDisposable
         Assert.Contains("checking would be about $700.00 before payday on Jan 8", answer);
     }
 
+    private void Run(string sql)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private void AddToDo(string title, DateOnly due, long cents, Recurrence recurs) =>
+        _database.CompleteCapture(_database.AddCapture(title), [new SortedItem(ItemKind.Task, title, due, cents, Recurs: recurs)]);
+
+    private List<DateOnly> Counted(string label, int days) =>
+        BudgetMath.Flows(Today, days, _database.GetForecastSchedule(Today), []).Where(flow => flow.Label == label).Select(flow => flow.DueOn ?? flow.Date).ToList();
+
+    [Fact]
+    public void A_repeating_to_do_with_an_amount_counts_each_time_it_repeats()
+    {
+        _database.SaveBudgetAccount(Checking(100000));
+        _database.AddScheduledItem(Paycheck);
+        AddToDo("Pay the sitter", new DateOnly(2027, 1, 1), 6000, new Recurrence(RecurrenceUnit.Week));
+        AddToDo("Piano lessons", new DateOnly(2027, 1, 5), 8000, new Recurrence(RecurrenceUnit.Month, 1, 5));
+
+        // $60.00 a week is $300.00 by the end of January, and not $60.00 once.
+        Assert.Equal([new(2027, 1, 1), new(2027, 1, 8), new(2027, 1, 15), new(2027, 1, 22), new(2027, 1, 29)], Counted("Pay the sitter", 34));
+        Assert.Equal([new(2027, 1, 5), new(2027, 2, 5)], Counted("Piano lessons", 40));
+        // $1,000.00, two paychecks, five weeks of the sitter and one piano lesson.
+        Assert.Equal("$2,320.00", _database.GetBudgetReport(Today).Single(section => section.Title == "CHECKING").Rows.Single(row => row.Label == "Projected Feb 1").Value);
+    }
+
+    [Fact]
+    public void An_overdue_repeating_to_do_counts_its_due_day_and_then_from_today_on()
+    {
+        _database.SaveBudgetAccount(Checking(100000));
+        _database.AddScheduledItem(Paycheck);
+        AddToDo("Pay the sitter", Today.AddDays(-14), 6000, new Recurrence(RecurrenceUnit.Week));
+        AddToDo("Trash pickup", Today.AddDays(-2), 2500, new Recurrence(RecurrenceUnit.Week));
+
+        // The day it has been open since, today's, and each week after. The week missed in between doesn't pile up.
+        Assert.Equal([Today.AddDays(-14), Today, Today.AddDays(7), Today.AddDays(14)], Counted("Pay the sitter", 15));
+        Assert.Equal([Today.AddDays(-2), Today.AddDays(5), Today.AddDays(12)], Counted("Trash pickup", 15));
+        Assert.Equal("$855.00", _database.GetBudgetReport(Today).Single(section => section.Title == "CHECKING").Rows.Single(row => row.Label == "After what's due by today").Value);
+    }
+
+    [Fact]
+    public void A_to_do_moved_off_its_day_repeats_from_its_usual_day()
+    {
+        var wednesday = new DateOnly(2026, 12, 30);
+        var every2Weeks = new Recurrence(RecurrenceUnit.Week, 2);
+
+        Assert.Equal([wednesday.AddDays(3), wednesday.AddDays(14), wednesday.AddDays(28)], BudgetMath.RepeatDates(every2Weeks, wednesday.AddDays(3), wednesday, Today).Take(3));
+        Assert.Equal([wednesday, wednesday.AddDays(14)], BudgetMath.RepeatDates(every2Weeks, wednesday, null, Today).Take(2));
+        // It looks 400 days ahead, as far as the forecast can, and no further.
+        var all = BudgetMath.RepeatDates(new Recurrence(RecurrenceUnit.Day), Today, null, Today);
+        Assert.Equal((Today, Today.AddDays(400), 401), (all[0], all[^1], all.Count));
+        // Overdue by a month: the due day, then today's on, never the days between.
+        Assert.Equal([Today.AddDays(-30), Today, Today.AddDays(1)], BudgetMath.RepeatDates(new Recurrence(RecurrenceUnit.Day), Today.AddDays(-30), null, Today).Take(3));
+    }
+
+    [Fact]
+    public void A_shopping_item_a_note_or_a_deleted_to_do_with_an_amount_is_no_bill()
+    {
+        _database.SaveBudgetAccount(Checking(100000));
+        _database.AddScheduledItem(Paycheck);
+        foreach (var title in new[] { "Dog food", "Sitter rates", "Old gym", "Pay the sitter" })
+        {
+            AddToDo(title, Today.AddDays(2), 6000, new Recurrence(RecurrenceUnit.Week));
+        }
+
+        // What the phones leave out: they count only to-dos that are open and weren't deleted.
+        Run("UPDATE items SET kind = 'Shopping' WHERE title = 'Dog food'; UPDATE items SET kind = 'Note' WHERE title = 'Sitter rates'; UPDATE items SET canceled = 1 WHERE title = 'Old gym'");
+
+        var bills = _database.GetForecastSchedule(Today).Where(item => item.IsBill).Select(item => item.Label).ToList();
+        Assert.Equal(["Pay the sitter"], bills);
+    }
+
     [Fact]
     public void A_cards_autopay_due_today_counts_until_its_payment_shows()
     {

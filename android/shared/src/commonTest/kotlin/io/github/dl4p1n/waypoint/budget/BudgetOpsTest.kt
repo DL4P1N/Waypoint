@@ -460,6 +460,35 @@ class BudgetOpsTest {
   }
 
   @Test
+  fun changing_a_bill_without_naming_its_card_keeps_the_card() {
+    val bill = ScheduleRow(9, "Phone plan", -4500, "12", account = "Made-up Card")
+    val data = BudgetData(accounts = listOf(checking, card), schedule = listOf(bill))
+
+    val changed = ops(data).setBill("Phone plan", 5000, "monthly", listOf("12"), null, null)
+
+    assertEquals("Phone plan is \$50.00 on the 12th of each month on Made-up Card, next due Nov 12", changed.reply.text)
+    assertEquals(listOf(BudgetWrite.UpdateBill(9, -5000, "12", PayPattern.MonthDays, null, "Made-up Card")), changed.writes)
+    // A new day with no card named keeps it too, and so does a blank name.
+    assertEquals(listOf(BudgetWrite.UpdateBill(9, -5000, "14", PayPattern.MonthDays, null, "Made-up Card")), ops(data).setBill("Phone plan", 5000, "monthly", listOf("14"), null, " ").writes)
+  }
+
+  @Test
+  fun saying_checking_or_debit_moves_a_bill_off_its_card() {
+    val bill = ScheduleRow(9, "Phone plan", -4500, "12", account = "Made-up Card")
+    val data = BudgetData(accounts = listOf(checking, card), schedule = listOf(bill))
+
+    for (account in listOf("checking", "Debit", BudgetOps.BILL_FROM_CHECKING)) {
+      val changed = ops(data).setBill("Phone plan", 5000, "monthly", listOf("12"), null, account)
+
+      assertEquals("Phone plan is \$50.00 on the 12th of each month, next due Nov 12", changed.reply.text)
+      assertEquals(listOf(BudgetWrite.UpdateBill(9, -5000, "12", PayPattern.MonthDays, null, null)), changed.writes)
+    }
+    // Once on checking it stays there until a card is named.
+    val onChecking = data.copy(schedule = listOf(bill.copy(account = null)))
+    assertEquals(listOf(BudgetWrite.UpdateBill(9, -5500, "12", PayPattern.MonthDays, null, null)), ops(onChecking).setBill("Phone plan", 5500, "monthly", listOf("12"), null, null).writes)
+  }
+
+  @Test
   fun an_account_is_removed_with_what_it_meant_for_bills_and_the_goal_and_undo_puts_it_back() {
     val checking = AccountRow("Made-up Checking", "Checking", 90000, "2026-11-01", position = 1, id = 1)
     val card = AccountRow("Made-up Card", "Card", 40000, "2026-11-01", limitCents = 200000, closeDay = 9, autopayDay = 20, position = 2, id = 2)

@@ -117,6 +117,38 @@ public sealed class BillTests : IDisposable
     }
 
     [Fact]
+    public void Changing_a_bill_without_naming_its_card_keeps_the_card()
+    {
+        _database.SaveBudgetAccount(Contoso());
+        Say("Phone plan", 4500, ["12"], account: "Contoso Card");
+
+        var reply = Say("Phone plan", 5000, ["12"]);
+
+        Assert.Equal("Phone plan is $50.00 on the 12th of each month on Contoso Card, next due Nov 12", reply.Text);
+        Assert.Equal(("Contoso Card", -5000L), (Assert.Single(_database.GetBills()).Account, _database.GetBills()[0].AmountCents));
+        // A new day with no card named keeps it too, and so does a blank name.
+        Say("Phone plan", 5000, ["14"], account: " ");
+        Assert.Equal(("Contoso Card", 14), (Assert.Single(_database.GetBills()).Account, _database.GetBills()[0].Days.Single()));
+    }
+
+    [Theory]
+    [InlineData("checking")]
+    [InlineData("Debit")]
+    public void Saying_checking_or_debit_moves_a_bill_off_its_card(string account)
+    {
+        _database.SaveBudgetAccount(Contoso());
+        Say("Phone plan", 4500, ["12"], account: "Contoso Card");
+
+        var reply = Say("Phone plan", 5000, ["12"], account: account);
+
+        Assert.Equal("Phone plan is $50.00 on the 12th of each month, next due Nov 12", reply.Text);
+        Assert.Null(Assert.Single(_database.GetBills()).Account);
+        // Once on checking it stays there until a card is named.
+        Say("Phone plan", 5500, ["12"]);
+        Assert.Null(Assert.Single(_database.GetBills()).Account);
+    }
+
+    [Fact]
     public void Bills_can_be_listed_and_removed()
     {
         Say("Water bill", 5500, ["8"]);

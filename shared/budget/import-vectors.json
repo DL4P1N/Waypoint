@@ -1615,6 +1615,141 @@
     "questions": [],
     "date_orders": {"date_order_card": "week"}
    }
+  },
+  {
+   "name": "a_paycheck_that_lands_early_and_short_is_still_that_paycheck",
+   "about": "An $850.00 paycheck is expected on Jan 8 and $640.00 from the same payer lands on Jan 7. It's more than 20% off, but it's within three days and between half and double what was expected, so it's that paycheck and the forecast doesn't add the $850.00 on top.",
+   "today": "2038-01-09",
+   "files": ["northwind-early-short-paycheck.csv"],
+   "tables": {"budget_accounts": [{"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2038-01-05", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}], "items": [], "budget_schedule": [{"id": 1, "label": "Paycheck", "amount_cents": 85000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2038-01-08", "account": null, "added_on": "2037-06-01"}]},
+   "expected": {
+    "reply": "There was nothing to add from that file.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2038-01-07|PINECREST CLINIC PAYROLL|64000|1", "2038-01-07", "PINECREST CLINIC PAYROLL", 64000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2038-01-08", "2038-01-07", 64000, null]
+    ],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "a_small_refund_or_money_moved_is_no_paycheck",
+   "about": "Near the Jan 8 payday come a $45.00 refund, which is under half the paycheck, $640.00 from the payment app, which is asked about, and $700.00 moved from savings. None of them is the paycheck, which is still expected.",
+   "today": "2038-01-09",
+   "files": ["northwind-not-pay.csv"],
+   "tables": {"budget_accounts": [{"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2038-01-05", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}], "items": [], "budget_schedule": [{"id": 1, "label": "Paycheck", "amount_cents": 85000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2038-01-08", "account": null, "added_on": "2037-06-01"}]},
+   "expected": {
+    "reply": "1 payment from Tailspin Pay is waiting on Budget to say what it was.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2038-01-06|MADE UP INSURANCE REFUND|4500|1", "2038-01-06", "MADE UP INSURANCE REFUND", 4500],
+     ["2038-01-06|TAILSPIN PAY CASHOUT MADE UP ME|64000|1", "2038-01-06", "TAILSPIN PAY CASHOUT MADE UP ME", 64000],
+     ["2038-01-07|ONLINE TRANSFER FROM SAVINGS|70000|1", "2038-01-07", "ONLINE TRANSFER FROM SAVINGS", 70000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [],
+    "wait_list": [],
+    "questions": [
+     ["checking|2038-01-06|TAILSPIN PAY CASHOUT MADE UP ME|64000|1", "Tailspin Pay", 64000, null, "2038-01-06", "pending", "bank|2038-01-06|64000|1", null]
+    ]
+   }
+  },
+  {
+   "name": "a_refund_and_the_paycheck_in_one_file",
+   "about": "A $500.00 refund on Jan 6 could pass for a short paycheck, but the $850.00 on Jan 8 is close to what was expected, so the payday goes to that one.",
+   "today": "2038-01-09",
+   "files": ["northwind-refund-and-paycheck.csv"],
+   "tables": {"budget_accounts": [{"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2038-01-05", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}], "items": [], "budget_schedule": [{"id": 1, "label": "Paycheck", "amount_cents": 85000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2038-01-08", "account": null, "added_on": "2037-06-01"}]},
+   "expected": {
+    "reply": "There was nothing to add from that file.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2038-01-06|MADE UP INSURANCE REFUND|50000|1", "2038-01-06", "MADE UP INSURANCE REFUND", 50000],
+     ["2038-01-08|PINECREST CLINIC PAYROLL|85000|1", "2038-01-08", "PINECREST CLINIC PAYROLL", 85000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2038-01-08", "2038-01-08", 85000, null]
+    ],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "a_refund_first_then_the_paycheck",
+   "about": "The $500.00 refund is imported first, with nothing better to go on, and is taken as the Jan 8 paycheck. When the $850.00 comes in a later file it's close to what was expected, so it takes the payday back and the refund is no longer on record as pay.",
+   "today": "2038-01-09",
+   "files": ["northwind-refund-first.csv", "northwind-paycheck-after.csv"],
+   "tables": {"budget_accounts": [{"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2038-01-05", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}], "items": [], "budget_schedule": [{"id": 1, "label": "Paycheck", "amount_cents": 85000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2038-01-08", "account": null, "added_on": "2037-06-01"}]},
+   "expected": {
+    "reply": "There was nothing to add from that file.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2038-01-06|MADE UP INSURANCE REFUND|50000|1", "2038-01-06", "MADE UP INSURANCE REFUND", 50000],
+     ["2038-01-08|PINECREST CLINIC PAYROLL|85000|1", "2038-01-08", "PINECREST CLINIC PAYROLL", 85000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2038-01-08", "2038-01-08", 85000, null]
+    ],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "a_typed_paycheck_and_a_real_one_under_half_of_it",
+   "about": "I got paid was typed for the Jan 8 paycheck, at the $850.00 expected. The real one is $420.00, under half. It's at least a quarter of what was typed, so it's that paycheck: the typed one leaves checking and the money counts once.",
+   "today": "2038-01-09",
+   "files": ["northwind-half-paycheck.csv"],
+   "tables": {"budget_accounts": [{"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2038-01-05", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}], "items": [], "checking_activity": [{"import_key": "typed|Paycheck|2038-01-08", "posted_on": "2038-01-08", "description": "Paycheck (typed)", "cents": 85000}], "budget_schedule": [{"id": 1, "label": "Paycheck", "amount_cents": 85000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2038-01-08", "account": null, "added_on": "2037-06-01"}], "pay_deposits": [{"label": "Paycheck", "due_on": "2038-01-08", "received_on": "2038-01-08", "cents": 85000, "typed_key": "typed|Paycheck|2038-01-08"}]},
+   "expected": {
+    "reply": "There was nothing to add from that file.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2038-01-08|PINECREST CLINIC PAYROLL|42000|1", "2038-01-08", "PINECREST CLINIC PAYROLL", 42000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2038-01-08", "2038-01-08", 42000, null]
+    ],
+    "wait_list": [],
+    "questions": []
+   }
+  },
+  {
+   "name": "a_small_refund_doesnt_stand_in_for_a_typed_paycheck",
+   "about": "With the Jan 8 paycheck typed, a $45.00 refund is under a quarter of it, and money from the payment app or savings is never pay. The typed paycheck stays until the real one comes.",
+   "today": "2038-01-09",
+   "files": ["northwind-not-pay.csv"],
+   "tables": {"budget_accounts": [{"name": "Northwind Bank checking", "kind": "Checking", "balance_cents": 50000, "updated_on": "2038-01-05", "limit_cents": null, "close_day": null, "autopay_day": null, "alert_cents": null, "set_at": null, "position": 1}], "items": [], "checking_activity": [{"import_key": "typed|Paycheck|2038-01-08", "posted_on": "2038-01-08", "description": "Paycheck (typed)", "cents": 85000}], "budget_schedule": [{"id": 1, "label": "Paycheck", "amount_cents": 85000, "days": "", "earlier_on_weekend": 1, "pattern": "Biweekly", "anchor": "2038-01-08", "account": null, "added_on": "2037-06-01"}], "pay_deposits": [{"label": "Paycheck", "due_on": "2038-01-08", "received_on": "2038-01-08", "cents": 85000, "typed_key": "typed|Paycheck|2038-01-08"}]},
+   "expected": {
+    "reply": "1 payment from Tailspin Pay is waiting on Budget to say what it was.",
+    "purchases": [],
+    "matches": [],
+    "checking": [
+     ["2038-01-06|MADE UP INSURANCE REFUND|4500|1", "2038-01-06", "MADE UP INSURANCE REFUND", 4500],
+     ["2038-01-06|TAILSPIN PAY CASHOUT MADE UP ME|64000|1", "2038-01-06", "TAILSPIN PAY CASHOUT MADE UP ME", 64000],
+     ["2038-01-07|ONLINE TRANSFER FROM SAVINGS|70000|1", "2038-01-07", "ONLINE TRANSFER FROM SAVINGS", 70000],
+     ["typed|Paycheck|2038-01-08", "2038-01-08", "Paycheck (typed)", 85000]
+    ],
+    "card_payments": [],
+    "pay_deposits": [
+     ["Paycheck", "2038-01-08", "2038-01-08", 85000, "typed|Paycheck|2038-01-08"]
+    ],
+    "wait_list": [],
+    "questions": [
+     ["checking|2038-01-06|TAILSPIN PAY CASHOUT MADE UP ME|64000|1", "Tailspin Pay", 64000, null, "2038-01-06", "pending", "bank|2038-01-06|64000|1", null]
+    ]
+   }
   }
  ]
 }
