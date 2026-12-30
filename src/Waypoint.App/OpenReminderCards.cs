@@ -93,6 +93,10 @@ internal sealed class OpenReminderCards(WaypointDatabase database, PcPresence? p
     public bool IsUp(DueReminder reminder) =>
         _cards.Any(card => card.Reminder.Id == reminder.Id && card.Reminder.Item.Source == reminder.Item.Source);
 
+    /// <summary>Whether a card for this day of a dose is already up, whichever reminder brought it.</summary>
+    public bool IsUpFor(long itemId, DateOnly day) =>
+        _cards.Any(card => card.Reminder.Item.Source == ItemSource.Capture && card.Reminder.Item.Id == itemId && card.Reminder.DoseDay == day);
+
     /// <summary>
     /// Closes each card that a change since it showed answered: its item done or deleted, its reminder put off to a
     /// later time it didn't have before (Not now on the phone), or, for a dose, the day the card is for taken or

@@ -74,7 +74,11 @@ public sealed class StaleReminderCardTests : IDisposable
 
         _database.AnswerDose(item.Id, Today, answer, At(Today.AddDays(1), 0, 5), old);
 
-        Assert.Equal(next.RemindAt, CardFor(item, At(Today.AddDays(1), 22, 0)).RemindAt);
+        // Not now, five minutes past midnight, brings last night's card back once. Tonight's own is as it was either way.
+        var due = _database.GetDueReminders(At(Today.AddDays(1), 22, 0)).Where(reminder => reminder.Item.Id == item.Id).ToList();
+        Assert.Equal(next.RemindAt, Assert.Single(due, reminder => !reminder.IsFollowUp).RemindAt);
+        DateOnly?[] back = answer == DoseAnswer.NotNow ? [Today] : [];
+        Assert.Equal(back, due.Where(reminder => reminder.IsFollowUp).Select(reminder => reminder.DoseDay).ToArray());
     }
 
     [Fact]

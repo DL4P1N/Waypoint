@@ -107,6 +107,21 @@ class DosesTest {
     // After the dose's time, and anything that isn't a follow-up: the dose's own day.
     assertEquals(today, day(LocalTime(22, 0), at(22, 10)))
     assertEquals(today, day(LocalTime(10, 0), at(4, 0), followUp = false))
+    // The evening before, after that day's time: Not now pressed where yesterday wasn't over, for yesterday's.
+    assertEquals(today.minusDays(1), day(LocalTime(22, 0), LocalDateTime(today.minusDays(1), LocalTime(22, 10))))
+    assertEquals(today.minusDays(1), day(LocalTime(22, 0), LocalDateTime(today.minusDays(1), LocalTime(22, 0))))
+    // Before that day's time it was for the one before it.
+    assertEquals(today.minusDays(2), day(LocalTime(22, 0), LocalDateTime(today.minusDays(1), LocalTime(21, 59))))
+
+    // Not now on a card whose dose has moved on comes back while its day isn't over, or its time was under six hours ago.
+    assertTrue(Doses.comesBack(today, LocalTime(22, 0), at(9, 0)))
+    assertTrue(Doses.comesBack(today.plusDays(1), LocalTime(22, 0), at(23, 0)))
+    assertTrue(Doses.comesBack(today.minusDays(1), LocalTime(22, 0), at(0, 5)))
+    assertTrue(Doses.comesBack(today.minusDays(1), LocalTime(22, 0), at(3, 59)))
+    assertFalse(Doses.comesBack(today.minusDays(1), LocalTime(22, 0), at(4, 0)))
+    assertFalse(Doses.comesBack(today.minusDays(1), LocalTime(8, 0), at(0, 5)))
+    assertFalse(Doses.comesBack(today.minusDays(1), null, at(0, 5)))
+    assertTrue(Doses.comesBack(today, null, at(23, 0)))
 
     // The day this phone kept with the row comes first, whatever the clock says.
     val early = dose.copy(dueTime = "05:00")

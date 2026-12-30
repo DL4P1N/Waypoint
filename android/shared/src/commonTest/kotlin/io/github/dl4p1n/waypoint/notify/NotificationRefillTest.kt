@@ -239,6 +239,38 @@ class NotificationRefillTest {
   }
 
   @Test
+  fun with_a_dose_the_note_to_open_waypoint_is_set_a_day_before_the_last_one_and_moves_on_with_each_refill() = withRefill { db, center, refill, _ ->
+    val pill = pill(db)
+    center.access = NotificationAccess.Allowed
+    val first = refill.refill()
+    // Tonight's and the seven after, and the note the evening before the last. Nothing was cut for it.
+    assertEquals(false, first.cut)
+    assertEquals(8, center.pending.keys.count { it.startsWith("dose:") })
+    assertEquals(LocalDateTime(2026, 12, 13, 20, 0), center.pending.getValue(NotificationSchedule.MORE_ID).at)
+    assertEquals(LocalDateTime(2026, 12, 14, 20, 0), center.pending.values.maxOf { it.at })
+
+    // Opened two days on: it has moved on with the reminders, and was never said.
+    now = LocalDateTime(2026, 12, 9, 9, 0)
+    refill.refill()
+    assertEquals(LocalDateTime(2026, 12, 15, 20, 0), center.pending.getValue(NotificationSchedule.MORE_ID).at)
+    assertTrue(NotificationSchedule.MORE_ID !in center.delivered)
+
+    // Left alone until it's said: one reminder is still to come. Opening Waypoint takes it away and sets it on again.
+    now = LocalDateTime(2026, 12, 15, 20, 30)
+    center.tick()
+    assertTrue(NotificationSchedule.MORE_ID in center.delivered)
+    assertEquals(listOf(card(pill, "16")), center.pending.keys.filter { it.startsWith("dose:") })
+    refill.refill()
+    assertTrue(NotificationSchedule.MORE_ID !in center.delivered)
+    assertEquals(LocalDateTime(2026, 12, 21, 20, 0), center.pending.getValue(NotificationSchedule.MORE_ID).at)
+
+    // The dose stopped: nothing is set ahead for it, so there's no note.
+    TodoStore(db) { now }.delete(pill)
+    refill.refill()
+    assertTrue(NotificationSchedule.MORE_ID !in center.pending)
+  }
+
+  @Test
   fun reminders_of_an_item_done_or_deleted_leave_the_phones_list() = withRefill { db, center, refill, _ ->
     val dentist = fill(db)
     val chores = db.items().insert(ItemEntity(kind = "Task", title = "Made-up chores", repeatMinutes = 30))

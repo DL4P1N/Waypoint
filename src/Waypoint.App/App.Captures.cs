@@ -66,7 +66,18 @@ public partial class App
             app.ShowToast("Backup didn't work", text);
         });
 
-        public void ShowReminder(DueReminder reminder, Action closed) => OnUiThread(() => app.ShowReminderCard(reminder, closed));
+        public void ShowReminder(DueReminder reminder, Action closed) => OnUiThread(() =>
+        {
+            // A dose's day still to ask about here has no reminder of its own (id 0). When a phone's ring already put
+            // that day's card up, it isn't shown a second time.
+            if (reminder is { Id: 0, DoseDay: { } day } && app._openCards?.IsUpFor(reminder.Item.Id, day) == true)
+            {
+                closed();
+                return;
+            }
+
+            app.ShowReminderCard(reminder, closed);
+        });
 
         public void ShowLateNight(LateNightPrompt prompt) => OnUiThread(() => app.ShowLateNightCard(prompt));
 

@@ -404,7 +404,13 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
       for ((_, group) in closes.groupBy { text(it.entry["item"]) to text(it.entry["due_date"]) }) {
         if (group.size < 2) continue
         val actions = group.map { text(it.entry["action"]) }
-        val candidates = if ("Done" in actions && "Past" in actions) group.filter { text(it.entry["action"]) != "Past" } else group
+        val candidates =
+          when {
+            "Done" in actions && "Past" in actions -> group.filter { text(it.entry["action"]) != "Past" }
+            // Past written on the day itself is Skip, the user's word: it beats one written after, when the day went by unanswered.
+            actions.all { it == "Past" } -> group.filter { onItsDay(it) }.takeIf { it.isNotEmpty() && it.size < group.size } ?: group
+            else -> group
+          }
         val winner = candidates.sortedWith(compareByDescending<Close> { it.stamp }.thenBy { it.record.uid }).first()
         val stamp = Hlc.derived(group.map { SyncJson.newest(it.record) })
         for (loser in group - winner) state[key(loser.record)] = loser.record.copy(gone = stamp, groups = emptyMap())
@@ -446,6 +452,12 @@ class SyncMerger(private val schema: SyncSchema, private val app: SyncApp, priva
         val stamp = Hlc.derived(SyncJson.stamps(row) + SyncJson.stamps(gone) + SyncJson.stamps(stays))
         state[k] = row.copy(groups = row.groups + ("entry" to SyncGroup(stamp, null, JsonObject(entry.value + ("undoes" to JsonPrimitive(stays.uid))))))
       }
+    }
+
+    private fun onItsDay(close: Close): Boolean {
+      val at = text(close.entry["happened_at"])?.takeIf { it.length >= 10 } ?: return false
+      val due = text(close.entry["due_date"]) ?: return false
+      return at.take(10) <= due
     }
 
     private inner class Close(val record: SyncRecord) {

@@ -1,6 +1,10 @@
 package io.github.dl4p1n.waypoint.data.extras
 
 import io.github.dl4p1n.waypoint.core.Item
+import io.github.dl4p1n.waypoint.core.StoredReminder
+import io.github.dl4p1n.waypoint.core.prefs.KeyValues
+import io.github.dl4p1n.waypoint.core.prefs.MemoryKeyValues
+import io.github.dl4p1n.waypoint.data.FiredReminder
 import io.github.dl4p1n.waypoint.data.Now
 import io.github.dl4p1n.waypoint.data.ReminderSync
 import io.github.dl4p1n.waypoint.data.WaypointDatabase
@@ -9,8 +13,11 @@ import io.github.dl4p1n.waypoint.doses.DoseReply
 import io.github.dl4p1n.waypoint.doses.DoseStore
 import io.github.dl4p1n.waypoint.doses.DoseTaken
 import io.github.dl4p1n.waypoint.doses.Doses
+import io.github.dl4p1n.waypoint.doses.PendingDoseAsks
+import io.github.dl4p1n.waypoint.data.toItem
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
@@ -19,8 +26,11 @@ import kotlinx.datetime.toKotlinLocalDateTime
  * Doses on Android: the shared [DoseStore], which has the rules the iPhone runs too, with the alarms set again and an
  * answered dose's notification taken down after each change. These only convert java.time.
  */
-class DoseRepository(db: WaypointDatabase, clock: Now, var sync: ReminderSync = ReminderSync.None) {
+class DoseRepository(db: WaypointDatabase, private val clock: Now, var sync: ReminderSync = ReminderSync.None, prefs: KeyValues = MemoryKeyValues()) {
   private val store = DoseStore(db, { clock.now().toKotlinLocalDateTime() })
+
+  /** The days still to ask about that this phone saw coming, kept between its alarms. */
+  private val asks = PendingDoseAsks(prefs)
 
   /** Mark as a dose, or Not a dose. Returns what to say, the PC's words. */
   suspend fun setDose(itemId: Long, dose: Boolean): String {
@@ -47,9 +57,23 @@ class DoseRepository(db: WaypointDatabase, clock: Now, var sync: ReminderSync = 
    */
   suspend fun catchUp(): Boolean {
     val caught = store.catchUp()
+    asks.note(store.stillToAsk(), clock.now().toKotlinLocalDateTime())
     sync.rearm()
     return caught.moved.isNotEmpty()
   }
+
+  /**
+   * The cards for days still to ask about here whose time has come ([DoseStore.stillToAsk]): another device's midnight
+   * moved the dose on while the day isn't over on this phone, so no reminder of its own is left to ring. Each comes
+   * once, for its own day, and goes with the due reminders.
+   */
+  suspend fun takeDueAsks(): List<FiredReminder> =
+    asks.take(store.stillToAsk(), clock.now().toKotlinLocalDateTime()).map {
+      FiredReminder(it.item.toItem(), StoredReminder(0, it.item.id, it.at.toJavaLocalDateTime()), it.day.toJavaLocalDate())
+    }
+
+  /** When the next of those is, for the alarm, or null when none is waiting. */
+  fun nextAskAt(): LocalDateTime? = asks.nextAt()?.toJavaLocalDateTime()
 
   /** Whether a card for [day] of this dose has nothing left to answer ([DoseStore.cardSettled]). */
   suspend fun cardSettled(itemId: Long, day: LocalDate): Boolean = store.cardSettled(itemId, day.toKotlinLocalDate())

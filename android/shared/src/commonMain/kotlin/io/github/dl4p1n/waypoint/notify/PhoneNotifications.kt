@@ -11,7 +11,9 @@ import io.github.dl4p1n.waypoint.core.session.SavedSpots
 import io.github.dl4p1n.waypoint.core.Recurrence
 import io.github.dl4p1n.waypoint.core.plan.ReminderPlan
 import io.github.dl4p1n.waypoint.core.time.isAfter
+import io.github.dl4p1n.waypoint.core.time.isBefore
 import io.github.dl4p1n.waypoint.core.time.plusDays
+import io.github.dl4p1n.waypoint.core.time.plusHours
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
@@ -20,6 +22,7 @@ import io.github.dl4p1n.waypoint.data.dueAt
 import io.github.dl4p1n.waypoint.data.dueOn
 import io.github.dl4p1n.waypoint.data.itemKind
 import io.github.dl4p1n.waypoint.data.usualOn
+import io.github.dl4p1n.waypoint.doses.DoseAsk
 import io.github.dl4p1n.waypoint.doses.Doses
 import io.github.dl4p1n.waypoint.evening.BedtimeSettings
 import io.github.dl4p1n.waypoint.evening.BedtimeTask
@@ -334,14 +337,19 @@ data class DoseCard(val itemId: Long, val day: LocalDate, val at: LocalDateTime)
 /**
  * Doses as notifications set ahead, with Android's Took it, Not now and Skip. On Android an untaken dose moves on to
  * its next day when an alarm wakes the app at midnight. Nothing wakes the iPhone app then, so besides the current
- * day's reminders, each dose's next [DAYS_AHEAD] days are set too: a missed day, or a phone left alone for a few days,
- * never stops the next one. When the dose is taken or moved, the list is set again from its new day.
+ * day's reminders, each dose's next [DAYS_AHEAD] days are set too, and always the one after its day, however far off:
+ * a missed day, or a phone left alone for a few days, never stops the next one. When the dose is taken or moved, the
+ * list is set again from its new day. Left alone for longer they would run out, so a day before the last one a note
+ * says to open Waypoint ([openNoteAt]).
  *
  * Each id is the dose, the day and the time ([id]), so it's the same on every refill whatever row it came from, and a
  * button's answer is for the day its card was for ([PhoneActions.DAY]).
  */
 object DoseNotifications {
   const val DAYS_AHEAD = 7L
+
+  /** How long before the last reminder set ahead the note to open Waypoint comes. */
+  const val NOTE_HOURS = 24L
 
   private const val PREFIX = "dose:"
 
@@ -356,11 +364,13 @@ object DoseNotifications {
 
   /**
    * The notifications for [doses] (open ones, from DoseStore.open) strictly after [now], soonest first: those of their
-   * [reminders], then the days after, as if each went by untaken.
+   * [reminders], then the days after, as if each went by untaken. [asks] are the days still to ask about here that a
+   * dose has moved on from (DoseStore.stillToAsk): each keeps the card its day had, with the same id.
    */
-  fun plan(doses: List<ItemEntity>, reminders: List<ReminderEntity>, now: LocalDateTime): List<PhoneNotification> {
+  fun plan(doses: List<ItemEntity>, reminders: List<ReminderEntity>, now: LocalDateTime, asks: List<DoseAsk> = emptyList()): List<PhoneNotification> {
     val rows = reminders.groupBy { it.itemId }
     val out = ArrayList<PhoneNotification>()
+    asks.forEach { out += notification(it.item, it.day, it.at, null, followUp = false) }
     for (dose in doses) {
       val due = dose.dueOn ?: continue
       for (row in rows[dose.id].orEmpty()) {
@@ -368,10 +378,12 @@ object DoseNotifications {
         out += notification(dose, Doses.cardDay(dose, row) ?: due, at, row.message, row.followUp)
       }
       val recurrence = Recurrence.parse(dose.recurrence) ?: continue
-      val until = maxOf(due, now.date).plusDays(DAYS_AHEAD)
+      val from = maxOf(due, now.date)
+      val until = from.plusDays(DAYS_AHEAD)
       var last = due
       var next = recurrence.next(dose.usualOn ?: due, last)
-      while (next <= until) {
+      // One that comes less often than the days set ahead still gets its next one, so there's always one to come.
+      while (next <= until || last <= from) {
         // What it would get by moving on at the midnight after the day before went by.
         val midnight = LocalDateTime(last.plusDays(1), LocalTime(0, 0))
         ReminderPlan.build(dose.itemKind ?: ItemKind.Task, next, dose.dueAt, dose.remindBefore, null, midnight).forEach {
@@ -383,6 +395,21 @@ object DoseNotifications {
     }
     return out.filter { it.at.isAfter(now) }.distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
   }
+
+  /**
+   * When "Open Waypoint to keep reminders coming" is said: [NOTE_HOURS] before the last reminder among [planned] of
+   * the dose that runs out first. So it comes while a reminder is still to come, not after they've stopped. Every
+   * refill sets the reminders further ahead and this with them, so someone who opens Waypoint, or answers a card, now
+   * and then never sees it. A dose with nothing set that far off has nothing to run out of. Null with none that has.
+   */
+  fun openNoteAt(planned: List<PhoneNotification>, now: LocalDateTime): LocalDateTime? =
+    planned
+      .mapNotNull { n -> cardOf(n.id)?.let { it.itemId to n.at } }
+      .groupBy({ it.first }, { it.second })
+      .values
+      .map { it.max().plusHours(-NOTE_HOURS) }
+      .filter { it.isAfter(now) }
+      .minOrNull()
 
   /** The [delivered] cards that a later card of the same dose replaces, as Android's one card per item does. */
   fun superseded(delivered: Collection<String>): List<String> {
@@ -588,7 +615,9 @@ object EveningPhoneNotifications {
 /**
  * The whole list to set: To do's, the evening's, the calendar's and Time to leave, soonest first, each counted alike, at most [MAX_PENDING] (the iPhone keeps no more
  * than 64 per app). When that cuts later ones off, the last place goes to a gentle note to open Waypoint, just after
- * the last one kept, so the list is set again before it runs out. A session's check-in is counted with them: it's
+ * the last one kept, so the list is set again before it runs out. Given the time now, the note is always there while
+ * doses are set ahead, a day before the first of them would run out ([DoseNotifications.openNoteAt]): it takes one
+ * place, so on a full list the reminder furthest off waits, as with any cut. A session's check-in is counted with them: it's
  * minutes away and was just asked for, so on a full list it's the reminder furthest off that waits behind the note,
  * never a sooner one, and it's set again once the check-in is over. The budget's own ([PhoneKind.Money]) never crowd a
  * reminder out: they only take places the rest leave free, soonest first, and one with no place is shown when Waypoint
@@ -608,8 +637,9 @@ object NotificationSchedule {
     cap: Int = MAX_PENDING,
     money: List<PhoneNotification> = emptyList(),
     session: List<PhoneNotification> = emptyList(),
+    now: LocalDateTime? = null,
   ): List<PhoneNotification> {
-    val first = mergeReminders(todo + session, evening, calendar, leave, cap)
+    val first = mergeReminders(todo + session, evening, calendar, leave, cap, now)
     val order = compareBy<PhoneNotification> { it.at }.thenBy { it.id }
     val fits = money.distinctBy { it.id }.sortedWith(order).take((cap - first.size).coerceAtLeast(0))
     return if (fits.isEmpty()) first else (first + fits).sortedWith(order)
@@ -621,16 +651,24 @@ object NotificationSchedule {
     calendar: List<PhoneNotification>,
     leave: List<PhoneNotification>,
     cap: Int,
+    now: LocalDateTime?,
   ): List<PhoneNotification> {
     val all = (todo + evening + calendar + leave).distinctBy { it.id }.sortedWith(compareBy<PhoneNotification> { it.at }.thenBy { it.id })
     if (cap <= 0) return emptyList()
-    if (all.size <= cap) return all
+    val whole = now?.let { DoseNotifications.openNoteAt(all, it) }
+    if (all.size <= cap && whole == null) return all
+    // The note keeps its place among the rest by time, after any at the same moment.
+    if (all.size < cap && whole != null) return (all + note(whole)).sortedBy { it.at }
     val kept = all.take(cap - 1)
     val firstLeft = all[cap - 1]
     val after = kept.lastOrNull()?.at?.plusMinutes(1)
     val at = if (after == null || after.isAfter(firstLeft.at)) firstLeft.at else after
-    return kept + PhoneNotification(MORE_ID, at, MORE_TITLE, MORE_TEXT, PhoneKind.Notice)
+    // Cut short, the doses run out sooner: the note goes by the ones kept.
+    val sooner = now?.let { DoseNotifications.openNoteAt(kept, it) }
+    return (kept + note(if (sooner != null && sooner.isBefore(at)) sooner else at)).sortedBy { it.at }
   }
+
+  private fun note(at: LocalDateTime) = PhoneNotification(MORE_ID, at, MORE_TITLE, MORE_TEXT, PhoneKind.Notice)
 }
 
 /**

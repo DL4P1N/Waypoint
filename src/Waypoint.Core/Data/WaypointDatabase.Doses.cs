@@ -219,7 +219,8 @@ public sealed partial class WaypointDatabase
         var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
         var early = dueOn is null ? EarlyDay(connection, item, time, today, now) : null;
         var day = dueOn ?? early ?? LateNight(connection, item, today, now) ?? (current <= today ? current : today);
-        if (dueOn is null && early is null && current > today)
+        // Today's, when another device's midnight moved the dose on while today isn't over here, is still to mark.
+        if (dueOn is null && early is null && current > today && LeftElsewhere(connection, item, today, now) is null)
         {
             // Already taken today, and the reminder has moved on to the next one.
             if (ReadTaken(connection, item.Id).FirstOrDefault() is { } latest && DateOnly.FromDateTime(latest.TakenAt) == today)
@@ -389,9 +390,15 @@ public sealed partial class WaypointDatabase
             return Doses.AlreadyTaken(new DoseTaken(dueOn, at), now);
         }
 
-        // Answered some other way already, such as Skip on another card.
         if (item.DueDate != dueOn)
         {
+            if (AfterMovingOn(connection, item, dueOn, answer, now, reminder) is { } said)
+            {
+                return said;
+            }
+
+            // Answered some other way already, such as Skip on another card, or a late card long after midnight moved
+            // the dose on.
             DropLateNotNow(connection, item);
             return $"{item.Title} has already moved on to its next time.";
         }
@@ -409,6 +416,148 @@ public sealed partial class WaypointDatabase
         }
 
         return $"Back once in {TransitionAssist.FollowUpMinutes} minutes: {item.Title}";
+    }
+
+    /// <summary>
+    /// Skip or Not now on a card for <paramref name="day"/>, which the dose has moved on from with no answer. Null when
+    /// there's nothing left to do for that day, so the card hears the dose has moved on. The phones' DoseStore does the same.
+    /// <list type="bullet">
+    /// <item>Not now brings the card back once more for that day while <see cref="Doses.ComesBack"/> says so: just after
+    /// midnight on last night's card, or on a day another device's midnight ended that isn't over here. The one that
+    /// comes back answers for <paramref name="day"/> and leaves the next dose alone, and it has no Not now.</item>
+    /// <item>Skip settles a day that isn't over here (<see cref="LeftElsewhere"/>): its Past is now written on the day
+    /// itself, which is how every device reads a Skip, so nothing asks about it again. A day that's over stays as it
+    /// went by.</item>
+    /// </list>
+    /// </summary>
+    private static string? AfterMovingOn(SqliteConnection connection, StoredItem item, DateOnly day, DoseAnswer answer, DateTime now, DueReminder? reminder)
+    {
+        if (item.DueDate is not { } current || current <= day)
+        {
+            return null;
+        }
+
+        if (answer == DoseAnswer.Skip)
+        {
+            if (LeftElsewhere(connection, item, day, now) is not { } past)
+            {
+                return null;
+            }
+
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE item_history SET happened_at = $at WHERE id = $id";
+            command.Parameters.AddWithValue("$at", FormatReminder(now));
+            command.Parameters.AddWithValue("$id", past);
+            command.ExecuteNonQuery();
+            DropLateNotNow(connection, item);
+            return $"Skipped: {item.Title}";
+        }
+
+        var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
+        if (reminder?.IsFollowUp == true || !Doses.ComesBack(day, time, now) || DoseDaySettled(connection, item, day))
+        {
+            return null;
+        }
+
+        // Once only, whichever card of that day asks.
+        if (!ComingBackFor(connection, item, day))
+        {
+            AddFollowUp(connection, item, TransitionAssist.FollowUpAt(now), day);
+        }
+
+        return $"Back once in {TransitionAssist.FollowUpMinutes} minutes: {item.Title}";
+    }
+
+    /// <summary>Whether Not now is already bringing a card back for <paramref name="day"/> of this dose.</summary>
+    private static bool ComingBackFor(SqliteConnection connection, StoredItem item, DateOnly day)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, remind_at, due_on FROM reminders WHERE item_id = $item AND follow_up = 1";
+        command.Parameters.AddWithValue("$item", item.Id);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var back = new DueReminder(reader.GetInt64(0), item, null, null, IsFollowUp: true, reader.GetString(1),
+                reader.IsDBNull(2) ? null : DateOnly.Parse(reader.GetString(2), CultureInfo.InvariantCulture));
+            if (back.DoseDay == day)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The id of the Past that moved the dose on from <paramref name="day"/> while that day isn't over here, or null: it
+    /// was written after the day by the clock of the device that wrote it, which is how a day that went by at midnight
+    /// reads (Skip is written on the day itself, <see cref="DoseDaySettled"/>), and nothing has marked the day taken.
+    /// The phones' DoseStore.leftElsewhere.
+    /// </summary>
+    private static long? LeftElsewhere(SqliteConnection connection, StoredItem item, DateOnly day, DateTime now)
+    {
+        if (day < DateOnly.FromDateTime(now) || item.DueDate is not { } current || current <= day || TakenOn(connection, item.Id, day) is not null)
+        {
+            return null;
+        }
+
+        // The day's close that still stands: one since undone isn't it.
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, action, happened_at FROM item_history
+            WHERE source = 'Capture' AND item_id = $item AND due_date = $day AND action IN ('Done', 'Past')
+              AND id NOT IN (SELECT undoes_id FROM item_history WHERE undoes_id IS NOT NULL)
+            ORDER BY happened_at DESC, id DESC LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$item", item.Id);
+        command.Parameters.AddWithValue("$day", day.ToString("O", CultureInfo.InvariantCulture));
+        using var reader = command.ExecuteReader();
+        return reader.Read() && reader.GetString(1) == "Past" && DateOnly.FromDateTime(DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture)) > day
+            ? reader.GetInt64(0)
+            : null;
+    }
+
+    /// <summary>
+    /// The days still to ask about here though the dose has moved on from them, each as the card to show at the dose's
+    /// time. Another device, where midnight comes sooner (a phone that travelled east), let the day go by as Past, and a
+    /// sync brought that here while the day isn't over: the dose is on its next day everywhere, and this PC still asks
+    /// at the dose's time. Nothing is written for it, so the devices never move the dose back and forth; Took it, Not now
+    /// and Skip on that card answer for the day itself. A day that's taken, skipped or over here isn't one. Today and
+    /// tomorrow cover any two time zones. The phones' DoseStore.stillToAsk.
+    /// </summary>
+    public IReadOnlyList<DueReminder> GetDoseAsks(DateTime now)
+    {
+        using var lease = Connect(out var connection);
+        var open = new List<StoredItem>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"SELECT {ItemColumns} FROM items WHERE dose = 1 AND done = 0 AND canceled = 0 AND recurrence IS NOT NULL AND due_date > $today ORDER BY id";
+            command.Parameters.AddWithValue("$today", DateOnly.FromDateTime(now).ToString("O", CultureInfo.InvariantCulture));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (ReadItem(reader) is { } item)
+                {
+                    open.Add(item);
+                }
+            }
+        }
+
+        var today = DateOnly.FromDateTime(now);
+        var asks = new List<DueReminder>();
+        foreach (var item in open)
+        {
+            var time = item.DueAt is { } dueAt ? TimeOnly.FromDateTime(dueAt.DateTime) : (TimeOnly?)null;
+            foreach (var day in new[] { today, today.AddDays(1) })
+            {
+                if (LeftElsewhere(connection, item, day, now) is not null)
+                {
+                    asks.Add(new DueReminder(0, item, null, null, false, FormatReminder(ReminderPlan.DueMoment(day, time)), day));
+                }
+            }
+        }
+
+        return asks;
     }
 
     /// <summary>Takes back a day's taken time, when its Took it is undone.</summary>

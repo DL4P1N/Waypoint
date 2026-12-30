@@ -872,7 +872,11 @@ still makes the copy.
    are updated such an item can differ between them, until its next change.
 4. **Two closes of one occurrence become one.** Two current History closes (Done, Past, Canceled) of the same item
    for the same `due_date`, neither undone, are one close made twice. Done beats Past, since Past only means it moved
-   on with no answer. Otherwise the newer stamp stays. The other row is deleted, with that delete synced like any
+   on with no answer. Of two Pasts, one written on the day itself (`happened_at` no later than `due_date`: a dose's
+   Skip) beats one written after it, for the same reason. Otherwise the newer stamp stays. (Skip's part is from
+   2026-12-30. A version from before it keeps the newer Past, so when one of those makes the merge, a Skip made
+   offline before another device's midnight still reads as Past, as it did; whichever device merges the two first
+   decides, and the other takes its delete.) The other row is deleted, with that delete synced like any
    other, and anything that `undoes` it is pointed at the row that stayed. Every device picks the same row.
    **Which close is an item's latest**, the only one History's Undo puts back, is also the same on every device: the
    one for the latest day (`usual_date` when the occurrence was moved, else `due_date`), then the latest `happened_at`,
@@ -1183,6 +1187,38 @@ a dose may be on another day (taken early on the PC, moved on at midnight, or a 
   past at midnight. If it can't tell, the card stays or the reminder rings.
 - Anything on the phone that takes an item's notification down because it was answered there (To do's row, the
   widget, Home, a card button) also ends the checks on the PC for it, so it doesn't ring again 15 minutes later.
+
+**A day that ended on another device first** (2026-12-30). Times are wall time, so a dose's day ends at whichever
+device's midnight comes first: a PC three hours ahead moves a 10 PM dose on as Past when the travelling phone reads
+9 PM. That move stands. Every device ends up with the same dose, the same reminders and the one Past, exactly as
+before, and the merge, the records and the database didn't change. What changed is what a device still inside that
+day does with it:
+
+- **It still asks.** A day is still to ask about here while it isn't over by this device's clock, the dose has moved
+  on from it, nothing is marked for it, and its close is a Past written after it by its writer's clock (not Skip, not
+  Done). The device asks once, at the dose's own time, with the card that day would have had. Nothing is written for
+  the ask and nothing is synced, so the other device has nothing to move on again and nothing goes back and forth.
+  (`DoseStore.stillToAsk` on the phones, `GetDoseAsks` on the PC.)
+- **Only one it saw coming.** A day that ended elsewhere after this device had already asked isn't asked about again.
+  The iPhone's notification keeps its id (`dose:<item>@<day>/<time>`) and is only ever set for a time still ahead.
+  Android keeps the ones still ahead in its own settings (`PendingDoseAsks`) and rings each once from its alarm. The
+  PC keeps them while it runs, and shows nothing for a time that went by while it was off.
+- **The answer is for that day, and beats the Past.** Took it marks the day and turns its Past into Done, as a late
+  Took it always did. Skip changes that Past's time to now, so every device reads the day as skipped (settled); no
+  second line is written. Not now brings the card back once, with the day kept on this device. Took it on To do
+  counts for today while today is still to ask about. Undo of the Took it puts the dose back on that day with its
+  reminder, as it does for any day.
+- **The one Not now brought back has no day on the other device**, since `due_on` isn't synced. It's read as the dose
+  whose time had last come by then (`Doses.cardDay`): back at 10:10 PM it's for that day, back at 12:03 AM for the
+  night before. A version from before this read the first as the day before that, and credits a Took it on that
+  copy of the card to the wrong day; the device that was asked is right either way.
+- A version from before this doesn't ask: on it the dose still reads Past until another device answers. Two devices
+  more than a couple of hours apart each ask at their own 10 PM unless the first was answered, as they always have.
+- **Not now once the dose has moved on** (also 2026-12-30). On a card for a day the dose has left, at this device's
+  own midnight or another's, Not now still brings it back once while a Took it would still count for that day: the
+  day isn't over here, or its time was less than six hours ago (`Doses.comesBack`). The one it brings back is for
+  that day, has no Not now, and leaves the next dose and its reminder alone. Later than that, or for a settled day,
+  it says the reminder already moved on, as before. A card a phone handed to the PC does the same.
 
 **Discord.** A PC that sends reminders to Discord keeps doing so. Once a phone pairs, the PC asks once: "Your phone
 will ring for reminders now. Keep sending them to Discord too?" with **Keep Discord** and **Phone only**. It can be

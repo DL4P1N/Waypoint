@@ -9,6 +9,7 @@ import io.github.dl4p1n.waypoint.core.time.minusDays
 import io.github.dl4p1n.waypoint.core.time.plusDays
 import io.github.dl4p1n.waypoint.core.time.plusMinutes
 import io.github.dl4p1n.waypoint.data.HistoryAction
+import io.github.dl4p1n.waypoint.data.HistoryEntity
 import io.github.dl4p1n.waypoint.data.ItemEntity
 import io.github.dl4p1n.waypoint.data.ReminderEntity
 import io.github.dl4p1n.waypoint.data.StoredForms
@@ -30,6 +31,12 @@ import kotlinx.datetime.LocalTime
  * marked their day taken, whose cards can go.
  */
 data class DoseCatchUp(val moved: Set<Long>, val alreadyTaken: Set<Long>)
+
+/** A day of a dose that's still to ask about on this phone, and when ([DoseStore.stillToAsk]). */
+data class DoseAsk(val item: ItemEntity, val day: LocalDate, val at: LocalDateTime) {
+  /** The dose, the day and the time, as [PendingDoseAsks] keeps it. */
+  val key: String get() = "${item.id}@$day/${StoredForms.storeMoment(at)}"
+}
 
 /** A stored Took it as the rules read it. */
 fun DoseTakenEntity.toTaken() = DoseTaken(StoredForms.readDate(dueOn)!!, StoredForms.readMoment(takenAt)!!)
@@ -139,6 +146,21 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
     }
   }
 
+  /**
+   * The days still to ask about here though the dose has moved on from them. Another device, where midnight comes
+   * sooner (a PC at home while this phone travels west), let the day go by as Past, and a sync brought that here while
+   * the day isn't over: the dose is on its next day everywhere, and this phone still asks at the dose's time. Nothing
+   * is written for it, so the devices never move the dose back and forth; Took it, Not now and Skip on that card
+   * answer for the day itself ([answer]). A day that's taken, skipped or over here isn't one. Today and tomorrow
+   * cover any two time zones.
+   */
+  suspend fun stillToAsk(): List<DoseAsk> {
+    val today = clock().date
+    return open().flatMap { item ->
+      listOf(today, today.plusDays(1)).filter { leftElsewhere(item, it) != null }.map { DoseAsk(item, it, ReminderPlan.dueMoment(it, item.dueAt)) }
+    }
+  }
+
   /** When the day of an open dose is over, so an alarm wakes to move it on, or null when none is waiting for that. */
   suspend fun nextMoveOnAt(): LocalDateTime? {
     val today = clock().date
@@ -174,6 +196,18 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
   }
 
   private suspend fun past(now: LocalDateTime): List<ItemEntity> = doses.past(now.date.toString())
+
+  /**
+   * The Past that moved the dose on from [day] while that day isn't over here, or null: it was written after the day
+   * by the clock of the device that wrote it, which is how a day that went by at midnight reads (Skip is written on
+   * the day itself, [settled]), and nothing has marked the day taken.
+   */
+  private suspend fun leftElsewhere(item: ItemEntity, day: LocalDate): HistoryEntity? {
+    if (day.isBefore(clock().date) || item.dueOn?.isAfter(day) != true) return null
+    if (doses.on(item.id, day.toString()) != null) return null
+    val close = history.closeOf(item.id, day.toString())?.takeIf { it.action == HistoryAction.PAST } ?: return null
+    return close.takeIf { StoredForms.readMoment(it.happenedAt)?.date?.isAfter(day) == true }
+  }
 
   /** Whether the day the dose is on was already marked taken, on another device, since it was last edited. */
   private suspend fun takenElsewhere(item: ItemEntity): Boolean {
@@ -219,7 +253,8 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
     val late = if (dueOn == null && early == null) Doses.lateDay(item, now) else null
     late?.let { doses.on(item.id, it.toString()) }?.let { return DoseReply(Doses.alreadyTaken(it.toTaken(), now), false) }
     val day = dueOn ?: early ?: late?.takeIf { history.latestPast(item.id, it.toString()) != null } ?: if (!current.isAfter(today)) current else today
-    if (dueOn == null && early == null && current.isAfter(today)) {
+    // Today's, when another device's midnight moved the dose on while today isn't over here, is still to mark.
+    if (dueOn == null && early == null && current.isAfter(today) && leftElsewhere(item, today) == null) {
       val latest = doses.forItem(item.id).firstOrNull()?.toTaken()
       // Already taken today, and the reminder has moved on to the next one.
       if (latest != null && latest.takenAt.date == today) return DoseReply(Doses.alreadyTaken(latest, now), false)
@@ -279,9 +314,10 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
       return "Done: ${item.title}"
     }
     doses.on(item.id, dueOn.toString())?.let { return Doses.alreadyTaken(it.toTaken(), now) }
-    // Answered some other way already, such as Skip on the PC, or a late card after midnight moved the dose on: that
-    // night is over, and tonight's stays as it is.
     if (item.done || item.dueOn != dueOn) {
+      if (!item.done) afterMovingOn(item, dueOn, answer, now, followUp)?.let { return it }
+      // Answered some other way already, such as Skip on the PC, or a late card long after midnight moved the dose
+      // on: that night is over, and tonight's stays as it is.
       dropLateNotNow(item.id)
       return Doses.movedOn(item.title)
     }
@@ -293,6 +329,32 @@ class DoseStore(private val db: WaypointDatabase, private val clock: () -> Local
     if (!followUp) {
       val at = now.plusMinutes(ReminderPlan.NOT_NOW_MINUTES.toLong())
       reminders.insert(ReminderEntity(itemId = item.id, remindAt = StoredForms.storeMoment(at)!!, followUp = true, dueOn = dueOn.toString()))
+    }
+    return Doses.backOnce(ReminderPlan.NOT_NOW_MINUTES, item.title)
+  }
+
+  /**
+   * Skip or Not now on a card for [day], which the dose has moved on from with no answer. Null when there's nothing
+   * left to do for that day, so the card hears the dose has moved on.
+   * - Not now brings the card back once more for that day while [Doses.comesBack] says so: just after midnight on
+   *   last night's card, or on a day another device's midnight ended that isn't over here. The one that comes back
+   *   answers for [day] and leaves the next dose alone, and it has no Not now.
+   * - Skip settles a day that isn't over here ([leftElsewhere]): its Past is now written on the day itself, which is
+   *   how every device reads a Skip, so nothing asks about it again. A day that's over stays as it went by.
+   */
+  private suspend fun afterMovingOn(item: ItemEntity, day: LocalDate, answer: DoseAnswer, now: LocalDateTime, followUp: Boolean): String? {
+    if (item.dueOn?.isAfter(day) != true) return null
+    if (answer == DoseAnswer.Skip) {
+      val past = leftElsewhere(item, day) ?: return null
+      history.setAction(past.id, HistoryAction.PAST, StoredForms.storeMoment(now)!!)
+      dropLateNotNow(item.id)
+      return Doses.skipped(item.title)
+    }
+    if (followUp || !Doses.comesBack(day, item.dueAt, now) || settled(item, day)) return null
+    // Once only, whichever card of that day asks.
+    if (reminders.forItem(item.id).none { it.followUp && Doses.cardDay(item, it) == day }) {
+      val at = now.plusMinutes(ReminderPlan.NOT_NOW_MINUTES.toLong())
+      reminders.insert(ReminderEntity(itemId = item.id, remindAt = StoredForms.storeMoment(at)!!, followUp = true, dueOn = day.toString()))
     }
     return Doses.backOnce(ReminderPlan.NOT_NOW_MINUTES, item.title)
   }

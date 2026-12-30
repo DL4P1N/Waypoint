@@ -146,7 +146,7 @@ class WaypointApp : Application() {
   val suggestion: SuggestionStore by lazy { SuggestionStore(database.suggestion(), SuggestionMemory.Prefs(getSharedPreferences("settings", MODE_PRIVATE))) }
 
   /** Doses: Mark as a dose, Took it, and "did I take my meds?". */
-  val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, alarms) }
+  val doses: DoseRepository by lazy { DoseRepository(database, TodoRepository.systemNow, alarms, KeyValues(this, Settings.THIS_INSTALL)) }
 
   /** Waiting on someone, with its one follow-up nudge. */
   val waiting: WaitingStore by lazy { WaitingStore(database, { TodoRepository.systemNow.now().toKotlinLocalDateTime() }) { alarms.rearm() } }
@@ -563,7 +563,8 @@ class WaypointApp : Application() {
   private val reminderRound: ReminderRound by lazy {
     val work =
       object : ReminderWork {
-        override suspend fun takeDue() = repository.fireDue()
+        // With them, a dose's day that another device's midnight ended while it isn't over here.
+        override suspend fun takeDue() = repository.fireDue() + runCatching { doses.takeDueAsks() }.getOrDefault(emptyList())
 
         override suspend fun moveOnMissed() = repository.moveOnMissed()
 
@@ -607,7 +608,7 @@ class WaypointApp : Application() {
     val canRemind = notifier.canRemind()
     val now = repository.now()
     val times =
-      listOf(if (canRemind) repository.nextReminderAt() else repository.nextReminderAfter(now), cards.nextCheckAt(), checkIn.nextAt(sessions.nextPromptAt(), now), handOff.nextCheckAt(), doses.nextMoveOnAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull())
+      listOf(if (canRemind) repository.nextReminderAt() else repository.nextReminderAfter(now), cards.nextCheckAt(), checkIn.nextAt(sessions.nextPromptAt(), now), handOff.nextCheckAt(), doses.nextMoveOnAt(), doses.nextAskAt(), repository.nextMissedAt(), runCatching { evening.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { moneyNotices.nextAt()?.toJavaLocalDateTime() }.getOrNull(), runCatching { nextLeaveAlert() }.getOrNull(), runCatching { nextCalendarReminder() }.getOrNull())
     return ReminderRound.nextWake(times, canRemind, now)
   }
 

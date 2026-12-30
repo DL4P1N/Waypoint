@@ -50,13 +50,24 @@ public static partial class Doses
     /// brings back (<paramref name="followUp"/>) when it goes off before the dose's time. Less than
     /// <see cref="EarlyTakeWindow"/> before, it's still for that dose: it came from a reminder set ahead of it, such as
     /// an hour before, and a Took it then would count for it anyway. Any earlier, the dose has moved on since Not now was
-    /// pressed, so it's for the night before: Not now at 11:53 PM comes back at 12:03 AM for the night it was set.
-    /// Only a reminder that came by sync has no day of its own, since sync doesn't carry it. The phones' Doses.cardDay.
+    /// pressed, so it's for the dose whose time had last come by then: Not now at 11:53 PM comes back at 12:03 AM for the
+    /// night it was set, and one pressed at 10 PM on a phone whose day this PC's midnight had already ended comes back at
+    /// 10:10 PM for that same day. Only a reminder that came by sync has no day of its own, since sync doesn't carry it.
+    /// The phones' Doses.cardDay.
     /// </summary>
     public static DateOnly CardDay(DateOnly day, TimeOnly? time, bool followUp, DateTime at) =>
         !followUp || time is not { } clock || at >= day.ToDateTime(clock) || day.ToDateTime(clock) - at < EarlyTakeWindow
             ? day
-            : DateOnly.FromDateTime(at).AddDays(-1);
+            : DateOnly.FromDateTime(at).AddDays(TimeOnly.FromDateTime(at) < clock ? -1 : 0);
+
+    /// <summary>
+    /// Whether Not now on a card for <paramref name="day"/> still brings it back once the dose has moved on from that
+    /// day: the day isn't over here, or its time went by less than <see cref="LateTakeWindow"/> ago, as long as a Took it
+    /// with no day of its own would still count for it. Not now on last night's 10 PM card at 12:05 AM comes back at
+    /// 12:15 AM; the next afternoon it doesn't. The phones' Doses.comesBack.
+    /// </summary>
+    public static bool ComesBack(DateOnly day, TimeOnly? time, DateTime now) =>
+        day >= DateOnly.FromDateTime(now) || (time is { } clock && now - day.ToDateTime(clock) < LateTakeWindow);
 
     /// <summary>Said after a mark kept for another dose, when today's own has none.</summary>
     public const string TodayNotMarked = "Today's isn't marked.";

@@ -513,6 +513,8 @@ public sealed class DoseTests : IDisposable
     [InlineData("23:50", 0, "00:03", -1)] // Not now at 11:53 PM, back after midnight moved the dose on
     [InlineData("22:00", 0, "00:40", -1)] // Not now at 12:30 AM on a phone that hadn't moved the dose on yet
     [InlineData("22:00", 0, "22:10", 0)] // after the dose's time, it's that day's
+    [InlineData("22:00", 1, "22:10", 0)] // Not now at 10 PM where today wasn't over, with the dose already on tomorrow: today's
+    [InlineData("22:00", 1, "21:59", -1)] // and before today's time, the night before
     public void A_follow_up_that_came_by_sync_with_no_day_goes_by_how_near_the_dose_is(string doseTime, int dueIn, string backAt, int expected)
     {
         var item = new StoredItem(1, ItemKind.Reminder, "Made up pill", Today.AddDays(dueIn), null, false, DueAt: new DateTimeOffset(Today.AddDays(dueIn).ToDateTime(TimeOnly.Parse(doseTime))), Recurs: new Recurrence(RecurrenceUnit.Day), Dose: true);
@@ -575,6 +577,339 @@ public sealed class DoseTests : IDisposable
         Assert.Equal(Today, Reload(dose).DueDate);
         Assert.Contains(_database.GetDueReminders(At(Today, 9, 30)), due => due.Item.Id == dose.Id);
         Assert.Empty(Assert.Single(_database.GetDoses()).Taken);
+    }
+
+    /// <summary>A 10 PM dose whose night went by, with its card still up after midnight moved the dose on.</summary>
+    private (StoredItem Item, DueReminder Card) LastNightsCard(string title = "Made up night pill")
+    {
+        var item = StoreDose(title, Today, new TimeOnly(22, 0));
+        var card = Assert.Single(_database.GetDueReminders(At(Today, 22, 0)), due => due.Item.Id == item.Id);
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        return (item, card);
+    }
+
+    [Fact]
+    public void Not_now_just_after_midnight_on_last_nights_card_comes_back_once()
+    {
+        var (item, card) = LastNightsCard();
+
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 5), card));
+
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 0, 14)), due => due.Item.Id == item.Id);
+        var back = Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 15)), due => due.Item.Id == item.Id);
+        Assert.True(back.IsFollowUp);
+        Assert.Equal(Today, back.DoseDay);
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+
+        // Pressed again while it's on its way, it's still the one.
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 6), card));
+        Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 30)), due => due.Item.Id == item.Id);
+
+        // Its answer counts for that night and leaves tonight's alone.
+        Assert.Equal("Made up night pill: marked taken at 12:16 AM, for yesterday's dose.", _database.AnswerDose(item.Id, Today, DoseAnswer.Took, At(Today.AddDays(1), 0, 16), back));
+        Assert.Equal(Today, Assert.Single(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken).DueOn);
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 12, 0)), due => due.Item.Id == item.Id);
+        Assert.False(Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 22, 0)), due => due.Item.Id == item.Id).IsFollowUp);
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(item));
+    }
+
+    [Fact]
+    public void The_card_Not_now_brought_back_after_midnight_doesnt_come_back_again()
+    {
+        var (item, card) = LastNightsCard();
+        _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 5), card);
+        var back = Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 15)), due => due.Item.Id == item.Id);
+
+        // It has no Not now; if one reached here anyway, nothing would come back.
+        Assert.Equal("Made up night pill has already moved on to its next time.", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 16), back));
+
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 12, 0)), due => due.Item.Id == item.Id);
+        Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 22, 0)), due => due.Item.Id == item.Id);
+    }
+
+    [Fact]
+    public void Not_now_on_a_card_from_longer_ago_than_a_late_Took_it_reaches_says_it_moved_on()
+    {
+        var (item, card) = LastNightsCard();
+
+        // Six hours after 10 PM a Took it from To do would be tonight's, so the card no longer comes back.
+        Assert.Equal("Made up night pill has already moved on to its next time.", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 4, 0), card));
+        Assert.Equal("Made up night pill has already moved on to its next time.", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 15, 0), card));
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 21, 0)), due => due.Item.Id == item.Id);
+
+        // A minute sooner it still did.
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 3, 59), card));
+    }
+
+    [Fact]
+    public void Not_now_after_midnight_on_a_night_already_answered_brings_nothing_back()
+    {
+        var skipped = StoreDose("Made up night pill", Today, new TimeOnly(22, 0));
+        var taken = StoreDose("Made up drops", Today, new TimeOnly(22, 0));
+        var cards = _database.GetDueReminders(At(Today, 22, 0));
+        _database.AnswerDose(skipped.Id, Today, DoseAnswer.Skip, At(Today, 22, 30));
+        _database.AnswerDose(taken.Id, Today, DoseAnswer.Took, At(Today, 22, 30));
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+
+        Assert.Equal("Made up night pill has already moved on to its next time.",
+            _database.AnswerDose(skipped.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 5), cards.Single(due => due.Item.Id == skipped.Id)));
+        Assert.Equal("Already marked taken yesterday at 10:30 PM.",
+            _database.AnswerDose(taken.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 5), cards.Single(due => due.Item.Id == taken.Id)));
+        Assert.Empty(_database.GetDueReminders(At(Today.AddDays(1), 12, 0)));
+    }
+
+    [Fact]
+    public void Not_now_after_midnight_with_several_doses_only_brings_back_its_own()
+    {
+        var (item, card) = LastNightsCard();
+        var other = StoreDose("Made up drops", Today.AddDays(1), new TimeOnly(21, 0));
+
+        _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 5), card);
+
+        Assert.Equal(item.Id, Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 15))).Item.Id);
+        Assert.False(Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 21, 0)), due => due.Item.Id == other.Id).IsFollowUp);
+
+        // The next midnight lets it go with its night, unanswered.
+        _database.MoveOnPastDoses(At(Today.AddDays(2), 0, 0));
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(2), 12, 0)), due => due.Item.Id == item.Id);
+    }
+
+    [Fact]
+    public void Not_now_after_midnight_on_a_card_a_phone_handed_over_comes_back_for_its_night()
+    {
+        var (item, _) = LastNightsCard();
+
+        // The card a phone's ring shows has no reminder of its own here, only the day the phone said.
+        var handed = new DueReminder(0, Reload(item), null, null, false, At(Today, 22, 0).ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), Today);
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today.AddDays(1), 0, 5), handed));
+
+        var back = Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 0, 15)), due => due.Item.Id == item.Id);
+        Assert.True(back.IsFollowUp);
+        Assert.Equal(Today, back.DoseDay);
+        _database.AnswerDose(item.Id, Today, DoseAnswer.Took, At(Today.AddDays(1), 0, 16), back);
+        Assert.Equal(Today, Assert.Single(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken).DueOn);
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+    }
+
+    /// <summary>
+    /// A 10 PM dose on a PC three hours behind a phone that travelled east. The phone's midnight, at 9 PM here, moved the
+    /// dose on, and a sync brought that. The one database stands for both after that sync, read by two clocks.
+    /// </summary>
+    private StoredItem DayEndedElsewhere(string title = "Made up night pill", int hour = 22)
+    {
+        var item = StoreDose(title, Today, new TimeOnly(hour, 0));
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        return item;
+    }
+
+    private static string Moment(DateTime at) => at.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void A_day_another_devices_midnight_ended_is_still_asked_about_here()
+    {
+        var item = DayEndedElsewhere();
+
+        // At 9:10 PM here the dose is on tomorrow with today gone by, and this PC's own look moves nothing.
+        _database.MoveOnPastDoses(At(Today, 21, 10));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.Equal([(Today, HistoryAction.Past)], HistoryOf(item));
+
+        // It still asks at 10 PM, with a card for today.
+        var ask = Assert.Single(_database.GetDoseAsks(At(Today, 21, 10)));
+        Assert.Equal(item.Id, ask.Item.Id);
+        Assert.Equal(Today, ask.DoseDay);
+        Assert.Equal(Moment(At(Today, 22, 0)), ask.RemindAt);
+        Assert.False(ask.IsFollowUp);
+        Assert.False(_database.DoseDayIsSettled(item.Id, Today));
+
+        // The phone, where that day is over, asks nothing more.
+        Assert.Empty(_database.GetDoseAsks(At(Today.AddDays(1), 0, 10)));
+    }
+
+    [Fact]
+    public void Took_it_on_that_card_counts_for_its_day_and_leaves_one_line()
+    {
+        var item = DayEndedElsewhere();
+        var ask = Assert.Single(_database.GetDoseAsks(At(Today, 22, 0)));
+
+        Assert.Equal("Made up night pill: marked taken at 10:05 PM.", _database.AnswerDose(item.Id, ask.DoseDay!.Value, DoseAnswer.Took, At(Today, 22, 5), ask));
+
+        Assert.Equal(Today, Assert.Single(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken).DueOn);
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(item));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 22, 0)), due => due.Item.Id == item.Id);
+        Assert.Empty(_database.GetDoseAsks(At(Today, 22, 6)));
+        Assert.True(_database.DoseDayIsSettled(item.Id, Today));
+
+        // Neither device's next look moves anything.
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 1, 6));
+        _database.MoveOnPastDoses(At(Today, 22, 6));
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(item));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+    }
+
+    [Fact]
+    public void Skip_on_that_card_settles_the_day_on_both()
+    {
+        var item = DayEndedElsewhere();
+        var ask = Assert.Single(_database.GetDoseAsks(At(Today, 22, 0)));
+
+        Assert.Equal("Skipped: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.Skip, At(Today, 22, 5), ask));
+
+        // Still one Past, now written on the day itself, which is how a Skip reads everywhere.
+        var past = Assert.Single(_database.GetHistory(), entry => entry.ItemId == item.Id);
+        Assert.Equal((HistoryAction.Past, Today, At(Today, 22, 5)), (past.Action, past.DueDate, past.At));
+        Assert.True(_database.DoseDayIsSettled(item.Id, Today));
+        Assert.Empty(_database.GetDoseAsks(At(Today, 22, 6)));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.Empty(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken);
+    }
+
+    [Fact]
+    public void Not_now_on_that_card_comes_back_once_for_that_day()
+    {
+        var item = DayEndedElsewhere();
+        var ask = Assert.Single(_database.GetDoseAsks(At(Today, 22, 0)));
+
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today, 22, 0), ask));
+        Assert.Equal("Back once in 10 minutes: Made up night pill", _database.AnswerDose(item.Id, Today, DoseAnswer.NotNow, At(Today, 22, 1), ask));
+
+        var back = Assert.Single(_database.GetDueReminders(At(Today, 22, 10)), due => due.Item.Id == item.Id);
+        Assert.True(back.IsFollowUp);
+        Assert.Equal(Today, back.DoseDay);
+        Assert.Equal("Made up night pill: marked taken at 10:11 PM.", _database.AnswerDose(item.Id, Today, DoseAnswer.Took, At(Today, 22, 11), back));
+        Assert.Equal(Today, Assert.Single(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken).DueOn);
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(item));
+        Assert.DoesNotContain(_database.GetDueReminders(At(Today.AddDays(1), 21, 59)), due => due.Item.Id == item.Id);
+        Assert.Single(_database.GetDueReminders(At(Today.AddDays(1), 22, 0)), due => due.Item.Id == item.Id);
+    }
+
+    [Fact]
+    public void Unanswered_this_PCs_own_midnight_adds_nothing_and_a_late_Took_it_still_counts()
+    {
+        var item = DayEndedElsewhere();
+
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 2));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.Equal([(Today, HistoryAction.Past)], HistoryOf(item));
+        Assert.Empty(_database.GetDoseAsks(At(Today.AddDays(1), 0, 2)));
+
+        Assert.True(_database.TakeDose(Reload(item), At(Today.AddDays(1), 0, 30)).Recorded);
+        Assert.Equal(Today, Assert.Single(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken).DueOn);
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(item));
+    }
+
+    [Fact]
+    public void Answered_here_before_the_other_midnight_it_is_never_asked_again()
+    {
+        var taken = StoreDose("Made up night pill", Today, new TimeOnly(22, 0));
+        var skipped = StoreDose("Made up drops", Today, new TimeOnly(22, 0));
+        Assert.True(_database.TakeDose(taken, At(Today, 20, 55)).Recorded);
+        Assert.Equal("Skipped: Made up drops", _database.AnswerDose(skipped.Id, Today, DoseAnswer.Skip, At(Today, 20, 55)));
+
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(taken));
+        Assert.Equal([(Today, HistoryAction.Past)], HistoryOf(skipped));
+        Assert.Empty(_database.GetDoseAsks(At(Today, 21, 10)));
+    }
+
+    [Fact]
+    public void Took_it_on_To_do_is_for_today_while_today_isnt_over_here()
+    {
+        var item = StoreDose("Made up night pill", Today, new TimeOnly(22, 0));
+
+        // Last night's was marked late, just after midnight here.
+        _database.AnswerDose(item.Id, Today.AddDays(-1), DoseAnswer.Took, At(Today, 0, 20));
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+
+        var reply = _database.TakeDose(Reload(item), At(Today, 21, 30));
+        Assert.True(reply.Recorded);
+        Assert.Equal("Made up night pill: marked taken at 9:30 PM.", reply.Text);
+        Assert.Equal([Today, Today.AddDays(-1)], _database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken.Select(mark => mark.DueOn));
+        Assert.Equal(Today.AddDays(1), Reload(item).DueDate);
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(item));
+        Assert.Equal("Already marked taken at 9:30 PM.", _database.TakeDose(Reload(item), At(Today, 21, 31)).Text);
+    }
+
+    [Fact]
+    public void Undoing_the_Took_it_puts_the_day_back()
+    {
+        var item = DayEndedElsewhere();
+        _database.AnswerDose(item.Id, Today, DoseAnswer.Took, At(Today, 22, 5), Assert.Single(_database.GetDoseAsks(At(Today, 22, 0))));
+
+        _database.SetDone(Reload(item), false);
+
+        Assert.Empty(_database.GetDoses().Single(dose => dose.Item.Id == item.Id).Taken);
+        Assert.Equal(Today, Reload(item).DueDate);
+
+        // It's on its own day again, so there's nothing to ask on the side.
+        Assert.Empty(_database.GetDoseAsks(At(Today, 22, 6)));
+    }
+
+    [Fact]
+    public void Once_the_clock_says_the_day_is_over_here_nothing_is_asked()
+    {
+        var item = DayEndedElsewhere();
+        Assert.Single(_database.GetDoseAsks(At(Today, 21, 10)));
+
+        // This PC's clock goes on to the phone's time zone before 10 PM came here.
+        Assert.Empty(_database.GetDoseAsks(At(Today.AddDays(1), 0, 10)));
+        Assert.Equal([(Today, HistoryAction.Past)], HistoryOf(item));
+    }
+
+    [Fact]
+    public void A_day_that_went_by_at_this_PCs_own_midnight_isnt_asked_about()
+    {
+        var item = StoreDose("Made up night pill", Today, new TimeOnly(22, 0));
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 2));
+
+        Assert.Equal([(Today, HistoryAction.Past)], HistoryOf(item));
+        Assert.Empty(_database.GetDoseAsks(At(Today.AddDays(1), 0, 2)));
+    }
+
+    [Fact]
+    public void The_PC_shows_each_ask_once_at_its_time_and_only_one_it_saw_coming()
+    {
+        var early = DayEndedElsewhere("Made up drops", hour: 20);
+        var late = StoreDose("Made up night pill", Today, new TimeOnly(22, 0));
+        _database.MoveOnPastDoses(At(Today.AddDays(1), 0, 0));
+        var now = At(Today, 21, 10);
+        var host = new Host();
+        var worker = new WaypointWorker(_database, new WaypointSettings(), _folder, host, exception => throw exception, new WorkerParts(
+            _ => new NoTokens(),
+            Clock: () => now,
+            CaptureSorter: new CountingSorter(),
+            NudgePlanner: null,
+            ConnectGateway: false));
+
+        // Both days went by on the phone. The 8 PM one already had its time here; the 10 PM one is still ahead.
+        worker.CheckAlerts();
+        Assert.DoesNotContain(host.Shown, shown => shown.Item.Dose);
+
+        now = At(Today, 22, 0);
+        worker.CheckAlerts();
+        var card = Assert.Single(host.Shown, shown => shown.Item.Dose);
+        Assert.Equal((late.Id, Today), (card.Item.Id, card.DoseDay!.Value));
+
+        // Not again a minute later, nor when the clock goes back an hour and 10 PM comes a second time.
+        now = At(Today, 22, 1);
+        worker.CheckAlerts();
+        now = At(Today, 21, 30);
+        worker.CheckAlerts();
+        now = At(Today, 22, 0);
+        worker.CheckAlerts();
+        Assert.Single(host.Shown, shown => shown.Item.Dose);
+
+        // Each answer is its own dose's.
+        _database.AnswerDose(late.Id, Today, DoseAnswer.Took, At(Today, 22, 2), card);
+        Assert.Equal([(Today, HistoryAction.Done)], HistoryOf(late));
+        Assert.Equal([(Today, HistoryAction.Past)], HistoryOf(early));
+        Assert.Equal(early.Id, Assert.Single(_database.GetDoseAsks(At(Today, 22, 3))).Item.Id);
     }
 
     private List<(DateOnly? Day, HistoryAction Action)> HistoryOf(StoredItem item) =>
