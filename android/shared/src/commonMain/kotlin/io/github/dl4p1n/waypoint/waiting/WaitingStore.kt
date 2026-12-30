@@ -115,8 +115,26 @@ class WaitingStore(
     val waiting = latestDue(clock().date) ?: return null
     return when (word) {
       WaitingWord.StillWaiting -> stillWaiting(waiting.itemId, null)
-      WaitingWord.Draft -> WaitingOn.draftReply(waiting)
+      WaitingWord.Draft -> {
+        followedUp(waiting.itemId)
+        WaitingOn.draftReply(waiting)
+      }
     }
+  }
+
+  /**
+   * The user took a follow-up to send after the PC saw that someone wrote back, so the one planned for later would ask
+   * the same again, and goes. Any other wait keeps its reminder. The PC's FollowedUp.
+   */
+  suspend fun followedUp(itemId: Long) {
+    val dropped =
+      write {
+        val waiting = find(itemId)?.takeIf { it.repliedAt != null } ?: return@write false
+        val planned = reminders.forItem(itemId).filter { it.message == WaitingOn.nudgeMessage(waiting) }
+        planned.forEach { reminders.delete(it.id) }
+        planned.isNotEmpty()
+      }
+    if (dropped) onRemindersChanged()
   }
 
   /** The wait whose nudge came most recently, which is the one a short reply is about. */

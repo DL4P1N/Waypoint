@@ -78,6 +78,11 @@ class WaitingModel(private val store: WaitingStore, private val scope: Coroutine
     scope.launch { store.stop(itemId)?.let { say(WaitingOn.stopped(it.who)) } }
   }
 
+  /** Follow up on a wait that's due: its draft is on the clipboard, so one planned for after their reply goes. */
+  fun followedUp(itemId: Long) {
+    scope.launch { store.followedUp(itemId) }
+  }
+
   /** What Copy follow-up draft says once the draft is on the clipboard. */
   fun copied(waiting: Waiting) = say(WaitingOn.copied(waiting.who))
 

@@ -114,7 +114,11 @@ class CardRepository(
           if (doseDay != null) doses.answer(card.itemId, doseDay, DoseAnswer.Skip, card.followUp) else openItem(card.itemId)?.let { CardRules.skipReply(it.title) }
         CardButton.StillWaiting -> waits.stillWaiting(card.itemId, null)
         // The draft itself is copied by the card, which can open the mail app; nothing is sent.
-        CardButton.FollowUp -> waits.find(card.itemId)?.let { WaitingOn.copied(it.who) }
+        CardButton.FollowUp ->
+          waits.find(card.itemId)?.let {
+            waits.followedUp(it.itemId)
+            WaitingOn.copied(it.who)
+          }
         CardButton.MoreTime ->
           db.withTransaction {
             val item = openItem(card.itemId) ?: return@withTransaction null

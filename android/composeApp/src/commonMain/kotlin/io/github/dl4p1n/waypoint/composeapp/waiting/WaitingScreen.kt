@@ -99,6 +99,10 @@ fun WaitingOnScreen(model: WaitingModel, todo: TodoModel, topBar: PageBar) {
   var picking by remember { mutableStateOf(false) }
   var formFor by remember { mutableStateOf<ItemEntity?>(null) }
   val copy = rememberCopyFollowUp(model)
+  val followUp = { waiting: Waiting ->
+    copy(waiting)
+    model.followedUp(waiting.itemId)
+  }
   // A message from To do's menu isn't about this page, and this page's isn't about To do's.
   DisposableEffect(model) {
     model.closeBar()
@@ -115,8 +119,8 @@ fun WaitingOnScreen(model: WaitingModel, todo: TodoModel, topBar: PageBar) {
         if (state.loaded) item(key = "summary") { SubLine(state.summary, calmItem()) }
         if (state.loaded && state.waits.isEmpty()) item(key = "empty") { EmptyLine(HOW_TO_ADD, calmItem()) }
         val today = state.today
-        waitGroup(DUE_HEADING, state.due, today, due = true, onMenu = { menuFor = it }, onFollowUp = copy, onStill = { stillFor = it })
-        waitGroup(LATER_HEADING, state.later, today, due = false, onMenu = { menuFor = it }, onFollowUp = copy, onStill = { stillFor = it })
+        waitGroup(DUE_HEADING, state.due, today, due = true, onMenu = { menuFor = it }, onFollowUp = followUp, onStill = { stillFor = it })
+        waitGroup(LATER_HEADING, state.later, today, due = false, onMenu = { menuFor = it }, onFollowUp = followUp, onStill = { stillFor = it })
       }
       Appearing(state.bar) { bar -> UndoBar(bar.text, showUndo = false, onUndo = {}, onClose = model::closeBar) }
     }

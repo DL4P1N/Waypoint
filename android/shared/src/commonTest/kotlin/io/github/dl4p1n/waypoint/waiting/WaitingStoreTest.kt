@@ -97,6 +97,27 @@ class WaitingStoreTest {
   }
 
   @Test
+  fun following_up_after_they_wrote_back_drops_the_one_planned_for_later() = withStore { db, store, rearmed ->
+    val id = db.items().insert(ItemEntity(kind = ItemKind.Task.name, title = "Made up refund"))
+    store.mark(id, "Made Up Shop", LocalDate(2026, 12, 20), null)
+    val planned = db.reminders().forItem(id).single()
+
+    // Nobody wrote back yet, so the check on the 20th is still wanted.
+    store.followedUp(id)
+    assertEquals(listOf(planned), db.reminders().forItem(id))
+    assertEquals(1, rearmed())
+
+    // The PC saw someone write back, and keeps the 20th in case it wasn't them.
+    db.waiting().update(db.waiting().find(id)!!.copy(repliedAt = "2026-12-10T08:00:00", replySubject = "Re: refund"))
+    db.reminders().insert(ReminderEntity(itemId = id, remindAt = "2026-12-12T08:00:00", message = "Made up own reminder"))
+    now = LocalDateTime(2026, 12, 10, 12, 0, 0)
+    assertEquals(WaitingOn.draftReply(store.find(id)!!), store.applyWord("draft follow up"))
+    assertEquals(listOf("Made up own reminder"), db.reminders().forItem(id).map { it.message })
+    assertEquals(2, rearmed())
+    assertNotNull(store.find(id))
+  }
+
+  @Test
   fun stopping_keeps_the_task_and_drops_the_nudge() = withStore { db, store, rearmed ->
     val id = db.items().insert(ItemEntity(kind = ItemKind.Deadline.name, title = "Made up grant form", dueDate = "2026-12-20"))
     store.mark(id, "Dr. Birch", null, null)
